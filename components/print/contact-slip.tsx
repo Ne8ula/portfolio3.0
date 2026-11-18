@@ -11,8 +11,18 @@ export function ContactSlip({ onClose }: { onClose: () => void }) {
   const closing = useRef(false)
   useEffect(() => {
     const element = dialog.current
+    const sheet = document.querySelector('.print-sheet')
+    const align = () => {
+      if (!element) return
+      const edge = sheet?.getBoundingClientRect().right ?? innerWidth / 2 + 160
+      element.style.left = `${Math.max(12, Math.min(edge - element.offsetWidth, innerWidth - element.offsetWidth - 12))}px`
+    }
     element?.showModal()
-    return () => element?.close()
+    align()
+    const observer = new ResizeObserver(align)
+    if (sheet) observer.observe(sheet)
+    window.addEventListener('resize', align)
+    return () => { observer.disconnect(); window.removeEventListener('resize', align); element?.close() }
   }, [])
   const tearOff = () => {
     if (closing.current) return

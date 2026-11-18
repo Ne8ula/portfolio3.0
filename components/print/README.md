@@ -5,8 +5,9 @@ come from the catalogue/profile; these components do not own their copy.
 
 ## Cover painter
 
-- `CoverMode = 'screen' | 'poster'` — exported type. Screen uses the horizontal
-  line screen; poster uses flat artwork levels for moving scene textures.
+- `CoverMode = 'screen' | 'poster'` — exported type. Both use three flat artwork
+  levels. Screen adds a 1-of-4 horizontal line only to mid-tones at >=240 CSS px;
+  smaller DOM plates and moving poster textures stay flat. Type is never screened.
 - `prepareCovers(): Promise<void>` — browser-only, cached artwork/font
   preparation. Waits for `document.fonts.ready` and the canonical images. An
   image failure rejects; `CoverPlate` keeps its real-text fallback.
@@ -57,7 +58,8 @@ come from the catalogue/profile; these components do not own their copy.
   void, hrefFor?: (index: number | null) => string, onHover?: (index: number |
   null) => void, highlighted?: number | null })`:
   - `current=null`: DESK; otherwise catalogue slug or zero-based record index
-    0–5. Sets jade current fill and `aria-current='page'`.
+    0–5. Sets jade current fill and `aria-current='page'`. `current=''` selects
+    no tab on non-project documents; null still means DESK for stage callers.
   - Always seven real anchors in `nav[aria-label='Sheets']`. Default hrefs are
     `/` for DESK and `/projects/<slug>` for the records.
   - `hrefFor` overrides each href; receives null for DESK, otherwise 0–5.
@@ -98,7 +100,7 @@ come from the catalogue/profile; these components do not own their copy.
   sheet, bail, tabs and listing. Offline suppresses OPEN THE DESK and changes
   the bail label. The static plate is currently a labelled placeholder.
 - `DocumentFrame({ children: ReactNode, place: string, current?: string | null,
-  wide?: boolean, returnTo?: BailProps['returnTo'] })` — `current=null`,
+  wide?: boolean, returnTo?: BailProps['returnTo'] })` — `current=''` (no tab),
   `wide=false`, `returnTo='/'`. Document bail, sheet, sticky tabs and route
   reveal. Unlike Bail's optional return, omission here means BACK TO THE DESK.
 - `RouteReveal()` — no props; direct import from `./route-reveal` only (not the
@@ -121,6 +123,16 @@ stage-owned insets should be `44u`, without subtracting a border width.
   nav gaps compress at earlier bail breakpoints. At <=560px, heads and data
   columns stack, listing covers hide and content uses a 36px inset. These are
   document reflows, not independent changes to the 3D scene.
+- Page summaries carry their cover's circle, slit, type-only split, horizontal
+  band, diagonal or tile mask. The single full-colour aperture contains that
+  image and the canonical summary; its 378u minimum grows rather than clipping
+  long text. Tencent has no image or picture aperture. Page forms use pulled
+  problems, numbered contribution rows, outcome ledgers and specification tables.
+- At height <=850px, document listing rows grow with their fixed-size text;
+  the 1920×1080 listing and summary geometry is unchanged.
+- Contact's right edge follows the main sheet's measured right edge on resize,
+  feeding down over the sheet from under the bail. CONTACT OPEN uses ink, while
+  the underlying page alone keeps the jade current state.
 - Contact's 300ms/12-step entrance is a **clipped reveal**, rather than moving
   its top edge over the fixed bail. The 120ms tear-off translates 40px right;
   the fixed 320px slip uses u=1. Reduced motion skips both.

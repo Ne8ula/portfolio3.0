@@ -4,7 +4,7 @@ import { Sheet } from './sheet'
 import { Tabs } from './tabs'
 import { RouteReveal } from './route-reveal'
 
-export function DocumentFrame({ children, place, current = null, wide = false, returnTo = '/' }: {
+export function DocumentFrame({ children, place, current = '', wide = false, returnTo = '/' }: {
   children: ReactNode; place: string; current?: string | null; wide?: boolean; returnTo?: BailProps['returnTo']
 }) {
   return <>

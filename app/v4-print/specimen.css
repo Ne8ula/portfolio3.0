@@ -20,8 +20,8 @@
 .specimen-cover-group > p { margin-bottom: 24px; }
 .specimen-cover-row { display: grid; grid-template-columns: repeat(6, max-content); gap: 32px; }
 .specimen-cover-row.size-315 { grid-template-columns: repeat(3, 315px); gap: 32px; }
-.cover-gallery { padding: 100px 80px 60px; }
-.cover-gallery > h1 { font-size: 120px; margin-bottom: 48px; }
-.cover-gallery > section { margin-block: 36px; }
-.cover-gallery h2 { margin-bottom: 24px; }
-.six-covers { display: flex; justify-content: space-between; gap: 32px; }
+.cover-gallery { padding: 88px 80px 40px; }
+.cover-gallery > h1 { font-size: 72px; margin-bottom: 32px; }
+.cover-gallery > section { margin-block: 28px; }
+.cover-gallery h2 { margin-bottom: 20px; }
+.six-covers { display: grid; grid-template-columns: repeat(6, 240px); justify-content: space-between; gap: 32px; }

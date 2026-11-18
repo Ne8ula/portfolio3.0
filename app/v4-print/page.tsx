@@ -10,9 +10,9 @@ export default async function PrintSpecimen({ searchParams }: { searchParams: Pr
     <Bail place="Six sheets — cover plates" returnTo="/v4-print" />
     <main className="cover-gallery">
       <h1 className="display">Six sheets</h1>
-      {(['screen', 'poster'] as const).map(mode => <section key={mode}>
-        <h2 className="label">{mode}</h2>
-        <div className="six-covers">{PROJECTS.map(project => <CoverPlate key={project.slug} slug={project.slug} size={240} fixed mode={mode} />)}</div>
+      {[240, 108, 96, 64].map(size => <section key={size}>
+        <h2 className="label">Screen · {size} px</h2>
+        <div className="six-covers">{PROJECTS.map(project => <CoverPlate key={project.slug} slug={project.slug} size={size} fixed />)}</div>
       </section>)}
     </main>
   </>

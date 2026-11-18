@@ -41,9 +41,11 @@
 .record-glyph { flex-shrink: 0; }
 .bail-nav { display: flex; gap: 28px; align-items: center; }
 .bail-nav a, .bail-nav button { display: flex; align-items: center; height: 24px; color: var(--ink); border: 0; padding: 0 4px; background: var(--bed); text-decoration: none; font: inherit; letter-spacing: inherit; text-transform: uppercase; }
-.bail-nav [aria-current], .bail-nav [aria-expanded='true'] { background: var(--jade); }
+.bail-nav [aria-current] { background: var(--jade); }
+.bail-nav [aria-expanded='true'] { background: var(--ink); color: var(--sheet); }
+.bail-nav [aria-expanded='true']::after { content: 'OPEN'; margin-left: 8px; padding-left: 8px; border-left: 1px dashed var(--sheet); font-size: 10px; }
 .bail-nav a:hover, .bail-nav button:hover { background: var(--ink); color: var(--sheet); }
-.contact-slip { --u: 1px; position: fixed; inset: 48px 40px auto auto; width: 320px; max-height: calc(100dvh - 64px); margin: 0; padding: 0 0 24px; overflow-y: auto; background: var(--sheet); color: var(--ink); border: 1.5px solid var(--ink); animation: slip-feed 300ms steps(12); }
+.contact-slip { --u: 1px; position: fixed; inset: 48px auto auto 50%; width: 320px; max-width: calc(100vw - 24px); max-height: calc(100dvh - 96px); margin: 0; padding: 0 0 24px; overflow-y: auto; background: var(--sheet); color: var(--ink); border: 1.5px solid var(--ink); border-top: 0; animation: slip-feed 300ms steps(12); }
 .contact-slip::backdrop { background: none; }
 .contact-slip { border-left: 0; }
 .contact-slip-content { padding: 0 18px 0 44px; }
@@ -71,5 +73,5 @@
   .bail-left > .stub { display: none; }
   .place-marker { max-width: 100%; font-size: 10px; }
   .bail-nav { gap: 12px; font-size: 12px; }
-  .contact-slip { top: 80px; right: 12px; }
+  .contact-slip { top: 80px; }
 }

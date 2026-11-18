@@ -43,7 +43,9 @@ function printedArtwork(slug: string, px: number, mode: CoverMode) {
     const i = (y * px + x) * 4
     const luminance = (data.data[i]! * .2126 + data.data[i + 1]! * .7152 + data.data[i + 2]! * .0722) / 255
     const tone = luminance > .66 ? 1 : luminance > .33 ? 2 : 3
-    const color = mode === 'poster' ? [paper, shade, ink][tone - 1]! : y % period < period * tone / 4 ? ink : paper
+    // Small DOM plates need masses, not a resampled screen; only large mid-tones carry lines.
+    const screenMid = mode === 'screen' && px >= 240 * window.devicePixelRatio && tone === 2
+    const color = screenMid ? (y % period < period / 4 ? ink : paper) : [paper, shade, ink][tone - 1]!
     data.data[i] = color[0]!
     data.data[i + 1] = color[1]!
     data.data[i + 2] = color[2]!
@@ -110,23 +112,11 @@ export function paintCover(ctx: CanvasRenderingContext2D, slug: string, px: numb
       rect(.725, .14, 1.5 / size, .86, C.jade)
       project.title.toUpperCase().split(' ').forEach((word, i) => title(word, .035, .18 + i * .25, .27, .66))
       break
-    case 2: {
-      const mask = document.createElement('canvas'); mask.width = mask.height = size
-      const m = mask.getContext('2d')!
-      m.translate(.06 * size, 1.06 * size); m.rotate(-Math.PI / 2)
-      m.font = `900 ${.51 * size}px ${sans}`; m.fontStretch = 'ultra-condensed'; m.textBaseline = 'top'; m.fillStyle = C.sheet
-      m.fillText(artTitle[0]!, 0, -.025 * size, 1.04 * size)
-      m.fillText(artTitle[1]!, -.04 * size, .44 * size, 1.12 * size)
-      m.setTransform(1, 0, 0, 1, 0, 0); m.globalCompositeOperation = 'source-in'
-      m.fillStyle = C.sheet
-      const period = mode === 'screen' ? Math.max(4, Math.round(4 * window.devicePixelRatio)) : 4
-      const lines = document.createElement('canvas'); lines.width = size; lines.height = size
-      const l = lines.getContext('2d')!; l.fillStyle = C.sheet
-      for (let y = 0; y < size; y += period) l.fillRect(0, y, size, period / 2)
-      m.drawImage(lines, 0, 0)
-      ctx.drawImage(mask, 0, 0)
+    case 2:
+      title(artTitle[0]!, .035, .2, .29, .93)
+      rect(0, .55, 1, .45, C.sheet)
+      title(artTitle[1]!, .035, .6, .4, .93, C.ink)
       break
-    }
     case 3:
       title(artTitle[0]!, .025, .13, .32, .9)
       picture(() => ctx.rect(0, .43 * size, size, .38 * size))
@@ -153,7 +143,7 @@ export function paintCover(ctx: CanvasRenderingContext2D, slug: string, px: numb
   ctx.restore()
   rect(0, 0, 1, .14, C.sheet)
   rect(0, .14 - 1.5 / size, 1, 1.5 / size, C.ink)
-  ctx.font = `500 ${size * .032}px ${mono}`; ctx.fontStretch = 'normal'; ctx.textBaseline = 'middle'; ctx.fillStyle = C.ink
+  ctx.font = `500 ${size * .032}px ${mono}`; ctx.fontStretch = 'normal'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillStyle = C.ink
   ctx.fillText(`${String(index + 1).padStart(2, '0')} ${project.title.toUpperCase()}`, size * .03, size * .07, size * .8)
   ctx.beginPath(); ctx.arc(size * .925, size * .07, size * .045, 0, Math.PI * 2); ctx.fillStyle = C.jade; ctx.fill()
   ctx.restore()

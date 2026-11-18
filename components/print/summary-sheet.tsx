@@ -11,7 +11,7 @@ export function SummarySheet({ offline = false }: { offline?: boolean }) {
     <Bail place={offline ? 'Summary sheet — 3D view offline' : 'Summary sheet'} returnTo={offline ? undefined : { href: '/', label: 'Open the desk' }} />
     <main className="document-frame summary-frame" id="main">
       <Sheet wide>
-        <div className="sheet-tabs-rail"><Tabs current={null} /></div>
+        <div className="sheet-tabs-rail"><Tabs current="" /></div>
         <section className="summary-head">
           <FormPerf label="00 Summary" />
           <div className="sheet-inset summary-head-grid">
