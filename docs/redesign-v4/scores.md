@@ -9,6 +9,7 @@ gateway route log, not from the reviewer's own statement.
 |---|---|---|---|---|---|---|---|---|---|---|
 | Baseline (current site) | `captures/baseline/` | 6 (raw 7) | 7 | 5 | 7 | 6 | 6 | 6 | **5** | H2, H3, H5 |
 | Stage 1 checkpoint (partial, no interaction) | `captures/stage1/` | 7 | 7 | 8 | — | 7 | 7 | 8 | n/a | H2 undetermined |
+| Stage 1b checkpoint (partial, V1 frame + documents round 2) | `captures/stage1b/`, `captures/stage2/` | 7 | 7 | 8 | — | 8 | 6 | 8 | n/a | H2 undetermined |
 
 ## Baseline — 2026-11-18
 
@@ -44,3 +45,13 @@ Orchestrator audit: opened c-home-1920x1080, a-yaw28-1920x1080,
 a-alt-1920x1080, a-rest-crop100, b-covers, b-project-songofmaka,
 b-listing and b-summary; the blank upper sheet, the streaked ground shadow
 and the Tencent cover legibility are visible as described.
+
+## Stage 1b checkpoint — 2026-11-18
+
+See `reviews/04-stage1b-review.md`. V1 kept. Aesthetics fell to 6 on
+closer inspection of hatching, grounding, the paper landing, dense display
+paragraphs and the unfinished summary plate; projects rose to 8.
+Orchestrator audit: opened v1-home-1920x1080, v2-home-1920x1080,
+v1-home-3840x1080, the six-project contact sheet, the cover specimen and
+the Tencent full page. The small desk under a dominant banner, the blank
+stretch before the role and the empty right half are visible as described.
