@@ -8,6 +8,7 @@ gateway route log, not from the reviewer's own statement.
 | Round | Captures | 1 Impact | 2 UI flow | 3 UI uniq. | 4 Interaction | 5 Projects | 6 Aesthetics | 7 Consistency | Min | Caps tripped |
 |---|---|---|---|---|---|---|---|---|---|---|
 | Baseline (current site) | `captures/baseline/` | 6 (raw 7) | 7 | 5 | 7 | 6 | 6 | 6 | **5** | H2, H3, H5 |
+| Stage 1 checkpoint (partial, no interaction) | `captures/stage1/` | 7 | 7 | 8 | — | 7 | 7 | 8 | n/a | H2 undetermined |
 
 ## Baseline — 2026-11-18
 
@@ -33,3 +34,13 @@ Reviewer's five most damaging defects:
 Worth keeping, per the reviewer: the crate → sleeve → disc → deck sequence,
 the cover/title continuity into the project page, the moulded translucent
 hardware character, and the semantic content structure.
+
+## Stage 1 checkpoint — 2026-11-18
+
+Partial scores from stills only; see `reviews/03-stage1-review.md`. The
+reviewer chose the turned camera over the frontal one and asked for the
+sheet/page join to be solved physically before any animation is built.
+Orchestrator audit: opened c-home-1920x1080, a-yaw28-1920x1080,
+a-alt-1920x1080, a-rest-crop100, b-covers, b-project-songofmaka,
+b-listing and b-summary; the blank upper sheet, the streaked ground shadow
+and the Tencent cover legibility are visible as described.
