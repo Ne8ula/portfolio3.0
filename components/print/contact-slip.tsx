@@ -11,18 +11,49 @@ export function ContactSlip({ onClose }: { onClose: () => void }) {
   const closing = useRef(false)
   useEffect(() => {
     const element = dialog.current
-    const sheet = document.querySelector('.print-sheet')
+    const sheet = document.querySelector<HTMLElement>('.print-sheet')
+    const frame = document.querySelector<HTMLElement>('.document-frame')
+    const savedScroll = window.scrollY
+    const savedOverflow = document.documentElement.style.overflow
+    let inset = false
     const align = () => {
       if (!element) return
-      const edge = sheet?.getBoundingClientRect().right ?? innerWidth / 2 + 160
-      element.style.left = `${Math.max(12, Math.min(edge - element.offsetWidth, innerWidth - element.offsetWidth - 12))}px`
+      const edge = sheet?.getBoundingClientRect().right ?? innerWidth / 2
+      const bail = document.querySelector('.bail')?.getBoundingClientRect().bottom ?? 48
+      const fits = edge + element.offsetWidth <= innerWidth - 12
+      element.dataset.dock = fits ? 'edge' : 'feed'
+      element.style.left = `${fits ? edge : Math.max(12, edge - element.offsetWidth)}px`
+      const tabs = sheet?.querySelector('.sheet-tabs')?.getBoundingClientRect()
+      const top = fits ? Math.max(bail, (tabs?.bottom ?? bail) + 16) : bail
+      element.style.top = `${top}px`
+      element.style.maxHeight = `${innerHeight - top - 12}px`
+      if (frame && !fits) {
+        frame.style.setProperty('--contact-reserve', `${element.offsetHeight + 24}px`)
+        if (!inset) window.scrollTo(0, 0)
+        document.documentElement.style.overflow = 'hidden'
+        inset = true
+      } else {
+        frame?.style.removeProperty('--contact-reserve')
+        document.documentElement.style.overflow = savedOverflow
+        if (inset) window.scrollTo(0, savedScroll)
+        inset = false
+      }
     }
     element?.showModal()
     align()
     const observer = new ResizeObserver(align)
     if (sheet) observer.observe(sheet)
     window.addEventListener('resize', align)
-    return () => { observer.disconnect(); window.removeEventListener('resize', align); element?.close() }
+    window.addEventListener('scroll', align, { passive: true })
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', align)
+      window.removeEventListener('scroll', align)
+      frame?.style.removeProperty('--contact-reserve')
+      document.documentElement.style.overflow = savedOverflow
+      if (inset) window.scrollTo(0, savedScroll)
+      element?.close()
+    }
   }, [])
   const tearOff = () => {
     if (closing.current) return

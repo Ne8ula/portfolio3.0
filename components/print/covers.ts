@@ -33,8 +33,13 @@ function printedArtwork(slug: string, px: number, mode: CoverMode) {
   canvas.width = canvas.height = px
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
   if (!ctx) return null
-  const scale = Math.max(px / image.width, px / image.height)
-  ctx.drawImage(image, (px - image.width * scale) / 2, (px - image.height * scale) / 2, image.width * scale, image.height * scale)
+  const dungeon = slug === 'procgendungeon', horror = slug === 'chuyuhong'
+  const source = dungeon ? [3, 25, 334, 116] : [0, 0, image.width, image.height]
+  const frame = dungeon ? [.035, .17, .93, .45] : horror ? [.58, .14, .42, .86] : [0, 0, 1, 1]
+  const [sx, sy, sw, sh] = source as [number, number, number, number]
+  const [fx, fy, fw, fh] = frame as [number, number, number, number]
+  const scale = Math.max(fw * px / sw, fh * px / sh)
+  ctx.drawImage(image, sx, sy, sw, sh, fx * px + (fw * px - sw * scale) * (horror ? .22 : .5), fy * px + (fh * px - sh * scale) / 2, sw * scale, sh * scale)
   const data = ctx.getImageData(0, 0, px, px)
   const rgb = (hex: string) => [1, 3, 5].map(start => Number.parseInt(hex.slice(start, start + 2), 16))
   const paper = rgb(C.sheet), ink = rgb(C.ink), shade = rgb(C.shade)
@@ -42,7 +47,7 @@ function printedArtwork(slug: string, px: number, mode: CoverMode) {
   for (let y = 0; y < px; y++) for (let x = 0; x < px; x++) {
     const i = (y * px + x) * 4
     const luminance = (data.data[i]! * .2126 + data.data[i + 1]! * .7152 + data.data[i + 2]! * .0722) / 255
-    const tone = luminance > .66 ? 1 : luminance > .33 ? 2 : 3
+    const tone = luminance > (horror ? .2 : .66) ? 1 : luminance > (horror ? .07 : .33) ? 2 : 3
     // Small DOM plates need masses, not a resampled screen; only large mid-tones carry lines.
     const screenMid = mode === 'screen' && px >= 240 * window.devicePixelRatio && tone === 2
     const color = screenMid ? (y % period < period / 4 ? ink : paper) : [paper, shade, ink][tone - 1]!
@@ -108,9 +113,9 @@ export function paintCover(ctx: CanvasRenderingContext2D, slug: string, px: numb
       title(artTitle[1]!, .035, .78, .22, .93)
       break
     case 1:
-      picture(() => ctx.rect(.74 * size, .14 * size, .26 * size, .86 * size))
-      rect(.725, .14, 1.5 / size, .86, C.jade)
-      project.title.toUpperCase().split(' ').forEach((word, i) => title(word, .035, .18 + i * .25, .27, .66))
+      picture(() => ctx.rect(.58 * size, .14 * size, .42 * size, .86 * size))
+      rect(.575, .14, 1.5 / size, .86, C.jade)
+      project.title.toUpperCase().split(' ').forEach((word, i) => title(word, .035, .18 + i * .25, .27, .51))
       break
     case 2:
       title(artTitle[0]!, .035, .2, .29, .93)
@@ -130,10 +135,9 @@ export function paintCover(ctx: CanvasRenderingContext2D, slug: string, px: numb
       break
     case 5: {
       const tile = .21, gap = .03
-      for (let row = 0; row < 4; row++) for (let column = 0; column < 4; column++) {
-        if ([2, 7, 12, 13].includes(row * 4 + column + 1)) continue
-        const x = .035 + column * (tile + gap), y = .17 + row * .125
-        picture(() => ctx.rect(x * size, y * size, tile * size, .095 * size))
+      for (let row = 0; row < 2; row++) for (let column = 0; column < 4; column++) {
+        const x = .035 + column * (tile + gap), y = .17 + row * (tile + gap)
+        picture(() => ctx.rect(x * size, y * size, tile * size, tile * size))
       }
       title(artTitle[0]!, .035, .66, .17, .93)
       title(artTitle[1]!, .035, .825, .17, .93)

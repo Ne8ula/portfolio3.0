@@ -3,7 +3,7 @@ const path = require('node:path')
 const fs = require('node:fs')
 const assert = require('node:assert/strict')
 const root = path.resolve(__dirname, '../../..')
-const out = path.join(root, 'docs/redesign-v4/captures/stage2')
+const out = path.join(root, 'docs/redesign-v4/captures/stage3')
 const slugs = ['songofmaka', 'chuyuhong', 'tencentgames', 'nyuwelcome', 'shanghainoir', 'procgendungeon']
 fs.mkdirSync(out, { recursive: true })
 
@@ -17,10 +17,16 @@ async function main() {
   page.on('pageerror', error => errors.push(error.message))
   const visit = async route => {
     const response = await page.goto(`http://localhost:3000${route}`, { waitUntil: 'networkidle', timeout: 120000 })
-    assert.equal(response.status(), 200, `Route failed: ${route}`)
+    assert.equal(response.status(), route === '/no-such-sheet' ? 404 : 200, `Route failed: ${route}`)
     await page.evaluate(() => document.fonts.ready)
     await page.waitForFunction(() => [...document.querySelectorAll('.cover-plate canvas')].every(canvas => canvas.dataset.painted === 'true'))
-    await page.waitForFunction(() => !document.querySelector('.route-reveal.is-printing'))
+    await page.waitForFunction(() => !document.querySelector('.print-sheet > .route-reveal.is-printing'))
+    if (route === '/summary') {
+      const plate = await page.locator('.summary-plate img').evaluate(img => ({ width: img.getBoundingClientRect().width, native: img.naturalWidth, height: img.naturalHeight, declared: Number(img.getAttribute('height')) }))
+      assert.equal(plate.width, 400, 'Plate display width must stay native at every viewport')
+      assert.equal(plate.native, 400)
+      assert.equal(plate.height, plate.declared, 'Plate intrinsic dimensions must match the current crop')
+    }
   }
   const capture = async (name, options = {}) => page.screenshot({ path: path.join(out, `b-${name}.jpg`), type: 'jpeg', quality: 80, style: 'nextjs-portal { display: none !important; }', ...options })
   const checkHead = async slug => {
@@ -98,16 +104,26 @@ async function main() {
     await page.locator('.bail-nav [aria-haspopup="dialog"]').click()
     await page.getByRole('dialog').waitFor()
     await page.evaluate(() => Promise.all(document.querySelector('dialog').getAnimations().map(animation => animation.finished)))
-    const location = await page.evaluate(() => ({
-      currents: document.querySelectorAll('.bail-nav [aria-current]').length,
-      right: document.querySelector('.contact-slip').getBoundingClientRect().right,
-      edge: document.querySelector('.print-sheet').getBoundingClientRect().right,
-      currentColor: getComputedStyle(document.querySelector('.bail-nav [aria-current]')).backgroundColor,
-      openColor: getComputedStyle(document.querySelector('.bail-nav [aria-expanded="true"]')).backgroundColor,
-    }))
-    assert.equal(location.currents, 1)
-    assert(Math.abs(location.right - location.edge) < 1, 'Slip must feed over the sheet edge')
-    assert.notEqual(location.currentColor, location.openColor)
+    const location = await page.evaluate(() => {
+      const slip = document.querySelector('.contact-slip'), rect = slip.getBoundingClientRect()
+      const overlaps = []
+      const walker = document.createTreeWalker(document.querySelector('main'), NodeFilter.SHOW_TEXT)
+      while (walker.nextNode()) {
+        const node = walker.currentNode
+        if (!node.textContent.trim() || node.parentElement.closest('script, style')) continue
+        const range = document.createRange(); range.selectNodeContents(node)
+        for (const text of range.getClientRects()) {
+          if (text.width && text.height && text.left < rect.right && text.right > rect.left && text.top < rect.bottom && text.bottom > rect.top) overlaps.push(node.textContent.trim())
+        }
+      }
+      return { dock: slip.dataset.dock, left: rect.left, right: rect.right, bottom: rect.bottom,
+        edge: document.querySelector('.print-sheet').getBoundingClientRect().right,
+        viewport: [innerWidth, innerHeight], overlaps }
+    })
+    console.log('CONTACT', JSON.stringify(location))
+    assert.deepEqual(location.overlaps, [], 'Contact must not obscure host text')
+    assert(location.right <= location.viewport[0] && location.bottom <= location.viewport[1], 'Contact must fit')
+    if (location.dock === 'edge') assert(Math.abs(location.left - location.edge) < 1, 'Contact must extend the paper edge')
   }
   await visit('/v4-print')
   const rendering = await page.evaluate(() => {
@@ -181,13 +197,16 @@ async function main() {
     await audit()
     const text = await page.locator('.project-sheet').textContent()
     const project = canonical.projects.find(project => project.slug === slug)
-    for (const key of ['title', 'category', 'date', 'tagline', 'summary', 'role']) assert(text.includes(project[key]), `${slug} canonical ${key}`)
+    for (const key of ['title', 'category', 'date', 'tagline', 'summary', 'role', 'problem', 'team']) if (project[key]) assert(text.includes(project[key]), `${slug} canonical ${key}`)
+    for (const key of ['contributions', 'outcomes', 'tools', 'skills', 'constraints']) for (const value of project[key] ?? []) assert(text.includes(value), `${slug} canonical ${key}`)
     if (slug === 'tencentgames') {
       await checkEdges()
       assert.equal(await page.locator('.artwork-aperture').count(), 0)
     }
     await capture(`project-${slug}-1920x1080`)
     await capture(`project-${slug}-1920x1080-full`, { fullPage: true })
+    await page.evaluate(() => scrollTo(0, innerHeight * 1.5))
+    await capture(`project-${slug}-1920x1080-scrolled`)
     if (slug === 'tencentgames') {
       await page.evaluate(() => scrollTo(0, document.querySelector('#form-03-contributions').getBoundingClientRect().top + scrollY - 180))
       await capture('crop-forms', { clip: { x: 575, y: 150, width: 400, height: 300 } })
@@ -203,27 +222,37 @@ async function main() {
     }
   }
   const sharp = require('sharp')
-  const tiles = await Promise.all(slugs.map(async (slug, index) => ({
-    input: await sharp(path.join(out, `b-project-${slug}-1920x1080.jpg`)).resize(640, 360).toBuffer(),
-    left: (index % 3) * 640, top: Math.floor(index / 3) * 360,
-  })))
-  await sharp({ create: { width: 1920, height: 720, channels: 3, background: '#E9E5D6' } }).composite(tiles).jpeg({ quality: 80 }).toFile(path.join(out, 'b-contact-sheet-projects.jpg'))
+  for (const suffix of ['', '-scrolled']) {
+    const tiles = await Promise.all(slugs.map(async (slug, index) => ({
+      input: await sharp(path.join(out, `b-project-${slug}-1920x1080${suffix}.jpg`)).resize(640, 360).toBuffer(),
+      left: (index % 3) * 640, top: Math.floor(index / 3) * 360,
+    })))
+    await sharp({ create: { width: 1920, height: 720, channels: 3, background: '#E9E5D6' } }).composite(tiles).jpeg({ quality: 80 }).toFile(path.join(out, `b-contact-sheet-${suffix ? 'scrolled' : 'projects'}.jpg`))
+  }
   await visit('/projects')
   assert.equal(await page.locator('.listing-row').count(), 6)
   const last = await page.locator('.listing-row').last().boundingBox()
   assert(last.y + last.height <= 1080, 'Six projects must fit the first screen')
   await audit()
   assert.equal(await page.locator('.sheet-tab[aria-current]').count(), 0)
+  await page.keyboard.press('Tab')
+  const focusedRow = page.locator('.listing-row').first()
+  await focusedRow.focus()
+  assert(await focusedRow.evaluate(el => el.matches(':focus-visible')))
+  assert.equal(await focusedRow.locator('.listing-number').evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(14, 159, 110)')
+  await focusedRow.evaluate(el => el.blur())
   await capture('listing-1920x1080')
+  await openContact()
+  await capture('contact-listing-1920x1080')
   await visit('/about')
   await audit()
   assert.equal(await page.locator('.sheet-tab[aria-current]').count(), 0)
-  const aboutText = await page.locator('.about-entry').evaluateAll(entries => entries.map(entry => entry.querySelector('.about-opening').textContent + entry.querySelector('.about-detail').textContent))
-  assert.deepEqual(aboutText, canonical.profile.about.slice(1), 'About pulls must retain every original character')
+  const aboutText = await page.locator('.about-prose').allTextContents()
+  assert.deepEqual(aboutText, canonical.profile.about.slice(1), 'About must retain every original character')
   await capture('about-1920x1080')
   await capture('about-1920x1080-full', { fullPage: true })
   await openContact()
-  await capture('contact-1920x1080')
+  await capture('contact-about-1920x1080')
   await page.keyboard.press('Escape')
   await page.getByRole('dialog').waitFor({ state: 'detached' })
   await expect(page.getByRole('link', { name: 'Contact', exact: true })).toBeFocused()
@@ -264,9 +293,28 @@ async function main() {
   for (const route of ['/projects', '/summary', '/about']) {
     await visit(route)
     await audit()
+    if (route === '/summary') {
+      await capture('summary-1280x720')
+      await page.evaluate(() => scrollTo(0, 200))
+    }
     await openContact()
     await capture(`contact-${route.slice(1)}-1280x720`)
+    if (route === '/summary') {
+      assert.equal(await page.evaluate(() => scrollY), 0, 'Inset slip must feed above the document')
+      await page.keyboard.press('Escape')
+      await page.getByRole('dialog').waitFor({ state: 'detached' })
+      await expect(page.getByRole('link', { name: 'Contact', exact: true })).toBeFocused()
+      assert.equal(await page.evaluate(() => scrollY), 200, 'Closing must restore the reading position')
+      assert.equal(await page.evaluate(() => document.documentElement.style.overflow), '')
+    }
   }
+  await page.setViewportSize({ width: 1920, height: 1080 })
+  await visit('/v4-print?states=1')
+  await capture('specimen-states-1920x1080')
+  assert.equal(await page.locator('.state-print .route-reveal').evaluate(el => getComputedStyle(el, '::after').animationPlayState), 'paused')
+  await visit('/no-such-sheet')
+  await capture('notfound-1920x1080')
+  await audit()
   const noJs = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 1920, height: 1080 } })
   const plain = await noJs.newPage()
   await plain.goto('http://localhost:3000/projects/tencentgames', { waitUntil: 'networkidle' })

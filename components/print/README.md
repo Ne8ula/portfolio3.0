@@ -98,7 +98,10 @@ come from the catalogue/profile; these components do not own their copy.
   rows. Use one variant at a time; compact sizing takes precedence if both.
 - `SummarySheet({ offline?: boolean })` — `offline=false`. Complete wide
   sheet, bail, tabs and listing. Offline suppresses OPEN THE DESK and changes
-  the bail label. The static plate is currently a labelled placeholder.
+  the bail label. The native 400px desk plate has an 800px `srcSet` alternative.
+  Regenerate both PNGs with `node docs/redesign-v4/spikes/make-plate.cjs` against
+  the existing localhost:3000 server. The script crops, never resizes, the live
+  v1 harness render; the continuous sheet ends at the lower crop edge.
 - `DocumentFrame({ children: ReactNode, place: string, current?: string | null,
   wide?: boolean, returnTo?: BailProps['returnTo'] })` — `current=''` (no tab),
   `wide=false`, `returnTo='/'`. Document bail, sheet, sticky tabs and route
@@ -123,16 +126,21 @@ stage-owned insets should be `44u`, without subtracting a border width.
   nav gaps compress at earlier bail breakpoints. At <=560px, heads and data
   columns stack, listing covers hide and content uses a 36px inset. These are
   document reflows, not independent changes to the 3D scene.
-- Page summaries carry their cover's circle, slit, type-only split, horizontal
-  band, diagonal or tile mask. The single full-colour aperture contains that
-  image and the canonical summary; its 378u minimum grows rather than clipping
-  long text. Tencent has no image or picture aperture. Page forms use pulled
-  problems, numbered contribution rows, outcome ledgers and specification tables.
+- Page forms carry the cover geometry through `data-project` selectors in
+  `project-forms.css`: circular ordinals/paired ledgers, right-hand slit registers,
+  equal type splits, full-width bands, stepped diagonal margins and tiled cells.
+  `data-form` identifies each form. Long prose stays in body/lead type. Tencent
+  still has no image. Other projects retain one full-colour aperture each;
+  ProcGen's is a continuous crop of the existing editor viewport, not fragments.
+- Chu Yu Hong's cover slit is widened to 42% and its dark artwork uses adjusted
+  luminance thresholds. ProcGen's cover uses eight square tiles in two rows,
+  with a common scene crop; neither changes the catalogue or source artwork.
 - At height <=850px, document listing rows grow with their fixed-size text;
   the 1920×1080 listing and summary geometry is unchanged.
-- Contact's right edge follows the main sheet's measured right edge on resize,
-  feeding down over the sheet from under the bail. CONTACT OPEN uses ink, while
-  the underlying page alone keeps the jade current state.
+- Contact extends the main sheet's right edge into the bed below the tabs.
+  When that margin cannot fit 320px, the document reserves vertical paper for
+  the slip; it returns to its previous scroll position on closing. CONTACT OPEN
+  uses ink, while the underlying page alone keeps the jade current state.
 - Contact's 300ms/12-step entrance is a **clipped reveal**, rather than moving
   its top edge over the fixed bail. The 120ms tear-off translates 40px right;
   the fixed 320px slip uses u=1. Reduced motion skips both.
@@ -140,5 +148,8 @@ stage-owned insets should be `44u`, without subtracting a border width.
   size) before its ink fill, preserving legibility where it meets the artwork.
 
 `/v4-print` shows the static furniture/covers; `?covers=1` shows the cover
-contact sheet; `?tabs=1` is the interactive Tabs/Stub fixture. The B capture
-script checks these APIs, document heads, edge geometry, contact focus and SSR.
+contact sheet; `?tabs=1` is the interactive Tabs/Stub fixture; `?states=1` shows
+focus previews, a disabled stub, the error-sheet link and a paused midpoint of
+route print-in. Focus previews are simultaneous specimens, not three active DOM
+focus targets. The B capture script checks these APIs, all canonical text,
+document heads, edge geometry, contact non-overlap/focus and SSR.

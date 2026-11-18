@@ -22,9 +22,10 @@ export function SummarySheet({ offline = false }: { offline?: boolean }) {
               <p className="data summary-capabilities">{PROFILE.capabilities.join(' · ')}</p>
               <ContactLinks />
             </div>
-            <div className="summary-plate-wrap">
-              <Keyline className="summary-plate-placeholder"><span className="label">Plate — the desk</span></Keyline>
-            </div>
+            <figure className="summary-plate-wrap">
+              <Keyline className="summary-plate"><img src="/v4/plate-desk-400.png" srcSet="/v4/plate-desk-400.png 1x, /v4/plate-desk-800.png 2x" width="400" height="296" alt="The record desk, crate, turntable and jade lamp, with its printed sheet falling to the floor." /></Keyline>
+              <figcaption className="label">Plate — the desk</figcaption>
+            </figure>
           </div>
           <p className="label sheet-inset summary-cue">Scroll for the six sheets</p>
         </section>

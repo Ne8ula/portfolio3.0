@@ -1,0 +1,103 @@
+/* The cover's geometry becomes the evidence's reading order, never extra copy. */
+[data-project] .project-form:not([data-form='01']) { padding-block: calc(12 * var(--u)); }
+[data-project] .form-rows.numbered { border-top: 1.5px solid var(--ink); }
+
+/* Circle: paired entries revolve around their numbered apertures. */
+[data-project='songofmaka'] .problem-pull { margin-inline: calc(64 * var(--u)); text-align: center; border: 0; padding-inline: 0; }
+[data-project='songofmaka'] .form-rows.numbered { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: calc(24 * var(--u)); }
+[data-project='songofmaka'] .form-rows.numbered li { grid-template-columns: calc(56 * var(--u)) minmax(0, 1fr); padding: calc(24 * var(--u)) 0; min-height: calc(136 * var(--u)); background: var(--sheet); align-items: start; }
+[data-project='songofmaka'] .form-rows.numbered .row-number { align-self: start; justify-content: center; width: calc(56 * var(--u)); height: calc(56 * var(--u)); font-size: calc(40 * var(--u)); clip-path: circle(50%); background: var(--ink); color: var(--sheet); border: 0; }
+[data-project='songofmaka'] .outcome-ledger { display: grid; grid-template-columns: 1fr 1fr; gap: 0 calc(24 * var(--u)); }
+[data-project='songofmaka'] .outcome-ledger > div { display: block; padding-block: calc(12 * var(--u)); }
+[data-project='songofmaka'] .outcome-ledger dt { display: flex; align-items: center; justify-content: center; width: max(64px, calc(72 * var(--u))); height: max(64px, calc(72 * var(--u))); margin: 0 auto calc(8 * var(--u)); padding: 0; clip-path: circle(50%); background: var(--ink); color: var(--sheet); }
+[data-project='songofmaka'] .outcome-ledger dd { border: 0; text-align: center; background: var(--sheet); padding: calc(8 * var(--u)); }
+[data-project='songofmaka'] .specification { border: 0; gap: calc(24 * var(--u)); }
+[data-project='songofmaka'] .specification > div + div { border-left: 0; }
+[data-project='songofmaka'] .specification h3 { text-align: center; border-top: 1.5px solid var(--ink); }
+[data-project='songofmaka'] .specification li { text-align: center; }
+[data-project='songofmaka'] .margin-notes { margin-inline: calc(64 * var(--u)); }
+
+/* Slit: a narrow right-hand register, separated from the reading column. */
+[data-project='chuyuhong'] .project-form:not([data-form='01']) .form-content { margin-left: calc(76 * var(--u)); }
+[data-project='chuyuhong'] .problem-pull { padding-left: 0; padding-right: calc(40 * var(--u)); border-left: 0; border-right: 1.5px solid var(--jade); }
+[data-project='chuyuhong'] .form-rows.numbered { border-top: 0; border-right: 1.5px solid var(--jade); }
+[data-project='chuyuhong'] .form-rows.numbered li { grid-template-columns: minmax(0, 1fr) calc(64 * var(--u)); min-height: calc(100 * var(--u)); background: var(--sheet); padding-left: 0; }
+[data-project='chuyuhong'] .form-rows.numbered .row-number { grid-column: 2; grid-row: 1; justify-content: flex-end; border: 0; border-left: 1px dashed var(--rule); }
+[data-project='chuyuhong'] .form-rows.numbered li > span:last-child { grid-row: 1; grid-column: 1; }
+[data-project='chuyuhong'] .outcome-ledger > div, [data-project='chuyuhong'] .margin-notes > div { grid-template-columns: minmax(0, 1fr) calc(64 * var(--u)); }
+[data-project='chuyuhong'] .outcome-ledger dt, [data-project='chuyuhong'] .margin-notes dt { grid-column: 2; grid-row: 1; writing-mode: vertical-rl; padding: calc(16 * var(--u)); border-left: 1px dashed var(--rule); }
+[data-project='chuyuhong'] .outcome-ledger dd, [data-project='chuyuhong'] .margin-notes dd { grid-column: 1; grid-row: 1; border-left: 0; padding-left: 0; background: var(--sheet); }
+[data-project='chuyuhong'] .specification { grid-template-columns: 1fr; border-right: 1.5px solid var(--jade); }
+[data-project='chuyuhong'] .specification > div { display: grid; grid-template-columns: minmax(0, 1fr) calc(64 * var(--u)); }
+[data-project='chuyuhong'] .specification > div + div { border-left: 0; border-top: 1.5px solid var(--ink); }
+[data-project='chuyuhong'] .specification h3 { grid-column: 2; grid-row: 1; writing-mode: vertical-rl; border: 0; border-left: 1px dashed var(--rule); }
+[data-project='chuyuhong'] .specification .form-rows { grid-column: 1; grid-row: 1; }
+[data-project='chuyuhong'] .margin-notes { margin-left: 0; border-right: 1.5px solid var(--jade); }
+
+/* Type split: half a form for the numeral, half for the evidence. */
+[data-project='tencentgames'] .problem-pull { margin-left: 50%; padding-left: calc(24 * var(--u)); }
+[data-project='tencentgames'] .form-rows.numbered li { grid-template-columns: 1fr 1fr; gap: 0; padding: 0; min-height: calc(164 * var(--u)); background: var(--sheet); border-bottom: 1.5px solid var(--ink); }
+[data-project='tencentgames'] .form-rows.numbered .row-number { font-size: calc(112 * var(--u)); padding: calc(24 * var(--u)); border: 0; background: var(--ink); color: var(--sheet); }
+[data-project='tencentgames'] .form-rows.numbered li:nth-child(even) .row-number { background: var(--sheet); color: var(--ink); }
+[data-project='tencentgames'] .form-rows.numbered li > span:last-child { padding: calc(24 * var(--u)); border-left: 1px solid var(--ink); }
+[data-project='tencentgames'] .outcome-ledger > div { grid-template-columns: 1fr 1fr; }
+[data-project='tencentgames'] .outcome-ledger dd { border-left: 1px solid var(--ink); padding: calc(24 * var(--u)); }
+[data-project='tencentgames'] .outcome-ledger dt { padding: calc(24 * var(--u)); }
+[data-project='tencentgames'] .specification h3 { background: var(--ink); color: var(--sheet); }
+[data-project='tencentgames'] .margin-notes { margin-left: 50%; }
+[data-project='tencentgames'] .margin-notes > div { display: block; }
+[data-project='tencentgames'] .margin-notes dd { border-left: 0; padding-left: 0; }
+
+/* Band: full-width horizontal registers, with the ordinal at their far end. */
+[data-project='nyuwelcome'] .problem-pull { border-inline: 0; border-block: 1.5px solid var(--ink); padding: calc(24 * var(--u)); }
+[data-project='nyuwelcome'] .form-rows.numbered li { grid-template-columns: minmax(0, 1fr) calc(120 * var(--u)); min-height: calc(96 * var(--u)); padding: 0; gap: calc(24 * var(--u)); border-bottom: 1.5px solid var(--ink); }
+[data-project='nyuwelcome'] .form-rows.numbered .row-number { grid-column: 2; grid-row: 1; border: 0; border-left: 1px solid var(--ink); justify-content: center; font-size: calc(64 * var(--u)); }
+[data-project='nyuwelcome'] .form-rows.numbered li > span:last-child { grid-column: 1; grid-row: 1; padding: calc(16 * var(--u)); }
+[data-project='nyuwelcome'] .outcome-ledger > div { grid-template-columns: 1fr; border-bottom: 1.5px solid var(--ink); }
+[data-project='nyuwelcome'] .outcome-ledger dt { padding: calc(8 * var(--u)) calc(16 * var(--u)); border-bottom: 1px dashed var(--rule); }
+[data-project='nyuwelcome'] .outcome-ledger dd { border: 0; }
+[data-project='nyuwelcome'] .specification { grid-template-columns: 1fr; }
+[data-project='nyuwelcome'] .specification > div { display: grid; grid-template-columns: 25% 75%; }
+[data-project='nyuwelcome'] .specification > div + div { border-left: 0; border-top: 1.5px solid var(--ink); }
+[data-project='nyuwelcome'] .specification h3 { border: 0; border-right: 1px solid var(--ink); }
+[data-project='nyuwelcome'] .specification .form-rows { display: grid; grid-template-columns: 1fr 1fr; }
+
+/* Diagonal: the evidence steps from the left margin to the right. */
+[data-project='shanghainoir'] .project-form:not([data-form='01']) .form-perf h2 { left: auto; right: calc(37 * var(--u)); }
+[data-project='shanghainoir'] .problem-pull { margin-right: 16%; border: 0; border-top: 1.5px solid var(--ink); padding-left: 0; }
+[data-project='shanghainoir'] .form-rows.numbered { border: 0; }
+[data-project='shanghainoir'] .form-rows.numbered li { width: 68%; display: block; margin-bottom: calc(24 * var(--u)); padding: calc(24 * var(--u)) 0; border-top: 1.5px solid var(--ink); background: var(--sheet); }
+[data-project='shanghainoir'] .form-rows.numbered li:nth-child(2) { margin-left: 16%; }
+[data-project='shanghainoir'] .form-rows.numbered li:nth-child(3) { margin-left: 32%; }
+[data-project='shanghainoir'] .form-rows.numbered .row-number { justify-content: flex-end; border: 0; margin-bottom: calc(20 * var(--u)); font-size: calc(64 * var(--u)); }
+[data-project='shanghainoir'] .outcome-ledger { margin-left: 32%; }
+[data-project='shanghainoir'] .outcome-ledger > div { display: block; }
+[data-project='shanghainoir'] .outcome-ledger dd { border: 0; padding-left: 0; background: var(--sheet); }
+[data-project='shanghainoir'] .specification { display: block; border: 0; }
+[data-project='shanghainoir'] .specification > div { width: 68%; border: 0; border-top: 1.5px solid var(--ink); }
+[data-project='shanghainoir'] .specification > div + div { margin-left: 32%; margin-top: calc(24 * var(--u)); }
+
+/* Tile grid: discrete numbered cells, then an aligned two-column inventory. */
+[data-project='procgendungeon'] .problem-pull { margin-right: 25%; border: 0; padding: calc(24 * var(--u)) 0; }
+[data-project='procgendungeon'] .form-rows.numbered { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(16 * var(--u)); border: 0; }
+[data-project='procgendungeon'] .form-rows.numbered li { display: flex; flex-direction: column; align-items: stretch; gap: calc(24 * var(--u)); min-height: calc(180 * var(--u)); padding: calc(20 * var(--u)); border: 1px solid var(--ink); background: var(--sheet); }
+[data-project='procgendungeon'] .form-rows.numbered .row-number { font-size: calc(64 * var(--u)); border: 0; border-bottom: 1px dashed var(--rule); padding-bottom: calc(16 * var(--u)); }
+[data-project='procgendungeon'] .outcome-ledger { width: calc(50% - 8 * var(--u)); border: 1px solid var(--ink); }
+[data-project='procgendungeon'] .outcome-ledger > div { display: block; border: 0; }
+[data-project='procgendungeon'] .outcome-ledger dt { padding: calc(20 * var(--u)); border-bottom: 1px dashed var(--rule); }
+[data-project='procgendungeon'] .outcome-ledger dd { background: var(--sheet); border: 0; padding: calc(20 * var(--u)); }
+[data-project='procgendungeon'] .specification { gap: calc(16 * var(--u)); border: 0; }
+[data-project='procgendungeon'] .specification > div { border: 1px solid var(--ink); }
+[data-project='procgendungeon'] .specification h3 { padding: calc(20 * var(--u)); border-bottom: 1px dashed var(--rule); }
+[data-project='procgendungeon'] .specification li { padding: calc(16 * var(--u)) calc(20 * var(--u)); background: var(--sheet); }
+
+@media (max-width: 560px) {
+  [data-project] .project-form:not([data-form='01']) .form-content { margin-left: 0; }
+  [data-project] .problem-pull { margin-inline: 0; }
+  [data-project='songofmaka'] .form-rows.numbered, [data-project='songofmaka'] .outcome-ledger { grid-template-columns: 1fr; }
+  [data-project='tencentgames'] .form-rows.numbered li { grid-template-columns: 28% 72%; }
+  [data-project='tencentgames'] .form-rows.numbered .row-number { font-size: 48px; padding: 12px; }
+  [data-project='tencentgames'] .margin-notes { margin-left: 0; }
+  [data-project='procgendungeon'] .form-rows.numbered { grid-template-columns: 1fr; }
+  [data-project='procgendungeon'] .outcome-ledger { width: 100%; }
+}

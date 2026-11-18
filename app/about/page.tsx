@@ -12,14 +12,12 @@ export default function AboutPage() {
       <p className="lead">{about[0]}</p>
     </header>
     <p className="project-cue label sheet-inset">Scroll to read</p>
-    <ProjectForm label="01 About"><div className="about-register">{about.slice(1).map((paragraph, index) => {
-      const stop = paragraph.indexOf(index === 1 ? ', ' : '. ') + 1
-      return <p className="about-entry" key={paragraph}>
+    <ProjectForm label="01 About"><div className="about-register">{about.slice(1).map((paragraph, index) =>
+      <p className="about-entry" key={paragraph}>
         <span className="about-entry-number label" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
-        <span className="about-opening display">{paragraph.slice(0, stop)}</span>
-        <span className="about-detail">{paragraph.slice(stop)}</span>
+        <span className="about-prose">{paragraph}</span>
       </p>
-    })}</div></ProjectForm>
+    )}</div></ProjectForm>
     <ProjectForm label="02 Capabilities"><div className="about-capabilities"><FormRows values={PROFILE.capabilities} numbered /></div></ProjectForm>
     <ProjectForm label="03 Contact"><div className="about-contact"><ContactLinks /></div></ProjectForm>
     <FormPerf label="End of sheet" />

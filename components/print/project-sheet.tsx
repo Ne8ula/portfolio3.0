@@ -9,7 +9,7 @@ export function ProjectSheet({ project, mode }: { project: Project; mode: 'lip' 
   const previous = PROJECTS[(index + PROJECTS.length - 1) % PROJECTS.length]!
   const next = PROJECTS[(index + 1) % PROJECTS.length]!
   const firstLink = project.links[0]
-  return <article className={`project-sheet project-sheet-${mode}`}>
+  return <article className={`project-sheet project-sheet-${mode}`} data-project={mode === 'page' ? project.slug : undefined}>
     <header className="project-head sheet-inset">
       <CoverPlate slug={project.slug} size={240} />
       <div className="project-head-copy">
@@ -27,7 +27,7 @@ export function ProjectSheet({ project, mode }: { project: Project; mode: 'lip' 
     {mode === 'page' && <>
       <p className="project-cue label sheet-inset">Scroll to read</p>
       <ProjectForm label="01 Summary"><ProjectImpression project={project} /></ProjectForm>
-      <ProjectForm label="02 Problem"><p className="problem-pull display">{project.problem}</p></ProjectForm>
+      <ProjectForm label="02 Problem"><p className="problem-pull lead">{project.problem}</p></ProjectForm>
       <ProjectForm label="03 Contributions"><FormRows values={project.contributions} numbered /></ProjectForm>
       <ProjectForm label="04 Outcomes"><dl className="outcome-ledger">
         {project.outcomes.map(outcome => <div key={outcome}><dt className="label">Outcome</dt><dd>{outcome}</dd></div>)}
@@ -59,12 +59,6 @@ function ProjectImpression({ project }: { project: Project }) {
     <p className="impression-summary">{project.summary}</p>
   </div>
   return <Keyline className={`artwork-aperture project-impression impression-${project.slug}`}>
-    {project.slug === 'procgendungeon' && <svg className="impression-mask" aria-hidden="true" width="0" height="0">
-      <defs><clipPath id="dungeon-tiles" clipPathUnits="objectBoundingBox">
-        {Array.from({ length: 16 }, (_, i) => [1, 6, 11, 12].includes(i) ? null :
-          <rect key={i} x={(i % 4) * .25} y={Math.floor(i / 4) * .25} width=".22" height=".22" />)}
-      </clipPath></defs>
-    </svg>}
     <div className="impression-image">
       <img src={project.cover.src} alt={project.cover.alt} width="672" height="378" />
     </div>
@@ -77,7 +71,7 @@ function ProjectImpression({ project }: { project: Project }) {
 
 export function ProjectForm({ label, children }: { label: string; children: ReactNode }) {
   const id = `form-${label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`
-  return <section className="project-form" aria-labelledby={id}>
+  return <section className="project-form" data-form={label.slice(0, 2)} aria-labelledby={id}>
     <FormPerf label={label} id={id} />
     <div className="sheet-inset form-content">{children}</div>
   </section>

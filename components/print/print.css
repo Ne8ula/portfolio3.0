@@ -56,7 +56,8 @@
 .contact-links { display: flex; flex-wrap: wrap; gap: 12px; }
 @keyframes slip-feed { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0); } }
 .document-frame { padding-top: 48px; padding-bottom: calc(40 * var(--u)); }
-.document-frame > .print-sheet { padding-bottom: calc(28 * var(--u)); }
+.document-frame > .print-sheet { padding-top: var(--contact-reserve, 0px); padding-bottom: calc(28 * var(--u)); }
+.contact-slip[data-dock='edge'] { border-top: 1.5px solid var(--ink); }
 .route-reveal { pointer-events: none; position: absolute; inset: 0; z-index: 7; overflow: hidden; }
 .route-reveal.is-printing::after { content: ''; position: absolute; inset: 0; background: var(--sheet); border-top: 4px solid var(--jade); animation: route-print 400ms steps(24) forwards; }
 @keyframes route-print { to { transform: translateY(100%); } }
