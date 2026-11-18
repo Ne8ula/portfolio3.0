@@ -35,7 +35,7 @@
 .listing-head .label { font-size: 12px; }
 .listing-table { list-style: none; margin: 0; padding: 0; }
 .listing-table > li:nth-child(odd) { background: var(--row); }
-.listing-row { display: grid; grid-template-columns: calc(108 * var(--u)) calc(40 * var(--u)) minmax(0, 1fr); gap: calc(20 * var(--u)); height: calc(132 * var(--u)); align-items: center; padding-inline: calc(42.5 * var(--u)); border-top: 1px solid var(--rule); color: var(--ink); text-decoration: none; }
+.listing-row { display: grid; grid-template-columns: calc(108 * var(--u)) calc(40 * var(--u)) minmax(0, 1fr); gap: calc(20 * var(--u)); height: calc(132 * var(--u)); align-items: center; padding-inline: calc(44 * var(--u)); border-top: 1px solid var(--rule); color: var(--ink); text-decoration: none; }
 .listing-number { align-self: stretch; display: flex; align-items: center; justify-content: center; border-inline: 1px dashed var(--rule); }
 .listing-row:hover .listing-number { background: var(--jade); }
 .listing-copy { min-width: 0; }

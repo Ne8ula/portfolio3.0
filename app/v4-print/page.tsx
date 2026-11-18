@@ -1,9 +1,11 @@
 import { PROJECTS } from '@/lib/projects/catalog'
 import { Bail, Sheet, Tabs, FormPerf, Stub, Keyline, CoverPlate } from '@/components/print'
+import { TabsSpecimen } from './tabs-specimen'
 import './specimen.css'
 
-export default async function PrintSpecimen({ searchParams }: { searchParams: Promise<{ covers?: string }> }) {
-  const { covers } = await searchParams
+export default async function PrintSpecimen({ searchParams }: { searchParams: Promise<{ covers?: string; tabs?: string }> }) {
+  const { covers, tabs } = await searchParams
+  if (tabs) return <TabsSpecimen />
   if (covers) return <>
     <Bail place="Six sheets — cover plates" returnTo="/v4-print" />
     <main className="cover-gallery">

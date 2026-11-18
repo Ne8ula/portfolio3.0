@@ -1,21 +1,132 @@
 # Print exports
 
-Imports use `@/components/print` or the lowercase module filename.
+Imports use `@/components/print` or the lowercase module filename. Public facts
+come from the catalogue/profile; these components do not own their copy.
 
-- `paintCover(ctx: CanvasRenderingContext2D, slug: string, px: number, mode: 'screen' | 'poster'): void` — exact backing-store pixels, no CSS resizing. Call `await prepareCovers()` before making scene textures. This loads the canonical artwork and waits for the document fonts. The painter is synchronous after preparation; an unknown slug throws.
-- `prepareCovers(): Promise<void>` — browser-only, cached artwork/font preparation. If an image cannot load it rejects; DOM keeps its real-text fallback.
-- `CoverPlate({ slug: string, size: number, mode?: 'screen' | 'poster', fixed?: boolean })` — size is in u by default; `fixed` uses CSS px (specimen). Defaults to screen. Paints at measured device pixels.
-- `ProjectSheet({ project: Project, mode: 'lip' | 'page' })` — lip renders only the shared 336u head, without sheet edges. Page renders head and all forms, without outer sheet/bail/tabs. Wrap either in `Sheet` as appropriate. Head links are normal anchors; stage may intercept OPEN THE SHEET.
-- `ListingTable({ compact?: boolean, summary?: boolean })` — six canonical-order linked rows; default 108u covers/132u rows; compact 64u covers; summary 96u covers/112u rows.
-- `SummarySheet({ offline?: boolean })` — full wide sheet plus bail/tabs. Offline suppresses OPEN THE DESK and changes the bail label.
-- `Bail({ place: string, returnTo?: string | { href: string; label: string; onClick?: MouseEventHandler<HTMLAnchorElement> }, desk?: boolean })` — literal place marker text; string returnTo uses BACK TO THE DESK. `desk` hides name/role for S0. Owns its contact slip.
-- `Tabs({ current?: string | number | null, onPick?: (index: number | null) => void })` — slug or zero-based record index; null is DESK. With onPick, buttons send null for desk and 0–5 for records; otherwise real route links.
-- `Sheet({ children, wide?: boolean, className?: string, ...HTMLAttributes<HTMLDivElement> })` — edge/hole/perforation construction, no margins or tabs supplied implicitly.
-- `Stub({ children, href?, onClick?, disabled?, icon?: 'arrow' | 'back' | 'cross', className?, ... })` — anchor when href exists, otherwise button; native respective element attributes accepted.
-- `FormPerf({ label: string, id?: string })` — semantic h2 on a notched perforation.
-- `Keyline({ children, className?, ...HTMLAttributes<HTMLDivElement> })` — picture border and four external corner ticks.
-- `ContactLinks()` — canonical profile contact stubs, safe on server or client.
-- `ContactSlip({ onClose: () => void })` — mounted by Bail; dialog with focus return handled by Bail.
-- `DocumentFrame({ children, place: string, current?: string | null, wide?: boolean, returnTo?: string | { href: string; label: string } })` — document bail, sheet, sticky tabs, progressive route reveal.
+## Cover painter
 
-CSS: --u = min(100vh / 1080, 100vw / 1500), nine palette tokens and --font-sans/--font-mono. `Sheet` has no top border: the stage owns the fold rule. Document frame begins below the 48px bail. No global viewport lock or responsive providers.
+- `CoverMode = 'screen' | 'poster'` — exported type. Screen uses the horizontal
+  line screen; poster uses flat artwork levels for moving scene textures.
+- `prepareCovers(): Promise<void>` — browser-only, cached artwork/font
+  preparation. Waits for `document.fonts.ready` and the canonical images. An
+  image failure rejects; `CoverPlate` keeps its real-text fallback.
+- `paintCover(ctx: CanvasRenderingContext2D, slug: string, px: number,
+  mode: CoverMode): void` — synchronous after `await prepareCovers()`. `px` is
+  the destination backing-store size, rounded to integer pixels. Unknown slugs,
+  non-finite sizes and sizes below 1 throw. Does not import three.js.
+- `CoverPlate({ slug: string, size: number, mode?: CoverMode, fixed?: boolean })`
+  — `mode='screen'`, `fixed=false`. `size` is in u; `fixed` uses CSS px. Paints at
+  measured device pixels after fonts/artwork load, and repaints on resize. Canvas
+  has the catalogue alt text; SSR has the ground/spine text. Unknown slug: null.
+
+## Paper and furniture
+
+- `Sheet({ children: ReactNode, wide?: boolean, className?: string,
+  ...HTMLAttributes<HTMLDivElement> })` — `wide=false`, `className=''`.
+  Centred 760u sheet (1120u when wide), holes, cut edges and tear perforations.
+  No vertical margins, top border, inset, tabs or bail are supplied implicitly.
+  Cut edges are painted 1.5px strips, not layout borders: outer-edge coordinates
+  stay independent of device-pixel border rounding. Both hole centres are 14u
+  in; both 1px tear-line centres are 28u in. `.sheet-inset` starts at 44u.
+  `.sheet-tabs-rail` starts at the sheet's outer right edge.
+- `FormPerf({ label: string, id?: string })` — semantic h2 on a notched
+  horizontal perforation; `id` belongs to the h2.
+- `Keyline({ children?, className?: string, ...HTMLAttributes<HTMLDivElement> })`
+  — `className=''`; picture outline and four external 10u corner ticks, all
+  authored at 1.5px stroke. Native attributes apply to the enclosing div.
+- `Stub({ children: ReactNode, href?, onClick?, disabled?, plain?,
+  icon?: 'arrow' | 'back' | 'cross', className?, ... })` — `icon='arrow'`,
+  `plain=false`, `className=''`. Anchor with required string `href`, otherwise
+  button (`type='button'` by default); accepts the respective native element
+  attributes/events. `disabled` uses native button disabling or anchor
+  `aria-disabled`, tab exclusion and pointer exclusion. `plain` removes only
+  the two notches for margin callouts; it retains the dashed side, SVG icon,
+  colours and interaction. The prop is not forwarded to DOM.
+
+## Navigation and contact
+
+- `BailProps` — exported prop type for `Bail` below.
+- `Bail({ place: string, returnTo?: string | { href: string; label: string;
+  onClick?: MouseEventHandler<HTMLAnchorElement> }, desk?: boolean })` —
+  `desk=false`; literal place marker, profile identity, nav and owned contact
+  slip. `desk` hides the name/role for S0. Omitted `returnTo` hides the return
+  stub; string means BACK TO THE DESK; object supplies its label and optional
+  click interception. Record glyph follows scroll except under reduced motion.
+- `TabsProps` — exported prop type for `Tabs` below.
+- `Tabs({ current?: string | number | null, onPick?: (index: number | null) =>
+  void, hrefFor?: (index: number | null) => string, onHover?: (index: number |
+  null) => void, highlighted?: number | null })`:
+  - `current=null`: DESK; otherwise catalogue slug or zero-based record index
+    0–5. Sets jade current fill and `aria-current='page'`.
+  - Always seven real anchors in `nav[aria-label='Sheets']`. Default hrefs are
+    `/` for DESK and `/projects/<slug>` for the records.
+  - `hrefFor` overrides each href; receives null for DESK, otherwise 0–5.
+  - `onPick` intercepts an unmodified primary click (including keyboard Enter)
+    and receives that same index/null. Modified clicks retain native link
+    behaviour. Without `onPick`, navigation is entirely native.
+  - `onHover` receives 0–5 on pointer enter/focus, null on pointer leave/blur
+    or entry/focus on DESK. It does not change selection.
+  - `highlighted=null` means no scene highlight. Index 0–5 applies ink fill
+    and sheet text, independently of current/ARIA selection; hover, focus and
+    scene highlight visually override jade until cleared.
+  - Stage integration: pass `hrefFor={i => i === null ? '/' :
+    \`/?record=${PROJECTS[i].slug}\`}`, `onPick`, `onHover`, and the scene's
+    highlighted index. Remove any parent link interception when using onPick.
+- `ContactLinks()` — no props; canonical profile link and résumé stubs, usable
+  on server or client. Does not include the separate email data row.
+- `ContactSlip({ onClose: () => void })` — required close callback. Native
+  modal; Escape and TEAR OFF share the tear animation (instant under reduced
+  motion). Closes the native dialog **before** calling `onClose`, allowing
+  Bail to remove it and return focus to CONTACT with `preventScroll`.
+
+## Documents
+
+- `ProjectSheet({ project: Project, mode: 'lip' | 'page' })` — both required.
+  Lip renders only the shared 336u head; page renders head and all forms.
+  Neither includes the outer sheet, bail or tabs. Wrap in `Sheet` as needed.
+  Head links are real anchors; stage may intercept OPEN THE SHEET.
+- `ProjectForm({ label: string, children: ReactNode })` — labelled section,
+  `FormPerf` and inset content; derives a `form-...` h2 ID from the label.
+- `FormRows({ values: readonly string[], numbered?: boolean, data?: boolean })`
+  — both flags false by default. Alternating ordered-list rows; `numbered`
+  shows two-digit row numbers, `data` uses mono data typography.
+- `ListingTable({ compact?: boolean, summary?: boolean })` — both false by
+  default, six canonical-order linked rows. Default: 108u covers/132u rows;
+  compact: 64u covers/auto rows with 132u minimum; summary: 96u covers/112u
+  rows. Use one variant at a time; compact sizing takes precedence if both.
+- `SummarySheet({ offline?: boolean })` — `offline=false`. Complete wide
+  sheet, bail, tabs and listing. Offline suppresses OPEN THE DESK and changes
+  the bail label. The static plate is currently a labelled placeholder.
+- `DocumentFrame({ children: ReactNode, place: string, current?: string | null,
+  wide?: boolean, returnTo?: BailProps['returnTo'] })` — `current=null`,
+  `wide=false`, `returnTo='/'`. Document bail, sheet, sticky tabs and route
+  reveal. Unlike Bail's optional return, omission here means BACK TO THE DESK.
+- `RouteReveal()` — no props; direct import from `./route-reveal` only (not the
+  barrel). Nonessential 400ms print overlay; key/pointer input completes it;
+  reduced motion skips it. SSR content stays visible without JavaScript.
+
+## CSS and spec adaptations
+
+`--u = min(100vh / 1080, 100vw / 1500)`, nine palette tokens and
+`--font-sans`/`--font-mono` come from the root. Stage owns fold J. No global
+viewport lock or responsive providers. Because Sheet has no layout border,
+stage-owned insets should be `44u`, without subtracting a border width.
+
+- Tabs keep a **212 CSS px minimum width** below u=1 so fixed-size labels fit;
+  height remains at least 22px. At u>=1 they use 212u by 26u.
+- At height <=850px with width >=901px, project heads use 12u top padding,
+  zero copy gap and 1.25 lead line-height to retain the 336u head.
+- At width <=900px, documents use u=1, fluid sheets, wrapping inline tabs,
+  an 80px two-row bail and reflowed heads/listings; profile role/identity and
+  nav gaps compress at earlier bail breakpoints. At <=560px, heads and data
+  columns stack, listing covers hide and content uses a 36px inset. These are
+  document reflows, not independent changes to the 3D scene.
+- Contact's 300ms/12-step entrance is a **clipped reveal**, rather than moving
+  its top edge over the fixed bail. The 120ms tear-off translates 40px right;
+  the fixed 320px slip uses u=1. Reduced motion skips both.
+- Song of Maka's title has a sheet-colour knock-out stroke (2.4% of the cover
+  size) before its ink fill, preserving legibility where it meets the artwork.
+
+`/v4-print` shows the static furniture/covers; `?covers=1` shows the cover
+contact sheet; `?tabs=1` is the interactive Tabs/Stub fixture. The B capture
+script checks these APIs, document heads, edge geometry, contact focus and SSR.

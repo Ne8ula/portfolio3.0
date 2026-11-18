@@ -17,8 +17,12 @@ export function ContactSlip({ onClose }: { onClose: () => void }) {
   const tearOff = () => {
     if (closing.current) return
     closing.current = true
-    if (!dialog.current || matchMedia('(prefers-reduced-motion: reduce)').matches) { onClose(); return }
-    void dialog.current.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(40px)' }], { duration: 120, easing: 'steps(4, end)', fill: 'forwards' }).finished.then(onClose, onClose)
+    const finish = () => {
+      dialog.current?.close()
+      onClose()
+    }
+    if (!dialog.current || matchMedia('(prefers-reduced-motion: reduce)').matches) { finish(); return }
+    void dialog.current.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(40px)' }], { duration: 120, easing: 'steps(4, end)', fill: 'forwards' }).finished.then(finish, finish)
   }
   return <dialog ref={dialog} className="contact-slip" aria-labelledby="contact-title" onCancel={event => { event.preventDefault(); tearOff() }}>
     <span className="sheet-edge sheet-edge-left" aria-hidden="true" />
