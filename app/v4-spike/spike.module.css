@@ -1,0 +1,86 @@
+/* Redesign v4 treatment spike: the green-bar sheet. Throwaway. */
+
+.sheet {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  color: #13251e;
+  background-color: #f3f0e4;
+  background-image: repeating-linear-gradient(to bottom, #dcebdd 0 48px, transparent 48px 96px);
+}
+
+.ruler {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 10px;
+  /* major tick every 10 columns (full height), minor tick every 12px column */
+  background-image:
+    repeating-linear-gradient(to right, #13251e 0 1px, transparent 1px 120px),
+    repeating-linear-gradient(to right, #13251e 0 1px, transparent 1px 12px);
+  background-size:
+    100% 10px,
+    100% 3px;
+  background-repeat: no-repeat;
+}
+
+.ruler span {
+  position: absolute;
+  top: 2px;
+  font: 8px/8px 'Courier New', monospace;
+}
+
+.strip {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 44px;
+  background-image: radial-gradient(
+    circle at 22px 24px,
+    rgba(19, 37, 30, 0.16) 0 7px,
+    rgba(19, 37, 30, 0.5) 7px 8px,
+    transparent 8.5px
+  );
+  background-size: 44px 48px;
+}
+
+.stripLeft {
+  left: 0;
+  border-right: 1px dashed rgba(19, 37, 30, 0.35);
+}
+
+.stripRight {
+  right: 0;
+  border-left: 1px dashed rgba(19, 37, 30, 0.35);
+}
+
+.plate {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.plate canvas {
+  display: block;
+}
+
+.header {
+  position: absolute;
+  top: 34px;
+  left: 64px;
+}
+
+.name {
+  margin: 0;
+  font: 900 132px/0.86 'Arial Black', 'Arial Bold', Impact, sans-serif;
+  letter-spacing: -0.03em;
+  text-transform: uppercase;
+}
+
+.role {
+  margin: 14px 0 0 6px;
+  font: 14px/1 'Courier New', monospace;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
