@@ -1,8 +1,8 @@
-// Redesign v4 — FEED TABLE shared contract (direction.md §14).
-// Owner: Engineer C. FROZEN after build stage 1: report a needed change, do not edit.
-// Stage 1b (frame recomposition) added, without changing anything that existed:
-// FeedVariant, Anchors.plate, FeedSceneOptions.variant / .printed, and the
-// optional second argument of FeedScene.resize.
+// Redesign v4 — FEED TABLE shared contract (direction.md §14, amended by
+// direction-amendment-01.md §A8). Owner: Engineer C.
+// Stage 3 (amendment A8): the stage owns the tape. Removed `feed`, `printIn`, the
+// `paintCover` option and `FeedVariant`; added `setFan`, `setHighlight`, `setLamp`,
+// `reprint`, `carriage`, `Anchors.rows` and the `lamp` / `crate` / `sleeveTop-N` objects.
 // No runtime code and no imports: types only, safe to import from scene, print and app.
 
 /** URL-derived stage state (§7). `record` is an index in catalogue order (0–5), or null. */
@@ -19,52 +19,72 @@ export type SceneEvent =
 /**
  * Projected geometry, CSS px relative to the canvas element's top-left corner.
  * `foldY` is fold line J; `sheetLeft`/`sheetRight` are the 3D sheet's edges at J.
- * `objects` is keyed by scene object name ('crate', 'deck', 'lamp', 'sleeve-0'…).
  */
 export type Anchors = {
   foldY: number;
   sheetLeft: number;
   sheetRight: number;
+  /**
+   * Keyed by scene object name: 'crate', 'deck', 'lamp' (centre of the shade and chain),
+   * 'sleeve-0'…'sleeve-5', and 'sleeveTop-0'…'sleeveTop-5' (the middle of each sleeve's
+   * top edge at its current height, index in catalogue order). For 'lamp', 'crate' and
+   * 'deck' the scene also gives the projected box as two points, '<name>Min' (left, top)
+   * and '<name>Max' (right, bottom), which size the stage's DOM buttons.
+   */
   objects: Record<string, { x: number; y: number }>;
   /** Bounding box of the desk and what stands on it (not the sheet, not the shadow). */
   plate?: { left: number; top: number; right: number; bottom: number };
+  /**
+   * The tape grid in whole 24u rows: `H` = the head panel on the straight fall (14),
+   * `F` = the blank floor run from the landing perforation to J (4, or 5).
+   * `printed` is `760u × (H + F)` rows.
+   */
+  rows: { H: number; F: number };
 };
 
 /**
- * Main-frame variant (stage 1b). 'v1': the name is printed on the hanging 3D sheet and
- * the sheet lands on the floor. 'v2': a short sheet; the name is DOM text on the lip.
+ * The print library's cover painter (§11). No longer a scene option: the stage paints covers
+ * into `printed`, and the scene imports the painter itself for the crate's sleeves.
  */
-export type FeedVariant = 'v1' | 'v2';
-
-/** §11: one canvas-2D painter for all six covers (B exports it, A consumes it). */
 export type PaintCover = (
   ctx: CanvasRenderingContext2D,
   slug: string,
   px: number,
   mode: 'screen' | 'poster',
-) => void;
+) => void
 
 export type FeedSceneOptions = {
-  paintCover: PaintCover;
+  /**
+   * The `760u × (H + F)` rows canvas the stage paints (ink on --sheet): the part of the
+   * tape that is on the 3D sheet right now, head at the top, floor rows below it. The
+   * scene never touches the DOM or the fonts; it only uploads this canvas.
+   */
+  printed: HTMLCanvasElement;
   onEvent: (event: SceneEvent) => void;
   reducedMotion: boolean;
-  /** Default 'v1'. */
-  variant?: FeedVariant;
-  /**
-   * What the machine has just printed, painted by the stage (ink on --sheet, cropped to
-   * the block; the scene never touches the DOM or the fonts). 'v1' sets it on the fall.
-   */
-  printed?: HTMLCanvasElement | null;
 };
 
 /** Handle returned by A's `createFeedScene`. The scene never reads the URL or touches DOM outside its canvas. */
 export type FeedScene = {
+  /** Record on the platter, arm, platter speed (§A3 objects). The tape is not the scene's business. */
   setState(state: FeedState, options?: { instant?: boolean }): void;
   setHover(target: SceneTarget, index?: number): void;
-  /** Advance the sheet by `steps` feed steps (§8). */
-  feed(steps: number): void;
-  /** Entry print (§9). */
-  printIn(): void;
+  /** §A2: raise (true) or lower (false) the fan of sleeves in the crate. */
+  setFan(on: boolean): void;
+  /** §A2: lift one sleeve (catalogue index) to the highlight height and print it jade; null clears. */
+  setHighlight(index: number | null): void;
+  /** §A7: print (true) or drop (false) the light plate. */
+  setLamp(on: boolean): void;
+  /** Re-upload `options.printed` after the stage has repainted it. */
+  reprint(): void;
+  /**
+   * The stage's stepper calls this once per feed step, in the same frame as `reprint()`.
+   * `step` counts 1…D within one feed (1…H for the entry name). The scene places the
+   * carriage for that step: one crossing of the bridge per four steps, alternating.
+   * `carriage(0)` parks it at the right end (the stage calls it after the last step and
+   * on skip).
+   */
+  carriage(step: number): void;
   /**
    * `sheetWidthPx` is the DOM lip's width in CSS px (760u); the scene fits its sheet to it.
    * `sheetLeftPx` is the lip's left edge relative to the canvas; omitted, the sheet is centred.

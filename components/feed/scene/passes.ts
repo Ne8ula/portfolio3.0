@@ -52,6 +52,8 @@ export function createPasses(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
     uRes: { value: new THREE.Vector2() },
     uPeriod: { value: 4 },
     uPx: { value: 1 },
+    uLamp: { value: 1 },
+    uHot: { value: new THREE.Vector4(-1, -1, -1, -1) },
   })
   const quad = new THREE.Mesh(tri, printMat)
   quad.frustumCulled = false
@@ -69,8 +71,11 @@ export function createPasses(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
   /**
    * W, H: drawing buffer in device px; dpr: device px per CSS px. `bake` redoes the shadow map, the cast-shadow
    * mask and the floor shadow; pass false when only non-casting, unshadowed things changed (the sheet's marks).
+   * `rect` (device px, origin bottom-left) limits an unbaked frame to that part of the plate: the turning
+   * platter re-prints its own box, not the whole edge search.
    */
-  const render = (W: number, H: number, dpr: number, bake: boolean) => {
+  const render = (W: number, H: number, dpr: number, bake: boolean, rect?: { x: number; y: number; w: number; h: number } | null) => {
+    const part = !bake && rect ? rect : null
     if (bake) {
       rtLit.setSize(W, H)
       rtGround.setSize(W * SS, H * SS)
@@ -91,6 +96,10 @@ export function createPasses(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
       renderer.render(scene, camera)
     }
     rtAux.setSize(W * SS, H * SS)
+    rtAux.scissorTest = !!part
+    if (part) rtAux.scissor.set(part.x * SS, part.y * SS, part.w * SS, part.h * SS)
+    renderer.setScissorTest(!!part)
+    if (part) renderer.setScissor(part.x, part.y, part.w, part.h)
 
     // 3. aux: normals, depth, part ids, flat colour and ink family
     camera.layers.set(0)
@@ -104,6 +113,16 @@ export function createPasses(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
     u.uPeriod.value = Math.max(2, Math.round(4 * dpr)) // ~4 CSS px in whole device rows
     u.uPx.value = dpr
     fullscreen(printMat, null)
+    renderer.setScissorTest(false)
+  }
+
+  /** §A7: the light plate. Off: no cast-shadow tint anywhere and the light patch prints the top. */
+  const setLamp = (on: boolean) => {
+    printMat.uniforms.uLamp.value = on ? 1 : 0
+  }
+  /** Part-id ranges whose outline prints jade; [-1, -1] for none. */
+  const setHot = (hover: [number, number], highlight: [number, number]) => {
+    printMat.uniforms.uHot.value.set(hover[0], hover[1], highlight[0], highlight[1])
   }
 
   const dispose = () => {
@@ -113,5 +132,5 @@ export function createPasses(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
     ground.geometry.dispose()
   }
 
-  return { render, dispose }
+  return { render, setLamp, setHot, dispose }
 }

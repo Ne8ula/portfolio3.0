@@ -1,6 +1,23 @@
-/* FEED TABLE stage shell (direction.md §2). Everything in the stage is in u
-   (B's --u); label type is fixed px. Tokens and faces are B's globals. */
+/* FEED TABLE stage (direction.md §2, amendment 01). Everything in the stage is in u
+   (B's --u); label type is fixed px. Tokens and faces are B's globals.
+   --fold-y, --sheet-right, --cue-*, --lamp-*, --plate-*, --rows-* come from the scene's
+   anchors; every one has the frame's design value as its fallback, so the server-rendered
+   page is composed before any script runs. */
 .root {
+  /* one tape row; the feed step and the sprocket-hole pitch */
+  --rw: calc(24 * var(--u));
+  --rows-h: 14;
+  --rows-f: 4;
+  --fold: var(--fold-y, calc(838 * var(--u)));
+  --head-top: calc(var(--fold) - (var(--rows-h) + var(--rows-f)) * var(--rw));
+  /* whole pixels (even width, whole left edge): the 3D sheet above J and the DOM sheet below it
+     are rasterised on the same pixel columns */
+  --sheet-w: round(calc(760 * var(--u)), 2px);
+  --sheet-x: round(down, calc((100% - var(--sheet-w)) / 2), 1px);
+  /* the plate box: the scene's bbox; the fallbacks are its values in this frame, so nothing moves when it reports */
+  --box-x0: var(--plate-x0, calc(50% - 676 * var(--u)));
+  --box-x1: var(--plate-x1, calc(50% + 305 * var(--u)));
+  --box-top: calc(96 * var(--u));
   position: relative;
   display: flow-root;
   min-height: 100vh;
@@ -13,7 +30,7 @@
   position: fixed;
   left: 40px;
   top: 8px;
-  z-index: 30;
+  z-index: 60;
   padding: 8px 14px;
   background: var(--sheet);
   color: var(--ink);
@@ -25,57 +42,6 @@
 .skip:focus-visible {
   transform: none;
 }
-
-/* §8 rule 4: the plate is absolute in the stage and scrolls rigidly with the document. */
-.plate {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 100%;
-  height: calc(1080 * var(--u));
-  overflow: hidden;
-}
-.canvas {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
-/* The DOM sheet hangs from join J: the scene reports it as --fold-y; until then, the frame's design value. */
-.main {
-  padding-top: var(--fold-y, calc(834 * var(--u)));
-}
-.root[data-feed-variant='v2'] .main {
-  padding-top: var(--fold-y, calc(526 * var(--u)));
-}
-/* B's Sheet is 760u, centred. On the stage it sits on whole pixels (even width, whole left edge), so
-   the 3D sheet above J and the DOM sheet below it are rasterised on the same pixel columns. No rule
-   is drawn at J: the paper is continuous. */
-.root .sheet {
-  width: round(calc(760 * var(--u)), 2px);
-  margin-left: round(down, calc((100% - round(calc(760 * var(--u)), 2px)) / 2), 1px);
-  margin-right: auto;
-}
-
-.lip {
-  position: relative;
-  box-sizing: border-box;
-  /* v1: what is left of the frame under J (1080u - 834u) */
-  min-height: calc(246 * var(--u));
-  padding: calc(26 * var(--u)) calc(44 * var(--u)) calc(8 * var(--u));
-}
-.root[data-feed-variant='v2'] .lip {
-  /* the tab stack: 24u + seven tabs */
-  min-height: calc(236 * var(--u));
-  padding-top: calc(40 * var(--u));
-}
-/* S2: B's project head (336u) brings its own inset. */
-.root .lip[data-feed-lip='project'] {
-  height: calc(336 * var(--u));
-  min-height: 0;
-  padding: 0;
-  overflow: hidden;
-}
 .srOnly {
   position: absolute;
   width: 1px;
@@ -84,52 +50,314 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
-.name {
-  /* face from B's global .display; size and fit are the stage's */
-  width: max-content;
-  /* 150.28 is the measured fit of PROFILE.name to 648u in Archivo wdth 62 / 900; the stage re-fits after fonts load */
-  font-size: calc(var(--name-k, 150.28) * var(--u));
+
+/* -- the plate: A's canvas. Absolute in the stage, so it scrolls rigidly with the document.
+   Not shown until the stage has started printing it (data-print). */
+.plate {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: calc(1080 * var(--u));
+  overflow: hidden;
+  visibility: hidden;
+}
+.root[data-print] .plate {
+  visibility: visible;
+}
+.canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.root[data-hot] .canvas {
+  cursor: var(--tear-cursor);
+}
+
+/* -- entry (§A5). One variable, --print-y, is the head line: the canvas is printed above it,
+   the flat sheet is still there below it. */
+.root[data-print='in'] .plate {
+  clip-path: inset(0 0 calc(100% - var(--print-y, var(--box-top))) 0);
+}
+.root[data-print='in'] .flat {
+  clip-path: inset(max(0px, calc(var(--print-y, var(--box-top)) - var(--head-top))) 0 0 0);
+}
+/* live: the scene has drawn the same panel; the twin stays in the tree, clipped to nothing */
+.root[data-print='live'] .flat {
+  clip-path: inset(100% 0 0 0);
+}
+.ticks,
+.headLine {
+  position: absolute;
+  left: var(--box-x0);
+  width: calc(var(--box-x1) - var(--box-x0));
+  pointer-events: none;
+}
+.ticks {
+  top: var(--box-top);
+  height: calc(var(--fold) - var(--box-top));
+}
+.headLine {
+  z-index: 4;
+  /* as wide as what it prints: the plate box and the sheet */
+  left: min(var(--box-x0), var(--sheet-x));
+  width: calc(max(var(--box-x1), var(--sheet-x) + var(--sheet-w)) - min(var(--box-x0), var(--sheet-x)));
+  top: calc(var(--print-y, var(--box-top)) - 2px);
+  height: 4px;
+  background: var(--jade);
+}
+/* the carriage steps along the parked line while the scene loads: 16u at a time */
+.headLine::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: calc(16 * var(--u));
+  height: 4px;
+  background: var(--ink);
+  animation: carriage 2.4s steps(24, jump-none) infinite alternate;
+}
+@keyframes carriage {
+  to {
+    left: calc(100% - 16 * var(--u));
+  }
+}
+.root[data-print='in'] .headLine::after {
+  animation: none;
+  left: calc(100% - 16 * var(--u));
+}
+.root[data-print='live'] .ticks,
+.root[data-print='live'] .headLine,
+.root[data-feed-lost] .ticks,
+.root[data-feed-lost] .headLine {
+  display: none;
+}
+
+/* -- the flat sheet top: the head panel's twin and the blank floor rows above J (§A1) */
+.flat {
+  position: absolute;
+  z-index: 1;
+  left: var(--sheet-x);
+  top: var(--head-top);
+  width: var(--sheet-w);
+  height: calc((var(--rows-h) + var(--rows-f)) * var(--rw));
+  background: var(--sheet);
+}
+.panel {
+  position: relative;
+  height: calc(var(--rows-h) * var(--rw));
+  border-bottom: 1px dashed var(--rule);
+}
+/* the painter's face exactly: wdth by font-stretch (canvas has no variation settings) */
+.twinName,
+.twinTitle {
+  position: absolute;
+  font-variation-settings: 'wght' 900;
+  font-stretch: 62.5%;
   white-space: nowrap;
   color: var(--ink);
 }
-.role {
-  /* 14u per §2, floored at the 12 px label size so it stays legible at 1280x720. */
-  font-size: max(12px, calc(14 * var(--u)));
+.twinName {
+  left: calc(44 * var(--u));
+  top: 50%;
+  transform: translateY(-50%);
+  /* 139.15 is the measured fit of PROFILE.name to 600u; the stage re-fits after fonts load */
+  font-size: calc(var(--name-k, 139.15) * var(--u));
+}
+.twinCover {
+  position: absolute;
+  left: calc(44 * var(--u));
+  top: calc(36 * var(--u));
+}
+.twinNumber {
+  position: absolute;
+  left: calc(332 * var(--u));
+  top: calc(36 * var(--u));
+  font-size: calc(20 * var(--u));
   line-height: 1;
 }
-.name + .role {
-  margin-top: calc(16 * var(--u));
+.twinTitle {
+  left: calc(332 * var(--u));
+  top: calc(76 * var(--u));
+  font-size: calc(var(--k, 96) * var(--u));
 }
-.summary {
-  max-width: 68ch;
-  margin-top: calc(18 * var(--u));
+.twinTitle span {
+  display: block;
 }
 
-/* Margin callout (§10): a 4 px ink dot on the crate, a 1 px ink leader running exactly horizontally
-   to the bed on its left, a stub without notches. The box runs from the stage's left edge to the dot;
-   --cue-x / --cue-y come from the scene's anchors (the defaults are the v1 frame's values). */
-.callout {
+/* -- the DOM sheet hangs from join J. No rule is drawn at J: the paper is continuous. */
+.main {
+  padding-top: var(--fold);
+}
+.root .sheet {
+  width: var(--sheet-w);
+  margin-left: var(--sheet-x);
+  margin-right: auto;
+}
+/* tabs on the lip's right cut edge, first tab at J + 8u (§A6) */
+.root .sheet :global(.sheet-tabs-rail) {
+  top: calc(8 * var(--u));
+  height: calc(100% - 8 * var(--u));
+}
+/* a lip under 200 px tall: 20 px tabs, 1 px gaps, 11 px type */
+@media (max-height: 899px), (max-width: 1249px) {
+  /* whole pixels, so seven tabs end 10 px above a 720 px viewport's bottom */
+  .root .sheet :global(.sheet-tabs-rail) {
+    top: round(down, calc(8 * var(--u)), 1px);
+  }
+  .root .sheet :global(.sheet-tabs) {
+    gap: 1px;
+  }
+  .root .sheet :global(.sheet-tab) {
+    height: 20px;
+    font-size: 11px;
+  }
+}
+
+/* J clips the column: during a feed its upper rows are still on the 3D side of the join */
+.clip {
+  overflow: clip;
+}
+/* lip rows L0-L7 on the row grid; L8 is the first form's perforation */
+.lip {
+  display: grid;
+  grid-template-rows: repeat(8, var(--rw));
+  align-items: center;
+  height: calc(8 * var(--rw));
+  padding-inline: calc(44 * var(--u));
+}
+.rowLabel {
+  grid-row: 1;
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+}
+.rowData {
+  grid-row: 2;
+  line-height: 1;
+  white-space: nowrap;
+}
+.rowData :global(.label),
+.rowLink :global(.label) {
+  margin-right: 10px;
+  font-size: 12px;
+}
+.rowLead {
+  grid-row: 2 / span 6;
+  align-self: start;
+  line-height: var(--rw);
+}
+.rowTagline {
+  grid-row: 3 / span 2;
+}
+.rowActions {
+  grid-row: 6 / span 2;
+  display: flex;
+  align-items: center;
+  gap: calc(28 * var(--u));
+  min-width: 0;
+}
+.rowLink {
+  line-height: 1;
+  white-space: nowrap;
+}
+.rowLink a {
+  color: var(--ink);
+}
+
+/* what continues down the sheet. The project page's own 336u head is not shown on the
+   stage: its facts are the head panel and the lip rows above. */
+.rest :global(.project-head),
+.rest :global(.project-cue) {
+  display: none;
+}
+/* L8: the first form perforation sits in the middle of its row, its label inside the row */
+.rest > :global(.project-form:first-child > .form-perf),
+.rest > :global(.project-sheet) > :global(.project-form[data-form='01'] > .form-perf) {
+  margin-block: calc(12 * var(--u)) calc(12 * var(--u) - 1px);
+}
+/* during a feed only L8 and L9 of the arriving page are on the tape; the forms follow */
+.rest[data-feeding] {
+  height: calc(2 * var(--rw));
+  overflow: hidden;
+}
+/* ...and its pictures are not printed until it has arrived: the 3D tape carries L9's type and
+   rules only, so the DOM row must not show more than the tape did across J */
+.rest[data-feeding] :global(img),
+.rest[data-feeding] :global(canvas) {
+  visibility: hidden !important;
+}
+.slack {
+  height: var(--rw);
+}
+.oldHead {
+  display: block;
+  width: 100%;
+  height: calc((var(--rows-h) + var(--rows-f)) * var(--rw));
+}
+
+/* -- margin callouts (§10): a 4 px ink dot on the object, a 1 px ink leader running exactly
+   horizontally, a stub without notches. One at a time. */
+.callout,
+.lampTag {
   position: absolute;
-  left: 0;
   top: 0;
   z-index: 3;
   box-sizing: border-box;
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  width: var(--cue-x, calc(50% - 600 * var(--u)));
   height: 0;
-  padding-left: 16px;
-  transform: translateY(var(--cue-y, calc(250 * var(--u))));
   pointer-events: none;
+  visibility: hidden;
 }
-.root[data-feed-variant='v2'] .callout {
-  width: var(--cue-x, calc(50% - 570 * var(--u)));
-  transform: translateY(var(--cue-y, calc(210 * var(--u))));
+/* the state cue: left of the crate, from the stage's left edge to the dot (§A2) */
+.callout {
+  left: 0;
+  justify-content: flex-end;
+  width: var(--cue-x, calc(50% - 560 * var(--u)));
+  padding-left: 16px;
+  transform: translateY(var(--cue-y, calc(300 * var(--u))));
+}
+/* drawn at the end of the entry, in 120 ms */
+.root[data-print='live'][data-feed-entered] .callout {
+  visibility: visible;
+}
+.root[data-feed-entered] .callout .leader,
+.lamp:hover + .lampTag .leader,
+.lamp:focus-visible + .lampTag .leader,
+.root[data-hot='lamp'] .lampTag .leader {
+  animation: draw 120ms steps(3);
+}
+.root:has(.lamp:hover, .lamp:focus-visible) .callout,
+.root[data-hot='lamp'] .callout {
+  visibility: hidden;
+}
+/* the lamp's hover tag runs right, into the empty field (§A7) */
+.lampTag {
+  left: var(--lamp-x, -9999px);
+  flex-direction: row-reverse;
+  justify-content: flex-end;
+  transform: translateY(var(--lamp-y, 0));
+}
+/* long enough for the stub to stand clear of the shade */
+.lampTag .leader {
+  flex: 0 0 auto;
+  width: calc(132 * var(--u));
+}
+.lamp:hover + .lampTag,
+.lamp:focus-visible + .lampTag,
+.root[data-hot='lamp'] .lampTag {
+  visibility: visible;
+}
+/* the leader is drawn from the object outward, in steps; nothing fades */
+@keyframes draw {
+  from {
+    min-width: 0;
+    max-width: 0;
+  }
 }
 .calloutStub {
-  flex: 0 1 auto;
-  min-width: 0;
+  flex: 0 0 auto;
   box-sizing: border-box;
   min-height: 32px;
   padding: 8px 14px;
@@ -139,9 +367,12 @@
   color: var(--ink);
   font-size: 12px;
   line-height: 1.3;
+  white-space: nowrap;
 }
+/* the leader gives way first, so the cue keeps its 16 px inset on a narrow stage */
 .leader {
-  flex: 0 0 clamp(20px, calc(56 * var(--u)), 72px);
+  flex: 0 1 clamp(20px, calc(56 * var(--u)), 72px);
+  min-width: 10px;
   height: 1px;
   background: var(--ink);
 }
@@ -149,18 +380,64 @@
   flex: 0 0 4px;
   width: 4px;
   height: 4px;
-  margin-right: -2px;
+  margin-inline: -2px;
   border-radius: 50%;
   background: var(--ink);
 }
-/* 1280x720 and shorter: the lip under J is as tall as the tab stack, so the tabs start at J itself. */
-@media (max-height: 800px) {
-  .root[data-feed-variant='v1'] .sheet :global(.sheet-tabs-rail) {
-    top: 0;
-    height: 100%;
-  }
+
+/* -- DOM alternatives over the plate: real buttons, drawn only by their focus ring */
+.crateHit,
+.lamp {
+  position: absolute;
+  z-index: 2;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+/* each object's projected box from the scene's anchors (machine.ts) */
+.crateHit {
+  left: var(--crate-l, -9999px);
+  top: var(--crate-t, 0);
+  width: var(--crate-w, 0);
+  height: var(--crate-h, 0);
+}
+.lamp {
+  left: var(--lamp-l, -9999px);
+  top: var(--lamp-t, 0);
+  width: var(--lamp-w, 0);
+  height: var(--lamp-h, 0);
+}
+.root:not([data-print='live']) .crateHit,
+.root:not([data-print='live']) .lamp {
+  display: none;
 }
 
-.foot {
-  padding-bottom: calc(60 * var(--u));
+/* -- proof plate (§A2): print furniture in the empty right field, native pixels, no skew */
+.proof {
+  position: absolute;
+  z-index: 4;
+  left: var(--sheet-right, calc(var(--sheet-x) + var(--sheet-w)));
+  top: calc(168 * var(--u));
+  display: flex;
+  flex-direction: column;
+  gap: calc(12 * var(--u));
+  width: calc(288 * var(--u));
+  color: var(--ink);
+  text-decoration: none;
+}
+.proofLabel {
+  font-size: 12px;
+  line-height: 1;
+}
+.proofTitle {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: calc(40 * var(--u));
+}
+@media (max-width: 900px) {
+  .proof {
+    display: none;
+  }
 }

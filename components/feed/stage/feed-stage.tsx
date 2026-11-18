@@ -1,199 +1,270 @@
 'use client'
 
-// FEED TABLE stage (direction.md §2, §7, §14): the home page's glue between
-// A's scene (canvas) and B's printed sheet (DOM). SSR renders the whole S0
-// sheet; the scene mounts after a WebGL probe. No three.js import here.
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+// FEED TABLE stage (direction.md §7, amendment 01 §A1–A8): the home page's state machine
+// between A's scene (canvas) and B's printed sheet (DOM). SSR renders the whole flat S0
+// page; the scene mounts after a WebGL probe. No three.js import here.
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import type { MouseEvent } from 'react'
 
-import type { FeedScene, FeedState, FeedVariant, SceneEvent } from '@/components/feed/contract'
-import { Bail, ContactLinks, FormPerf, ListingTable, ProjectSheet, Sheet, SummarySheet, Tabs } from '@/components/print'
-import { PROFILE } from '@/lib/portfolio/profile'
+import type { SceneEvent, SceneTarget } from '@/components/feed/contract'
+import { Bail, Sheet, SummarySheet, Tabs } from '@/components/print'
+import type { BailProps } from '@/components/print'
 import { PROJECTS } from '@/lib/projects/catalog'
 
 import css from './feed-stage.module.css'
-import { paintPrinted } from './print-name'
-import { loadScene } from './scene-loader'
-import { navigateFeed, parseFeedState, stateName, useFeedState } from './url-state'
+import { BAIL, geometry, reducedMotion, useMachine } from './machine'
+import type { Machine, MachineHandlers } from './machine'
+import { runEntry, startFeed } from './runs'
+import { Lip, ProofPlate, Rest, Twin, plainClick, sheetNumber } from './sheet-parts'
+import { steppedScroll } from './stepper'
+import { paintRest } from './tape'
+import { LAMP_EVENT, probeWebGL, session, subscribeLamp, useStageKeys } from './stage-input'
+import { navigateStage, parseStageState, stageHref, stateName, useStageState } from './url-state'
 
-const CUE = {
-  S0: 'PICK A RECORD FROM THE CRATE',
-  S1: 'CHOOSE A SLEEVE — OR PRESS 1–6',
-} as const
-
-// -- WebGL probe (copied from components/cockpit/cockpit-entry.tsx) ----------
-let webglProbe: boolean | null = null
-function probeWebGL(): boolean {
-  if (webglProbe === null) {
-    try {
-      const canvas = document.createElement('canvas')
-      webglProbe = Boolean(canvas.getContext('webgl2') ?? canvas.getContext('webgl'))
-    } catch {
-      webglProbe = false
-    }
-  }
-  return webglProbe
-}
+const CUE = { S0: 'PICK A RECORD', S1: 'CHOOSE A SLEEVE · 1–6' } as const
 const noSubscribe = () => () => {}
+const noop = () => {}
 
-// Stage 1b comparison: `/?v=2` selects the short-sheet frame; the default is v1 (name printed on the
-// 3D sheet). Read once: the stage's own history writes drop the parameter and must not switch frames.
-let variantOnLoad: FeedVariant | null = null
-function readVariant(): FeedVariant {
-  variantOnLoad ??= new URLSearchParams(window.location.search).get('v') === '2' ? 'v2' : 'v1'
-  return variantOnLoad
-}
-const defaultVariant = (): FeedVariant => 'v1'
-
-function placeLabel(state: FeedState): string {
-  if (state.record === null) return 'SHEET 00 — DESK'
-  const number = String(state.record + 1).padStart(2, '0')
-  return `SHEET ${number} / 06 — ${PROJECTS[state.record].title.toUpperCase()}`
+function placeLabel(record: number | null): string {
+  return record === null ? 'SHEET 00 — DESK' : `SHEET ${sheetNumber(record)} — ${PROJECTS[record].title.toUpperCase()}`
 }
 
 export function FeedStage() {
-  const state = useFeedState()
-  // null on the server and during hydration: SSR always paints the stage (§9 E1).
+  const state = useStageState()
+  // null on the server and during hydration: SSR always paints the stage (§A5 E1).
   const webgl = useSyncExternalStore<boolean | null>(noSubscribe, probeWebGL, () => null)
-  const variant = useSyncExternalStore<FeedVariant>(noSubscribe, readVariant, defaultVariant)
-  const [ready, setReady] = useState(false)
+  const lampOn = useSyncExternalStore(subscribeLamp, () => session.get('feed:lamp') !== 'off', () => true)
+  const name = stateName(state)
+  const inCrate = name === 'S1'
 
-  const rootRef = useRef<HTMLDivElement>(null)
-  const plateRef = useRef<HTMLDivElement>(null)
-  const canvasRef = useRef<HTMLCanvasElement>(null)
-  const nameRef = useRef<HTMLHeadingElement>(null)
-  const sceneRef = useRef<FeedScene | null>(null)
-  const stateRef = useRef(state)
-  useEffect(() => {
-    stateRef.current = state
-  }, [state])
+  const [print, setPrint] = useState<'in' | 'live' | null>(null)
+  const [entered, setEntered] = useState(false)
+  const [hot, setHot] = useState<SceneTarget>(null)
+  const [highlight, setHighlight] = useState<number | null>(null)
+  const [wasCrate, setWasCrate] = useState(false)
+  const [tape, setTape] = useState(state.record)
+  const [feed, setFeed] = useState<{ from: number | null; to: number | null } | null>(null)
 
-  // §7 transitions the stage can already make; C2 adds S3, Escape, digits and feed:last.
-  const go = useCallback((next: FeedState) => {
-    const from = stateName(stateRef.current)
-    // S0 -> S1/S2 and any -> S0 push; S1 <-> S2 and record swaps replace.
-    const push = from === 'S0' || (next.view === 'desk' && next.record === null)
-    navigateFeed(next, push ? 'push' : 'replace')
-  }, [])
-
-  // Scene lifetime: one per mount of the home tree.
-  useEffect(() => {
-    const root = rootRef.current
-    const plate = plateRef.current
-    const canvas = canvasRef.current
-    const sheet = root?.querySelector<HTMLElement>('[data-feed-sheet]')
-    if (!webgl || !root || !plate || !canvas || !sheet) return
-    let scene: FeedScene | null = null
-    let disposed = false
-
-    // The scene stands its camera where the 3D sheet's last stretch is exactly the DOM sheet's
-    // width and position, and reports join J back; the lip then hangs from --fold-y and the
-    // cue's callout from the crate.
-    const sync = () => {
-      if (!scene) return
-      const box = sheet.getBoundingClientRect()
-      scene.resize(box.width, box.left - canvas.getBoundingClientRect().left)
-      const anchors = scene.anchors()
-      if (Number.isFinite(anchors.foldY) && anchors.foldY > 0) {
-        root.style.setProperty('--fold-y', `${anchors.foldY}px`)
-      }
-      const crate = anchors.objects.crate
-      if (crate && Number.isFinite(crate.x) && Number.isFinite(crate.y)) {
-        root.style.setProperty('--cue-x', `${crate.x.toFixed(1)}px`)
-        root.style.setProperty('--cue-y', `${crate.y.toFixed(1)}px`)
-      }
-      // Read by the capture script to measure the mismatch at J.
-      root.dataset.anchors = JSON.stringify({
-        foldY: anchors.foldY,
-        sheetLeft: anchors.sheetLeft,
-        sheetRight: anchors.sheetRight,
-        crate,
-        deck: anchors.objects.deck,
-        plate: anchors.plate,
-      })
-    }
-    const onEvent = (event: SceneEvent) => {
-      if (disposed) return
-      if (event.type === 'ready') {
-        sync()
-        setReady(true)
-      } else if (event.type === 'pick') {
-        const current = stateRef.current
-        if (event.target === 'crate') go({ view: 'crate', record: current.record })
-        else if (event.target === 'sleeve' && event.index !== undefined) go({ view: 'desk', record: event.index })
-      }
-      // 'hover' (callout, cursor) and 'busy' (skip rule) are C2.
-    }
-
-    void loadScene().then(({ createFeedScene, paintCover, placeholder }) => {
-      if (disposed) return
-      root.dataset.scene = placeholder ? 'placeholder' : 'live'
-      scene = createFeedScene(canvas, {
-        paintCover,
-        onEvent,
-        reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
-        variant,
-        // v1: the machine has just printed the name (fonts are ready: loadScene waited for them)
-        printed: variant === 'v1' ? paintPrinted(PROFILE.name) : null,
-      })
-      sceneRef.current = scene
-      scene.setState(stateRef.current, { instant: true })
-      sync()
-    })
-    // The plate is 100% x 1080u, so it changes with either viewport dimension.
-    const observer = new ResizeObserver(sync)
-    observer.observe(plate)
-    return () => {
-      disposed = true
-      observer.disconnect()
-      sceneRef.current = null
-      scene?.dispose()
-    }
-  }, [webgl, go, variant])
-
-  useEffect(() => {
-    sceneRef.current?.setState(state)
-  }, [state])
-
-  // Fit the name to 648u (§2). The factor is in u, so it survives every resize.
-  useEffect(() => {
-    if (variant !== 'v2') return // v1 prints the name on the 3D sheet
-    let cancelled = false
-    void document.fonts.ready.then(() => {
-      const root = rootRef.current
-      const name = nameRef.current
-      const sheet = root?.querySelector<HTMLElement>('[data-feed-sheet]')
-      if (cancelled || !root || !name || !sheet) return
-      const u = sheet.getBoundingClientRect().width / 760
-      const width = name.getBoundingClientRect().width
-      const size = parseFloat(getComputedStyle(name).fontSize)
-      if (u > 0 && width > 0 && size > 0) {
-        root.style.setProperty('--name-k', ((size / u) * ((648 * u) / width)).toFixed(2))
-      }
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [state.record, variant])
-
-  // B's tabs are real route links (`/projects/<slug>`, `/`); on the stage a plain
-  // click plays that record instead (§7 S0/S2). Modified clicks keep the route link.
-  const onTabClick = (event: React.MouseEvent<HTMLDivElement>) => {
-    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-    const link = (event.target as HTMLElement).closest('a')
-    if (!link) return
-    const url = new URL(link.href)
-    if (url.origin !== window.location.origin) return
-    const slug = url.pathname.match(/^\/projects\/([^/]+)\/?$/)?.[1] ?? null
-    if (slug === null && url.pathname !== '/') return
-    event.preventDefault()
-    go({ view: 'desk', record: slug === null ? null : parseFeedState(`?record=${slug}`).record })
+  // Entering S1 highlights the loaded record, else 01; leaving clears the plate and the lift.
+  if (wasCrate !== inCrate) {
+    setWasCrate(inCrate)
+    setHighlight(inCrate ? (state.record ?? 0) : null)
+  }
+  // The tape changes only by feeding (§A0). No feed when it would not be seen: not printed
+  // yet, reduced motion, or the fall scrolled out of view (§A3); then everything swaps at once.
+  if (tape !== state.record) {
+    setTape(state.record)
+    const seen = print === 'live' && !reducedMotion() && window.scrollY + BAIL < geometry.foldY
+    setFeed(seen ? { from: tape, to: state.record } : null)
   }
 
-  // No WebGL: `/` is the summary sheet (§7 S7, §9). Stage 3 finishes this path.
+  const rootRef = useRef<HTMLDivElement>(null)
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const columnRef = useRef<HTMLDivElement>(null)
+  const oldRef = useRef<HTMLCanvasElement>(null)
+  const cratePushed = useRef(false)
+  const swapped = useRef(false)
+  const entryShort = useRef(false)
+  /** The sleeve the scene last reported under the pointer. */
+  const pointed = useRef<number | null>(null)
+
+  // -- §7 transitions ------------------------------------------------------
+  const enterCrate = () => {
+    if (name !== 'S0' && name !== 'S2') return
+    cratePushed.current = name === 'S0'
+    navigateStage({ view: 'crate', record: state.record }, name === 'S0' ? 'push' : 'replace')
+  }
+  const leaveCrate = () => {
+    // our own push is undone rather than replaced, so browser back never repeats the desk
+    if (cratePushed.current) window.history.back()
+    else navigateStage({ view: 'desk', record: state.record }, 'replace')
+    cratePushed.current = false
+  }
+  const pick = (record: number | null) => {
+    setHighlight(null)
+    if (name === 'S3' && record !== null) {
+      swapped.current = true
+      navigateStage({ view: 'desk', record, open: true }, 'push')
+    } else {
+      // S0 -> S2 and any -> S0 push; S1 -> S2 and record swaps replace.
+      navigateStage({ view: 'desk', record }, name === 'S0' || name === 'S3' || record === null ? 'push' : 'replace')
+    }
+  }
+  const openSheet = () => {
+    if (name !== 'S2') return
+    swapped.current = false
+    navigateStage({ ...state, open: true }, 'push')
+  }
+  const back = () => {
+    if (name === 'S1') leaveCrate()
+    else if (name === 'S2') enterCrate()
+    else if (name === 'S3') {
+      // E10: back to this record's S2. After an in-place swap the entry behind us is another sheet.
+      if (swapped.current) navigateStage({ view: 'desk', record: state.record }, 'push')
+      else window.history.back()
+    }
+  }
+  const hoverSleeve = (index: number | null) => {
+    if (index !== null) setHighlight(index)
+    else if (!inCrate) setHighlight(null)
+  }
+  const toggleLamp = () => {
+    session.set('feed:lamp', lampOn ? 'off' : 'on')
+    window.dispatchEvent(new Event(LAMP_EVENT))
+  }
+
+  // What listeners and the scene's callbacks read: always the latest render's.
+  const live = useRef({ state, name, highlight, enterCrate, pick, openSheet, back, hoverSleeve, toggleLamp, setHighlight })
+  useLayoutEffect(() => {
+    live.current = { state, name, highlight, enterCrate, pick, openSheet, back, hoverSleeve, toggleLamp, setHighlight }
+  })
+
+  const handlers = useRef<MachineHandlers>({
+    onCreate(machine: Machine) {
+      const now = live.current.state
+      entryShort.current = reducedMotion() || session.get('feed:seen') === '1' || now.record !== null || now.view === 'crate'
+      // first visit: the fall is blank until the machine prints the name itself (§A5)
+      paintRest(machine.printed, machine.rows, entryShort.current ? now.record : undefined)
+      machine.scene.setState({ view: now.view, record: now.record }, { instant: true })
+    },
+    onEvent(event: SceneEvent) {
+      const now = live.current
+      if (event.type === 'hover') {
+        setHot(event.target)
+        pointed.current = event.target === 'sleeve' && event.index !== undefined ? event.index : null
+        // only the fanned crate answers the pointer sleeve by sleeve (§A2); at rest the crate is one target
+        if (pointed.current !== null && now.name === 'S1') now.hoverSleeve(pointed.current)
+      } else if (event.type === 'pick') {
+        if (event.target === 'lamp') now.toggleLamp()
+        else if (event.target !== 'crate' && event.target !== 'sleeve') return
+        else if (now.name !== 'S1') now.enterCrate()
+        // The click plays the sleeve the pointer was last reported on: lifting it must not hand
+        // the click to the sleeve behind. A touch has no hover, so it plays what it hit.
+        else if (event.target === 'sleeve' && event.index !== undefined) now.pick(pointed.current ?? event.index)
+      }
+    },
+  })
+  const { machine, ready, lost } = useMachine(webgl, rootRef, canvasRef, handlers)
+  useStageKeys(live)
+
+  // -- entry (§A5) ---------------------------------------------------------
+  useEffect(() => {
+    const root = rootRef.current
+    if (!ready || !machine.current || !root) return
+    const done = () => {
+      session.set('feed:seen', '1')
+      setPrint('live')
+      setEntered(true)
+    }
+    if (reducedMotion()) return done()
+    return runEntry({ machine: machine.current, root, short: entryShort.current, record: () => live.current.state.record, setPrint, onDone: done })
+  }, [ready, machine])
+
+  // -- the scene follows the state ------------------------------------------
+  const lastRecord = useRef(state.record)
+  useEffect(() => {
+    const swappedUnseen = lastRecord.current !== state.record && !feed
+    lastRecord.current = state.record
+    machine.current?.scene.setState({ view: state.view, record: state.record }, { instant: swappedUnseen })
+    // `feed` is read as of this change and deliberately not a dependency
+  }, [state.view, state.record, machine])
+  useEffect(() => {
+    // a swap without a feed, and the rest state after one: the tape is this record's
+    if (!entered || feed || !machine.current) return
+    paintRest(machine.current.printed, machine.current.rows, state.record)
+    machine.current.scene.reprint?.()
+  }, [entered, feed, state.record, machine])
+  // guarded: the page works while the scene's side of amendment A8 lands
+  useEffect(() => void machine.current?.scene.setFan?.(inCrate), [inCrate, ready, machine])
+  useEffect(() => void machine.current?.scene.setHighlight?.(highlight), [highlight, ready, machine])
+  useEffect(() => void machine.current?.scene.setLamp?.(lampOn), [lampOn, ready, machine])
+
+  // -- the feed (§A3) ------------------------------------------------------
+  useLayoutEffect(() => {
+    if (!feed) return
+    const [root, column, old] = [rootRef.current, columnRef.current, oldRef.current]
+    if (!machine.current || !root || !column || !old) return setFeed(null)
+    const { scene } = machine.current
+    return startFeed({
+      machine: machine.current,
+      root,
+      column,
+      old,
+      from: feed.from,
+      to: feed.to,
+      onSkip: () => scene.setState({ view: live.current.state.view, record: live.current.state.record }, { instant: true }),
+      onDone: () => setFeed(null),
+    })
+  }, [feed, machine])
+
+  // -- open and back (§A4): the sheet is the road, opening is a scripted scroll ---------
+  const wasOpen = useRef(false)
+  useEffect(() => {
+    const top = Math.max(0, geometry.foldY - BAIL)
+    if (state.open === wasOpen.current) {
+      if (state.open) window.scrollTo(0, top) // a sheet swapped in place starts at its top
+      return
+    }
+    wasOpen.current = state.open
+    steppedScroll(state.open ? top : 0, reducedMotion())
+  }, [state.open, state.record])
+  useEffect(() => {
+    // the stage scrolls back itself, in steps; the browser must not jump first
+    window.history.scrollRestoration = 'manual'
+    return () => {
+      window.history.scrollRestoration = 'auto'
+    }
+  }, [])
+
+  // -- sessionStorage['feed:last'] (§7): `/` restores the last record ----------------
+  const restored = useRef(false)
+  useEffect(() => {
+    if (!restored.current) {
+      restored.current = true
+      const last = parseStageState('/', `?record=${session.get('feed:last') ?? ''}`).record
+      if (last !== null && window.location.pathname === '/' && !window.location.search) {
+        navigateStage({ view: 'desk', record: last }, 'replace')
+        return
+      }
+    }
+    if (state.record === null) session.remove('feed:last')
+    else session.set('feed:last', PROJECTS[state.record].slug)
+  }, [state.record])
+
+  // PREV / NEXT and the page's own return, when the sheet is a record's: stay on the stage.
+  const onSheetClick = (event: MouseEvent<HTMLDivElement>) => {
+    if (state.record === null || event.defaultPrevented || !plainClick(event)) return
+    const link = (event.target as HTMLElement).closest('a')
+    if (!link || new URL(link.href).origin !== window.location.origin) return
+    const url = new URL(link.href)
+    const next = parseStageState(url.pathname, url.search)
+    if (next.open && next.record !== null) {
+      event.preventDefault()
+      pick(next.record)
+    } else if (url.pathname === '/' && next.record === state.record) {
+      event.preventDefault()
+      if (name === 'S3') back()
+      else steppedScroll(0, reducedMotion())
+    }
+  }
+
+  // No WebGL: `/` is the summary sheet (§7 S7, §A5).
   if (webgl === false) return <SummarySheet offline />
 
-  const name = stateName(state)
-  const project = state.record === null ? null : PROJECTS[state.record]
+  const intercept = (run: () => void) => (event: MouseEvent<HTMLAnchorElement>) => {
+    if (!plainClick(event)) return
+    event.preventDefault()
+    run()
+  }
+  const returnTo: BailProps['returnTo'] =
+    name === 'S1'
+      ? { href: stageHref({ view: 'desk', record: state.record }), label: 'Back to desk', onClick: intercept(back) }
+      : name === 'S2'
+        ? { href: stageHref({ view: 'crate', record: state.record }), label: 'Back to records', onClick: intercept(back) }
+        : name === 'S3'
+          ? { href: stageHref({ view: 'desk', record: state.record }), label: 'Back to the desk', onClick: intercept(back) }
+          : undefined
+  const sceneHover = (target: SceneTarget) => () => machine.current?.scene.setHover(target)
 
   return (
     <div
@@ -201,20 +272,41 @@ export function FeedStage() {
       className={css.root}
       data-feed-stage=""
       data-feed-state={name}
-      data-feed-variant={variant}
       data-feed-ready={ready ? 'true' : 'false'}
+      data-print={lost ? undefined : (print ?? undefined)}
+      data-feed-lost={lost ? '' : undefined}
+      data-feed-entered={entered ? '' : undefined}
+      data-feed-lamp={lampOn ? 'on' : 'off'}
+      data-hot={hot ?? undefined}
     >
       <a className={css.skip} href="#sheet">
         Skip to the sheet
       </a>
-      <Bail place={placeLabel(state)} desk={project === null} />
+      <Bail place={placeLabel(state.record)} desk={name === 'S0'} returnTo={returnTo} />
       <main className={css.main}>
-        <div ref={plateRef} className={css.plate} aria-hidden="true">
+        <div className={css.plate} aria-hidden="true">
           <canvas ref={canvasRef} className={css.canvas} />
         </div>
-        {/* The one cue, beside the thing it describes (§10 margin callout): dot on the crate, 1 px
-            leader, notch-less stub. S2's cue is B's OPEN THE SHEET stub in the project head. */}
-        {name !== 'S2' && (
+        {/* E1: the empty plate box and the parked head line (§A5) */}
+        <div className={css.ticks} aria-hidden="true">
+          <i className="tick tick-tl" />
+          <i className="tick tick-tr" />
+          <i className="tick tick-bl" />
+          <i className="tick tick-br" />
+        </div>
+        <i className={css.headLine} aria-hidden="true" />
+        <div className={css.flat} data-feed-flat="">
+          <span className="sheet-edge sheet-edge-left" aria-hidden="true" />
+          <span className="sheet-edge sheet-edge-right" aria-hidden="true" />
+          <Twin record={state.record} />
+        </div>
+        {(name === 'S0' || name === 'S2') && (
+          <button type="button" className={css.crateHit} data-feed-crate="" onClick={enterCrate} onPointerEnter={sceneHover('crate')} onPointerLeave={sceneHover(null)} onFocus={sceneHover('crate')} onBlur={sceneHover(null)}>
+            <span className={css.srOnly}>Crate — six records</span>
+          </button>
+        )}
+        {/* the one cue, beside the thing it describes; S2's cue is the OPEN THE SHEET stub */}
+        {(name === 'S0' || name === 'S1') && (
           <div className={css.callout}>
             <p className={`label ${css.calloutStub}`} data-feed-cue="">
               {CUE[name]}
@@ -223,33 +315,36 @@ export function FeedStage() {
             <i className={css.dot} aria-hidden="true" />
           </div>
         )}
+        <button type="button" className={css.lamp} data-feed-lamp-button="" aria-pressed={lampOn} onClick={toggleLamp} onPointerEnter={sceneHover('lamp')} onPointerLeave={sceneHover(null)} onFocus={sceneHover('lamp')} onBlur={sceneHover(null)}>
+          <span className={css.srOnly}>Lamp</span>
+        </button>
+        <div className={css.lampTag} aria-hidden="true">
+          <p className={`label ${css.calloutStub}`}>LAMP · PULL THE CHAIN</p>
+          <i className={css.leader} />
+          <i className={css.dot} />
+        </div>
+        {highlight !== null && <ProofPlate record={highlight} onPick={pick} />}
         <Sheet id="sheet" className={css.sheet} data-feed-sheet="">
-          <section className={css.lip} data-feed-lip={project ? 'project' : 'name'}>
-            {project ? (
-              <ProjectSheet project={project} mode="lip" />
-            ) : (
-              <>
-                {/* v1: the name is legible on the 3D sheet above, so the h1 stays for assistive
-                    technology and is not painted a second time. v2: the h1 is the printed name. */}
-                <h1 ref={nameRef} className={variant === 'v1' ? css.srOnly : `display ${css.name}`}>
-                  {PROFILE.name}
-                </h1>
-                <p className={`label ${css.role}`}>{PROFILE.targetRole}</p>
-                {variant === 'v1' && <p className={`lead ${css.summary}`}>{PROFILE.summary}</p>}
-              </>
-            )}
-          </section>
-          <FormPerf label="01 Projects" id="projects" />
-          <div className="sheet-inset">
-            <ListingTable compact />
+          <div className={css.clip}>
+            <div ref={columnRef} onClick={onSheetClick}>
+              <Lip record={state.record} onOpen={name === 'S3' ? undefined : openSheet} />
+              <div className={css.rest} data-feeding={feed ? '' : undefined}>
+                <Rest record={state.record} />
+              </div>
+              {feed && (
+                <div aria-hidden="true" inert>
+                  <div className={css.slack} />
+                  <canvas ref={oldRef} className={css.oldHead} />
+                  <Lip record={feed.from} onOpen={noop} />
+                  <div className={css.rest}>
+                    <Rest record={feed.from} />
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
-          <FormPerf label="02 Contact" id="contact" />
-          <div className={`sheet-inset ${css.foot}`}>
-            <ContactLinks />
-          </div>
-          <FormPerf label="End of sheet" />
-          <div className="sheet-tabs-rail" onClick={onTabClick}>
-            <Tabs current={state.record} />
+          <div className="sheet-tabs-rail">
+            <Tabs current={state.record} hrefFor={(i) => stageHref({ view: 'desk', record: i })} onPick={pick} onHover={hoverSleeve} highlighted={highlight} />
           </div>
         </Sheet>
       </main>

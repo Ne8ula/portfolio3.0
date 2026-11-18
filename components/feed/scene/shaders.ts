@@ -44,6 +44,7 @@ const vec3 C_INK = ${glsl(HEX.ink)};
 const vec3 C_JADE = ${glsl(HEX.jade)};
 const vec3 C_BED = ${glsl(HEX.bed)};
 const vec3 C_RULE = ${glsl(HEX.rule)};
+const vec3 C_ROW = ${glsl(HEX.row)};
 ${head}
 void main() {
   vec3 n = normalize(vN);
@@ -59,16 +60,16 @@ void main() {
 
 export const SHEET_HEAD = /* glsl */ `
 uniform vec4 uE;   // cut edges as the DOM paints them, CSS px in: left [x, y), right [z, w)
-uniform vec4 uPr;  // printed block: left mm, top (mm from the strip's start), width mm, height mm
-uniform vec4 uX;   // x: form perforation across the sheet, mm from the strip's start
+uniform vec4 uT;   // tape rows from the bridge lip: landing perforation (H), end of the printed canvas (H + F), start of the roll; w = 1 when a canvas is loaded
+uniform vec4 uX;   // landing perforation, mm upstream of J along the near and the far hole column
 uniform vec4 uH;   // the DOM's marks as Chrome snaps them, CSS px: hole centre in, hole pitch, hole radius, tear line centre in
 uniform sampler2D tPrint;`
 
 /**
  * Sheet strip marks (§3 edge construction), written to continue the DOM sheet's
  * across join J pixel for pixel. vUv.x is mm across the paper from its centre
- * line, vUv.y mm upstream of J along this side's hole column, vK mm from the
- * strip's start. uP = (CSS px per mm at J, half width mm, CSS px per u, device
+ * line, vUv.y mm upstream of J along this side's hole column, vK tape rows from
+ * the bridge lip. uP = (CSS px per mm at J, half width mm, CSS px per u, device
  * px per CSS px).
  */
 export const SHEET_BODY = /* glsl */ `
@@ -83,15 +84,16 @@ export const SHEET_BODY = /* glsl */ `
   float inMm = uP.y - abs(q.x);
   float inPx = inMm * kpx;  // CSS px in from the cut edge, on the paper
   float along = q.y * kpx;  // CSS px upstream of J, on the paper
-  // printed block (sampled before any branch: mip selection needs derivatives)
-  vec2 pr = vec2((vUv.x - uPr.x) / max(uPr.z, 1.0), (vK - uPr.y) / max(uPr.w, 1.0));
-  vec3 printed = texture(tPrint, pr).rgb;
-  if (uPr.z > 0.0 && pr.x > 0.0 && pr.x < 1.0 && pr.y > 0.0 && pr.y < 1.0) col = printed;
+  // the tape: row k of the stage's canvas is row k of paper (sampled before any branch: mip selection needs derivatives)
+  vec3 printed = texture(tPrint, vec2(vUv.x / (2.0 * uP.y) + 0.5, vK / uT.y)).rgb;
+  if (uT.w > 0.5 && vK > 0.0 && vK < uT.y) col = printed;
+  // the floor run lies in another plane: one flat tint from the landing perforation to where the paper rolls up
+  if (vK > uT.x && vK < uT.z) col = min(col, C_ROW);
   // tear perforation: 1 px centred 28u in, 6 on / 4 off counted down from J
   float dash = mod(-along, 10.0) < 6.0 ? 1.0 : 0.0;
   col = mix(col, C_RULE, clamp(1.0 - abs(inPx - uH.w), 0.0, 1.0) * dash);
-  // form perforation (§3): 1 px dashed rule across the sheet, a half-round notch biting each cut edge
-  float across = (vK - uX.x) / max(length(vec2(dFdx(vK), dFdy(vK))) * ssf * uP.w, 1e-6); // CSS px from the line, on screen
+  // landing perforation (§3 form perforation): 1 px dashed rule across the sheet, a half-round notch biting each cut edge
+  float across = (vK - uT.x) / max(length(vec2(dFdx(vK), dFdy(vK))) * ssf * uP.w, 1e-6); // CSS px from the line, on screen
   if (abs(across) < 0.5 && inPx > 28.0 * U && mod(inPx, 10.0) < 6.0) col = C_RULE;
   // sprocket holes: dia 10u, 14u in, 24u pitch, first centre half a pitch from J
   if (length(vec2(inPx - uH.x, mod(along, uH.y) - 0.5 * uH.y)) < uH.z) col = C_BED;
@@ -100,7 +102,7 @@ export const SHEET_BODY = /* glsl */ `
   float edgePx = inMm / max(grad, 1e-6);
   vec2 er = q.x < 0.0 ? uE.xy : uE.zw;
   if (edgePx >= er.x && edgePx < er.y) col = C_INK;
-  if (length(vec2(inPx, (vK - uX.x) * kpx)) < 6.0 * U) col = C_BED;
+  if (length(vec2(inPx, (vUv.y - (vUv.x < 0.0 ? uX.x : uX.y)) * kpx)) < 6.0 * U) col = C_BED;
   id = -id; // the sheet draws its own edge: never outlined against anything
 `
 
@@ -124,12 +126,15 @@ uniform sampler2D tGround;
 uniform vec2 uRes;     // drawing buffer, device px
 uniform float uPeriod; // line-screen period, device px
 uniform float uPx;     // device px per CSS px
+uniform float uLamp;   // 1: the light plate prints (cast shadows, the light patch); 0: the chain is pulled (§A7)
+uniform vec4 uHot;     // part-id ranges whose outline prints jade: [x, y] hovered object, [z, w] highlighted sleeve
 
 const vec3 SHEET = ${glsl(HEX.sheet)};
 const vec3 INK = ${glsl(HEX.ink)};
 const vec3 TOP = ${glsl(HEX.top)};
 const vec3 TOP_SHADE = ${glsl(HEX.topShade)};
 const vec3 GROUND = ${glsl(HEX.rule)};
+const vec3 JADE = ${glsl(HEX.jade)};
 
 vec3 nrm(vec4 nd) { return vec3(nd.xy, sqrt(max(0.0, 1.0 - dot(nd.xy, nd.xy)))); }
 
@@ -141,9 +146,16 @@ bool differ(vec4 a, vec4 b) {
   return ia > 0.5 && abs(a.z - b.z) > 0.04; // self-occlusion inside one part
 }
 
+bool hot(float id) {
+  float a = abs(id);
+  return (a >= uHot.x && a <= uHot.y) || (a >= uHot.z && a <= uHot.w);
+}
+
 // 1.5 px at silhouettes and part boundaries, 1 px at creases over 30 degrees;
 // a crease with a silhouette within 4 px across it is dropped (no double line).
-float edge(vec2 uv, vec4 n0) {
+// jade: the line belongs to a hot part.
+float edge(vec2 uv, vec4 n0, out bool jade) {
+  jade = hot(n0.w);
   vec2 tx = uPx / uRes;
   vec3 N0 = nrm(n0);
   vec3 N1 = N0;
@@ -152,7 +164,8 @@ float edge(vec2 uv, vec4 n0) {
   for (int i = 0; i < 8; i++) {
     float ang = float(i) * 0.7853982;
     vec2 d = vec2(cos(ang), sin(ang)) * tx;
-    if (differ(n0, textureLod(tND, uv + d * 0.75, 0.0))) sil = true;
+    vec4 s = textureLod(tND, uv + d * 0.75, 0.0);
+    if (differ(n0, s)) { sil = true; if (hot(s.w)) jade = true; }
     vec4 c = textureLod(tND, uv + d * 0.5, 0.0);
     if (abs(n0.w) > 0.5 && !differ(n0, c)) {
       vec3 Nc = nrm(c);
@@ -181,7 +194,7 @@ vec4 tap(vec2 uv, float row, float g) {
   float code = floor(cc.a * 255.0 + 0.5);
   float wt = floor(code / 8.0);
   float fam = code - wt * 8.0;
-  bool shadow = textureLod(tLit, uv, 0.0).a > 0.5;
+  bool shadow = uLamp > 0.5 && textureLod(tLit, uv, 0.0).a > 0.5;
   vec4 c;
   if (fam < 0.5) {
     c = vec4(GROUND * g, g); // floor shadow: one flat tint, nothing else on the bed
@@ -195,9 +208,11 @@ vec4 tap(vec2 uv, float row, float g) {
   } else if (fam < 3.5) {
     c = vec4(shadow ? TOP_SHADE : TOP, 1.0);
   } else {
-    c = vec4(shadow ? TOP : SHEET, 1.0);
+    c = vec4(shadow || uLamp < 0.5 ? TOP : SHEET, 1.0);
   }
-  return mix(c, vec4(INK, 1.0), edge(uv, nd));
+  bool jade;
+  float e = edge(uv, nd, jade);
+  return mix(c, vec4(jade ? JADE : INK, 1.0), e);
 }
 
 void main() {
@@ -205,7 +220,7 @@ void main() {
   float fromTop = floor(uRes.y - gl_FragCoord.y);
   float row = mod(fromTop, uPeriod);
   // floor shadow mask at SS resolution, box-filtered by this one bilinear tap
-  float g = textureLod(tGround, (p + 0.5) / uRes, 0.0).a;
+  float g = textureLod(tGround, (p + 0.5) / uRes, 0.0).a * uLamp;
   vec4 acc = vec4(0.0);
   for (int jy = 0; jy < SS; jy++) {
     for (int ix = 0; ix < SS; ix++) {

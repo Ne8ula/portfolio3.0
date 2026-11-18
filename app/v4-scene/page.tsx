@@ -1,6 +1,6 @@
-// Redesign v4 — throwaway harness route (Engineer A, build stage 1): the feed
-// table scene alone on the bed, so it can be captured before the stage exists.
-// /v4-scene  ?debug=1  ?lip=1  ?yaw=28  ?pitch=40  ?strip=const
+// Redesign v4 — throwaway harness route (Engineer A): the feed table scene alone
+// on the bed, driven by docs/redesign-v4/spikes/capture-a3*.cjs.
+// /v4-scene  ?lip=1  ?record=2  ?rm=1  ?debug=1
 import type { Metadata } from 'next'
 
 import { SceneHarness } from '@/components/feed/scene/scene-harness'

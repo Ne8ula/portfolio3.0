@@ -32,6 +32,8 @@ export function createKit() {
   let nextId = 1
 
   const newId = () => nextId++
+  /** The id the next part will take: bracket a builder with it to get that object's id range. */
+  const peekId = () => nextId
 
   /**
    * One aux material per (ink, id, side, body); `params` feeds a procedural body's uP.
@@ -118,5 +120,5 @@ export function createKit() {
     return mesh(geo, faces.map((face) => face.ink), [0, 0, 0], opts)
   }
 
-  return { scene, uD0, newId, mat, mesh, box, span, decal, quads }
+  return { scene, uD0, newId, peekId, mat, mesh, box, span, decal, quads }
 }

@@ -14,10 +14,9 @@ const RAD = Math.PI / 180
 export type V3 = [number, number, number]
 
 /**
- * FOV 46: the sheet's width fixes the scale at the join, so the only way to make
- * the desk smaller than the page is distance. At 46 degrees the desk, the landed
- * sheet and a 246u lip share the 1080u frame with the lamp 85u from the top (clear
- * of the 48 px bail at 1280x720), and the desk has visible depth.
+ * FOV 46, yaw -33, pitch 31: frozen by amendment 01 §A0. The sheet's width fixes the scale
+ * at the join, so the only lever left is where the camera stands, and that is solved from
+ * the paper (below).
  */
 export const FOV_DEG = 46
 /**
@@ -32,8 +31,8 @@ export const YAW_DEG = -33
 export const PITCH_DEG = 31
 export const FRAME_U = 1080
 export const SHEET_U = 760
-/** The paper's real width, mm; one width from the print bridge to the join. */
-export const SHEET_W = 1500
+/** The paper's real width, mm; one width from the print bridge to the join (§A6: 1450 -> 1300, so the desk is larger on the plate). */
+export const SHEET_W = 1300
 
 export const add = (a: V3, b: V3, k = 1): V3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k]
 export const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]

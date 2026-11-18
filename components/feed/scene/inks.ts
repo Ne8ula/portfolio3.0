@@ -41,6 +41,8 @@ export const JADE_DEEP = flat(HEX.jadeDeep)
 export const SHEET = flat(HEX.sheet)
 export const TOP_SHADE = flat(HEX.topShade)
 export const TOP_FLAT = flat(HEX.top)
+export const ROW = flat(HEX.row)
+export const RULE = flat(HEX.rule)
 export const TOP: Ink = { fam: FAM_TOP, weight: 0, col: rgb(HEX.top) }
 export const LIGHT: Ink = { fam: FAM_LIGHT, weight: 0, col: rgb(HEX.sheet) }
 

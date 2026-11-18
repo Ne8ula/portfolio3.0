@@ -1,13 +1,16 @@
 'use client'
 
 // Redesign v4 — throwaway harness for /v4-scene: the scene alone, full viewport,
-// on the bed colour. Query: ?v=2 (variant), ?lip=1 (mock DOM sheet from join J
-// down), ?debug=1 (numbers), ?yaw= ?pitch= ?fov= ?fold= (camera comparisons).
+// on the bed colour, printing the stage's own head panels (stage/tape.ts).
+// Query: ?record=2 (catalogue index loaded at once), ?lip=1 (mock DOM sheet from
+// join J down), ?debug=1 (numbers), ?rm=1 (reduced motion), ?yaw= ?pitch= ?fov=
+// ?fold= (camera comparisons). `window.__feedScene` exposes the scene, its info,
+// the events it sent and `panel(record)` to repaint the tape, for capture scripts.
 import { useEffect, useRef, useState } from 'react'
 
-import { paintPrinted } from '@/components/feed/stage/print-name'
+import type { SceneEvent } from '@/components/feed/contract'
+import { createPrinted, DEFAULT_ROWS, paintRest, ROW_U, SCALE, setCoverPainter } from '@/components/feed/stage/tape'
 import { paintCover, prepareCovers } from '@/components/print/covers'
-import { PROFILE } from '@/lib/portfolio/profile'
 
 import { createFeedScene } from './feed-scene'
 import type { FeedSceneWithInfo } from './feed-scene'
@@ -28,14 +31,14 @@ export function SceneHarness() {
     setFlags({ debug: q.get('debug') === '1', lip: q.get('lip') === '1' })
 
     const hook = window as unknown as { __feedScene?: unknown }
+    const events: SceneEvent[] = []
     let scene: FeedSceneWithInfo | null = null
     let disposed = false
     const publish = () => {
       if (!scene) return
       const info = scene.info()
       const a = scene.anchors()
-      hook.__feedScene = { ready: true, info }
-      setView({ foldY: a.foldY, left: a.sheetLeft, right: a.sheetRight, text: JSON.stringify({ ...info, anchors: undefined, probes: undefined }, round, 1) })
+      setView({ foldY: a.foldY, left: a.sheetLeft, right: a.sheetRight, text: JSON.stringify({ ...info, anchors: undefined, probes: undefined, sheetU: undefined }, round, 1) })
     }
     const fit = () => {
       const u = Math.min(window.innerHeight / 1080, window.innerWidth / 1500)
@@ -48,11 +51,31 @@ export function SceneHarness() {
       .catch(() => {})
       .then(() => {
         if (disposed) return
-        scene = createFeedScene(
+        setCoverPainter(paintCover)
+        const printed = createPrinted(DEFAULT_ROWS)
+        const live = createFeedScene(
           canvas,
-          { paintCover, onEvent: (e) => e.type === 'ready' && publish(), reducedMotion: true, printed: paintPrinted(PROFILE.name) },
-          { variant: q.get('v') === '2' ? 'v2' : 'v1', yawDeg: num('yaw'), pitchDeg: num('pitch'), fovDeg: num('fov'), foldYU: num('fold') },
+          {
+            printed,
+            reducedMotion: q.get('rm') === '1',
+            onEvent: (e) => {
+              events.push(e)
+              if (e.type === 'ready') publish()
+            },
+          },
+          { yawDeg: num('yaw'), pitchDeg: num('pitch'), fovDeg: num('fov'), foldYU: num('fold') },
         )
+        scene = live
+        const rows = live.anchors().rows
+        printed.height = (rows.H + rows.F) * ROW_U * SCALE
+        const panel = (record: number | null) => {
+          paintRest(printed, rows, record)
+          live.reprint()
+        }
+        const record = num('record') ?? null
+        panel(record)
+        live.setState({ view: 'desk', record }, { instant: true })
+        hook.__feedScene = { scene: live, events, panel, info: () => live.info(), ready: true }
         fit()
       })
     window.addEventListener('resize', fit)
@@ -68,7 +91,19 @@ export function SceneHarness() {
     <main style={{ position: 'fixed', inset: 0, background: HEX.bed, overflow: 'hidden' }}>
       <canvas ref={canvasRef} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block' }} />
       {view && flags.lip && (
-        <div style={{ position: 'absolute', left: view.left, width: view.right - view.left, top: view.foldY, bottom: 0, background: HEX.sheet }} />
+        <div
+          style={{
+            position: 'absolute',
+            boxSizing: 'border-box',
+            left: view.left,
+            width: view.right - view.left,
+            top: view.foldY,
+            bottom: 0,
+            background: HEX.sheet,
+            borderLeft: `1.5px solid ${HEX.ink}`,
+            borderRight: `1.5px solid ${HEX.ink}`,
+          }}
+        />
       )}
       {view && flags.debug && (
         <pre style={{ position: 'absolute', left: 12, top: 12, margin: 0, font: '11px/1.35 ui-monospace, Consolas, monospace', color: HEX.ink }}>
