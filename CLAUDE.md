@@ -141,10 +141,10 @@ Grain/vignette drop out under reduced-transparency/high-contrast/forced-colors.
 
 ## Next
 
-After a fresh compatible read-only startup, wait for the owner's bounded task.
-Use AGENTS.md, one handoff and the roadmap; do not resume a phase cursor or
-start migration/identity/custody work by default. Phase 6 and the recovered 8A
-candidate remain unfinished/unaccepted; their evidence, owner checkpoints and
-specific engineering assignments are preserved. The old alignment after-record
-is historical: it does not certify these newly edited instructions. No new
-session, engineering, QA, commit or acceptance is launched by this update.
+**Active owner override (2026-11-18): Redesign v4** on `redesign/v4`; see
+AGENTS.md "Active task override". For that task the five gates, contracts
+and mandatory workflow above are not required, parallel engineers and
+checkpoint commits are authorized, and this map goes stale as it lands.
+Otherwise wait for the owner's bounded task; never resume a phase cursor or
+start migration/identity/custody work. Phase 6 and the recovered 8A
+candidate remain unfinished/unaccepted; their evidence is preserved.

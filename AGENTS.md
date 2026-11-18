@@ -13,6 +13,57 @@ do not convert or introduce either. Design reference: `DESIGN.md`. Technical
 layout/content contract reference: `docs/responsive-system.md`. Full plan:
 `docs/hud-responsive-layout-plan.md`.
 
+## Active task override — Redesign v4 (owner, 2026-11-18)
+
+Owner-directed in session on 2026-11-18. Applies to the Redesign v4 task
+only, on branch `redesign/v4`; it ends when the owner accepts or cancels
+that task, after which the standing policy below resumes unchanged.
+
+**Scope.** A complete redesign of the site flow, the visual system, the 3D
+scene, the entry sequence (boot terminal and door/warp), headers, layouts,
+the document pages and a condensed recruiter version (the view shown when
+the renderer fails), which is redesigned in the same system, not left plain.
+Any existing piece, including AX-01, may be replaced outright; the result
+must not look like the current scene. `DESIGN.md` may be rewritten and then
+replaces "Design system hard rules" below.
+
+**Must hold.**
+
+- The vinyl interaction (crate → record → deck) stays.
+- Jade stays in the palette.
+- The lamp object is redesigned and the hot pool on the desk is removed.
+- The desk is a freestanding, fully modelled object that holds at 21:9 and
+  32:9; reference: jonatanrobin.com.
+- Quality references: matthisgarnier.com, hirotos.com, jonatanrobin.com,
+  contra.com/project-rate-hiring-calculator and the owner's Collect UI
+  curation.
+- Facts in `lib/projects/catalog.ts` and `lib/portfolio/profile.ts` are
+  unchanged; `content/portfolio-approvals.json` and the recovered Phase 8A
+  trees and evidence are untouched. No Kimi. No push, publication or deploy.
+
+**Overrides to the standing policy, this task only.**
+
+- Engineering: `portfolio-engineer` (Fable 5.2); `portfolio-engineer-astra`
+  (GPT-6 Astra via Model Gateway) when a second engineer is needed. Several
+  engineers may write in the one working tree at once, each with disjoint
+  file ownership set by the orchestrator; `globe-canvas.tsx` has one owner.
+- Review and scoring: a fresh read-only `portfolio-reviewer` (GPT-6.1 Sol
+  via Model Gateway) each round, scoring real captures against a rubric
+  fixed before building starts. Builders never score. The orchestrator
+  confirms which model actually ran before relying on a score.
+- Loop: fix → fresh review cycles run without owner approval and do not stop
+  on blocking findings. The only stop is every rubric axis at 9 or above.
+  When consecutive rounds fail to improve, re-evaluate: audit the scores
+  against the captures for hallucination, change the approach, try again.
+  A permission denial still stops the affected step; no workaround.
+- Commits: the orchestrator makes local checkpoint commits on
+  `redesign/v4` without a separate request.
+- Gates: the five gates, the layout and content contracts and the
+  "Mandatory workflow" section below are not required. Obsolete tests and
+  contracts are deleted and CI is trimmed to lint and build in the same
+  loop; `npm run lint` and `npm run build` remain the bar. Accessibility is
+  a secondary concern for this task.
+
 ## One task workflow
 
 **Owner-directed consolidation, 2026-10-28; prospective.** This is the single
