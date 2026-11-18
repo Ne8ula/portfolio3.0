@@ -33,21 +33,33 @@ export function createKit() {
 
   const newId = () => nextId++
 
-  /** One aux material per (ink, id, side, body); `params` feeds a procedural body's uP. */
-  const mat = (ink: Ink, id: number, side: THREE.Side = THREE.FrontSide, body = '', params?: THREE.Vector4) => {
-    const key = params ? '' : `${ink.fam}|${ink.weight}|${ink.col.join(',')}|${id}|${side}|${body}`
+  /**
+   * One aux material per (ink, id, side, body); `params` feeds a procedural body's uP.
+   * `head` declares what the body needs (uniforms) and `extra` supplies them; such materials are not shared.
+   */
+  const mat = (
+    ink: Ink,
+    id: number,
+    side: THREE.Side = THREE.FrontSide,
+    body = '',
+    params?: THREE.Vector4,
+    head = '',
+    extra?: Record<string, THREE.IUniform>,
+  ) => {
+    const key = params || extra ? '' : `${ink.fam}|${ink.weight}|${ink.col.join(',')}|${id}|${side}|${body}`
     const hit = key && cache.get(key)
     if (hit) return hit
     const m = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3,
       vertexShader: AUX_VERT,
-      fragmentShader: auxFrag(body),
+      fragmentShader: auxFrag(body, head),
       side,
       uniforms: {
         uCol: { value: new THREE.Vector3(...ink.col) },
         uAux: { value: new THREE.Vector3(ink.fam, ink.weight, id) },
         uP: { value: params ?? new THREE.Vector4() },
         uD0,
+        ...extra,
       },
     })
     if (key) cache.set(key, m)

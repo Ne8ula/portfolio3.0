@@ -5,12 +5,13 @@
 // sheet; the scene mounts after a WebGL probe. No three.js import here.
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 
-import type { FeedScene, FeedState, SceneEvent } from '@/components/feed/contract'
+import type { FeedScene, FeedState, FeedVariant, SceneEvent } from '@/components/feed/contract'
 import { Bail, ContactLinks, FormPerf, ListingTable, ProjectSheet, Sheet, SummarySheet, Tabs } from '@/components/print'
 import { PROFILE } from '@/lib/portfolio/profile'
 import { PROJECTS } from '@/lib/projects/catalog'
 
 import css from './feed-stage.module.css'
+import { paintPrinted } from './print-name'
 import { loadScene } from './scene-loader'
 import { navigateFeed, parseFeedState, stateName, useFeedState } from './url-state'
 
@@ -34,6 +35,15 @@ function probeWebGL(): boolean {
 }
 const noSubscribe = () => () => {}
 
+// Stage 1b comparison: `/?v=2` selects the short-sheet frame; the default is v1 (name printed on the
+// 3D sheet). Read once: the stage's own history writes drop the parameter and must not switch frames.
+let variantOnLoad: FeedVariant | null = null
+function readVariant(): FeedVariant {
+  variantOnLoad ??= new URLSearchParams(window.location.search).get('v') === '2' ? 'v2' : 'v1'
+  return variantOnLoad
+}
+const defaultVariant = (): FeedVariant => 'v1'
+
 function placeLabel(state: FeedState): string {
   if (state.record === null) return 'SHEET 00 — DESK'
   const number = String(state.record + 1).padStart(2, '0')
@@ -44,6 +54,7 @@ export function FeedStage() {
   const state = useFeedState()
   // null on the server and during hydration: SSR always paints the stage (§9 E1).
   const webgl = useSyncExternalStore<boolean | null>(noSubscribe, probeWebGL, () => null)
+  const variant = useSyncExternalStore<FeedVariant>(noSubscribe, readVariant, defaultVariant)
   const [ready, setReady] = useState(false)
 
   const rootRef = useRef<HTMLDivElement>(null)
@@ -74,17 +85,31 @@ export function FeedStage() {
     let scene: FeedScene | null = null
     let disposed = false
 
-    // The scene solves its strip width from the DOM sheet's px width (§3 Fold J)
-    // and reports J back; the lip then hangs from --fold-y.
+    // The scene stands its camera where the 3D sheet's last stretch is exactly the DOM sheet's
+    // width and position, and reports join J back; the lip then hangs from --fold-y and the
+    // cue's callout from the crate.
     const sync = () => {
       if (!scene) return
-      scene.resize(sheet.getBoundingClientRect().width)
+      const box = sheet.getBoundingClientRect()
+      scene.resize(box.width, box.left - canvas.getBoundingClientRect().left)
       const anchors = scene.anchors()
       if (Number.isFinite(anchors.foldY) && anchors.foldY > 0) {
         root.style.setProperty('--fold-y', `${anchors.foldY}px`)
       }
+      const crate = anchors.objects.crate
+      if (crate && Number.isFinite(crate.x) && Number.isFinite(crate.y)) {
+        root.style.setProperty('--cue-x', `${crate.x.toFixed(1)}px`)
+        root.style.setProperty('--cue-y', `${crate.y.toFixed(1)}px`)
+      }
       // Read by the capture script to measure the mismatch at J.
-      root.dataset.anchors = JSON.stringify({ foldY: anchors.foldY, sheetLeft: anchors.sheetLeft, sheetRight: anchors.sheetRight })
+      root.dataset.anchors = JSON.stringify({
+        foldY: anchors.foldY,
+        sheetLeft: anchors.sheetLeft,
+        sheetRight: anchors.sheetRight,
+        crate,
+        deck: anchors.objects.deck,
+        plate: anchors.plate,
+      })
     }
     const onEvent = (event: SceneEvent) => {
       if (disposed) return
@@ -106,6 +131,9 @@ export function FeedStage() {
         paintCover,
         onEvent,
         reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+        variant,
+        // v1: the machine has just printed the name (fonts are ready: loadScene waited for them)
+        printed: variant === 'v1' ? paintPrinted(PROFILE.name) : null,
       })
       sceneRef.current = scene
       scene.setState(stateRef.current, { instant: true })
@@ -120,7 +148,7 @@ export function FeedStage() {
       sceneRef.current = null
       scene?.dispose()
     }
-  }, [webgl, go])
+  }, [webgl, go, variant])
 
   useEffect(() => {
     sceneRef.current?.setState(state)
@@ -128,6 +156,7 @@ export function FeedStage() {
 
   // Fit the name to 648u (§2). The factor is in u, so it survives every resize.
   useEffect(() => {
+    if (variant !== 'v2') return // v1 prints the name on the 3D sheet
     let cancelled = false
     void document.fonts.ready.then(() => {
       const root = rootRef.current
@@ -144,7 +173,7 @@ export function FeedStage() {
     return () => {
       cancelled = true
     }
-  }, [state.record])
+  }, [state.record, variant])
 
   // B's tabs are real route links (`/projects/<slug>`, `/`); on the stage a plain
   // click plays that record instead (§7 S0/S2). Modified clicks keep the route link.
@@ -172,6 +201,7 @@ export function FeedStage() {
       className={css.root}
       data-feed-stage=""
       data-feed-state={name}
+      data-feed-variant={variant}
       data-feed-ready={ready ? 'true' : 'false'}
     >
       <a className={css.skip} href="#sheet">
@@ -181,30 +211,32 @@ export function FeedStage() {
       <main className={css.main}>
         <div ref={plateRef} className={css.plate} aria-hidden="true">
           <canvas ref={canvasRef} className={css.canvas} />
-          <div className={css.plateBox}>
-            <i className="tick tick-tl" />
-            <i className="tick tick-tr" />
-            <i className="tick tick-bl" />
-            <i className="tick tick-br" />
-          </div>
         </div>
+        {/* The one cue, beside the thing it describes (§10 margin callout): dot on the crate, 1 px
+            leader, notch-less stub. S2's cue is B's OPEN THE SHEET stub in the project head. */}
+        {name !== 'S2' && (
+          <div className={css.callout}>
+            <p className={`label ${css.calloutStub}`} data-feed-cue="">
+              {CUE[name]}
+            </p>
+            <i className={css.leader} aria-hidden="true" />
+            <i className={css.dot} aria-hidden="true" />
+          </div>
+        )}
         <Sheet id="sheet" className={css.sheet} data-feed-sheet="">
           <section className={css.lip} data-feed-lip={project ? 'project' : 'name'}>
             {project ? (
               <ProjectSheet project={project} mode="lip" />
             ) : (
               <>
-                <h1 ref={nameRef} className={`display ${css.name}`}>
+                {/* v1: the name is legible on the 3D sheet above, so the h1 stays for assistive
+                    technology and is not painted a second time. v2: the h1 is the printed name. */}
+                <h1 ref={nameRef} className={variant === 'v1' ? css.srOnly : `display ${css.name}`}>
                   {PROFILE.name}
                 </h1>
                 <p className={`label ${css.role}`}>{PROFILE.targetRole}</p>
+                {variant === 'v1' && <p className={`lead ${css.summary}`}>{PROFILE.summary}</p>}
               </>
-            )}
-            {/* S2's cue is B's OPEN THE SHEET stub in the project head (§10 E5c); no second line. */}
-            {name !== 'S2' && (
-              <p className={`label ${css.cue}`} data-feed-cue="">
-                {CUE[name]}
-              </p>
             )}
           </section>
           <FormPerf label="01 Projects" id="projects" />

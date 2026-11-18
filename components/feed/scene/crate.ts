@@ -1,13 +1,17 @@
 // Redesign v4 — the crate and its six sleeves (direction.md §4.4). An open tray
 // with a high back wall, a low front wall and sloping sides; sleeves stand on
-// edge leaning back 20 deg, catalogue order front to back.
+// edge leaning back 20 deg, catalogue order front to back, each carrying its
+// cover from the print library's painter (poster mode, §11).
 import * as THREE from 'three'
 
-import { HEX, INK, SHEET, TOP_SHADE, rgb, scr } from './inks'
+import type { PaintCover } from '@/components/feed/contract'
+import { PROJECTS } from '@/lib/projects/catalog'
+
+import { FACE, HEX, INK, SHEET, TOP_SHADE, rgb } from './inks'
 import type { Ink } from './inks'
 import type { Kit, V3 } from './kit'
 import { TOP_Y } from './desk'
-import { SLEEVE_BODY } from './shaders'
+import { COVER_BODY, COVER_HEAD } from './shaders'
 
 const X0 = -820
 const X1 = -400
@@ -21,25 +25,25 @@ export const SLEEVE = { size: 315, thick: 5, lean: 20, count: 6 }
 // shortcut: 44 mm pitch, not §4.4's 46: six sleeves at 46 with a 20 deg lean are 338 mm
 // deep and pass through the back wall of a 316 mm tray; restore 46 if the tray grows.
 const PITCH = 44
-// §11 ground per cover, catalogue order (sheet, ink, ink, top, ink, sheet)
+const COVER_PX = 512
+// §11 ground per cover, catalogue order: what a sleeve shows if its cover cannot be painted
 const GROUNDS = [HEX.sheet, HEX.ink, HEX.ink, HEX.top, HEX.ink, HEX.sheet]
 
-export function buildCrate(kit: Kit) {
+export function buildCrate(kit: Kit, paintCover: PaintCover, anisotropy: number) {
   const { span, quads, mesh, mat, scene } = kit
   const object = 'crate'
   const id = kit.newId() // the tray is one part: creases inside, one outline around
+  const textures: THREE.Texture[] = []
 
   span([X0, X1], [TOP_Y, BASE_TOP], [Z0, Z1], INK, { id, object }) // 16 base
-  // front wall: outer front SCR .30, rim ink, inner flat
-  span([X0, X1], [BASE_TOP, FRONT_TOP], [Z1 - WALL, Z1], { pz: scr(0.3), nz: TOP_SHADE, nx: scr(0.18), rest: INK }, { id, object })
+  // front wall: screened outside, flat inside, ink rim
+  span([X0, X1], [BASE_TOP, FRONT_TOP], [Z1 - WALL, Z1], { ...FACE, nz: TOP_SHADE, py: INK, rest: INK }, { id, object })
   // back wall
-  span([X0, X1], [BASE_TOP, BACK_TOP], [Z0, Z0 + WALL], { pz: TOP_SHADE, nz: scr(0.45), nx: scr(0.18), rest: INK }, { id, object })
+  span([X0, X1], [BASE_TOP, BACK_TOP], [Z0, Z0 + WALL], { ...FACE, pz: TOP_SHADE, py: INK, rest: INK }, { id, object })
   // side walls: tops slope from the back wall down to the front wall
   for (const [xa, xb, negX, posX] of [
-    [X0, X0 + WALL, scr(0.18), TOP_SHADE],
-    // shortcut: outer +X side is ink, not §4.4's SCR .55: from camera A it is an 8 px sliver and the
-    // screen breaks into ragged dashes (§4 thin-part rule); restore the screen if a camera shows it wide.
-    [X1 - WALL, X1, TOP_SHADE, INK],
+    [X0, X0 + WALL, FACE.nx, TOP_SHADE],
+    [X1 - WALL, X1, TOP_SHADE, FACE.px],
   ] as [number, number, Ink, Ink][]) {
     const zb = Z0 + WALL
     const zf = Z1 - WALL
@@ -54,7 +58,24 @@ export function buildCrate(kit: Kit) {
     )
   }
 
-  // sleeves 315 x 315 x 5: cover faces +Z, back is sheet, edges are outline only
+  /** The cover as a texture, bytes as painted (no colour management); null if the painter is not ready. */
+  const cover = (slug: string) => {
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = COVER_PX
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return null
+    try {
+      paintCover(ctx, slug, COVER_PX, 'poster')
+    } catch {
+      return null
+    }
+    const texture = new THREE.CanvasTexture(canvas)
+    texture.anisotropy = anisotropy
+    textures.push(texture)
+    return texture
+  }
+
+  // sleeves 315 x 315 x 5: cover faces +Z, back is sheet, side edges are outline only
   const lean = (-SLEEVE.lean * Math.PI) / 180
   const sleeves: THREE.Group[] = []
   for (let i = 0; i < SLEEVE.count; i++) {
@@ -67,11 +88,22 @@ export function buildCrate(kit: Kit) {
       object: `sleeve-${i}`,
     })
     const mats = Array<THREE.ShaderMaterial>(6).fill(m.material as THREE.ShaderMaterial)
-    // +Z group carries the cover; A2 swaps this stand-in for opts.paintCover's poster texture
-    mats[4] =mat({ fam: SHEET.fam, weight: 0, col: rgb(GROUNDS[i]) }, m.userData.id, THREE.FrontSide, SLEEVE_BODY)
+    const ground: Ink = { fam: SHEET.fam, weight: 0, col: rgb(GROUNDS[i]) }
+    const texture = PROJECTS[i] ? cover(PROJECTS[i].slug) : null
+    // +Z group carries the cover
+    mats[4] = texture
+      ? mat(ground, m.userData.id, THREE.FrontSide, COVER_BODY, undefined, COVER_HEAD, { tMap: { value: texture } })
+      : mat(ground, m.userData.id)
+    // the top edge takes the cover's ground, so the fan reads as six different records, not six paper edges
+    mats[2] = mat(ground, m.userData.id)
     m.material = mats
     sleeves.push(g)
   }
 
-  return { sleeves, anchor: [(X0 + X1) / 2, BACK_TOP, (Z0 + Z1) / 2] as V3 }
+  return {
+    sleeves,
+    /** the callout's dot: middle of the tray's outer left wall */
+    anchor: [X0, TOP_Y + 110, (Z0 + Z1) / 2 + 40] as V3,
+    dispose: () => textures.forEach((t) => t.dispose()),
+  }
 }

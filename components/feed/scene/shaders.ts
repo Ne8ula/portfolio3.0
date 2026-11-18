@@ -1,12 +1,13 @@
 // Redesign v4 — print pass shaders, moved from app/v4-spike/spike-scene.ts and
 // adapted to direction.md §5 (flat masses first, authored line weights, two
-// outline weights with the crease-near-silhouette rule, tapered ground shadow).
+// outline weights with the crease-near-silhouette rule). Stage 1b: the ground
+// shadow is one flat tint with a clean edge, and the sheet draws its own marks.
 //
 // Buffers (SS = supersampled x2, nearest; no MSAA):
 //   tLit    1x  RGBA8   a = cast-shadow mask from the key light's shadow map
-//   tND     SS  RGBA16F view normal xy, view depth (m), part id (negative: no outline against the bed)
+//   tND     SS  RGBA16F view normal xy, view depth (m), part id (negative: the sheet, never outlined)
 //   tCol    SS  RGBA8   flat colour, a = family + 8 * line weight
-//   tGround 1/2 RGBA8   a = blurred floor shadow (baked on resize)
+//   tGround SS  RGBA8   a = floor shadow mask (baked with the shadow map, not per frame)
 import { HEX, glsl } from './inks'
 
 export const SS = 2
@@ -26,8 +27,8 @@ void main() {
   gl_Position = projectionMatrix * mv;
 }`
 
-/** `body` may rewrite `col`, `fam`, `wt`, `id` per fragment (sheet marks, sleeve fronts). */
-export const auxFrag = (body = ''): string => /* glsl */ `
+/** `body` may rewrite `col`, `fam`, `wt`, `id` per fragment (sheet marks, sleeve fronts); `head` declares its uniforms. */
+export const auxFrag = (body = '', head = ''): string => /* glsl */ `
 precision highp float;
 layout(location = 0) out highp vec4 oND;
 layout(location = 1) out highp vec4 oCol;
@@ -43,7 +44,7 @@ const vec3 C_INK = ${glsl(HEX.ink)};
 const vec3 C_JADE = ${glsl(HEX.jade)};
 const vec3 C_BED = ${glsl(HEX.bed)};
 const vec3 C_RULE = ${glsl(HEX.rule)};
-const vec3 C_FOLD = ${glsl(HEX.fold)};
+${head}
 void main() {
   vec3 n = normalize(vN);
   if (!gl_FrontFacing) n = -n;
@@ -56,46 +57,59 @@ void main() {
   oCol = vec4(col, (fam + 8.0 * wt) / 255.0);
 }`
 
+export const SHEET_HEAD = /* glsl */ `
+uniform vec4 uE;   // cut edges as the DOM paints them, CSS px in: left [x, y), right [z, w)
+uniform vec4 uPr;  // printed block: left mm, top (mm from the strip's start), width mm, height mm
+uniform vec4 uX;   // x: form perforation across the sheet, mm from the strip's start
+uniform vec4 uH;   // the DOM's marks as Chrome snaps them, CSS px: hole centre in, hole pitch, hole radius, tear line centre in
+uniform sampler2D tPrint;`
+
 /**
- * Sheet strip marks (§3 edge construction). vUv.x runs -1..1 across, vUv.y is mm
- * upstream of fold J along the paper, vK is the strip's half-width in u at this
- * point. uP = (mm per u at J, arc mm where the floor bend starts, where it ends, 0).
+ * Sheet strip marks (§3 edge construction), written to continue the DOM sheet's
+ * across join J pixel for pixel. vUv.x is mm across the paper from its centre
+ * line, vUv.y mm upstream of J along this side's hole column, vK mm from the
+ * strip's start. uP = (CSS px per mm at J, half width mm, CSS px per u, device
+ * px per CSS px).
  */
 export const SHEET_BODY = /* glsl */ `
-  float inU = (1.0 - abs(vUv.x)) * vK;          // distance in from the cut edge, u
-  float alongU = vUv.y / uP.x;                  // distance from J along the paper, u
-  if (vUv.y < uP.z && vUv.y > uP.y) col = C_FOLD; // floor bend
-  if (vUv.y >= 0.0 && vUv.y < 10.0) col = C_FOLD; // 10 mm shade band above J
-  if (abs(inU - 28.0) < 0.5 && mod(alongU, 10.0) < 6.0) col = C_RULE; // tear perforation
-  float hole = mod(alongU + 12.0, 24.0) - 12.0;
-  if (length(vec2(inU - 14.0, hole)) < 5.0) col = C_BED; // sprocket hole
-  if (vUv.y < 0.0) id = -id;                    // below J the DOM sheet owns the edges
+  float ssf = float(${SS});
+  float kpx = uP.x;
+  float U = uP.z;
+  // Near J the marks are rasterised at device-pixel centres, the way CSS paints the DOM sheet's;
+  // further up they are supersampled like the rest of the plate. The change is spread over four holes.
+  float near = 1.0 - smoothstep(72.0, 168.0, vUv.y * kpx / U);
+  vec2 dq = ((floor(gl_FragCoord.xy / ssf) + 0.5) * ssf - gl_FragCoord.xy) * near;
+  vec2 q = vUv + dFdx(vUv) * dq.x + dFdy(vUv) * dq.y;
+  float inMm = uP.y - abs(q.x);
+  float inPx = inMm * kpx;  // CSS px in from the cut edge, on the paper
+  float along = q.y * kpx;  // CSS px upstream of J, on the paper
+  // printed block (sampled before any branch: mip selection needs derivatives)
+  vec2 pr = vec2((vUv.x - uPr.x) / max(uPr.z, 1.0), (vK - uPr.y) / max(uPr.w, 1.0));
+  vec3 printed = texture(tPrint, pr).rgb;
+  if (uPr.z > 0.0 && pr.x > 0.0 && pr.x < 1.0 && pr.y > 0.0 && pr.y < 1.0) col = printed;
+  // tear perforation: 1 px centred 28u in, 6 on / 4 off counted down from J
+  float dash = mod(-along, 10.0) < 6.0 ? 1.0 : 0.0;
+  col = mix(col, C_RULE, clamp(1.0 - abs(inPx - uH.w), 0.0, 1.0) * dash);
+  // form perforation (§3): 1 px dashed rule across the sheet, a half-round notch biting each cut edge
+  float across = (vK - uX.x) / max(length(vec2(dFdx(vK), dFdy(vK))) * ssf * uP.w, 1e-6); // CSS px from the line, on screen
+  if (abs(across) < 0.5 && inPx > 28.0 * U && mod(inPx, 10.0) < 6.0) col = C_RULE;
+  // sprocket holes: dia 10u, 14u in, 24u pitch, first centre half a pitch from J
+  if (length(vec2(inPx - uH.x, mod(along, uH.y) - 0.5 * uH.y)) < uH.z) col = C_BED;
+  // cut edge: as wide on screen as the DOM's, on every bend (screen-space distance from the edge)
+  float grad = length(vec2(dFdx(vUv.x), dFdy(vUv.x))) * ssf * uP.w;
+  float edgePx = inMm / max(grad, 1e-6);
+  vec2 er = q.x < 0.0 ? uE.xy : uE.zw;
+  if (edgePx >= er.x && edgePx < er.y) col = C_INK;
+  if (length(vec2(inPx, (vK - uX.x) * kpx)) < 6.0 * U) col = C_BED;
+  id = -id; // the sheet draws its own edge: never outlined against anything
 `
 
-/** A1 stand-in for a cover (§11 grammar): ground colour, spine-band rule at 14%, jade disc. */
-export const SLEEVE_BODY = /* glsl */ `
-  if (vUv.y > 0.86) {
-    if (length(vUv - vec2(0.9, 0.93)) < 0.045) col = C_JADE;
-  } else if (vUv.y > 0.85) col = C_INK;
+export const COVER_HEAD = /* glsl */ `
+uniform sampler2D tMap;`
+/** Sleeve front: the cover painter's poster texture, bytes as painted. */
+export const COVER_BODY = /* glsl */ `
+  col = texture(tMap, vUv).rgb;
 `
-
-export const BLUR_FRAG = /* glsl */ `
-precision highp float;
-uniform sampler2D tSrc;
-uniform vec2 uStep; // uv step between taps
-uniform vec2 uSize;
-void main() {
-  vec2 uv = gl_FragCoord.xy / uSize;
-  float acc = 0.0;
-  float wsum = 0.0;
-  for (int i = -11; i <= 11; i++) {
-    float x = float(i) / 11.0 * 3.0; // +-3 sigma
-    float w = exp(-0.5 * x * x);
-    acc += w * textureLod(tSrc, uv + uStep * float(i), 0.0).a;
-    wsum += w;
-  }
-  gl_FragColor = vec4(0.0, 0.0, 0.0, acc / wsum);
-}`
 
 export const PRINT_VERT = /* glsl */ `
 void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }`
@@ -110,12 +124,12 @@ uniform sampler2D tGround;
 uniform vec2 uRes;     // drawing buffer, device px
 uniform float uPeriod; // line-screen period, device px
 uniform float uPx;     // device px per CSS px
-uniform vec3 uL;       // toward the key light, view space
 
 const vec3 SHEET = ${glsl(HEX.sheet)};
 const vec3 INK = ${glsl(HEX.ink)};
 const vec3 TOP = ${glsl(HEX.top)};
 const vec3 TOP_SHADE = ${glsl(HEX.topShade)};
+const vec3 GROUND = ${glsl(HEX.rule)};
 
 vec3 nrm(vec4 nd) { return vec3(nd.xy, sqrt(max(0.0, 1.0 - dot(nd.xy, nd.xy)))); }
 
@@ -123,10 +137,7 @@ vec3 nrm(vec4 nd) { return vec3(nd.xy, sqrt(max(0.0, 1.0 - dot(nd.xy, nd.xy))));
 bool differ(vec4 a, vec4 b) {
   float ia = abs(a.w);
   float ib = abs(b.w);
-  if (abs(ia - ib) > 0.5) {
-    if ((a.w < -0.5 && ib < 0.5) || (b.w < -0.5 && ia < 0.5)) return false;
-    return true;
-  }
+  if (abs(ia - ib) > 0.5) return a.w > -0.5 && b.w > -0.5; // the sheet (negative id) carries its own cut edge
   return ia > 0.5 && abs(a.z - b.z) > 0.04; // self-occlusion inside one part
 }
 
@@ -164,7 +175,7 @@ float edge(vec2 uv, vec4 n0) {
 }
 
 // one tap; returns premultiplied colour
-vec4 tap(vec2 uv, float row, float gw) {
+vec4 tap(vec2 uv, float row, float g) {
   vec4 nd = textureLod(tND, uv, 0.0);
   vec4 cc = textureLod(tCol, uv, 0.0);
   float code = floor(cc.a * 255.0 + 0.5);
@@ -173,11 +184,10 @@ vec4 tap(vec2 uv, float row, float gw) {
   bool shadow = textureLod(tLit, uv, 0.0).a > 0.5;
   vec4 c;
   if (fam < 0.5) {
-    float cov = clamp(gw - row, 0.0, 1.0);
-    c = vec4(INK * cov, cov);
+    c = vec4(GROUND * g, g); // floor shadow: one flat tint, nothing else on the bed
   } else if (fam < 1.5) {
-    // authored weight; a cast shadow on a face turned to the light adds one
-    if (shadow && dot(nrm(nd), uL) > 0.15) wt = min(wt + 1.0, 3.0);
+    // authored weight only (stage 1b): a cast shadow no longer adds one. On these small upright faces the
+    // shadow's edge cut the lines to ragged lengths and read as a smudge, not as form.
     float cov = clamp(wt * uPeriod * 0.25 - row, 0.0, 1.0);
     c = vec4(mix(SHEET, INK, cov), 1.0);
   } else if (fam < 2.5) {
@@ -194,18 +204,13 @@ void main() {
   vec2 p = floor(gl_FragCoord.xy);
   float fromTop = floor(uRes.y - gl_FragCoord.y);
   float row = mod(fromTop, uPeriod);
-  // Ground shadow: 0 at its true outline, 1 a blur radius inside, so it never
-  // spills past the caster. Lines thin 2 px -> 1 px, then end at staggered lengths.
+  // floor shadow mask at SS resolution, box-filtered by this one bilinear tap
   float g = textureLod(tGround, (p + 0.5) / uRes, 0.0).a;
-  float s = clamp(g * 2.0 - 1.0, 0.0, 1.0);
-  float j = fract(sin(floor(fromTop / uPeriod) * 12.9898) * 43758.5453);
-  float gw = s > 0.3 + 0.2 * j ? 2.0 : (s > 0.03 + 0.2 * j ? 1.0 : 0.0);
-  gw *= uPeriod * 0.25;
   vec4 acc = vec4(0.0);
   for (int jy = 0; jy < SS; jy++) {
     for (int ix = 0; ix < SS; ix++) {
       vec2 o = (vec2(float(ix), float(jy)) + 0.5) / float(SS);
-      acc += tap((p + o) / uRes, row, gw);
+      acc += tap((p + o) / uRes, row, g);
     }
   }
   gl_FragColor = acc / float(SS * SS);

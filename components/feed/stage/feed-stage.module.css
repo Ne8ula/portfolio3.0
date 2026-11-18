@@ -41,43 +41,48 @@
   height: 100%;
 }
 
-/* Plate box x 510–1410u (centred 900u), y 96–700u: B's four corner ticks, no keyline (§9 E1, §10). */
-.plateBox {
-  position: absolute;
-  left: calc(50% - 450 * var(--u));
-  top: calc(96 * var(--u));
-  width: calc(900 * var(--u));
-  height: calc(604 * var(--u));
-  pointer-events: none;
-}
-/* The DOM sheet hangs from fold line J: 744u until the scene reports anchors().foldY as --fold-y. */
+/* The DOM sheet hangs from join J: the scene reports it as --fold-y; until then, the frame's design value. */
 .main {
-  padding-top: var(--fold-y, calc(744 * var(--u)));
+  padding-top: var(--fold-y, calc(834 * var(--u)));
 }
-/* B's Sheet (760u, centred, cut edges, holes, perforation) owns no top border:
-   the stage draws the fold rule. */
-.sheet::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  z-index: 2;
-  border-top: 1px solid var(--rule);
-  pointer-events: none;
+.root[data-feed-variant='v2'] .main {
+  padding-top: var(--fold-y, calc(526 * var(--u)));
+}
+/* B's Sheet is 760u, centred. On the stage it sits on whole pixels (even width, whole left edge), so
+   the 3D sheet above J and the DOM sheet below it are rasterised on the same pixel columns. No rule
+   is drawn at J: the paper is continuous. */
+.root .sheet {
+  width: round(calc(760 * var(--u)), 2px);
+  margin-left: round(down, calc((100% - round(calc(760 * var(--u)), 2px)) / 2), 1px);
+  margin-right: auto;
 }
 
 .lip {
   position: relative;
   box-sizing: border-box;
+  /* v1: what is left of the frame under J (1080u - 834u) */
+  min-height: calc(246 * var(--u));
+  padding: calc(26 * var(--u)) calc(44 * var(--u)) calc(8 * var(--u));
+}
+.root[data-feed-variant='v2'] .lip {
+  /* the tab stack: 24u + seven tabs */
+  min-height: calc(236 * var(--u));
+  padding-top: calc(40 * var(--u));
+}
+/* S2: B's project head (336u) brings its own inset. */
+.root .lip[data-feed-lip='project'] {
   height: calc(336 * var(--u));
-  /* content starts 44u in from the outer cut edge (1.5 px border included) */
-  padding: calc(40 * var(--u)) calc(44 * var(--u) - 1.5px) 0;
+  min-height: 0;
+  padding: 0;
   overflow: hidden;
 }
-/* S2: B's project head brings its own inset. */
-.lip[data-feed-lip='project'] {
-  padding: 0;
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .name {
   /* face from B's global .display; size and fit are the stage's */
@@ -88,17 +93,72 @@
   color: var(--ink);
 }
 .role {
-  margin-top: calc(16 * var(--u));
   /* 14u per §2, floored at the 12 px label size so it stays legible at 1280x720. */
   font-size: max(12px, calc(14 * var(--u)));
   line-height: 1;
 }
-.cue {
+.name + .role {
+  margin-top: calc(16 * var(--u));
+}
+.summary {
+  max-width: 68ch;
+  margin-top: calc(18 * var(--u));
+}
+
+/* Margin callout (§10): a 4 px ink dot on the crate, a 1 px ink leader running exactly horizontally
+   to the bed on its left, a stub without notches. The box runs from the stage's left edge to the dot;
+   --cue-x / --cue-y come from the scene's anchors (the defaults are the v1 frame's values). */
+.callout {
   position: absolute;
-  left: calc(44 * var(--u) - 1.5px);
-  bottom: calc(28 * var(--u));
-  font-size: 13px;
-  line-height: 1;
+  left: 0;
+  top: 0;
+  z-index: 3;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  width: var(--cue-x, calc(50% - 600 * var(--u)));
+  height: 0;
+  padding-left: 16px;
+  transform: translateY(var(--cue-y, calc(250 * var(--u))));
+  pointer-events: none;
+}
+.root[data-feed-variant='v2'] .callout {
+  width: var(--cue-x, calc(50% - 570 * var(--u)));
+  transform: translateY(var(--cue-y, calc(210 * var(--u))));
+}
+.calloutStub {
+  flex: 0 1 auto;
+  min-width: 0;
+  box-sizing: border-box;
+  min-height: 32px;
+  padding: 8px 14px;
+  border: 1.5px solid var(--ink);
+  border-left: 1px dashed var(--rule);
+  background: var(--sheet);
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.3;
+}
+.leader {
+  flex: 0 0 clamp(20px, calc(56 * var(--u)), 72px);
+  height: 1px;
+  background: var(--ink);
+}
+.dot {
+  flex: 0 0 4px;
+  width: 4px;
+  height: 4px;
+  margin-right: -2px;
+  border-radius: 50%;
+  background: var(--ink);
+}
+/* 1280x720 and shorter: the lip under J is as tall as the tab stack, so the tabs start at J itself. */
+@media (max-height: 800px) {
+  .root[data-feed-variant='v1'] .sheet :global(.sheet-tabs-rail) {
+    top: 0;
+    height: 100%;
+  }
 }
 
 .foot {

@@ -11,8 +11,6 @@ export const HEX = {
   topShade: '#9DB8A5',
   jade: '#0E9F6E',
   jadeDeep: '#0A6B4B',
-  /** §3 fold band on the 3D strip only; the one hex outside the nine, named by the spec. */
-  fold: '#E6E9DC',
 } as const
 
 export type Rgb = readonly [number, number, number]
@@ -28,7 +26,7 @@ export const glsl = (hex: string): string =>
   `(vec3(${parseInt(hex.slice(1, 3), 16)}.0, ${parseInt(hex.slice(3, 5), 16)}.0, ${parseInt(hex.slice(5, 7), 16)}.0) / 255.0)`
 
 // Families the print pass switches on. 0 = nothing drawn (bare bed / ground shadow).
-export const FAM_SCR = 1 // line screen over opaque --sheet; weight 1..3 px of 4
+export const FAM_SCR = 1 // line screen over opaque --sheet; weight 0..3 px of 4 (0 = bare paper)
 export const FAM_FLAT = 2 // flat colour, ignores cast shadows
 export const FAM_TOP = 3 // desk top: --top, prints --top-shade in a cast shadow
 export const FAM_LIGHT = 4 // lamp knock-out: --sheet, prints --top in a cast shadow
@@ -52,3 +50,12 @@ export const scr = (tone: number): Ink => ({
   weight: tone < 0.38 ? 1 : tone < 0.64 ? 2 : 3,
   col: rgb(HEX.sheet),
 })
+
+/**
+ * Stage 1b: the screen describes form. One tone per direction a face looks, from
+ * the key light (upper left front): the end faces turned to it stay bare paper,
+ * fronts carry the lightest line, faces turned away the middle one, undersides
+ * the heaviest. Cast shadows print only on the flat-tinted tops and on the floor.
+ */
+const line = (weight: number): Ink => ({ fam: FAM_SCR, weight, col: rgb(HEX.sheet) })
+export const FACE = { nx: line(0), pz: line(1), px: line(2), nz: line(2), ny: line(3) } as const

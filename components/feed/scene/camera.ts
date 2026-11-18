@@ -1,73 +1,82 @@
-// Redesign v4 — camera A, solved in closed form (direction.md §2). No three.js here.
+// Redesign v4 — the plate camera, solved in closed form. No three.js here.
 //
-// Everything is in u (u = min(vh/1080, vw/1500) CSS px) and mm. The frame is
-// 1080u tall with the principal point at (50% x, 540u); vertical FOV 22 deg over
-// those 1080u, pitch 36 deg down, yaw 0. Two constraints fix the camera:
-// the desk-top front edge (X +-900, Y 680, Z 310) spans 900u and sits at y = 396u.
+// Stage 1b (reviews/03-stage1-review.md): the frontal yaw-0 camera of direction.md
+// §2 is superseded by a turned one. Everything is in u (u = min(vh/1080, vw/1500)
+// CSS px) and mm. The frame is 1080u tall with the principal point at (50% x,
+// 540u). The camera is fixed by the paper, not by the desk: the last stretch of
+// the 3D sheet faces the lens squarely (its plane is parallel to the image
+// plane), so it projects as an exact rectangle, and the camera stands where that
+// stretch is as wide as the DOM sheet and its end (join J) sits at `foldYU`.
 // Because both scale with u, the pose in mm is the same at every viewport.
 
 const RAD = Math.PI / 180
 
-export const FOV_DEG = 22
-export const PITCH_DEG = 36
-export const FRAME_U = 1080
-export const EDGE = { halfX: 900, y: 680, z: 310, spanU: 900, screenYU: 396 }
-export const FOLD_YU = 744
-export const SHEET_U = 760
-/** §2: the strip is ~725u wide at the desk and 760u at J. */
-export const SHEET_DESK_RATIO = 725 / 760
-/** The floor run of the strip lies 1 mm above the floor. */
-export const SHEET_FLOOR_Y = 1
-
-export type CameraA = ReturnType<typeof solveCameraA>
-
-export function solveCameraA(pitchDeg = PITCH_DEG) {
-  const p = pitchDeg * RAD
-  const sin = Math.sin(p)
-  const cos = Math.cos(p)
-  /** focal length in u */
-  const f = FRAME_U / 2 / Math.tan((FOV_DEG / 2) * RAD)
-  /** view depth of the front edge: 1800 mm must span 900u */
-  const d = (2 * EDGE.halfX * f) / EDGE.spanU
-  /** height of the front edge above the optical axis, mm */
-  const yv = ((FRAME_U / 2 - EDGE.screenYU) * d) / f
-  // forward = (0, -sin, -cos), up = (0, cos, -sin)
-  const pos = { x: 0, y: EDGE.y + d * sin - yv * cos, z: EDGE.z + d * cos + yv * sin }
-
-  /** Project a world point (yaw 0): x in u from the frame centre, y in u from the top, view depth in mm. */
-  const project = (x: number, y: number, z: number) => {
-    const ry = y - pos.y
-    const rz = z - pos.z
-    const zv = -ry * sin - rz * cos
-    const up = ry * cos - rz * sin
-    return { x: (f * x) / zv, y: FRAME_U / 2 - (f * up) / zv, zv }
-  }
-
-  /** Z of the point at height `floorY` that projects to screen y (u). */
-  const floorZ = (screenYU: number, floorY = SHEET_FLOOR_Y) => {
-    const t = (FRAME_U / 2 - screenYU) / f // tan of the ray's angle above the axis
-    const dy = -sin + t * cos
-    const dz = -cos - t * sin
-    return pos.z + ((floorY - pos.y) / dy) * dz
-  }
-
-  const foldZ = floorZ(FOLD_YU)
-  return { pitchDeg, f, d, yv, pos, project, floorZ, foldZ }
-}
+export type V3 = [number, number, number]
 
 /**
- * Half-width of the sheet strip, in u on screen and mm in the world, at a
- * point of its YZ profile. Straight on screen from the desk edge (ratio x the
- * width at J) to J (the DOM sheet's width), constant above and below.
+ * FOV 46: the sheet's width fixes the scale at the join, so the only way to make
+ * the desk smaller than the page is distance. At 46 degrees the desk, the landed
+ * sheet and a 246u lip share the 1080u frame with the lamp 85u from the top (clear
+ * of the 48 px bail at 1280x720), and the desk has visible depth.
  */
-export function stripHalfWidth(cam: CameraA, y: number, z: number, sheetU: number, taper: boolean) {
-  const at = cam.project(0, y, z)
-  if (!taper) {
-    // one world width (the spec's literal "one extruded profile"), exact at J
-    const half = ((sheetU / 2) * cam.project(0, SHEET_FLOOR_Y, cam.foldZ).zv) / cam.f
-    return { halfU: (half * cam.f) / at.zv, half }
+export const FOV_DEG = 46
+/**
+ * Yaw -33 puts the camera off the desk's left (crate) end: the crate is the
+ * nearest object, the end face shown is the lit one, the shadow lies on the
+ * floor beyond the far end, and the near foot comes down on the side of the
+ * sheet that carries no tabs. With pitch 31, X-parallel edges on screened faces
+ * stay 12.5 degrees or more off horizontal on screen (§4's 1-12 degree wedge band;
+ * a wider lens flattens them, so yaw and FOV move together).
+ */
+export const YAW_DEG = -33
+export const PITCH_DEG = 31
+export const FRAME_U = 1080
+export const SHEET_U = 760
+/** The paper's real width, mm; one width from the print bridge to the join. */
+export const SHEET_W = 1500
+
+export const add = (a: V3, b: V3, k = 1): V3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k]
+export const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+export const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+export const unit = (a: V3): V3 => {
+  const l = Math.hypot(a[0], a[1], a[2]) || 1
+  return [a[0] / l, a[1] / l, a[2] / l]
+}
+
+/** Camera axes in world space for a yaw about Y and a pitch down, both in degrees. */
+export function viewBasis(yawDeg: number, pitchDeg: number) {
+  const st = Math.sin(yawDeg * RAD)
+  const ct = Math.cos(yawDeg * RAD)
+  const sp = Math.sin(pitchDeg * RAD)
+  const cp = Math.cos(pitchDeg * RAD)
+  return {
+    fwd: [-st * cp, -sp, -ct * cp] as V3,
+    right: [ct, 0, -st] as V3,
+    up: [-st * sp, cp, -ct * sp] as V3,
   }
-  const k = Math.min(1, Math.max(0, (at.y - EDGE.screenYU) / (FOLD_YU - EDGE.screenYU)))
-  const halfU = (sheetU / 2) * (SHEET_DESK_RATIO + (1 - SHEET_DESK_RATIO) * k)
-  return { halfU, half: (halfU * at.zv) / cam.f }
+}
+
+export type Pose = ReturnType<typeof solvePose>
+
+/**
+ * `join` is the centre of join J in the world; the paper there is `SHEET_W` wide
+ * and parallel to the image plane. It lands at (50% x, `foldYU`) spanning `sheetU`.
+ */
+export function solvePose(o: { yawDeg: number; pitchDeg: number; fovDeg: number; join: V3; foldYU: number; sheetU: number }) {
+  const { fwd, right, up } = viewBasis(o.yawDeg, o.pitchDeg)
+  /** focal length in u */
+  const f = FRAME_U / 2 / Math.tan((o.fovDeg / 2) * RAD)
+  /** view depth of J: SHEET_W mm must span sheetU */
+  const d = (f * SHEET_W) / o.sheetU
+  /** height of J above the optical axis, mm */
+  const yv = ((FRAME_U / 2 - o.foldYU) * d) / f
+  const pos = add(add(o.join, fwd, -d), up, -yv)
+
+  /** x in u from the frame centre, y in u from the top, view depth in mm. */
+  const project = (p: V3) => {
+    const rel = add(p, pos, -1)
+    const zv = dot(rel, fwd)
+    return { x: (f * dot(rel, right)) / zv, y: FRAME_U / 2 - (f * dot(rel, up)) / zv, zv }
+  }
+  return { ...o, fwd, right, up, f, d, pos, project }
 }

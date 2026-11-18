@@ -1,5 +1,8 @@
 // Redesign v4 — FEED TABLE shared contract (direction.md §14).
 // Owner: Engineer C. FROZEN after build stage 1: report a needed change, do not edit.
+// Stage 1b (frame recomposition) added, without changing anything that existed:
+// FeedVariant, Anchors.plate, FeedSceneOptions.variant / .printed, and the
+// optional second argument of FeedScene.resize.
 // No runtime code and no imports: types only, safe to import from scene, print and app.
 
 /** URL-derived stage state (§7). `record` is an index in catalogue order (0–5), or null. */
@@ -23,7 +26,15 @@ export type Anchors = {
   sheetLeft: number;
   sheetRight: number;
   objects: Record<string, { x: number; y: number }>;
+  /** Bounding box of the desk and what stands on it (not the sheet, not the shadow). */
+  plate?: { left: number; top: number; right: number; bottom: number };
 };
+
+/**
+ * Main-frame variant (stage 1b). 'v1': the name is printed on the hanging 3D sheet and
+ * the sheet lands on the floor. 'v2': a short sheet; the name is DOM text on the lip.
+ */
+export type FeedVariant = 'v1' | 'v2';
 
 /** §11: one canvas-2D painter for all six covers (B exports it, A consumes it). */
 export type PaintCover = (
@@ -37,6 +48,13 @@ export type FeedSceneOptions = {
   paintCover: PaintCover;
   onEvent: (event: SceneEvent) => void;
   reducedMotion: boolean;
+  /** Default 'v1'. */
+  variant?: FeedVariant;
+  /**
+   * What the machine has just printed, painted by the stage (ink on --sheet, cropped to
+   * the block; the scene never touches the DOM or the fonts). 'v1' sets it on the fall.
+   */
+  printed?: HTMLCanvasElement | null;
 };
 
 /** Handle returned by A's `createFeedScene`. The scene never reads the URL or touches DOM outside its canvas. */
@@ -47,8 +65,11 @@ export type FeedScene = {
   feed(steps: number): void;
   /** Entry print (§9). */
   printIn(): void;
-  /** `sheetWidthPx` is the DOM lip's width in CSS px (760u); the scene fits its sheet to it. */
-  resize(sheetWidthPx: number): void;
+  /**
+   * `sheetWidthPx` is the DOM lip's width in CSS px (760u); the scene fits its sheet to it.
+   * `sheetLeftPx` is the lip's left edge relative to the canvas; omitted, the sheet is centred.
+   */
+  resize(sheetWidthPx: number, sheetLeftPx?: number): void;
   anchors(): Anchors;
   dispose(): void;
 };
