@@ -1,0 +1,47 @@
+import { PROJECTS } from '@/lib/projects/catalog'
+import { Bail, Sheet, Tabs, FormPerf, Stub, Keyline, CoverPlate } from '@/components/print'
+import './specimen.css'
+
+export default async function PrintSpecimen({ searchParams }: { searchParams: Promise<{ covers?: string }> }) {
+  const { covers } = await searchParams
+  if (covers) return <>
+    <Bail place="Six sheets — cover plates" returnTo="/v4-print" />
+    <main className="cover-gallery">
+      <h1 className="display">Six sheets</h1>
+      {(['screen', 'poster'] as const).map(mode => <section key={mode}>
+        <h2 className="label">{mode}</h2>
+        <div className="six-covers">{PROJECTS.map(project => <CoverPlate key={project.slug} slug={project.slug} size={240} fixed mode={mode} />)}</div>
+      </section>)}
+    </main>
+  </>
+  return <>
+    <Bail place="Sheet 03 / 06 — Tencent Games" returnTo="/" />
+    <main className="specimen-main">
+      <Sheet wide className="specimen-chrome">
+        <div className="sheet-tabs-rail"><Tabs current="tencentgames" /></div>
+        <header className="sheet-inset specimen-title"><p className="label">Print system</p><h1 className="display">The sheet</h1></header>
+        <FormPerf label="01 Tear-off furniture" />
+        <div className="sheet-inset specimen-grid">
+          <div className="specimen-stubs">
+            <Stub href="/projects">Normal</Stub><Stub className="is-hover" href="/projects">Hover</Stub><Stub disabled>Disabled</Stub><Stub className="specimen-focus">Focus</Stub>
+            <p className="label">Selection · cursor · cut edge</p>
+          </div>
+          <Keyline className="specimen-picture"><span className="label">Keyline · four corner ticks</span></Keyline>
+        </div>
+        <FormPerf label="02 Ink and paper" />
+        <div className="sheet-inset specimen-palette">
+          {['bed', 'sheet', 'row', 'rule', 'ink', 'top', 'top-shade', 'jade', 'jade-deep'].map(token => <div key={token}><span style={{ background: `var(--${token})` }} /><p className="label">{token}</p></div>)}
+        </div>
+        <div className="sheet-inset specimen-screens"><div className="scr-1" /><div className="scr-2" /><div className="scr-3" /><div className="specimen-scroll"><p className="label">Scroll</p><div /></div></div>
+        <FormPerf label="End of sheet" />
+      </Sheet>
+      {(['screen', 'poster'] as const).map(mode => <section key={mode} className="specimen-covers">
+        <h2 className="display">{mode}</h2>
+        {[315, 240, 108, 64].map(size => <div key={size} className="specimen-cover-group">
+          <p className="label">{size} px</p>
+          <div className={`specimen-cover-row size-${size}`}>{PROJECTS.map(project => <CoverPlate key={project.slug} slug={project.slug} size={size} fixed mode={mode} />)}</div>
+        </div>)}
+      </section>)}
+    </main>
+  </>
+}

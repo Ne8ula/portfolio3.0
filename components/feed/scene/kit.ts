@@ -1,0 +1,110 @@
+// Redesign v4 — part builder shared by desk.ts, lamp.ts, deck.ts, crate.ts and
+// sheet-strip.ts. World units are mm (X right, Y up, +Z toward the viewer).
+// Every mesh carries its aux (print) materials; the lit and ground passes swap
+// in an override. Opaque geometry only.
+import * as THREE from 'three'
+
+import type { Ink } from './inks'
+import { AUX_VERT, auxFrag } from './shaders'
+
+export type V3 = [number, number, number]
+
+/** Per-face inks for a box; `rest` covers every face not named. */
+export type BoxInks = Ink | { px?: Ink; nx?: Ink; py?: Ink; ny?: Ink; pz?: Ink; nz?: Ink; rest: Ink }
+
+export type PartOpts = {
+  /** Share an id to suppress the outline between two meshes of one part. */
+  id?: number
+  parent?: THREE.Object3D
+  /** Decals and marks do not cast. */
+  cast?: boolean
+  side?: THREE.Side
+  /** Scene object this mesh belongs to ('crate', 'deck', 'lamp', 'sheet', 'sleeve-0'...). */
+  object?: string
+}
+
+export type Kit = ReturnType<typeof createKit>
+
+export function createKit() {
+  const scene = new THREE.Scene()
+  const uD0 = { value: 0 }
+  const cache = new Map<string, THREE.ShaderMaterial>()
+  let nextId = 1
+
+  const newId = () => nextId++
+
+  /** One aux material per (ink, id, side, body); `params` feeds a procedural body's uP. */
+  const mat = (ink: Ink, id: number, side: THREE.Side = THREE.FrontSide, body = '', params?: THREE.Vector4) => {
+    const key = params ? '' : `${ink.fam}|${ink.weight}|${ink.col.join(',')}|${id}|${side}|${body}`
+    const hit = key && cache.get(key)
+    if (hit) return hit
+    const m = new THREE.ShaderMaterial({
+      glslVersion: THREE.GLSL3,
+      vertexShader: AUX_VERT,
+      fragmentShader: auxFrag(body),
+      side,
+      uniforms: {
+        uCol: { value: new THREE.Vector3(...ink.col) },
+        uAux: { value: new THREE.Vector3(ink.fam, ink.weight, id) },
+        uP: { value: params ?? new THREE.Vector4() },
+        uD0,
+      },
+    })
+    if (key) cache.set(key, m)
+    return m
+  }
+
+  /** Add a mesh. `inks` is one ink, or one per geometry group. Returns the mesh; `mesh.userData.id` is its part id. */
+  const mesh = (geo: THREE.BufferGeometry, inks: Ink | Ink[], at: V3 = [0, 0, 0], opts: PartOpts = {}) => {
+    const id = opts.id ?? newId()
+    const side = opts.side ?? THREE.FrontSide
+    const material = Array.isArray(inks) ? inks.map((k) => mat(k, id, side)) : mat(inks, id, side)
+    const m = new THREE.Mesh(geo, material)
+    m.position.set(...at)
+    m.castShadow = opts.cast ?? true
+    m.receiveShadow = true
+    m.userData.id = id
+    if (opts.object) m.userData.object = opts.object
+    ;(opts.parent ?? scene).add(m)
+    return m
+  }
+
+  /** Axis-aligned box centred at `at`. */
+  const box = (w: number, h: number, d: number, at: V3, inks: BoxInks, opts: PartOpts = {}) => {
+    const f = 'fam' in inks ? { rest: inks } : inks
+    // BoxGeometry group order: +X, -X, +Y, -Y, +Z, -Z
+    const faces = [f.px, f.nx, f.py, f.ny, f.pz, f.nz].map((k) => k ?? f.rest)
+    return mesh(new THREE.BoxGeometry(w, h, d), faces, at, opts)
+  }
+
+  /** Box given by its extents. */
+  const span = (x: [number, number], y: [number, number], z: [number, number], inks: BoxInks, opts: PartOpts = {}) =>
+    box(x[1] - x[0], y[1] - y[0], z[1] - z[0], [(x[0] + x[1]) / 2, (y[0] + y[1]) / 2, (z[0] + z[1]) / 2], inks, opts)
+
+  /** Printed mark: a horizontal face `w` x `d` centred at `at`, facing up, sharing `id` with what it is printed on (no outline). */
+  const decal = (w: number, d: number, at: V3, ink: Ink, id: number, parent?: THREE.Object3D) =>
+    mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), ink, at, { id, parent, cast: false })
+
+  /** Flat-shaded quads (corners counter-clockwise seen from outside), one ink each. */
+  const quads = (faces: { p: [V3, V3, V3, V3]; ink: Ink }[], opts: PartOpts = {}) => {
+    const pos: number[] = []
+    const nor: number[] = []
+    const geo = new THREE.BufferGeometry()
+    const a = new THREE.Vector3()
+    const b = new THREE.Vector3()
+    faces.forEach((face, i) => {
+      const [p0, p1, p2, p3] = face.p
+      const n = a.set(p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]).cross(b.set(p3[0] - p0[0], p3[1] - p0[1], p3[2] - p0[2])).normalize()
+      for (const p of [p0, p1, p2, p0, p2, p3]) {
+        pos.push(...p)
+        nor.push(n.x, n.y, n.z)
+      }
+      geo.addGroup(i * 6, 6, i)
+    })
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3))
+    return mesh(geo, faces.map((face) => face.ink), [0, 0, 0], opts)
+  }
+
+  return { scene, uD0, newId, mat, mesh, box, span, decal, quads }
+}

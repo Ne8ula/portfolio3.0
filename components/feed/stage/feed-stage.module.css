@@ -1,0 +1,106 @@
+/* FEED TABLE stage shell (direction.md §2). Everything in the stage is in u
+   (B's --u); label type is fixed px. Tokens and faces are B's globals. */
+.root {
+  position: relative;
+  display: flow-root;
+  min-height: 100vh;
+  overflow-x: clip;
+  background: var(--bed);
+  color: var(--ink);
+}
+
+.skip {
+  position: fixed;
+  left: 40px;
+  top: 8px;
+  z-index: 30;
+  padding: 8px 14px;
+  background: var(--sheet);
+  color: var(--ink);
+  font: 500 12px/1 var(--font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  transform: translateY(-64px);
+}
+.skip:focus-visible {
+  transform: none;
+}
+
+/* §8 rule 4: the plate is absolute in the stage and scrolls rigidly with the document. */
+.plate {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: calc(1080 * var(--u));
+  overflow: hidden;
+}
+.canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Plate box x 510–1410u (centred 900u), y 96–700u: B's four corner ticks, no keyline (§9 E1, §10). */
+.plateBox {
+  position: absolute;
+  left: calc(50% - 450 * var(--u));
+  top: calc(96 * var(--u));
+  width: calc(900 * var(--u));
+  height: calc(604 * var(--u));
+  pointer-events: none;
+}
+/* The DOM sheet hangs from fold line J: 744u until the scene reports anchors().foldY as --fold-y. */
+.main {
+  padding-top: var(--fold-y, calc(744 * var(--u)));
+}
+/* B's Sheet (760u, centred, cut edges, holes, perforation) owns no top border:
+   the stage draws the fold rule. */
+.sheet::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  z-index: 2;
+  border-top: 1px solid var(--rule);
+  pointer-events: none;
+}
+
+.lip {
+  position: relative;
+  box-sizing: border-box;
+  height: calc(336 * var(--u));
+  /* content starts 44u in from the outer cut edge (1.5 px border included) */
+  padding: calc(40 * var(--u)) calc(44 * var(--u) - 1.5px) 0;
+  overflow: hidden;
+}
+/* S2: B's project head brings its own inset. */
+.lip[data-feed-lip='project'] {
+  padding: 0;
+}
+.name {
+  /* face from B's global .display; size and fit are the stage's */
+  width: max-content;
+  /* 150.28 is the measured fit of PROFILE.name to 648u in Archivo wdth 62 / 900; the stage re-fits after fonts load */
+  font-size: calc(var(--name-k, 150.28) * var(--u));
+  white-space: nowrap;
+  color: var(--ink);
+}
+.role {
+  margin-top: calc(16 * var(--u));
+  /* 14u per §2, floored at the 12 px label size so it stays legible at 1280x720. */
+  font-size: max(12px, calc(14 * var(--u)));
+  line-height: 1;
+}
+.cue {
+  position: absolute;
+  left: calc(44 * var(--u) - 1.5px);
+  bottom: calc(28 * var(--u));
+  font-size: 13px;
+  line-height: 1;
+}
+
+.foot {
+  padding-bottom: calc(60 * var(--u));
+}
