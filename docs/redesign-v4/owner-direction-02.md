@@ -217,3 +217,21 @@ Orchestrator's reading:
 - Chinese characters: the orchestrator recommends a small set, each doing a
   job, in simplified characters as used in Chongqing. The owner reads
   Mandarin and confirms the set before any of it is built.
+
+## Chinese text, confirmed by the owner (2026-11-19)
+
+The orchestrator recommended the set below and the owner answered "Yes,
+confirmed." Simplified characters. Each keeps its English label beside it.
+
+| Where | Characters | Meaning |
+|---|---|---|
+| Record numbers on sleeves, spines and the index | 壹 贰 叁 肆 伍 陆, and 柒 捌 玖 for placeholder records | formal numerals 1 to 9 |
+| The model object | 问; 答 may mark its replies | ask; answer |
+| A seal in the warm accent | 渝 | the one-character name for Chongqing |
+| Beside the name, small | 山城 | "Mountain City", Chongqing's nickname |
+
+No other Chinese text is placed without the owner's word: no decorative
+single words, and no Chinese name unless he supplies the characters. The
+typeface is the design agent's choice. Also taken as confirmed with this
+answer: three placeholder records, and leaving disputed resume figures out
+of the model's source until the owner settles them.
