@@ -165,3 +165,24 @@ Orchestrator's reading:
 - The looping line on the deck reads the record's title and "Alex Xiong".
 - This supersedes reading 1 ("quote-only model") at the top of
   `concepts-02.md`.
+
+## Resumes as the model's source (2026-11-19)
+
+The owner supplied three versions of his resume (research, TikTok, product):
+"I'll add a few different versions of resume as content for the model to
+write freely about."
+
+- The model's source is now `catalog.ts`, `profile.ts` and the resume text.
+  Rubric cap H6 is reworded to include it (revision 2.2).
+- The text is transcribed in `docs/redesign-v4/refs/owner/resume-*.txt`,
+  local only and not tracked by Git, with the contact line left out.
+  `profile.ts` already rules that the phone number is never published
+  without the owner's explicit word; the model is not given it.
+- The three versions are tailored to different readers and disagree on some
+  figures and wording for the same work. A freely writing model given all
+  three could state either value. The owner is asked which value is
+  canonical for each before the model's source file is built; the list was
+  put to him in session and is not repeated here, since the resume figures
+  are not public in this repository until he says so.
+- The resumes describe work that is not among the six catalogue projects.
+  Whether any of it becomes a record is the owner's call; nothing is added.
