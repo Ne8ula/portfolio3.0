@@ -4,12 +4,34 @@
 // the two masks made from it are baked only when a caster or the camera moved.
 import * as THREE from 'three'
 
-import { PRINT_FRAG, PRINT_VERT, SS } from './shaders'
+import type { InkTheme, Palette } from './inks'
+import { rgb } from './inks'
+import { PRINT_FRAG, PRINT_VERT, SS, inkPrintFrag } from './shaders'
 
 /** Toward the key light (§5): upper left front. Shadows fall to +X and -Z. */
 export const KEY = new THREE.Vector3(-0.55, 0.75, 0.37).normalize()
+/** Ink look, dark (direction-02-spike.md §5): the shadow light stands on the lantern's side; shadows fall toward the viewer's left. */
+const KEY_LANTERN = new THREE.Vector3(0.45, 0.8, -0.4).normalize()
 
-export function createPasses(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
+/** What the ink look's glazes need from the camera and the lit parts (set at every layout). */
+export type InkView = {
+  /** device px per u */
+  u: number
+  /** lit parts (shade, screen, platter): projected box centre and half size, device px from the bottom-left; `on` 0 or 1 */
+  glow: { x: number; y: number; hx: number; hy: number; on: number }[]
+  cam: [number, number, number]
+  ray0: [number, number, number]
+  rayX: [number, number, number]
+  rayY: [number, number, number]
+}
+
+export function createPasses(
+  renderer: THREE.WebGLRenderer,
+  scene: THREE.Scene,
+  camera: THREE.PerspectiveCamera,
+  look?: { theme: InkTheme; pal: Palette; grain?: boolean },
+) {
+  const dark = look?.theme === 'dark'
   const linear = { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }
   const nearest = { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }
   const rtLit = new THREE.WebGLRenderTarget(4, 4, { ...linear, depthBuffer: true })
@@ -31,7 +53,7 @@ export function createPasses(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
 
   const key = new THREE.DirectionalLight(0xffffff, 1)
   key.target.position.set(200, 300, -200)
-  key.position.copy(key.target.position).addScaledVector(KEY, 6000)
+  key.position.copy(key.target.position).addScaledVector(dark ? KEY_LANTERN : KEY, 6000)
   key.castShadow = true
   key.shadow.mapSize.set(4096, 4096)
   Object.assign(key.shadow.camera, { left: -2600, right: 2600, top: 2600, bottom: -2600, near: 1000, far: 12000 })
@@ -44,17 +66,36 @@ export function createPasses(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
   tri.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3))
   const fsMat = (fragmentShader: string, uniforms: Record<string, THREE.IUniform>) =>
     new THREE.ShaderMaterial({ vertexShader: PRINT_VERT, fragmentShader, uniforms, depthTest: false, depthWrite: false, blending: THREE.NoBlending })
-  const printMat = fsMat(PRINT_FRAG, {
+  const shared = {
     tLit: { value: rtLit.texture },
     tND: { value: rtAux.textures[0] },
     tCol: { value: rtAux.textures[1] },
     tGround: { value: rtGround.texture },
     uRes: { value: new THREE.Vector2() },
-    uPeriod: { value: 4 },
     uPx: { value: 1 },
     uLamp: { value: 1 },
     uHot: { value: new THREE.Vector4(-1, -1, -1, -1) },
-  })
+  }
+  // light theme: glaze x 0.4 and no floor glazes (§4, §5)
+  const strength = dark ? 1 : 0.4
+  const printMat = look
+    ? fsMat(inkPrintFrag(look.pal), {
+        ...shared,
+        uU: { value: 1 },
+        uDark: { value: dark ? 1 : 0 },
+        uGrain: { value: look.grain === false ? 0 : 1 },
+        uOnly: { value: 0 },
+        uGlowBox: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] },
+        uGlowCol: { value: [look.pal.warm, look.pal.jade, look.pal.jade].map((hex) => new THREE.Vector4(...rgb(hex), 0)) },
+        uCam: { value: new THREE.Vector3() },
+        uRay0: { value: new THREE.Vector3() },
+        uRayX: { value: new THREE.Vector3() },
+        uRayY: { value: new THREE.Vector3() },
+        // lantern: the warm light around the scene, centred under the shade; screen: behind the desk
+        uFloor: { value: [new THREE.Vector4(580, -235, 2700, 1800), new THREE.Vector4(10, -640, 1300, 700)] },
+        uFloorCol: { value: [new THREE.Vector4(...rgb(look.pal.warm), dark ? 0.14 : 0), new THREE.Vector4(...rgb(look.pal.jade), dark ? 0.1 : 0)] },
+      })
+    : fsMat(PRINT_FRAG, { ...shared, uPeriod: { value: 4 } })
   const quad = new THREE.Mesh(tri, printMat)
   quad.frustumCulled = false
   const fsScene = new THREE.Scene()
@@ -101,8 +142,9 @@ export function createPasses(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
     renderer.setScissorTest(!!part)
     if (part) renderer.setScissor(part.x, part.y, part.w, part.h)
 
-    // 3. aux: normals, depth, part ids, flat colour and ink family
+    // 3. aux: normals, depth, part ids, flat colour and ink family (layer 2: drawn, but in no shadow pass: the steam)
     camera.layers.set(0)
+    camera.layers.enable(2)
     renderer.setRenderTarget(rtAux)
     renderer.clear()
     renderer.render(scene, camera)
@@ -110,7 +152,7 @@ export function createPasses(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
     // 4. print
     const u = printMat.uniforms
     u.uRes.value.set(W, H)
-    u.uPeriod.value = Math.max(2, Math.round(4 * dpr)) // ~4 CSS px in whole device rows
+    if (u.uPeriod) u.uPeriod.value = Math.max(2, Math.round(4 * dpr)) // ~4 CSS px in whole device rows
     u.uPx.value = dpr
     fullscreen(printMat, null)
     renderer.setScissorTest(false)
@@ -125,6 +167,32 @@ export function createPasses(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
     printMat.uniforms.uHot.value.set(hover[0], hover[1], highlight[0], highlight[1])
   }
 
+  /** Ink look only. */
+  const setInk = (view: InkView) => {
+    const u = printMat.uniforms
+    if (!u.uU) return
+    u.uU.value = view.u
+    view.glow.forEach((g, i) => {
+      ;(u.uGlowBox.value as THREE.Vector4[])[i].set(g.x, g.y, g.hx, g.hy)
+      ;(u.uGlowCol.value as THREE.Vector4[])[i].w = g.on * strength
+    })
+    u.uCam.value.set(...view.cam)
+    u.uRay0.value.set(...view.ray0)
+    u.uRayX.value.set(...view.rayX)
+    u.uRayY.value.set(...view.rayY)
+  }
+  /** Ink look only: one lit part's glaze on or off (the platter's, while a record plays). */
+  const setGlow = (i: number, on: boolean) => {
+    const u = printMat.uniforms
+    if (u.uGlowCol) (u.uGlowCol.value as THREE.Vector4[])[i].w = on ? strength : 0
+  }
+  /** Ink look only, measurement: print the desk-top mask instead of the picture. */
+  const setOnly = (on: boolean) => {
+    if (printMat.uniforms.uOnly) printMat.uniforms.uOnly.value = on ? 1 : 0
+  }
+  /** The print program's uniform names (the capture script checks that the line screen is gone from the ink look). */
+  const uniformNames = () => Object.keys(printMat.uniforms)
+
   const dispose = () => {
     for (const rt of [rtLit, rtAux, rtGround]) rt.dispose()
     for (const m of [litMat, printMat, ground.material]) m.dispose()
@@ -132,5 +200,5 @@ export function createPasses(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
     ground.geometry.dispose()
   }
 
-  return { render, setLamp, setHot, dispose }
+  return { render, setLamp, setHot, setInk, setGlow, setOnly, uniformNames, dispose }
 }

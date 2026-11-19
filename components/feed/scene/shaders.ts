@@ -9,6 +9,7 @@
 //   tCol    SS  RGBA8   flat colour, a = family + 8 * line weight
 //   tGround SS  RGBA8   a = floor shadow mask (baked with the shadow map, not per frame)
 import { HEX, glsl } from './inks'
+import type { Palette } from './inks'
 
 export const SS = 2
 
@@ -28,7 +29,7 @@ void main() {
 }`
 
 /** `body` may rewrite `col`, `fam`, `wt`, `id` per fragment (sheet marks, sleeve fronts); `head` declares its uniforms. */
-export const auxFrag = (body = '', head = ''): string => /* glsl */ `
+export const auxFrag = (body = '', head = '', pal: Omit<Palette, 'warm'> & { warm?: string } = HEX): string => /* glsl */ `
 precision highp float;
 layout(location = 0) out highp vec4 oND;
 layout(location = 1) out highp vec4 oCol;
@@ -40,12 +41,13 @@ in vec3 vN;
 in float vD;
 in vec2 vUv;
 in float vK;
-const vec3 C_INK = ${glsl(HEX.ink)};
-const vec3 C_JADE = ${glsl(HEX.jade)};
-const vec3 C_BED = ${glsl(HEX.bed)};
-const vec3 C_SHEET = ${glsl(HEX.sheet)};
-const vec3 C_RULE = ${glsl(HEX.rule)};
-const vec3 C_ROW = ${glsl(HEX.row)};
+const vec3 C_INK = ${glsl(pal.ink)};
+const vec3 C_JADE = ${glsl(pal.jade)};
+const vec3 C_JADE_DEEP = ${glsl(pal.jadeDeep)};
+const vec3 C_BED = ${glsl(pal.bed)};
+const vec3 C_SHEET = ${glsl(pal.sheet)};
+const vec3 C_RULE = ${glsl(pal.rule)};
+const vec3 C_ROW = ${glsl(pal.row)};
 ${head}
 void main() {
   vec3 n = normalize(vN);
@@ -250,4 +252,243 @@ void main() {
     }
   }
   gl_FragColor = acc / float(SS * SS);
+}`
+
+// -- direction 02 spike: the ink look (direction-02-spike.md §4, §5) --------------------------------
+
+/** Value noise for procedural bodies and the ink print pass: static, keyed on position only. */
+export const NOISE = /* glsl */ `
+float hash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+float vnoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}`
+
+/** Steam ribbon (§4): cut into dry strokes by a noise threshold, hard edge. uP.x = baked phase, uP.y = ribbon seed. */
+export const STEAM_BODY = /* glsl */ `
+  if (vnoise(vec2(vUv.x * 2.4 + uP.y * 5.3, vUv.y * 5.0 - uP.x * 0.6 + uP.y)) < 0.4 + 0.25 * vUv.y) discard;
+`
+
+export const GLASS_HEAD = /* glsl */ `
+uniform sampler2D tMap;
+uniform float uStripe;`
+/** The screen's face (§4 bamboo shadow): two drifting copies of the leaf mask (uP.xy, uP.zw in uv); light theme: one 12 mm paper stripe. */
+export const GLASS_BODY = /* glsl */ `
+  float leaf = max(texture(tMap, vUv + uP.xy).r, texture(tMap, vUv * vec2(-1.0, 1.0) + vec2(1.0, 0.0) + uP.zw).r * 0.7);
+  col = mix(C_JADE, C_JADE_DEEP, 0.55 * leaf);
+  if (uStripe > 0.5 && abs(vUv.y - 0.9) < 0.02) col = C_SHEET;
+`
+/** The lantern's shade in the light theme: one 12 mm paper stripe down a meridian (uP.x on, uP.y where around). */
+export const SHADE_BODY = /* glsl */ `
+  if (uP.x > 0.5 && abs(vUv.x - uP.y) < 0.01) col = C_SHEET;
+`
+/** A glyph cut from a canvas's alpha, in the material's own colour. */
+export const GLYPH_BODY = /* glsl */ `
+  if (texture(tMap, vUv).a < 0.5) discard;
+`
+
+/**
+ * The ink look's print pass. Same buffers as PRINT_FRAG; no line screen. Tones are flat tokens, the line's
+ * weight and its dry breaks come from static noise, wash faces pool beside a line, shadows bleed, and the
+ * three lit parts glaze the field and the washes around them (no bloom pass, no extra target).
+ * tCol.a = family + 8 * weight + 32 * rim colour.
+ */
+export const inkPrintFrag = (pal: Palette): string => /* glsl */ `
+precision highp float;
+#define SS ${SS}
+uniform sampler2D tLit;
+uniform sampler2D tND;
+uniform sampler2D tCol;
+uniform sampler2D tGround;
+uniform vec2 uRes;      // drawing buffer, device px
+uniform float uPx;      // device px per CSS px
+uniform float uU;       // device px per u
+uniform float uLamp;    // 1: the lantern is on (its glaze, the cast shadows)
+uniform float uDark;    // 1 dark theme, 0 light
+uniform float uGrain;
+uniform float uOnly;    // 1: print the desk-top mask instead (measurement only)
+uniform vec4 uHot;
+uniform vec4 uGlowBox[3]; // lit parts (shade, screen, platter): projected box centre and half size, device px from the bottom-left
+uniform vec4 uGlowCol[3]; // their colour; a = strength (0 off)
+uniform vec3 uCam;        // the floor point under a pixel: uCam + t * (uRay0 + x * uRayX + y * uRayY)
+uniform vec3 uRay0;
+uniform vec3 uRayX;
+uniform vec3 uRayY;
+uniform vec4 uFloor[2];    // floor glazes (lantern, screen): centre xz and radii xz, mm
+uniform vec4 uFloorCol[2]; // rgb, kmax
+
+const vec3 FIELD = ${glsl(pal.bed)};
+const vec3 W1 = ${glsl(pal.row)};
+const vec3 W2 = ${glsl(pal.top)};
+const vec3 W3 = ${glsl(pal.topShade)};
+const vec3 INK = ${glsl(pal.ink)};
+const vec3 JADE = ${glsl(pal.jade)};
+const vec3 WARM = ${glsl(pal.warm)};
+${NOISE}
+
+vec3 nrm(vec4 nd) { return vec3(nd.xy, sqrt(max(0.0, 1.0 - dot(nd.xy, nd.xy)))); }
+float lum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+
+// silhouette or part boundary between two taps (a negative id is never outlined)
+bool differ(vec4 a, vec4 b) {
+  float ia = abs(a.w);
+  float ib = abs(b.w);
+  if (abs(ia - ib) > 0.5) return a.w > -0.5 && b.w > -0.5;
+  return ia > 0.5 && abs(a.z - b.z) > 0.04;
+}
+bool hot(float id) {
+  float a = abs(id);
+  return (a >= uHot.x && a <= uHot.y) || (a >= uHot.z && a <= uHot.w);
+}
+void decode(float a, out float fam, out float wt, out float rim) {
+  float code = floor(a * 255.0 + 0.5);
+  rim = floor(code / 32.0);
+  code -= rim * 32.0;
+  wt = floor(code / 8.0);
+  fam = code - wt * 8.0;
+}
+// the flat tone of a surface: sh = cast shadow on a top, g = floor shadow on the field
+vec3 tone(vec4 cc, float fam, float wt, float sh, float g) {
+  if (fam < 0.5) return mix(FIELD, mix(W3, INK, uDark), g);
+  if (fam < 1.5) return wt < 0.5 ? W1 : wt < 1.5 ? W2 : wt < 2.5 ? W3 : INK;
+  if (fam > 2.5 && fam < 3.5) return mix(W2, W3, sh);
+  return cc.rgb;
+}
+bool isWash(vec3 c) { return min(distance(c, W1), min(distance(c, W2), distance(c, W3))) < 0.01; }
+vec3 darker(vec3 c) { return distance(c, W1) < 0.01 ? W2 : distance(c, W2) < 0.01 ? W3 : INK; }
+
+// one tap; q = this pixel in u from the frame's top centre
+vec3 tap(vec2 uv, vec2 q, float sh, float g, vec3 gk, vec2 fk) {
+  vec4 nd = textureLod(tND, uv, 0.0);
+  vec4 cc = textureLod(tCol, uv, 0.0);
+  float fam; float wt; float rim;
+  decode(cc.a, fam, wt, rim);
+  vec3 c = tone(cc, fam, wt, sh, g);
+  bool top = fam > 2.5 && fam < 3.5;
+  bool wash = top || (fam > 0.5 && fam < 1.5 && wt < 2.5) || (fam > 1.5 && fam < 2.5 && isWash(cc.rgb));
+
+  // the line: half of 2 px x (0.5 + 1.1 n) on each side; creases half that, dropped where the brush runs dry
+  float n = smoothstep(0.2, 0.8, vnoise(q / 90.0 + abs(nd.w) * 7.31));
+  float w = 0.5 + 1.1 * n;
+  vec2 tx = uPx / uRes;
+  vec3 N0 = nrm(nd);
+  vec3 N1 = N0;
+  bool sil = false;
+  bool crease = false;
+  bool pool = false;
+  bool jade = hot(nd.w);
+  vec4 other = nd;
+  vec2 ouv = uv;
+  vec2 cuv = uv;
+  for (int i = 0; i < 8; i++) {
+    float ang = float(i) * 0.7853982;
+    vec2 d = vec2(cos(ang), sin(ang)) * tx;
+    vec4 s = textureLod(tND, uv + d * w, 0.0);
+    if (differ(nd, s)) {
+      if (!sil) { other = s; ouv = uv + d * w; }
+      sil = true;
+      if (hot(s.w)) jade = true;
+    }
+    vec4 k = textureLod(tND, uv + d * w * 0.5, 0.0);
+    if (abs(nd.w) > 0.5 && !differ(nd, k)) {
+      vec3 Nk = nrm(k);
+      if (dot(N0, Nk) < 0.866) { crease = true; N1 = Nk; cuv = uv + d * w * 0.5; }
+    }
+    if (wash && differ(nd, textureLod(tND, uv + d * (w + 3.0), 0.0))) pool = true;
+  }
+  if (crease && !sil) {
+    if (n < 0.25) crease = false; // dry break
+    vec3 e = cross(N0, N1);
+    vec2 p = vec2(-e.y, e.x);
+    float l = length(p);
+    if (crease && l > 1e-3) {
+      p *= tx / l;
+      for (int k = 1; k <= 4; k++) {
+        float r = float(k) + 0.25;
+        if (differ(nd, textureLod(tND, uv + p * r, 0.0)) || differ(nd, textureLod(tND, uv - p * r, 0.0))) crease = false;
+      }
+    }
+  }
+  if (sil || crease) {
+    if (jade) return JADE;
+    if (uDark < 0.5) return INK;
+    // dark: between two faces of wash3 or darker the line is a rim, in the nearer part's rim colour
+    vec4 oc = textureLod(tCol, sil ? ouv : cuv, 0.0);
+    float of; float ow; float orim;
+    decode(oc.a, of, ow, orim);
+    float lim = lum(W3) + 0.004;
+    if (lum(c) > lim || lum(tone(oc, of, ow, sh, g)) > lim) return INK;
+    float r = sil && (abs(nd.w) < 0.5 || (abs(other.w) > 0.5 && other.z < nd.z)) ? orim : rim;
+    return r < 0.5 ? W1 : r < 1.5 ? WARM : JADE;
+  }
+  if (pool) c = mix(c, top ? mix(W3, INK, sh) : darker(c), 0.35);
+  // the glaze: field and washes only, so ink, paper and the lit faces keep hard silhouettes
+  if (fam < 0.5 || wash) {
+    if (fam < 0.5) {
+      c = mix(c, uFloorCol[0].rgb, uFloorCol[0].a * fk.x * uLamp);
+      c = mix(c, uFloorCol[1].rgb, uFloorCol[1].a * fk.y);
+    }
+    for (int i = 0; i < 3; i++) {
+      // §5: the platter glazes the plinth and the top only; on the field its box reads as a light under the desk
+      float kmax = fam < 0.5 ? (i == 2 ? 0.0 : 0.30) : i == 0 ? 0.20 : 0.12;
+      c = mix(c, uGlowCol[i].rgb, kmax * uGlowCol[i].a * gk[i] * (i == 0 ? uLamp : 1.0));
+    }
+  }
+  return c;
+}
+
+void main() {
+  vec2 p = floor(gl_FragCoord.xy);
+  vec2 q = (p - vec2(0.5 * uRes.x, uRes.y)) / uU;
+  vec2 c0 = (p + 0.5) / uRes;
+  if (uOnly > 0.5) {
+    float all = 1.0;
+    for (int i = 0; i < SS * SS; i++) {
+      vec2 o = (vec2(float(i % SS), float(i / SS)) + 0.5) / float(SS);
+      float code = floor(textureLod(tCol, (p + o) / uRes, 0.0).a * 255.0 + 0.5);
+      if (abs(mod(code, 8.0) - 3.0) > 0.5) all = 0.0;
+    }
+    gl_FragColor = vec4(vec3(all), 1.0);
+    return;
+  }
+  // cast shadow on tops bled over 6 px, floor shadow over 10u: smoothstep on the filtered masks
+  float sh = textureLod(tLit, c0, 0.0).a;
+  float g = textureLod(tGround, c0, 0.0).a;
+  for (int i = 0; i < 8; i++) {
+    float ang = float(i) * 0.7853982;
+    vec2 d = vec2(cos(ang), sin(ang)) / uRes;
+    sh += textureLod(tLit, c0 + d * 3.0 * uPx, 0.0).a;
+    g += textureLod(tGround, c0 + d * 5.0 * uU, 0.0).a + textureLod(tGround, c0 + d * 2.5 * uU, 0.0).a;
+  }
+  sh = smoothstep(0.15, 0.85, sh / 9.0) * uLamp;
+  g = smoothstep(0.15, 0.85, g / 17.0) * uLamp;
+  // glaze weights: screen distance to each lit part's projected box; the floor point for the floor glazes
+  vec3 gk;
+  for (int i = 0; i < 3; i++) {
+    vec4 b = uGlowBox[i];
+    gk[i] = 1.0 - smoothstep(0.0, 2.4 * max(b.z, b.w), length(max(abs(gl_FragCoord.xy - b.xy) - b.zw, 0.0)));
+  }
+  vec2 fk = vec2(0.0);
+  vec3 dir = uRay0 + uRayX * gl_FragCoord.x + uRayY * gl_FragCoord.y;
+  if (dir.y < -1e-4) {
+    vec2 f = uCam.xz - dir.xz * (uCam.y / dir.y);
+    fk = vec2(1.0 - smoothstep(0.0, 1.0, length((f - uFloor[0].xy) / uFloor[0].zw)), 1.0 - smoothstep(0.0, 1.0, length((f - uFloor[1].xy) / uFloor[1].zw)));
+  }
+  // the sample point wobbles +-0.6 px, period 40u
+  vec2 pw = p + (vec2(vnoise(q / 40.0 + 11.0), vnoise(q / 40.0 + 47.0)) - 0.5) * 1.2 * uPx;
+  vec3 acc = vec3(0.0);
+  for (int jy = 0; jy < SS; jy++) {
+    for (int ix = 0; ix < SS; ix++) {
+      vec2 o = (vec2(float(ix), float(jy)) + 0.5) / float(SS);
+      acc += tap((pw + o) / uRes, q, sh, g, gk, fk);
+    }
+  }
+  vec3 col = acc / float(SS * SS);
+  // paper grain: static, screen-anchored, +-3% luminance
+  col *= 1.0 + uGrain * 0.03 * (mix(hash(p), vnoise(p / 2.5), 0.5) * 2.0 - 1.0);
+  // dark: the grain may not lift the warm token (240) past the §8.6 ceiling
+  if (uDark > 0.5) col = min(col, vec3(245.0 / 255.0));
+  gl_FragColor = vec4(col, 1.0);
 }`

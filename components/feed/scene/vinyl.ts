@@ -74,7 +74,8 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
     const lift = Math.max(0, RISE - sleeves[i].pose.lift)
     const p0 = [s.x + up[0] * half - normal[0] * back, s.y + up[1] * half - normal[1] * back, s.z + up[2] * half - normal[2] * back]
     const p1 = [p0[0] + SLIDE + up[0] * lift, p0[1] + up[1] * lift, p0[2] + up[2] * lift]
-    const p2 = [PLATTER.x, PLATTER.top + 10, PLATTER.z]
+    const at = deck.platter.position // where the deck was built
+    const p2 = [at.x, PLATTER.top + 10, at.z]
     const mix = (a: number[], b: number[], k: number, lift = 0) => g.position.set(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k + lift, a[2] + (b[2] - a[2]) * k)
     if (u <= 1) {
       mix(p0, p1, u)
@@ -83,7 +84,7 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
       mix(p1, p2, u - 1, BUMP * Math.sin(Math.PI * (u - 1)))
       g.rotation.set(tilt * (1 - easeInOut(u - 1)), 0, 0)
     } else {
-      g.position.set(PLATTER.x, PLATTER.top + 10 * (3 - u), PLATTER.z)
+      g.position.set(at.x, PLATTER.top + 10 * (3 - u), at.z)
       g.rotation.set(0, -angle, 0)
     }
   }

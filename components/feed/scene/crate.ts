@@ -9,7 +9,7 @@ import * as THREE from 'three'
 import { paintCover } from '@/components/print/covers'
 import { PROJECTS } from '@/lib/projects/catalog'
 
-import { HEX, INK, RULE, SHEET, TOP_SHADE, rgb } from './inks'
+import { HEX, rgb } from './inks'
 import type { Ink } from './inks'
 import type { Kit, V3 } from './kit'
 import { TOP_Y } from './path'
@@ -51,27 +51,54 @@ const PITCH = 44
 const COVER_PX = 512
 /** A sleeve standing less than this out of the row, mm, is shut: its spine band is not printed (see `band`). */
 const SHUT = 20
-// §11 ground per cover, catalogue order: the sleeve's top edge, and its front if the cover cannot be painted
-const GROUNDS = [HEX.sheet, HEX.ink, HEX.ink, HEX.top, HEX.ink, HEX.sheet]
+/** Direction 02 (owner-confirmed): the record numbers, formal numerals 1 to 6, on each sleeve and its spine. */
+const NUMERALS = ['壹', '贰', '叁', '肆', '伍', '陆']
 
 export function buildCrate(kit: Kit, anisotropy: number) {
   const { span, quads, mesh, mat, scene } = kit
+  const { INK, RULE, SHEET, TOP_SHADE, END } = kit.ink
+  const hex = kit.look?.pal ?? HEX
+  // §11 ground per cover, catalogue order: the sleeve's top edge, and its front if the cover cannot be painted
+  const GROUNDS = [hex.sheet, hex.ink, hex.ink, hex.top, hex.ink, hex.sheet]
+  // ink look: the covers are painted from the theme's tokens, and each carries its number
+  const themed = kit.look ? { palette: { sheet: hex.sheet, ink: hex.ink, jade: hex.jade, top: hex.top, shade: hex.topShade } } : undefined
+  const paint = (ctx: CanvasRenderingContext2D, i: number, px: number) => {
+    paintCover(ctx, PROJECTS[i].slug, px, 'poster', themed)
+    const han = kit.look?.han
+    if (!han || !NUMERALS[i]) return
+    ctx.save()
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    // on the spine band, left of the jade dot
+    ctx.fillStyle = hex.ink
+    ctx.font = `900 ${px * 0.1}px ${han}`
+    ctx.fillText(NUMERALS[i], px * 0.8, px * 0.072)
+    // on the cover: a tab under the spine's right end, in the cover's own two tones
+    const [tab, mark] = GROUNDS[i] === hex.ink ? [hex.sheet, hex.ink] : [hex.ink, hex.sheet]
+    ctx.fillStyle = tab
+    ctx.fillRect(px * 0.8, px * 0.14, px * 0.2, px * 0.2)
+    ctx.fillStyle = mark
+    ctx.font = `900 ${px * 0.15}px ${han}`
+    ctx.fillText(NUMERALS[i], px * 0.9, px * 0.245)
+    ctx.restore()
+  }
   const object = 'crate'
   const id = kit.newId() // the tray is one part: creases inside, one outline around
   const textures: (THREE.Texture | null)[] = []
 
   span([X0, X1], [TOP_Y, BASE_TOP], [Z0, Z1], INK, { id, object }) // 16 base
   // front wall: one tint down outside, the top's shade inside, ink rim
-  span([X0, X1], [BASE_TOP, FRONT_TOP], [Z1 - WALL, Z1], { pz: RULE, nz: TOP_SHADE, nx: SHEET, py: INK, rest: INK }, { id, object })
+  span([X0, X1], [BASE_TOP, FRONT_TOP], [Z1 - WALL, Z1], { pz: RULE, nz: TOP_SHADE, nx: END, py: INK, rest: INK }, { id, object })
   // back wall
-  span([X0, X1], [BASE_TOP, BACK_TOP], [Z0, Z0 + WALL], { pz: TOP_SHADE, nx: SHEET, py: INK, rest: INK }, { id, object })
+  span([X0, X1], [BASE_TOP, BACK_TOP], [Z0, Z0 + WALL], { pz: TOP_SHADE, nx: END, py: INK, rest: INK }, { id, object })
   // lit-end wall: its top slopes from the back wall down to the front wall
   const zb = Z0 + WALL
   const zf = Z1 - WALL
   const p = (x: number, y: number, z: number): V3 => [x, y, z]
   quads(
     [
-      { p: [p(X0, BASE_TOP, zf), p(X0, FRONT_TOP, zf), p(X0, BACK_TOP, zb), p(X0, BASE_TOP, zb)], ink: SHEET },
+      { p: [p(X0, BASE_TOP, zf), p(X0, FRONT_TOP, zf), p(X0, BACK_TOP, zb), p(X0, BASE_TOP, zb)], ink: END },
       { p: [p(X0 + WALL, BASE_TOP, zb), p(X0 + WALL, BACK_TOP, zb), p(X0 + WALL, FRONT_TOP, zf), p(X0 + WALL, BASE_TOP, zf)], ink: TOP_SHADE },
       { p: [p(X0, BACK_TOP, zb), p(X0, FRONT_TOP, zf), p(X0 + WALL, FRONT_TOP, zf), p(X0 + WALL, BACK_TOP, zb)], ink: INK }, // sloping rim
     ],
@@ -82,13 +109,13 @@ export function buildCrate(kit: Kit, anisotropy: number) {
 
   let coverPx = COVER_PX
   /** The cover as a texture, bytes as painted (no colour management); null if the painter is not ready. */
-  const cover = (slug: string) => {
+  const cover = (i: number) => {
     const canvas = document.createElement('canvas')
     canvas.width = canvas.height = COVER_PX
     const ctx = canvas.getContext('2d')
     if (!ctx) return null
     try {
-      paintCover(ctx, slug, COVER_PX, 'poster')
+      paint(ctx, i, COVER_PX)
     } catch {
       return null
     }
@@ -111,7 +138,7 @@ export function buildCrate(kit: Kit, anisotropy: number) {
     const partId = m.userData.id as number
     const paper = m.material as THREE.ShaderMaterial
     const ground: Ink = { fam: SHEET.fam, weight: 0, col: rgb(GROUNDS[i]) }
-    const texture = PROJECTS[i] ? cover(PROJECTS[i].slug) : null
+    const texture = PROJECTS[i] ? cover(i) : null
     textures.push(texture)
     // x: 1 while the record is out; y, z: the die-cut window's radius and its ink ring, in uv (66 and 4 mm);
     // w: the spine band, 1 jade (highlighted), -1 blank (shut in the row)
@@ -147,7 +174,7 @@ export function buildCrate(kit: Kit, anisotropy: number) {
       },
       /** §A2, §B5: the highlighted sleeve's top edge prints jade, and so does its cover's spine band under its ink type */
       setJade(on: boolean) {
-        topInk.set(...((on ? rgb(HEX.jade) : ground.col) as unknown as V3))
+        topInk.set(...((on ? rgb(hex.jade) : ground.col) as unknown as V3))
         jade = on
         band(this.pose)
       },
@@ -169,7 +196,7 @@ export function buildCrate(kit: Kit, anisotropy: number) {
       if (!ctx) return
       texture.dispose() // storage is immutable: a resized canvas takes new storage on the next upload
       canvas.width = canvas.height = size
-      paintCover(ctx, PROJECTS[i].slug, size, 'poster')
+      paint(ctx, i, size)
       texture.needsUpdate = true
     })
   }

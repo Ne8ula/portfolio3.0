@@ -63,7 +63,16 @@ export type PaintCover = (
   options?: { lettering?: boolean },
 ) => void
 
+/**
+ * Direction 02 visual spike (docs/redesign-v4/direction-02-spike.md): an optional second look of the scene.
+ * Omitted, the scene is the print look, unchanged. `hanFont` is a CSS font-family list for the few Chinese
+ * characters the scene draws (loaded by the caller); without it they are left out.
+ */
+export type FeedLook = { name: 'ink'; theme: 'dark' | 'light'; hanFont?: string; grain?: boolean };
+
 export type FeedSceneOptions = {
+  /** Additive, default off: see `FeedLook`. */
+  look?: FeedLook;
   /**
    * The `760u × (H + F)` rows canvas the stage paints (ink on --sheet): the part of the
    * tape that is on the 3D sheet right now, head at the top, floor rows below it. The

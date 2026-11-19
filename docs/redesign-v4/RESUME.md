@@ -31,12 +31,15 @@ whole history. Update this file at every round boundary and commit it.
 
 ## Next steps, in order
 
-1. IN PROGRESS: scene engineer (`portfolio-engineer`) builds the visual
-   spike from `direction-02-spike.md` as a switchable look on `/v4-scene`
-   (the present look and home page must keep working) and captures F0–F6
-   into `captures/d02-spike/` with `spikes/capture-d02-spike.cjs`.
-2. When it reports: confirm its model, run the bar, open the frames, commit
-   its paths, and show the owner the six frames with what is weak in them.
+1. DONE: the visual spike is built as a switchable look, off by default
+   (`/v4-scene?look=ink`, `&theme=light`, `&record=1`), from
+   `direction-02-spike.md`. Frames F0–F6 and `checks.json` are in
+   `captures/d02-spike/`; re-run with `spikes/capture-d02-spike.cjs`. Bar
+   passes. Known weak points: little warm light, the model screen is larger
+   on screen than the deck, bamboo shadow barely reads, tea set small,
+   shaky line on long edges, glow halos look like soft rectangles.
+2. WAITING ON THE OWNER: he has been shown the frames and decides whether
+   the look is right, with what corrections.
 3. Owner approves, redirects or rejects. If approved: `portfolio-design`
    writes the full direction (`direction-02.md`: project page as liner
    notes, chrome, model object behaviour, recruiter version, placeholders)

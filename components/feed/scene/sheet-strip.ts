@@ -84,7 +84,9 @@ export function buildSheetStrip(kit: Kit, yawDeg: number, pitchDeg: number) {
   for (let i = 0; i < roll - floor; i++) bandIndex.push(2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 1, 2 * i + 3, 2 * i + 2)
   bandGeo.setIndex(bandIndex)
   bandGeo.computeVertexNormals()
-  kit.mesh(bandGeo, RULE, [0, 0, 0], { id: -kit.newId(), cast: false, side: THREE.DoubleSide })
+  const contact = kit.mesh(bandGeo, RULE, [0, 0, 0], { id: -kit.newId(), cast: false, side: THREE.DoubleSide })
+  // direction 02 spike: no hanging sheet in the ink look (hidden, not unbuilt: the stage's contract still reads its path)
+  if (kit.look) mesh.visible = contact.visible = false
 
   /** Map the stage's tape canvas (760u x (H + F) rows) on the sheet from the bridge lip down; null clears it. */
   const print = (texture: THREE.Texture | null) => {

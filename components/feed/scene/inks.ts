@@ -53,6 +53,73 @@ export const scr = (tone: number): Ink => ({
   col: rgb(HEX.sheet),
 })
 
+// -- direction 02 spike (direction-02-spike.md §1): the ink look, off by default --------------------
+
+/** A palette under the print look's key names, plus the warm accent. */
+export type Palette = { readonly [K in keyof typeof HEX]: string } & { readonly warm: string }
+
+/** §1, dark (the look's default). Keys keep the old roles: bed field, sheet paper, row wash1, top wash2, topShade and rule wash3. */
+export const INK_DARK: Palette = {
+  bed: '#0A1310',
+  sheet: '#CFCBB8',
+  row: '#435A4D',
+  rule: '#1B2A24',
+  ink: '#040807',
+  top: '#2F4439',
+  topShade: '#1B2A24',
+  jade: '#58D9A0',
+  jadeDeep: '#0F7F5A',
+  warm: '#F0622E',
+}
+/** §1, light. */
+export const INK_LIGHT: Palette = {
+  bed: '#EAE5D6',
+  sheet: '#FAF7EE',
+  row: '#DDE5D9',
+  rule: '#9DB6A5',
+  ink: '#13251E',
+  top: '#C3D6C7',
+  topShade: '#9DB6A5',
+  jade: '#0E9F6E',
+  jadeDeep: '#0A6B4B',
+  warm: '#D4502A',
+}
+
+export type InkTheme = 'dark' | 'light'
+export const FAM_LIT = 5 // ink look: a lit glass face, its token flat, never glazed
+
+/** Rim-line colour of a part in the dark ink look (§4): wash1, warm (near the lantern), jade (deck, screen rails). */
+export const RIM = { wash: 0, warm: 1, jade: 2 } as const
+
+/**
+ * The inks the builders use, by role. Without a theme: the print look's own constants, unchanged.
+ * `END` is a lit end face, `GROUND` a contact shadow on the floor, `JADE_LIT` and `WARM` glass with light in it.
+ */
+export function inkSet(theme?: InkTheme) {
+  if (!theme) return { INK, JADE, JADE_DEEP, SHEET, TOP_SHADE, TOP_FLAT, ROW, RULE, TOP, LIGHT, END: SHEET, GROUND: TOP_SHADE, JADE_LIT: JADE, WARM: RULE }
+  const pal = theme === 'dark' ? INK_DARK : INK_LIGHT
+  const lit = (hex: string): Ink => ({ fam: FAM_LIT, weight: 0, col: rgb(hex) })
+  const ink = flat(pal.ink)
+  const wash3 = flat(pal.topShade)
+  return {
+    INK: ink,
+    JADE: flat(pal.jade),
+    JADE_DEEP: flat(pal.jadeDeep),
+    SHEET: flat(pal.sheet),
+    TOP_SHADE: wash3,
+    TOP_FLAT: flat(pal.top),
+    ROW: flat(pal.row),
+    RULE: wash3,
+    TOP: { fam: FAM_TOP, weight: 0, col: rgb(pal.top) } as Ink,
+    LIGHT: flat(pal.top), // no knock-out in this look
+    END: flat(pal.row),
+    GROUND: theme === 'dark' ? ink : wash3,
+    JADE_LIT: lit(pal.jade),
+    WARM: lit(pal.warm),
+  }
+}
+export type InkSet = ReturnType<typeof inkSet>
+
 /**
  * Stage 1b: the screen describes form. One tone per direction a face looks, from
  * the key light (upper left front): the end faces turned to it stay bare paper,

@@ -4,7 +4,6 @@
 // in the air). A record's label is its cover, so the deck says which project plays.
 import * as THREE from 'three'
 
-import { INK, JADE, RULE, SHEET, TOP_SHADE } from './inks'
 import type { Kit, V3 } from './kit'
 import { TOP_Y } from './path'
 import { COVER_BODY, COVER_HEAD } from './shaders'
@@ -23,20 +22,22 @@ const ARM_LEN = 200
 /** The arm plays 24 degrees inward of its park (toward +X, onto the record). */
 export const ARM_IN = (24 * Math.PI) / 180
 
-export function buildDeck(kit: Kit) {
+/** `dx`, `dz`: the whole deck moved on the desk top (direction 02 spike Â§2: +30, +120); the platter's place is `platter.position`. */
+export function buildDeck(kit: Kit, dx = 0, dz = 0) {
   const { span, box, mesh, decal, scene, mat } = kit
+  const { INK, JADE_LIT, RULE, SHEET, TOP_SHADE, END, WARM } = kit.ink
   const object = 'deck'
 
-  span([-245, 185], [TOP_Y, TOP_Y + 8], [-260, 80], INK, { object }) // inset base 430 x 8 x 340
+  span([dx - 245, dx + 185], [TOP_Y, TOP_Y + 8], [dz - 260, dz + 80], INK, { object }) // inset base 430 x 8 x 340
   // plinth 450 x 54 x 360: lit end bare paper, front one tint down, top the top's shade
-  span([-255, 195], [TOP_Y + 8, PLINTH_TOP], [-270, 90], { py: TOP_SHADE, nx: SHEET, pz: RULE, rest: INK }, { object })
+  span([dx - 255, dx + 195], [TOP_Y + 8, PLINTH_TOP], [dz - 270, dz + 90], { py: TOP_SHADE, nx: END, pz: RULE, rest: INK }, { object })
 
   // platter and mat dia 316 x 14: ink side, jade top, one 8 x 44 radial sheet notch
   const platter = new THREE.Group()
-  platter.position.set(PLATTER.x, PLINTH_TOP, PLATTER.z)
+  platter.position.set(PLATTER.x + dx, PLINTH_TOP, PLATTER.z + dz)
   scene.add(platter)
   // CylinderGeometry groups: side, top cap, bottom cap
-  const disc = mesh(new THREE.CylinderGeometry(PLATTER.r, PLATTER.r, PLATTER.h, 128), [INK, JADE, INK], [0, PLATTER.h / 2, 0], {
+  const disc = mesh(new THREE.CylinderGeometry(PLATTER.r, PLATTER.r, PLATTER.h, 128), [INK, JADE_LIT, INK], [0, PLATTER.h / 2, 0], {
     parent: platter,
     object,
   })
@@ -47,14 +48,16 @@ export function buildDeck(kit: Kit) {
   // the record, counterweight dia 38 x 36. The tube's and the headshell's tops are paper knock-outs: one
   // light line from pivot to stylus, or the arm is lost on the black record it plays. The pivot's cap is
   // paper too and the counterweight stands 17 mm clear of it, so the two ink masses read as separate parts.
-  mesh(new THREE.CylinderGeometry(PIVOT.r, PIVOT.r, PIVOT.h, 32), [INK, SHEET, INK], [PIVOT.x, PLINTH_TOP + PIVOT.h / 2, PIVOT.z], { object })
+  mesh(new THREE.CylinderGeometry(PIVOT.r, PIVOT.r, PIVOT.h, 32), [INK, SHEET, INK], [PIVOT.x + dx, PLINTH_TOP + PIVOT.h / 2, PIVOT.z + dz], { object })
   const arm = new THREE.Group()
-  arm.position.set(PIVOT.x, PLINTH_TOP + PIVOT.h, PIVOT.z)
+  arm.position.set(PIVOT.x + dx, PLINTH_TOP + PIVOT.h, PIVOT.z + dz)
   scene.add(arm)
   const armId = kit.newId() // one part: no outline between tube, stub and headshell
   box(12, 8, ARM_LEN, [0, 4, ARM_LEN / 2], { py: SHEET, rest: INK }, { parent: arm, object, id: armId })
   box(20, 9, 40, [0, -0.5, ARM_LEN], { py: SHEET, rest: INK }, { parent: arm, object, id: armId })
   box(12, 8, 48, [0, 4, -24], INK, { parent: arm, object, id: armId }) // stub the counterweight rides on
+  // direction 02 spike Â§3: the stylus head 12 x 8 x 10, warm, at the arm's tip
+  if (kit.look) box(12, 8, 10, [0, -0.5, ARM_LEN + 25], WARM, { parent: arm, object })
   mesh(new THREE.CylinderGeometry(19, 19, 36, 24).rotateX(Math.PI / 2), INK, [0, 4, -48], { parent: arm, object })
 
   // records dia 302 x 3: ink disc, a jade ring, and inside it the project's cover as the label.
@@ -65,7 +68,7 @@ export function buildDeck(kit: Kit) {
     scene.add(group)
     const id = kit.newId()
     mesh(new THREE.CylinderGeometry(RECORD.r, RECORD.r, RECORD.h, 96), INK, [0, RECORD.h / 2, 0], { parent: group, object, id })
-    mesh(new THREE.CircleGeometry(RECORD.label, 48).rotateX(-Math.PI / 2), JADE, [0, RECORD.h + 0.3, 0], { parent: group, object, id, cast: false })
+    mesh(new THREE.CircleGeometry(RECORD.label, 48).rotateX(-Math.PI / 2), kit.ink.JADE, [0, RECORD.h + 0.3, 0], { parent: group, object, id, cast: false })
     const label = mesh(new THREE.CircleGeometry(RECORD.label - 7, 48).rotateX(-Math.PI / 2), SHEET, [0, RECORD.h + 0.6, 0], {
       parent: group,
       object,
@@ -83,7 +86,7 @@ export function buildDeck(kit: Kit) {
     notch,
     arm,
     records,
-    anchor: [PLATTER.x, PLATTER.top, PLATTER.z] as V3,
-    box: { min: [-255, TOP_Y, -270] as V3, max: [195, PLINTH_TOP + 60, 90] as V3 },
+    anchor: [PLATTER.x + dx, PLATTER.top, PLATTER.z + dz] as V3,
+    box: { min: [dx - 255, TOP_Y, dz - 270] as V3, max: [dx + 195, PLINTH_TOP + 60, dz + 90] as V3 },
   }
 }

@@ -79,3 +79,32 @@ export function solvePose(o: { yawDeg: number; pitchDeg: number; fovDeg: number;
   }
   return { ...o, fwd, right, up, f, d, pos, project }
 }
+
+/**
+ * Direction 02 spike (direction-02-spike.md §2): the pose fixed by the desk, not by the paper. `target` projects
+ * to (`atU.x` u from the frame centre, `atU.y` u from its top), and the camera stands back along the frozen
+ * view until the points of `span` are `widthU` wide. All in u and mm, so the pose is the same at every viewport.
+ */
+export function solveDeskPose(o: { yawDeg: number; pitchDeg: number; fovDeg: number; target: V3; atU: { x: number; y: number }; widthU: number; span: V3[] }) {
+  const { fwd, right, up } = viewBasis(o.yawDeg, o.pitchDeg)
+  const f = FRAME_U / 2 / Math.tan((o.fovDeg / 2) * RAD)
+  const at = (d: number) => {
+    const pos = add(add(add(o.target, fwd, -d), right, (-o.atU.x * d) / f), up, (-(FRAME_U / 2 - o.atU.y) * d) / f)
+    const project = (p: V3) => {
+      const rel = add(p, pos, -1)
+      const zv = dot(rel, fwd)
+      return { x: (f * dot(rel, right)) / zv, y: FRAME_U / 2 - (f * dot(rel, up)) / zv, zv }
+    }
+    const xs = o.span.map((p) => project(p).x)
+    return { pos, project, width: Math.max(...xs) - Math.min(...xs) }
+  }
+  // the width falls as the camera backs off: bisect
+  let [near, far] = [1500, 20000]
+  for (let i = 0; i < 48; i++) {
+    const mid = (near + far) / 2
+    if (at(mid).width > o.widthU) near = mid
+    else far = mid
+  }
+  const d = (near + far) / 2
+  return { fwd, right, up, f, d, ...at(d) }
+}

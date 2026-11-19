@@ -1,8 +1,9 @@
 import { PROJECTS } from '@/lib/projects/catalog'
 
 export type CoverMode = 'screen' | 'poster'
-export type CoverOptions = { lettering?: boolean }
-const C = { sheet: '#FAF8F0', ink: '#13251E', jade: '#0E9F6E', top: '#C3D8C8', shade: '#9DB8A5' }
+const BASE = { sheet: '#FAF8F0', ink: '#13251E', jade: '#0E9F6E', top: '#C3D8C8', shade: '#9DB8A5' }
+/** `palette` replaces the five cover colours (the scene's ink look passes its theme's tokens); omitted, the print palette. */
+export type CoverOptions = { lettering?: boolean; palette?: Partial<typeof BASE> }
 const images = new Map<string, HTMLImageElement>()
 let preparation: Promise<void> | undefined
 
@@ -27,7 +28,7 @@ function fontFamily(variable: string) {
   return getComputedStyle(document.documentElement).getPropertyValue(variable).trim() || 'sans-serif'
 }
 
-function printedArtwork(slug: string, px: number, lettering: boolean) {
+function printedArtwork(slug: string, px: number, lettering: boolean, C: typeof BASE) {
   const image = images.get(slug)
   if (!image) return null
   const canvas = document.createElement('canvas')
@@ -69,7 +70,8 @@ function printedArtwork(slug: string, px: number, lettering: boolean) {
 }
 
 /** Synchronous after prepareCovers; px is the destination's exact backing-store size. */
-export function paintCover(ctx: CanvasRenderingContext2D, slug: string, px: number, mode: CoverMode, { lettering = true }: CoverOptions = {}): void {
+export function paintCover(ctx: CanvasRenderingContext2D, slug: string, px: number, mode: CoverMode, { lettering = true, palette }: CoverOptions = {}): void {
+  const C = palette ? { ...BASE, ...palette } : BASE
   const index = PROJECTS.findIndex(project => project.slug === slug)
   const project = PROJECTS[index]
   if (!project || !Number.isFinite(px) || px < 1) throw new Error('Invalid cover request')
@@ -81,7 +83,7 @@ export function paintCover(ctx: CanvasRenderingContext2D, slug: string, px: numb
   const ground = dark ? C.ink : index === 3 ? C.top : C.sheet
   const foreground = dark ? C.sheet : C.ink
   void mode // 'screen' remains a compatibility alias; every destination is poster-level.
-  const artwork = printedArtwork(slug, size, lettering)
+  const artwork = printedArtwork(slug, size, lettering, C)
   ctx.save()
   ctx.setTransform(1, 0, 0, 1, 0, 0)
   ctx.clearRect(0, 0, size, size)

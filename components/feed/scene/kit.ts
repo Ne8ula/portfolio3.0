@@ -4,7 +4,8 @@
 // in an override. Opaque geometry only.
 import * as THREE from 'three'
 
-import type { Ink } from './inks'
+import { inkSet } from './inks'
+import type { Ink, InkTheme, Palette } from './inks'
 import { AUX_VERT, auxFrag } from './shaders'
 
 export type V3 = [number, number, number]
@@ -25,8 +26,12 @@ export type PartOpts = {
 
 export type Kit = ReturnType<typeof createKit>
 
-export function createKit() {
+/** `look`: the ink look's theme and palette (direction 02 spike); without it, the print look. */
+export function createKit(look?: { theme: InkTheme; pal: Palette; han?: string }) {
   const scene = new THREE.Scene()
+  const ink = inkSet(look?.theme)
+  /** rim-line colour (inks.ts RIM) of the parts built from now on; the ink look's print pass reads it */
+  const rim = { value: 0 }
   const uD0 = { value: 0 }
   const cache = new Map<string, THREE.ShaderMaterial>()
   let nextId = 1
@@ -48,17 +53,17 @@ export function createKit() {
     head = '',
     extra?: Record<string, THREE.IUniform>,
   ) => {
-    const key = params || extra ? '' : `${ink.fam}|${ink.weight}|${ink.col.join(',')}|${id}|${side}|${body}`
+    const key = params || extra ? '' : `${ink.fam}|${ink.weight}|${ink.col.join(',')}|${id}|${side}|${body}|${rim.value}`
     const hit = key && cache.get(key)
     if (hit) return hit
     const m = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3,
       vertexShader: AUX_VERT,
-      fragmentShader: auxFrag(body, head),
+      fragmentShader: auxFrag(body, head, look?.pal),
       side,
       uniforms: {
         uCol: { value: new THREE.Vector3(...ink.col) },
-        uAux: { value: new THREE.Vector3(ink.fam, ink.weight, id) },
+        uAux: { value: new THREE.Vector3(ink.fam, ink.weight + 4 * rim.value, id) },
         uP: { value: params ?? new THREE.Vector4() },
         uD0,
         ...extra,
@@ -120,5 +125,5 @@ export function createKit() {
     return mesh(geo, faces.map((face) => face.ink), [0, 0, 0], opts)
   }
 
-  return { scene, uD0, newId, peekId, mat, mesh, box, span, decal, quads }
+  return { scene, uD0, newId, peekId, mat, mesh, box, span, decal, quads, ink, rim, look }
 }
