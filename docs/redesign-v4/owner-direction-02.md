@@ -73,3 +73,34 @@ Answers to the orchestrator's eight questions:
   the model is unavailable.
 - Whether the uncommitted amendment 04 rollout (print and stage engineers,
   2026-11-19) is discarded or kept as a commit for the record.
+
+## Owner's image references and two decisions (2026-11-19, later)
+
+The owner sent eight images, "a few image references if you can somehow fuse
+them together", and settled both open items. The images are kept locally in
+`docs/redesign-v4/refs/owner/` (not tracked by Git; sources unknown, so they
+are references only and nothing from them is reproduced on the site).
+
+| File | What it shows |
+|---|---|
+| `owner-1-glass-turntable` | A translucent, glowing turntable in a dark green field: long-exposure light, bloom, a warm orange record label |
+| `owner-2-dragon-tea-poster` | A two-colour poster on worn cream paper: heavy distressed black characters, a matcha-green dragon pouring tea into a cup |
+| `owner-3-bamboo-glass-tearoom` | A frosted green glass room with bamboo leaf shadows behind the wall, a clear acrylic table, a glass teapot, a black gloss floor |
+| `owner-4-green-lightbox-corridor` | Tall jade light boxes with a fine geometric pattern, glowing in a dark corridor |
+| `owner-5-bamboo-shadow-blur` | Blurred frosted green glass with bamboo leaf shadows and soft highlights |
+| `owner-6-glass-pagoda-silhouette` | A minimal poster: layered green glass slabs behind a black ink silhouette of a pagoda, a pine and a floating rock, on a pale field |
+| `owner-7-lightbox-bar` | A long glowing light-box canopy over a bar in olive-green ambient light |
+| `owner-8-red-lantern-interior` | A dark interior with one glowing red-orange pendant lamp, a red curtain and a parked car |
+
+Decisions:
+
+1. The on-desk model uses the GPT API (OpenAI). The key is the owner's to
+   supply as an environment variable; it is never committed.
+2. "Discard the uncommitted cut." The stage engineer's rollout was discarded
+   on receipt; the print engineer's is discarded when that agent stops.
+
+What the images have in common, as the orchestrator reads them: jade glass
+lit from behind, bamboo as shadow on that glass, black ink silhouettes and
+heavy ink lettering against it, glow held inside objects in a dark room, and
+one warm red-orange accent. Questions arising are put to the owner before
+the concept candidates are revised.
