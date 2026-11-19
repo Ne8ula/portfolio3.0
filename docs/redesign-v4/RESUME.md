@@ -38,8 +38,17 @@ whole history. Update this file at every round boundary and commit it.
    passes. Known weak points: little warm light, the model screen is larger
    on screen than the deck, bamboo shadow barely reads, tea set small,
    shaky line on long edges, glow halos look like soft rectangles.
-2. WAITING ON THE OWNER: he has been shown the frames and decides whether
-   the look is right, with what corrections.
+2. DONE: the owner saw the frames and did not approve. He agreed with the
+   weak points, wants the desk redesigned (more modern, creative), 熊浩辰
+   in place of 山城, and said the main issue is the interaction flow: it
+   should be immersive like the Persona games and Metaphor, not "the vinyl
+   goes in the player and a scroll appears". The frozen-camera rule is
+   lifted. See the last sections of `owner-direction-02.md`.
+2b. WAITING ON THE OWNER: `concepts-03-flow.md` holds three interaction-flow
+   storyboards (Needle Drop, Call and Response, Hand on the Record); the
+   design agent recommends Needle Drop with Call and Response's model
+   behaviour. He picks; then a design spec for the chosen flow (shot list,
+   lettering, desk), then a motion spike he can try live.
 3. Owner approves, redirects or rejects. If approved: `portfolio-design`
    writes the full direction (`direction-02.md`: project page as liner
    notes, chrome, model object behaviour, recruiter version, placeholders)
