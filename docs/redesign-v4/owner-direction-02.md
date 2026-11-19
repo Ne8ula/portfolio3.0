@@ -235,3 +235,46 @@ single words, and no Chinese name unless he supplies the characters. The
 typeface is the design agent's choice. Also taken as confirmed with this
 answer: three placeholder records, and leaving disputed resume figures out
 of the model's source until the owner settles them.
+
+## Owner's verdict on the visual spike (2026-11-19)
+
+Shown frames F1–F6 (`captures/d02-spike/`, commit 28afd8f) and the
+orchestrator's list of weak points (the record player is not the emphasis;
+little warm light; bamboo barely reads; small tea set; glow as soft
+rectangles; shaky line; the desk a dull mass), the owner answered:
+
+> I agree with what is weak. Also the jade (bamboo) screen is not very
+> apparent at all. Also change the 山城 into 熊浩辰. which is my name.
+>
+> Also change the desk to be more modern, creative.
+>
+> I think the main issue is that the interaction doesn't feel very creative.
+> Maybe it's the shader, im not too sure. The interaction UI loop should be
+> immersive, like Persona or Metaphor's UI interaction flow. Right now, I
+> can only imagine the vinyls being placed in the player, and a scroll
+> appears. Think of more outside of the box, in terms of interaction flows
+> (not just the objects being outside of the box and creative).
+
+Orchestrator's reading:
+
+- The look is not approved. The palette, the lantern, the tea and the
+  Chinese text were not objected to; the weak points stand and are to be
+  fixed.
+- 熊浩辰 replaces 山城 beside the Latin name. It is the owner's name,
+  supplied by him. 山城 is dropped unless he asks for it elsewhere.
+- The desk is redesigned to be more modern and creative. This supersedes
+  "the desk keeps its present style" for the desk itself; the crate, record
+  and deck were not mentioned and keep theirs.
+- The main problem is the interaction flow, not the objects. Concept A
+  ("the record is the page", liner notes scrolling under the desk) is not
+  inventive enough. The owner's reference is the menu and interaction flow
+  of the Persona games and Metaphor: ReFantazio: every state a staged,
+  composed scene, kinetic lettering, transitions with character, no neutral
+  panel or plain scroll.
+- The orchestrator had carried "the camera never tweens; yaw, pitch and FOV
+  are frozen" over from the printing design, where it protected the join
+  between the 3D sheet and the page. That reason is gone. The rule is
+  lifted for the new direction: the camera may cut or move between composed
+  shots, one per state.
+- Next: `portfolio-design` proposes interaction-flow concepts as
+  storyboards for the owner to choose from, before any further building.
