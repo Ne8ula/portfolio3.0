@@ -35,11 +35,11 @@ async function main() {
       await page.waitForFunction(() => window.__feedScene?.ready)
       for (let attempt = 0; attempt < 5; attempt++) {
         await page.setViewportSize({ width: Math.round(height * 5 / 3), height })
-        await page.waitForFunction(h => window.__feedScene?.info.canvas.h === h, height)
+        await page.waitForFunction(h => window.__feedScene?.info().canvas.h === h, height)
         await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
         image = await page.locator('main > canvas').screenshot({ type: 'png', style: 'nextjs-portal { display: none !important; }' })
         box = await bounds(image)
-        info = await page.evaluate(() => window.__feedScene.info)
+        info = await page.evaluate(() => window.__feedScene.info())
         if (Math.abs(box.width - (width - 2 * margin)) <= 2) break
         height = Math.round(height * (width - 2 * margin) / box.width)
       }
