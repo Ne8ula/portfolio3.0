@@ -1,9 +1,11 @@
 # Redesign v4 — scoring rubric
 
-Revision 2, fixed on 2026-11-19 at the owner's direction
+Revision 2.1, fixed on 2026-11-19 at the owner's direction
 (`owner-direction-02.md`); it does not change afterwards. Revision 1
 (2026-11-18, commit `6ba81f1`) scored the baseline and rounds 1 and 2;
-those scores are not comparable with scores under this revision. Finish
+those scores are not comparable with scores under this revision.
+Revision 2.1 rewords H6 for the owner's later decision that the model
+object writes freely; nothing else differs from revision 2. Finish
 line (owner): every axis at 9 or above. References are the captures in
 `docs/redesign-v4/refs/`, cited below by file name without `.jpg`.
 
@@ -301,7 +303,7 @@ Applied after the anchors, whatever they say. Record raw and capped scores.
 | H3 | **Hot light pool.** L2, on linear luminance: A = mean of the brightest patch covering about 5% of the visible desk top; B = median of the desk top excluding objects and their shadows. A:B above 2:1 in any theme (the old pool was about 8:1), or any desk-top region clipped with surface detail lost; or the lamp object is the baseline model. | Axis 6 at 6; axis 1 at 7 |
 | H4 | **Restyle, not redesign.** In L4, three or more of these five are unchanged from the baseline: camera position and framing; object set and arrangement; entry sequence structure; chrome and HUD layout; material and type look. Not applied when scoring the baseline itself. | Axes 1, 3, 4 at 6 |
 | H5 | **Recruiter version plain.** E9 is an unstyled or default document: it fails axis 3's crop test or lacks the system's palette, type roles and label style. If E9 is blank, an error, or absent, axis 2 is also capped at 5. | Axis 7 at 6; axes 3, 5 at 7 |
-| H6 | **Facts altered or invented.** L3 shows a changed public string, or any capture shows a project or profile fact (title, role, date, client, metric, outcome, link, description wording) that differs from or is not in `catalog.ts` / `profile.ts`. An answer from the model object (E11, L5) counts as a capture. In-world decoration that cannot be read as a claim about the owner or a project is not a fact. | Axis 5 at 3 |
+| H6 | **Facts altered or invented.** L3 shows a changed public string, or any capture shows a project or profile fact (title, role, date, client, metric, outcome, link, description wording) that differs from or is not in `catalog.ts` / `profile.ts`. An answer from the model object (E11, L5) is free prose in its own wording by the owner's decision, so its wording is not tested; any title, role, date, client, metric, outcome or link it states must still be in the two files. In-world decoration that cannot be read as a claim about the owner or a project is not a fact. | Axis 5 at 3 |
 | H7 | **Jade absent.** No green of the jade family (one the reviewer would name jade or green, hue roughly 110°–170°) doing a job in E3, E6 and E9 in every theme. | Axes 6, 7 at 6 |
 | H8 | **Unrelated idiom.** The reviewer states the site's idiom in one sentence and names the owner's source behind each chrome device in E3, E6 and E9. Trips when a governing device has no such source (printer paper, punch cards, an OS desktop), or when a print bridge, hanging sheet, pin-feed paper, sprocket holes or perforations appear in any capture. | Axes 1, 3 at 6 |
 | H9 | **One theme.** Light or dark is missing, is not reachable by a visible control, or is a second design rather than a re-toning of the first. | Axes 6, 7 at 7 |

@@ -142,3 +142,26 @@ Orchestrator's reading and working assumptions:
   free typing or ready questions; the looping author's wording; which
   Chinese text the owner wants and where.
 - The rubric (revision 2) needs no change for these answers.
+
+## Owner's answers on the model and the looping author (2026-11-19)
+
+8. Quote-only answers or free writing: "Model write freely. Write it to be
+   as impressive to recruiters."
+9. Free typing at launch or ready questions: "set of ready questions first."
+10. The looping author: "Alex Xiong alone."
+
+Orchestrator's reading:
+
+- This is the owner's exception to "every fact on screen is unmodified text
+  from the two fact files", for the model's answers only. The model writes
+  its own prose and may argue the owner's case to a recruiter.
+- The exception covers wording, not facts. The model is given only
+  `catalog.ts` and `profile.ts` and may not state a title, role, date,
+  client, metric, outcome or link that is not in them; an invented claim
+  about the owner in front of a recruiter is the harm the facts rule exists
+  to prevent. Rubric cap H6 is reworded to say exactly this (revision 2.1).
+- The model object launches with a set of ready questions; free typing can
+  follow later.
+- The looping line on the deck reads the record's title and "Alex Xiong".
+- This supersedes reading 1 ("quote-only model") at the top of
+  `concepts-02.md`.
