@@ -75,9 +75,13 @@ async function feed(browser, url, tab, frames) {
     const row = D - f.rest; // the stack row whose top edge is at the lip
     // head rows 1..12 carry the cover (a project head only): there the type column is what must be clean
     const cover = tab !== 0 && row >= 1 && row <= 13;
-    const shotNow = await lipLine(page, head, cover ? 328 : 36, 724);
+    // round 3 (amendment 03 C4): Tencent Games' head carries an ink band across the type column
+    // (72u to 181u). With the lip inside it the paper there is ink, and a cut glyph would show as
+    // paper (line 1 is reversed): 3u and 4u under the lip must be ink all the way across.
+    const band = tab === 3 && row >= 3 && row <= 7;
+    const shotNow = await lipLine(page, head, cover ? 328 : 36, 724, band ? [3, 4] : undefined);
     if (jumped) {
-      const n = newInk(cover ? before.column : before.wide, shotNow.lum);
+      const n = band ? shotNow.lum.filter((v) => v >= INK).length : newInk(cover ? before.column : before.wide, shotNow.lum);
       worst = Math.max(worst, n);
       if (n && !frames) {
         // evidence of a failed cut: the frame, and the tick it happened on
@@ -86,7 +90,7 @@ async function feed(browser, url, tab, frames) {
       }
       // control: the same sampling further under the lip does see the type that has come out
       control = Math.max(control, (await lipLine(page, head, 36, 724, [8, 12, 16, 20], shotNow.png)).lum.filter((v) => v < INK).length);
-      check = `, lip: ${n} new ink px of ${shotNow.lum.length} sampled${cover ? ' (type column)' : ''}`;
+      check = `, lip: ${n} ${band ? 'paper px in the ink band' : 'new ink px'} of ${shotNow.lum.length} sampled${cover ? ' (type column)' : ''}`;
     }
     ticks.push({ step: f.step, rest: f.rest, jumped, check });
     if (frames) await sharp(shotNow.png).jpeg({ quality: 80 }).toFile(path.join(OUT, `c-feed-hold-${String(f.step).padStart(2, '0')}.jpg`));

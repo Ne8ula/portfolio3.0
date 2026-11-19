@@ -45,6 +45,47 @@ export function paintDom(ctx: CanvasRenderingContext2D, roots: readonly Element[
       ctx.stroke()
     }
     ctx.setLineDash([])
+    // The library's punched furniture is drawn with gradient layers (punched.css): a perforation
+    // is a 1 px layer of dashes (6 px on, 4 off) along an edge, a row of punches a repeating
+    // radial layer with one disc in the middle of each tile.
+    const layers = style.backgroundImage.split(/, (?=(?:repeating-)?(?:linear|radial)-gradient)/)
+    const layerValue = (value: string, i: number) => {
+      const all = value.split(', ')
+      return (all[i] ?? all[all.length - 1]).split(' ')
+    }
+    layers.forEach((layer, i) => {
+      const color = layer.match(/rgba?\([^)]+\)/)?.[0]
+      if (!color || !layer.includes('gradient')) return
+      const [sw, sh = 'auto'] = layerValue(style.backgroundSize, i)
+      const [px, py = '0%'] = layerValue(style.backgroundPosition, i)
+      if (layer.startsWith('radial')) {
+        const tile = sw.endsWith('px') ? parseFloat(sw) / u : 0
+        ctx.fillStyle = color
+        for (let cx = x + tile / 2; tile > 0 && cx < x + w; cx += tile) {
+          ctx.beginPath()
+          ctx.arc(cx, y + h / 2, h / 2, 0, Math.PI * 2)
+          ctx.fill()
+        }
+        return
+      }
+      const across = sh === '1px' || (sw === 'auto' && r.height <= 1.5)
+      if (!across && sw !== '1px') return
+      ctx.strokeStyle = color
+      ctx.lineWidth = 1 / u
+      ctx.setLineDash([6 / u, 4 / u])
+      ctx.beginPath()
+      if (across) {
+        const at = py === '100%' ? y + h - 0.5 / u : y + 0.5 / u
+        ctx.moveTo(x, at)
+        ctx.lineTo(x + w, at)
+      } else {
+        const at = px === '100%' ? x + w - 0.5 / u : x + 0.5 / u
+        ctx.moveTo(at, y)
+        ctx.lineTo(at, y + h)
+      }
+      ctx.stroke()
+      ctx.setLineDash([])
+    })
     if (el instanceof HTMLCanvasElement && el.width > 0 && style.visibility !== 'hidden') ctx.drawImage(el, x, y, w, h)
     // a stub's icon: stroked paths in the svg's own view box
     if (el instanceof SVGSVGElement && style.stroke !== 'none') {

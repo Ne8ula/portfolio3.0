@@ -59,6 +59,8 @@ export type PaintCover = (
   slug: string,
   px: number,
   mode: 'screen' | 'poster',
+  /** Amendment 03 C4: `lettering: false` omits the Display title (heads set it beside the cover). */
+  options?: { lettering?: boolean },
 ) => void
 
 export type FeedSceneOptions = {

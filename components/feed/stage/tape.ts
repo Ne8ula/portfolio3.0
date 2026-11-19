@@ -93,6 +93,26 @@ export function fitTitle(title: string): number {
   return Math.min(PANEL.titleMax, (PANEL.columnWidth / widest) * 100)
 }
 
+/**
+ * Amendment 03 C4: the title is set once, beside an unlettered cover. Tencent Games' cover is
+ * type only, so its head carries the cover on instead: the cover's ink block (covers.ts case 2:
+ * from the spine rule at 0.14 to 0.55 of the cover) runs as an ink band from the cover to the
+ * right tear perforation. In u from the panel's top left; null for every other record. Pure.
+ */
+export function titleBand(record: number): { x: number; y: number; width: number; height: number } | null {
+  if (PROJECTS[record].slug !== 'tencentgames') return null
+  return { x: PANEL.inset + PANEL.cover, y: PANEL.coverY + 0.14 * PANEL.cover, width: SHEET_U - 28 - PANEL.inset - PANEL.cover, height: 0.41 * PANEL.cover }
+}
+
+/**
+ * The title's line boxes: the first one's top and their height, in u. On a band the first line
+ * box is the band itself (line 1 reversed in it) and the second stands under it. Pure given `size`.
+ */
+export function titleBox(record: number, size: number): { y: number; line: number } {
+  const band = titleBand(record)
+  return band ? { y: band.y, line: band.height } : { y: PANEL.titleY, line: size * PANEL.lineHeight }
+}
+
 const titleInks = new Map<number, { x0: number; x1: number; top: number; bottom: number }[]>()
 /** Each printed title line's ink box (cap top to baseline) in u from the panel's top left, as `paintHead` sets it. */
 export function titleInk(record: number) {
@@ -103,9 +123,9 @@ export function titleInk(record: number) {
     ruler ??= document.createElement('canvas').getContext('2d')!
     setDisplay(ruler, size)
     const cap = ruler.measureText('H').actualBoundingBoxAscent
-    const line = size * PANEL.lineHeight
+    const { y, line } = titleBox(record, size)
     lines = titleLines(title).map((text, i) => {
-      const bottom = baseline(ruler!, PANEL.titleY + i * line, line)
+      const bottom = baseline(ruler!, y + i * line, line)
       return { x0: PANEL.columnX, x1: PANEL.columnX + ruler!.measureText(text.toUpperCase()).width, top: bottom - cap, bottom }
     })
     titleInks.set(record, lines)
@@ -132,6 +152,9 @@ function paintHead(ctx: CanvasRenderingContext2D, record: number | null, rows: R
     const project = PROJECTS[record]
     const cover = coverCanvas(project.slug)
     if (cover) ctx.drawImage(cover, PANEL.inset, PANEL.coverY, PANEL.cover, PANEL.cover)
+    // the band starts flush with the cover's spine rule: 1.5 px of the cover's canvas above 0.14
+    const band = titleBand(record)
+    if (band) ctx.fillRect(band.x, band.y - 1.5 / SCALE, band.width, band.height + 1.5 / SCALE)
     ctx.strokeStyle = INK
     ctx.lineWidth = 1.5
     const [x0, y0, x1, y1] = [PANEL.inset, PANEL.coverY, PANEL.inset + PANEL.cover, PANEL.coverY + PANEL.cover]
@@ -153,10 +176,11 @@ function paintHead(ctx: CanvasRenderingContext2D, record: number | null, rows: R
     ctx.fillText(number, PANEL.columnX, numberBase)
     ink.push(inkOf(ctx.measureText(number), numberBase))
     const size = fitTitle(project.title)
+    const { y, line } = titleBox(record, size)
     setDisplay(ctx, size)
     titleLines(project.title).forEach((text, i) => {
-      const line = size * PANEL.lineHeight
-      const base = baseline(ctx, PANEL.titleY + i * line, line)
+      const base = baseline(ctx, y + i * line, line)
+      ctx.fillStyle = band && i === 0 ? SHEET : INK
       ctx.fillText(text.toUpperCase(), PANEL.columnX, base)
       ink.push(inkOf(ctx.measureText(text.toUpperCase()), base))
     })
@@ -166,7 +190,7 @@ function paintHead(ctx: CanvasRenderingContext2D, record: number | null, rows: R
   return ink
 }
 
-type PaintCover = (ctx: CanvasRenderingContext2D, slug: string, px: number, mode: 'screen' | 'poster') => void
+type PaintCover = (ctx: CanvasRenderingContext2D, slug: string, px: number, mode: 'screen' | 'poster', options?: { lettering?: boolean }) => void
 let paintCoverRef: PaintCover | null = null
 /** The print library's cover painter, handed over once it is prepared (artwork and fonts loaded). */
 export function setCoverPainter(paint: PaintCover) {
@@ -174,7 +198,8 @@ export function setCoverPainter(paint: PaintCover) {
 }
 
 // The painter owns its whole canvas (it resets the transform and clears), so each cover is
-// painted once at the panel's size and then placed.
+// painted once at the panel's size and then placed. Unlettered (amendment 03 C4): the title
+// is set once, beside it.
 const covers = new Map<string, HTMLCanvasElement>()
 function coverCanvas(slug: string): HTMLCanvasElement | null {
   if (!paintCoverRef) return null
@@ -182,7 +207,7 @@ function coverCanvas(slug: string): HTMLCanvasElement | null {
   if (!canvas) {
     canvas = document.createElement('canvas')
     canvas.width = canvas.height = PANEL.cover * SCALE
-    paintCoverRef(canvas.getContext('2d')!, slug, canvas.width, 'poster')
+    paintCoverRef(canvas.getContext('2d')!, slug, canvas.width, 'poster', { lettering: false })
     covers.set(slug, canvas)
   }
   return canvas

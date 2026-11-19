@@ -65,20 +65,31 @@ export function skipOnInput(run: Run): () => void {
 let scrollRun: Run | null = null
 let removeScrollSkip: (() => void) | null = null
 
-/** §A4: scroll to `top` in 24 steps over 600 ms; a jump under reduced motion; skippable. */
-export function steppedScroll(top: number, reducedMotion: boolean) {
+/** One row a step up to this many rows (OPEN is about 29); a longer scroll takes several rows a step. */
+const SCROLL_MAX_STEPS = 32
+
+/**
+ * §A4, amendment 03: scroll to `top` in whole tape rows (`row` px): one row per step, the odd
+ * part of a row first, so every later step and the arrival stand a whole number of rows from
+ * `top` and the held head comes out on a step. 25 ms a row, 600 ms at most; a jump under
+ * reduced motion; skippable.
+ */
+export function steppedScroll(top: number, reducedMotion: boolean, row: number) {
   scrollRun?.cancel()
   removeScrollSkip?.()
   const from = window.scrollY
-  if (reducedMotion || Math.abs(top - from) < 1) {
+  if (reducedMotion || Math.abs(top - from) < 1 || !(row > 0)) {
     window.scrollTo(0, top)
     return
   }
+  const rows = Math.ceil(Math.abs(top - from) / row - 1e-6)
+  const stride = Math.ceil(rows / SCROLL_MAX_STEPS) * row * Math.sign(top - from)
+  const steps = Math.ceil(rows / Math.ceil(rows / SCROLL_MAX_STEPS))
   const run = runSteps(
-    24,
+    steps,
     // the captures slow the scroll like the feed, with `window.__feedStepScale`; the product never sets it
-    25 * ((window as unknown as { __feedStepScale?: number }).__feedStepScale || 1),
-    (step) => window.scrollTo(0, Math.round(from + ((top - from) * step) / 24)),
+    Math.min(25, 600 / steps) * ((window as unknown as { __feedStepScale?: number }).__feedStepScale || 1),
+    (step) => window.scrollTo(0, Math.round(top - (steps - step) * stride)),
     () => {
       removeScrollSkip?.()
       removeScrollSkip = scrollRun = null

@@ -197,6 +197,24 @@
 .twinTitle span {
   display: block;
 }
+/* Amendment 03 C4, Tencent Games: the unlettered cover's ink block runs on as a band to the
+   right tear perforation (tape.ts titleBand). The title's first line box is the band, reversed;
+   the second stands under it in ink. Flush with the cover's 1.5 px spine rule. */
+.twinBand {
+  position: absolute;
+  left: calc(var(--band-x) * var(--u));
+  top: calc(var(--band-y) * var(--u) - 1.5px);
+  width: calc(var(--band-w) * var(--u));
+  height: calc(var(--band-h) * var(--u) + 1.5px);
+  background: var(--ink);
+}
+.panel[data-band] .twinTitle {
+  top: calc(var(--band-y) * var(--u));
+  line-height: calc(var(--band-h) * var(--u));
+}
+.panel[data-band] .twinTitle span:first-child {
+  color: var(--sheet);
+}
 
 /* -- the DOM sheet hangs from join J. No rule is drawn at J: the paper is continuous. */
 .main {
@@ -212,6 +230,10 @@
 /* J clips the column: during a feed its upper rows are still on the 3D side of the join */
 .clip {
   overflow: clip;
+}
+/* the feed moves it by `top` (runs.ts); not a stacking context */
+.column {
+  position: relative;
 }
 /* lip rows L0-L7 on the row grid; L8 is the first form's perforation */
 .lip {
@@ -281,7 +303,8 @@
 /* what continues down the sheet. L8: the first form perforation sits in the middle of its row,
    its label inside the row. A record's forms (the library's ProjectForms) set this themselves;
    this is the S0 sheet, whose forms the stage composes. */
-.rest > :global(.project-form:first-child > .form-perf) {
+.rest > :global(.project-form:first-child > .form-perf),
+.listing > :global(.form-perf) {
   margin-block: calc(12 * var(--u)) calc(12 * var(--u) - 1px);
 }
 /* its box starts at L8's top edge in every state (the perforation's margin stays inside it):
@@ -304,14 +327,29 @@
    left it: L8 and L9 without pictures, blank paper below. Then a line descends in whole rows:
    step 1 prints L9's pictures, each further step the rows below. z-index 2 keeps the clipped
    block level with its own perforations, whose notches bite the sheet's cut edges (z-index 1). */
-.root[data-feed-print] .rest {
+.root[data-feed-print] .rest:not(.spent) {
   position: relative;
   z-index: 2;
   clip-path: inset(0 0 calc(100% - max(2, var(--printed-rows, 2)) * var(--rw)) 0);
 }
-.root[data-feed-print='0'] .rest :global(img),
-.root[data-feed-print='0'] .rest :global(canvas) {
+.root[data-feed-print='0'] .rest:not(.spent) :global(img),
+.root[data-feed-print='0'] .rest:not(.spent) :global(canvas) {
   visibility: hidden !important;
+}
+/* Amendment 03: meanwhile the old sheet's rows (`.spent`) stay where the tape left them, under
+   that line, and the line prints over them; nothing is taken away before it is printed over.
+   Out of flow, starting at the line, its content shifted up by the rows already printed.
+   Clipped by overflow, so it is no stacking context: the sheet's holes stay over its flat head
+   and its perforations' notches stay level with the cut edges. */
+.trail {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc((8 + max(2, var(--printed-rows, 2))) * var(--rw));
+  overflow: clip;
+}
+.trail > .slack {
+  margin-top: calc((2 - max(2, var(--printed-rows, 2))) * var(--rw));
 }
 .slack {
   height: var(--rw);

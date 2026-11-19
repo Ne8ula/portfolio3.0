@@ -1,4 +1,4 @@
-// Redesign v4, Engineer C: shared helpers for the stage captures (now written to captures/stage5).
+// Redesign v4, Engineer C: shared helpers for the stage captures (now written to captures/stage6).
 // Used by capture-c3-static.cjs, capture-c3-road.cjs, capture-c3-entry.cjs and capture-c3-swap.cjs.
 // Reuses the dev server on http://localhost:3000. Real GPU; exits 2 on a software renderer.
 const path = require('path');
@@ -7,7 +7,7 @@ const root = path.join(__dirname, '..', '..', '..');
 const { chromium } = require(path.join(root, 'node_modules', 'playwright'));
 
 const BASE = 'http://localhost:3000';
-const OUT = path.join(__dirname, '..', 'captures', 'stage5');
+const OUT = path.join(__dirname, '..', 'captures', 'stage6');
 const SOFTWARE = /swiftshader|software|llvmpipe|basic render|no webgl|no debug/i;
 
 async function launch() {

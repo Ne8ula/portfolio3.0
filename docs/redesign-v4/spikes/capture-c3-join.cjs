@@ -24,7 +24,7 @@ function transitions(data, width, channels, row) {
 }
 
 async function run(browser, from, tabIndex, label) {
-  const { ctx, page } = await open(browser, 1920, 1080, { init: () => { window.__feedStepScale = 45; } });
+  const { ctx, page } = await open(browser, 1920, 1080, { init: () => { window.__feedStepScale = 25; } });
   await settle(page, from);
   const s = await state(page);
   assertGpu(s);
@@ -61,8 +61,13 @@ async function run(browser, from, tabIndex, label) {
 (async () => {
   const browser = await launch();
   try {
-    await run(browser, '/', 3, 's0-to-03'); // the name leaves, 03 arrives
-    await run(browser, '/?record=tencentgames', 4, '03-to-04'); // a cover crosses J
+    // round 3: all six arrivals (the name leaves; covers and Tencent Games' ink band cross J)
+    await run(browser, '/', 3, 's0-to-03');
+    await run(browser, '/?record=tencentgames', 4, '03-to-04');
+    await run(browser, '/', 1, 's0-to-01');
+    await run(browser, '/?record=songofmaka', 2, '01-to-02');
+    await run(browser, '/?record=chuyuhong', 5, '02-to-05');
+    await run(browser, '/?record=tencentgames', 6, '03-to-06');
   } finally {
     await browser.close();
   }

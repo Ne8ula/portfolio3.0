@@ -1,13 +1,12 @@
 // Redesign v4, stage 3, Engineer C: the static end states (S0, S2) and their measurements.
 //   node docs/redesign-v4/spikes/capture-c3-static.cjs            all frames
 //   node docs/redesign-v4/spikes/capture-c3-static.cjs quick      1920x1080 and 1280x720 only
-// Writes docs/redesign-v4/captures/stage3/c-s0-*.jpg and c-s2-<slug>-*.jpg.
+// Writes c-s0-*.jpg and c-s2-<slug>-*.jpg (all six projects: the head on the fall) into the captures folder of capture-c3.cjs.
 const { launch, open, settle, state, shot, assertGpu } = require('./capture-c3.cjs');
 
 const QUICK = process.argv[2] === 'quick';
 const SIZES = QUICK ? [[1920, 1080], [1280, 720]] : [[1920, 1080], [1280, 720], [3440, 1440], [3840, 1080]];
-// two projects, one with the longest title
-const FRAMES = [['/', 'c-s0'], ['/?record=tencentgames', 'c-s2-tencentgames'], ['/?record=nyuwelcome', 'c-s2-nyuwelcome']];
+const FRAMES = [['/', 'c-s0'], ...['songofmaka', 'chuyuhong', 'tencentgames', 'nyuwelcome', 'shanghainoir', 'procgendungeon'].map((slug) => [`/?record=${slug}`, `c-s2-${slug}`])];
 
 // Layout facts the report quotes, in CSS px and in u.
 const measure = () => {

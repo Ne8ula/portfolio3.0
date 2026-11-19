@@ -26,11 +26,11 @@ const PRINT_IN_MAX_STEPS = 12
  * scroll 0; at most twelve, of several rows each, when the sheet is scrolled). The stage's CSS
  * reads `data-feed-print` (the step) and `--printed-rows`; any input completes it.
  */
-function printIn(root: HTMLElement, rest: Element | undefined, rowPx: number) {
+function printIn(root: HTMLElement, rest: Element | undefined, rowPx: number, onEnd: () => void): boolean {
   const top = rest?.getBoundingClientRect().top ?? Infinity
   // rows of the arriving page that the viewport shows, L8 included
   const rows = Math.ceil((window.innerHeight - top) / rowPx)
-  if (rows < 2) return
+  if (rows < 2) return false
   const steps = Math.min(rows - 1, PRINT_IN_MAX_STEPS)
   const show = (step: number) => {
     root.dataset.feedPrint = String(step)
@@ -41,6 +41,7 @@ function printIn(root: HTMLElement, rest: Element | undefined, rowPx: number) {
     root.style.removeProperty('--printed-rows')
     remove()
     cancelPrintIn = () => {}
+    onEnd()
   }
   show(0)
   const run = runSteps(steps, FEED_STEP_MS * feedScale(), show, end)
@@ -49,21 +50,55 @@ function printIn(root: HTMLElement, rest: Element | undefined, rowPx: number) {
     run.cancel()
     end()
   }
+  return true
 }
 
 let parking: Run | null = null
 const PARK_STEPS = 4
+/** Where the stage last put the carriage along the bridge: 0 parked at the right end, 1 the left end. */
+let carriagePlace = 0
+/** Put it there. The capture scripts read the place from `<html data-feed-carriage>`. */
+function placeCarriage(scene: FeedScene, t: number) {
+  carriagePlace = t
+  scene.carriageAt?.(t)
+  document.documentElement.dataset.feedCarriage = t.toFixed(3)
+}
 
 /**
- * The carriage after a run. It parks at the right end; left standing at the left end by an odd
- * number of crossings, it goes home in four steps (the lip is clean at rest). `now`: the skip rule.
+ * Move the carriage towards `to`, at most a quarter of the bridge per tick of the clock: the
+ * pace of the fastest crossing and of the trip home. A run that starts with the carriage parked
+ * is placed exactly as scheduled; one that starts while it is still going home (amendment 03)
+ * takes it from where it is instead of snapping it to the schedule.
  */
-function park(scene: FeedScene, side: number, ms: number, now: boolean) {
+function carry(scene: FeedScene, to: number, ticks: number) {
+  const reach = ticks / PARK_STEPS
+  placeCarriage(scene, carriagePlace + Math.max(-reach, Math.min(reach, to - carriagePlace)))
+}
+
+/**
+ * The carriage after a run. It parks at the right end; left standing along the bridge, it goes
+ * home at four steps a crossing (the lip is clean at rest). `now`: the skip rule. `then` runs
+ * once it is home.
+ */
+function park(scene: FeedScene, ms: number, now: boolean, then?: () => void) {
   parking?.cancel()
   parking = null
-  if (!scene.carriageAt) return scene.carriage?.(0)
-  if (!side || now) return scene.carriageAt(0)
-  parking = runSteps(PARK_STEPS, ms, (step) => scene.carriageAt?.(1 - step / PARK_STEPS), () => (parking = null))
+  const from = carriagePlace
+  const steps = Math.ceil(from * PARK_STEPS - 1e-6)
+  if (!scene.carriageAt || now || steps <= 0) {
+    if (scene.carriageAt) placeCarriage(scene, 0)
+    else scene.carriage?.(0)
+    return then?.()
+  }
+  parking = runSteps(
+    steps,
+    ms,
+    (step) => placeCarriage(scene, from * (1 - step / steps)),
+    () => {
+      parking = null
+      then?.()
+    },
+  )
 }
 
 type PrintArgs = {
@@ -78,6 +113,8 @@ type PrintArgs = {
   /** Every tick of the clock, after the tape and the carriage. */
   onTick?(step: number, rest: number): void
   skipped(): boolean
+  /** `onDone` waits for the carriage's trip home (the entry: it is over when the machine is at rest). */
+  home?: boolean
   onDone(): void
 }
 
@@ -88,7 +125,7 @@ type PrintArgs = {
  * bridge only inside holds (once in a hold of four ticks or more, there and back in one of
  * eight or more) and stands at a bridge end on every jump.
  */
-function printRun({ scene, printed, stack, steps, ms, onRest, onTick, skipped, onDone }: PrintArgs): Run {
+function printRun({ scene, printed, stack, steps, ms, onRest, onTick, skipped, home, onDone }: PrintArgs): Run {
   const rests = [...new Set([0, ...stack.clean.map((row) => steps - row).filter((step) => step > 0 && step < steps), steps])].sort((a, b) => a - b)
   /** Per clock step: the step the tape rests on, and the carriage's place along the bridge (0 right, 1 left). */
   const restAt: number[] = [0]
@@ -108,7 +145,8 @@ function printRun({ scene, printed, stack, steps, ms, onRest, onTick, skipped, o
   parking?.cancel()
   parking = null
   let shown = 0
-  return runSteps(
+  let tick = 0
+  const run = runSteps(
     steps,
     ms,
     (step) => {
@@ -118,15 +156,28 @@ function printRun({ scene, printed, stack, steps, ms, onRest, onTick, skipped, o
         scene.reprint?.()
         onRest?.(shown)
       }
-      if (scene.carriageAt) scene.carriageAt(along[step])
+      if (scene.carriageAt) carry(scene, along[step], step - tick)
       else scene.carriage?.(step)
+      tick = step
       onTick?.(step, shown)
     },
     () => {
-      park(scene, side, ms, skipped())
-      onDone()
+      park(scene, ms, skipped(), home ? onDone : undefined)
+      if (!home) onDone()
     },
   )
+  if (!home) return run
+  // the trip home is part of this run: the skip rule and the cancel reach it too
+  return {
+    finish() {
+      run.finish()
+      parking?.finish()
+    },
+    cancel() {
+      run.cancel()
+      parking?.cancel()
+    },
+  }
 }
 
 type FeedArgs = {
@@ -140,7 +191,10 @@ type FeedArgs = {
   to: number | null
   /** The skip rule: put the scene's objects in their end state. */
   onSkip(): void
-  onDone(): void
+  /** The tape is at rest. `printing`: the rest of the page is printing in, and `onPrinted` follows. */
+  onDone(printing: boolean): void
+  /** The print-in is over (or was cut short): the old rows under its line can go. */
+  onPrinted(): void
 }
 
 /**
@@ -149,7 +203,7 @@ type FeedArgs = {
  * make the same jumps on the same ticks (`printRun`).
  * Returns the cancel (unmount, or another feed taking over).
  */
-export function startFeed({ machine, root, column, old, from, to, onSkip, onDone }: FeedArgs): () => void {
+export function startFeed({ machine, root, column, old, from, to, onSkip, onDone, onPrinted }: FeedArgs): () => void {
   const { scene, printed, rows } = machine
   const steps = feedLength(rows)
   const box = column.getBoundingClientRect()
@@ -164,7 +218,6 @@ export function startFeed({ machine, root, column, old, from, to, onSkip, onDone
   // Moved by `top`, not by a transform: a transform would make the column a stacking context
   // and drop its perforations' notches under the sheet's cut edges until the last step.
   const place = (step: number) => {
-    column.style.position = step < steps ? 'relative' : ''
     column.style.top = step < steps ? `calc(var(--rw) * ${step - steps})` : ''
   }
   cancelPrintIn()
@@ -189,8 +242,7 @@ export function startFeed({ machine, root, column, old, from, to, onSkip, onDone
       delete root.dataset.feedRest
       remove()
       // set before the final DOM mounts, so that mount changes nothing on screen
-      if (!skipped) printIn(root, lipRoots[1], ROW_U * u)
-      onDone()
+      onDone(!skipped && printIn(root, lipRoots[1], ROW_U * u, onPrinted))
     },
   })
   const remove = skipOnInput({
@@ -249,7 +301,7 @@ export function runEntry({ machine, root, short, record, setPrint, onDone }: Ent
     }
     // the head feeds onto blank paper, on the same clean cuts as any feed (the name and its role
     // in one jump); the lip does not move (blank rows feed invisibly)
-    run = printRun({ scene, printed, stack: buildStack(rows, rows.H, record(), undefined), steps: rows.H, ms: FEED_STEP_MS * feedScale(), skipped: () => skipped, onDone: end })
+    run = printRun({ scene, printed, stack: buildStack(rows, rows.H, record(), undefined), steps: rows.H, ms: FEED_STEP_MS * feedScale(), skipped: () => skipped, home: true, onDone: end })
     if (skipped) run.finish()
   }
 

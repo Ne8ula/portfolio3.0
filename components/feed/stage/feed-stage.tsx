@@ -64,6 +64,8 @@ export function FeedStage() {
   const [wasCrate, setWasCrate] = useState(false)
   const [tape, setTape] = useState(state.record)
   const [feed, setFeed] = useState<{ from: number | null; to: number | null } | null>(null)
+  // after a feed: the sheet whose rows still stand under the print-in line (amendment 03)
+  const [trail, setTrail] = useState<{ from: number | null } | null>(null)
 
   // Entering S1 highlights the loaded record, else 01; leaving clears the plate and the lift.
   if (wasCrate !== inCrate) {
@@ -164,6 +166,7 @@ export function FeedStage() {
     // the fall is in view when J stands clear of the bail and of the held head under it
     const seen = print === 'live' && !lost && !reducedMotion() && geometry.foldY - window.scrollY - BAIL - held * 24 * unit() > 1
     setFeed(seen ? { from: tape, to: state.record } : null)
+    setTrail(null)
   }
 
   // -- entry (§A5) ---------------------------------------------------------
@@ -212,7 +215,11 @@ export function FeedStage() {
       from: feed.from,
       to: feed.to,
       onSkip: () => scene.setState({ view: live.current.state.view, record: live.current.state.record }, { instant: true }),
-      onDone: () => setFeed(null),
+      onDone(printing) {
+        setTrail(printing ? { from: feed.from } : null)
+        setFeed(null)
+      },
+      onPrinted: () => setTrail(null),
     })
   }, [feed, machine])
 
@@ -225,7 +232,7 @@ export function FeedStage() {
       return
     }
     wasOpen.current = state.open
-    steppedScroll(state.open ? top : 0, reducedMotion())
+    steppedScroll(state.open ? top : 0, reducedMotion(), 24 * unit())
   }, [state.open, state.record])
   useEffect(() => {
     // the stage scrolls back itself, in steps; the browser must not jump first
@@ -276,7 +283,7 @@ export function FeedStage() {
     } else if (url.pathname === '/' && next.record === state.record) {
       event.preventDefault()
       if (name === 'S3') back()
-      else steppedScroll(0, reducedMotion())
+      else steppedScroll(0, reducedMotion(), 24 * unit())
     }
   }
 
@@ -362,18 +369,19 @@ export function FeedStage() {
         {highlight !== null && <ProofPlate record={highlight} onPick={pick} />}
         <Sheet id="sheet" className={css.sheet} data-feed-sheet="">
           <div className={css.clip}>
-            <div ref={columnRef} onClick={onSheetClick}>
+            <div ref={columnRef} className={css.column} onClick={onSheetClick}>
               <Lip record={state.record} onOpen={name === 'S3' ? undefined : openSheet} cue={!inCrate} />
               <div className={css.rest} data-feeding={feed ? '' : undefined}>
                 <Rest record={state.record} />
               </div>
-              {feed && (
-                <div aria-hidden="true" inert>
+              {/* the sheet that was here: fed down the column, then left under the print-in line */}
+              {(feed ?? trail) && (
+                <div aria-hidden="true" inert className={feed ? undefined : css.trail}>
                   <div className={css.slack} />
                   <canvas ref={oldRef} className={css.oldHead} />
-                  <Lip record={feed.from} onOpen={noop} />
-                  <div className={css.rest}>
-                    <Rest record={feed.from} />
+                  <Lip record={(feed ?? trail)!.from} onOpen={noop} />
+                  <div className={`${css.rest} ${css.spent}`}>
+                    <Rest record={(feed ?? trail)!.from} />
                   </div>
                 </div>
               )}

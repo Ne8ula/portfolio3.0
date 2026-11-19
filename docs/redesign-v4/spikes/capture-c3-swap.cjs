@@ -5,7 +5,8 @@
 // For each arrival: frame A = the last step but one; frame B0 = the first frame after the last
 // step (the final DOM has mounted, print-in step 0). A moved down one row must equal B0 across
 // the whole sheet. Then the print-in steps, then the end state, which must not change again.
-// Writes c-feed-end-<tab>.jpg: A, B0, print-in step 1, end, stacked (the lip, 1:1).
+// Writes c-feed-end-<tab>.jpg (scrolled: c-feed-scroll<Y>-<tab>.jpg): A, B0, print-in step 1,
+// the middle print-in step when there are more than two, end; stacked (the lip, 1:1).
 const path = require('path');
 const { root, OUT, launch, open, settle, state } = require('./capture-c3.cjs');
 const sharp = require(path.join(root, 'node_modules', 'sharp'));
@@ -58,13 +59,13 @@ async function feedEnd(browser, scroll) {
     const B0 = await page.screenshot({ clip, type: 'png' });
     const at = await page.evaluate(() => document.querySelector('[data-feed-stage]').dataset.feedPrint ?? 'over');
     const seen = [];
-    let P1 = null;
+    const prints = [];
     for (let k = 1; k < 14; k++) {
       await page.waitForFunction((n) => { const p = document.querySelector('[data-feed-stage]').dataset.feedPrint; return p === undefined || Number(p) >= n; }, k, { timeout: 8000, polling: 16 }).catch(() => {});
       const p = await page.evaluate(() => document.querySelector('[data-feed-stage]').dataset.feedPrint ?? 'over');
       if (p === 'over') break;
       seen.push(`step ${p} = ${await page.evaluate(() => document.querySelector('[data-feed-stage]').style.getPropertyValue('--printed-rows'))} rows`);
-      if (k === 1) P1 = await page.screenshot({ clip, type: 'png' });
+      prints.push(await page.screenshot({ clip, type: 'png' }));
     }
     await page.waitForTimeout(600);
     const B = await page.screenshot({ clip, type: 'png' });
@@ -76,11 +77,11 @@ async function feedEnd(browser, scroll) {
     console.log(`   print-in: ${seen.join(', ') || 'none seen'}, then the whole sheet`);
     console.log(`   end state vs 1.2 s later: ${diff(b, b2, 0)}`);
     // the four frames, stacked
-    const frames = [A, B0, P1 || B, B];
+    const frames = [A, B0, prints[0] || B, ...(prints.length > 2 ? [prints[prints.length >> 1]] : []), B];
     await sharp({ create: { width: clip.width, height: (clip.height + 6) * frames.length, channels: 3, background: '#ff00ff' } })
       .composite(frames.map((input, i) => ({ input, left: 0, top: i * (clip.height + 6) })))
       .jpeg({ quality: 88 })
-      .toFile(path.join(OUT, `c-feed-end-${String(tab).padStart(2, '0')}${scroll ? `-scroll${scroll}` : ''}.jpg`));
+      .toFile(path.join(OUT, `${scroll ? `c-feed-scroll${scroll}` : 'c-feed-end'}-${String(tab).padStart(2, '0')}.jpg`));
     await ctx.close();
   }
 }

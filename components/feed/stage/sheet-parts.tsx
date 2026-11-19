@@ -8,7 +8,7 @@ import { PROFILE } from '@/lib/portfolio/profile'
 import { PROJECTS } from '@/lib/projects/catalog'
 
 import css from './feed-stage.module.css'
-import { PANEL, titleLines } from './tape'
+import { PANEL, titleBand, titleLines } from './tape'
 
 export const sheetNumber = (record: number) => `${String(record + 1).padStart(2, '0')} / ${String(PROJECTS.length).padStart(2, '0')}`
 
@@ -29,11 +29,15 @@ export function Twin({ record }: { record: number | null }) {
     )
   }
   const project = PROJECTS[record]
+  // amendment 03 C4: the cover is unlettered; on a band the title's line boxes are the band's (tape.ts titleBox)
+  const band = titleBand(record)
+  const bandStyle = band && ({ '--band-x': band.x, '--band-y': band.y, '--band-w': band.width, '--band-h': band.height } as CSSProperties)
   return (
-    <div className={css.panel} data-feed-twin={project.slug}>
+    <div className={css.panel} data-feed-twin={project.slug} data-band={band ? '' : undefined} style={bandStyle || undefined}>
       <div className={css.twinCover}>
-        <CoverPlate key={project.slug} slug={project.slug} size={PANEL.cover} mode="poster" />
+        <CoverPlate key={project.slug} slug={project.slug} size={PANEL.cover} mode="poster" lettering={false} />
       </div>
+      {band && <i className={css.twinBand} aria-hidden="true" />}
       <p className={`label ${css.twinNumber}`}>{sheetNumber(record)}</p>
       <h1 className={`display ${css.twinTitle}`} style={{ '--k': `var(--title-k-${record}, 96)` } as CSSProperties}>
         {titleLines(project.title).map((line) => (
@@ -111,9 +115,12 @@ export function Rest({ record }: { record: number | null }) {
   if (record === null) {
     return (
       <>
-        <ProjectForm label="01 Projects">
+        {/* as on the library's summary sheet: the ticket rows run from tear perforation to tear
+            perforation (amendment 03 C2), so the listing is not inside a form's 44u inset */}
+        <section className={css.listing} aria-labelledby="form-01-projects">
+          <FormPerf label="01 Projects" id="form-01-projects" />
           <ListingTable compact />
-        </ProjectForm>
+        </section>
         <ProjectForm label="02 Contact">
           <ContactLinks />
         </ProjectForm>

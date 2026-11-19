@@ -1,8 +1,9 @@
 // Redesign v4 round 2, Engineer C: the held head at project arrival (amendment 02 §B3) and S0.
 //   node docs/redesign-v4/spikes/capture-c3-held.cjs
 // At 1920x1080 and 1280x720: c-s0-<size>; OPEN THE SHEET slowed with window.__feedStepScale so
-// each of its 24 scroll steps stands still: M2 per step, six frames c-open-step-NN-<size>
-// (the step before the first row, the steps on which a row comes out, the last step); then
+// each of its scroll steps stands still (round 3: one tape row a step): M2 per step, frames
+// c-open-step-NN-<size> for every step from two before the held head comes out to two after it
+// is whole, and the last step; then
 // c-s3-arrival-<size> and M1. Reduced motion and the way back are measured without frames.
 // Appends its lines to c-log.txt (run it after capture-c3-road.cjs, which writes that file).
 const path = require('path');
@@ -64,7 +65,7 @@ async function size(browser, w, h) {
   const steps = [];
   let last = m.scrollY;
   const t0 = Date.now();
-  while (steps.length < 24 && Date.now() - t0 < 20000) {
+  while (steps.length < 40 && Date.now() - t0 < 30000) {
     await page.waitForFunction((y) => Math.round(scrollY) !== y, last, { timeout: 5000, polling: 16 }).catch(() => {});
     await page.waitForTimeout(60); // the step's own frame has been presented (a step lasts 300 ms here)
     m = await page.evaluate(measure, RECORD);
@@ -79,14 +80,13 @@ async function size(browser, w, h) {
     const whole = [0, 24, 48, 72, 96].some((v) => Math.abs(rowsU - v) < 0.6);
     const ok = whole && (k.shareBelowBail >= 0.5 || k.heldTitleOut);
     if (!ok) bad++;
-    log(`   step ${String(i + 1).padStart(2, '0')}: scrollY ${k.scrollY}, J ${k.J}px, held head ${k.rows} rows = ${k.height}px (${rowsU.toFixed(1)}u${whole ? '' : ' NOT A WHOLE ROW'}), printed title visible below the bail ${Math.round(k.shareBelowBail * 100)}% (below the held head's foot ${Math.round(k.shareBelowHead * 100)}%), held title fully out: ${k.heldTitleOut}, held cover fully out: ${k.heldCoverOut} ${ok ? 'ok' : 'FAIL'}`);
+    log(`   step ${String(i + 1).padStart(2, '0')}: scrollY ${k.scrollY} (${i ? `+${((k.scrollY - steps[i - 1].m.scrollY) / k.u / 24).toFixed(2)} rows` : 'first'}), J ${k.J}px, held head ${k.rows} rows = ${k.height}px (${rowsU.toFixed(1)}u${whole ? '' : ' NOT A WHOLE ROW'}), printed title visible below the bail ${Math.round(k.shareBelowBail * 100)}% (below the held head's foot ${Math.round(k.shareBelowHead * 100)}%), held title fully out: ${k.heldTitleOut}, held cover fully out: ${k.heldCoverOut} ${ok ? 'ok' : 'FAIL'}`);
   });
   log(`   M2 result: ${bad ? `${bad} STEP(S) FAIL` : 'every step has a whole-row height and either the printed title at least half visible below the bail or the held title fully out'}`);
-  // six frames: before the first row, each step on which a row came out, the last
+  // every step while the head feeds out: from two steps before its first row to two after it is whole, and the last
   const firstRow = steps.findIndex(({ m: k }) => k.rows > 0);
-  const picks = [...new Set([Math.max(0, firstRow - 1), ...steps.map(({ m: k }, i) => (i > 0 && k.rows !== steps[i - 1].m.rows ? i : -1)).filter((i) => i >= 0), steps.length - 1])];
-  // where two rows came out on one step there are fewer than six: add the steps after the head is whole
-  for (let i = picks[picks.length - 2] + 2; picks.length < 6 && i < steps.length - 1; i += 2) picks.splice(picks.length - 1, 0, i);
+  const whole = steps.findIndex(({ m: k }) => k.rows === 4);
+  const picks = [...new Set([...steps.keys()].filter((i) => i >= firstRow - 2 && i <= whole + 2).concat(steps.length - 1))];
   for (const i of picks) fs.writeFileSync(path.join(OUT, `c-open-step-${String(i + 1).padStart(2, '0')}-${tag}.jpg`), steps[i].png);
   log(`   frames: ${picks.map((i) => `c-open-step-${String(i + 1).padStart(2, '0')}-${tag} (rows ${steps[i].m.rows})`).join(', ')}`);
 
