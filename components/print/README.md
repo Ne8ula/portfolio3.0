@@ -1,8 +1,8 @@
 # Print exports
 
 Imports use `@/components/print` or the lowercase module filename. Facts come
-only from the catalogue/profile. Amendment 03 supersedes earlier dimensions.
-All existing exports and existing prop meanings remain available.
+only from the catalogue/profile. Amendment 04's prototype below supersedes
+amendment 03's punched interiors. Existing exports remain available.
 
 ## Cover painter — C4 (amendment 03)
 
@@ -18,35 +18,37 @@ Only the Display title is omitted: spine text, grounds and artwork remain.
 Song's circle and ProcGen's tiles centre below the spine when unlettered.
 Use on direct/held heads and the fall/twin; sleeves, listing and proof stay lettered.
 
-## Amendment 03 — punched documents
+## Amendment 04 — cut prototype
 
-- `ListingTable({ compact?, summary? })` retains one anchor per row. Default
-  is the 1120u ticket (144/324/288/204/104u cells, 108u cover); either narrow
-  variant is the 760u ticket (96/324/228/56u cells, 72u cover). Minimum row
-  height is 132u; text grows it. At 720, the 40px minimum stub takes 2.67px
-  from the role cell rather than widening the sheet. All titles stay 40u.
-- `FormPerf` now includes a decorative punch lattice; sheet edges are untouched.
-  Forms 02–07 use punched boundaries, content-height rows and wrapping tools
-  and skills bands. Song's final odd row stretches without an empty cell;
-  text knocks out its centre axis. ProcGen tiles have punched corners.
-- New `PunchedProse({ children, className?, ...HTMLAttributes<HTMLParagraphElement> })`
-  preserves the complete text node and overlays decorative perforations in
-  every fifth line gap (through line 20). Used on summary, problem and form 01
-  copy so a tall text interior keeps the grammar without splitting facts.
-- Direct heads use 240u unlettered covers, one-line 72/64/56u titles, cue on
-  the number row and a full-measure metadata strip. Under 850px height, the
-  head is 384u and metadata has two tiers. The strip ends at 384u (not 372u):
-  bottom alignment leaves the fixed 32px link stub clear at 720. Held heads
-  use the unlettered 72u cover; their existing controller/API is unchanged.
-- `SummarySheet({ offline? })` is now 760u. A fixed native-pixel desk plate,
-  40u gap, paper and tab rail are centred as one group. Below 1200px width or
-  600px height the plate is in normal flow, above the sheet, without a leader.
-  Responsive picture sources and foot/leader geometry use `plate-desk.json`.
-  The carriage dot is raised by the allowed 8u to clear most of its ink body.
-- `make-plate.cjs` uses `?v=1&tape=blank`, renders native 400/480/800/960/1067/
-  1600/2134px files, checks exact bed corners, and publishes height, bottom-row
-  paper extent and carriage point. The crop ends at the last printed paper
-  row, as before: this harness leaves bed below its join inside the canvas.
+- `Cut({ label?, id?, className? })`: a 24c opaque slot with paired half-holes
+  and holes, between the two carrier margins. c=1u, or 2u below u=1.
+  A label is a semantic h2; an unlabelled cut is aria-hidden. `.cut-v` is
+  the vertical equivalent. Its intersections open into the horizontal slots.
+- `FormPerf({ label, id? })` is a compatibility alias for a labelled `Cut`;
+  there is no `.form-perf` element or punch decoration.
+- `PunchedProse({ children, className?, ...HTMLAttributes<HTMLParagraphElement> })`
+  remains exported for existing callers but now renders a plain paragraph.
+- `ListingTable({ compact?, summary? })` retains one anchor per row and the
+  1120u / 760u ticket grids. Covers are 96u / 72u; rows are at least 120u.
+  Each row starts with a cut; the caller's sheet foot closes the last row.
+  The summary's first cut carries `01 Projects`. Hover and focus are unchanged.
+- Direct heads use 216u unlettered covers and a vertical cut. Their height is
+  336u at V16/V21, 456u at 720 with two-tier metadata. Tencent instead uses
+  one keylined, reverse title plate, without a cover square. Held heads and
+  stage-owned fall/twin geometry are unchanged.
+- Chu Yu Hong's unlettered cover has three 26% slits, 7% bars, 4% side margins;
+  the original image scale/anchor is unchanged. Lettered calls remain lettered.
+- Chu Yu Hong's form 01 has a 216u right aperture and inner vertical cut;
+  contributions split after rows 3 and 5. `FormRows` adds optional
+  `cutAfter?: readonly number[]` (one-based row boundaries). Its facts and
+  list item count stay unchanged. Other forms retain their reading geometry.
+- `SummarySheet({ offline? })` uses three head slips: name/role, summary lead,
+  capabilities/contact/cue. The existing fixed desk plate and native image
+  sources are unchanged; no plate regeneration is part of this prototype.
+- `node docs/redesign-v4/spikes/probe-p04.cjs` captures twelve 400×300 probes
+  and four first frames under `captures/stage7/`, measures the three pages at
+  720/V16/V21, checks complete cuts and the feed's 24u stepping. It reuses
+  localhost:3000. This is construction evidence, not an H5 score or rollout.
 
 ## Cover painter — B5 / B7
 
@@ -75,7 +77,7 @@ Use on direct/held heads and the fall/twin; sleeves, listing and proof stay lett
   hole r=5u and pitch=24u, tear-line centres 28u in, 1px stroke and 6/4 dashes.
   `.sheet-inset` starts at 44u. The tab rail now starts **1.5px inside** the
   outer right edge so its sheet ground covers the cut line, not the hole column.
-- `FormPerf({ label, id? })`: notched horizontal perforation with semantic h2.
+- `FormPerf({ label, id? })`: compatibility alias for the labelled cut above.
 - `Keyline({ children?, className?, ...HTMLAttributes<HTMLDivElement> })`:
   1.5px outline, four external 10u corner ticks.
 - `Stub({ children, href?, onClick?, disabled?, plain?, icon?, className?, ... })`:
@@ -176,26 +178,19 @@ New exports:
 
 ## Documents — B4
 
-- `ProjectSheet({ project, mode: 'lip' | 'page' })`: unchanged. Legacy lip is
-  just the 336u head; page has head/cue/forms. No outer sheet, bail or tabs.
-- `ProjectForms({ project, showReturn = true })`: **new optional showReturn**
-  omits only the foot BACK TO THE DESK stub when false. PREV/NEXT, links and
-  END OF SHEET remain. No head, cue or h1. First standalone perforation centre
-  remains 12u and content starts 24u; direct page margins remain 28u.
-- `ProjectForm({ label, children })`, `FormRows({ values, numbered?, data? })`:
-  unchanged semantic DOM. The latter still works for About outside project CSS.
-- Forms 02–04 now use only body/lead catalogue text and 12px Mono ordinals.
-  OUTCOME dt stays in every dl, visually hidden. No ordinal fills or discs.
-  Circle → paired centre axis; slit → reading column/right register; split →
-  two text halves in outcomes; band → full-width registers; diagonal → 68%
-  reading steps; tiles → six-column grid. Tencent contributions use full-measure
-  rows with a 24u ordinal register and 4u padding: the specified 2×2/24u grid
-  cannot fit the unmodified 20u copy inside the 280u budget. Song uses 16u form
-  margins and 6u row padding. I4's 72u item-minimum cap takes precedence over
-  the worked Tencent 120u / ProcGen 96u minima; content may grow naturally.
-  Form 01 imagery/furniture remains unchanged.
-- `ListingTable({ compact?, summary? })`: six canonical punched tickets; the
-  amendment 03 dimensions above replace the earlier row sizes.
+- `ProjectSheet({ project, mode: 'lip' | 'page' })`: head only in legacy lip
+  mode; head/cue/forms in page mode. No outer sheet, bail or tabs.
+- `ProjectForms({ project, showReturn = true })`: false omits only the foot
+  BACK TO THE DESK stub. PREV/NEXT, links and END OF SHEET remain. No head,
+  cue or h1. Every form opens with a labelled cut.
+- `ProjectForm({ label, children })`, `FormRows({ values, numbered?, data?, cutAfter? })`:
+  semantic section and ordered list; FormRows also serves About.
+- Forms 02–04 use only body/lead catalogue text and 12px Mono ordinals.
+  OUTCOME dt stays in every dl, visually hidden. Circle → paired centre axis;
+  slit → reading column/right register; split → two outcome halves; band →
+  full-width registers; diagonal → 68% reading steps; tiles → six-column grid.
+  Row/cell rules are solid. No punch or PREV/NEXT joining perforation.
+- `ListingTable({ compact?, summary? })`: six canonical slips; dimensions above.
 - `SummarySheet({ offline? })`: 760u sheet, bail, tabs and fixed free-standing
   desk plate; offline omits OPEN THE DESK.
 - `DocumentFrame({ children, place, current='', wide=false, returnTo='/' })`:

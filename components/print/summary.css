@@ -1,13 +1,12 @@
 /* C1. Plate, gap, paper and tabs are one centred group; only the paper scrolls. */
 .summary-frame { --plate-w: 480px; --plate-h: var(--plate-h-480); --paper-left: var(--paper-left-480); --paper-right: var(--paper-right-480); --carriage-x: var(--carriage-x-480); --carriage-y: var(--carriage-y-480); --summary-tabs: 264px; --summary-gap: calc(40 * var(--u)); --group-left: calc((100vw - var(--plate-w) - var(--summary-gap) - 760 * var(--u) - var(--summary-tabs)) / 2); }
 .summary-frame > .print-sheet { margin-left: calc(var(--group-left) + var(--plate-w) + var(--summary-gap)); margin-right: 0; }
-.summary-frame .summary-head > .form-perf { margin-inline: 0; }
-.summary-frame .summary-head > .form-perf h2 { left: calc(37 * var(--u)); background: var(--sheet); }
-.summary-frame .summary-head-grid { display: block; }
+.summary-frame .summary-head { padding-top: 0; }
+.summary-name-slip, .summary-lead-slip, .summary-contact-slip { padding-block: calc(12 * var(--u)); }
 .summary-frame .summary-profile .lead { max-width: none; }
-.summary-frame .summary-role { margin-block: calc(16 * var(--u)) calc(12 * var(--u)); }
-.summary-frame .summary-capabilities { max-width: none; margin-block: calc(12 * var(--u)); }
-.summary-frame .summary-cue { margin-top: calc(20 * var(--u)); }
+.summary-frame .summary-role { margin-block: calc(12 * var(--u)) 0; }
+.summary-frame .summary-capabilities { max-width: none; margin-block: 0 calc(12 * var(--u)); }
+.summary-frame .summary-cue { margin-top: calc(12 * var(--u)); }
 .summary-frame .summary-plate-wrap { position: fixed; z-index: 3; left: var(--group-left); top: calc((100vh + 48px - var(--plate-h)) / 2); width: var(--plate-w); height: var(--plate-h); padding: 0; display: block; }
 .summary-frame .summary-plate, .summary-frame .summary-plate img { display: block; width: var(--plate-w); height: var(--plate-h); max-width: none; }
 .summary-plate-wrap figcaption { position: absolute; left: 0; top: calc(100% + 16px); }

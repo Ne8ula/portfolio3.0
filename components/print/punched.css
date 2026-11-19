@@ -1,13 +1,7 @@
-/* Amendment 03: the interior uses the same punched perforation as the edge. */
-:root { --punch: max(6px, calc(8 * var(--u))); --dash-x: repeating-linear-gradient(to right, var(--rule) 0 6px, transparent 6px 10px); --dash-y: repeating-linear-gradient(to bottom, var(--rule) 0 6px, transparent 6px 10px); }
-.ticket-cell { position: relative; min-width: 0; background: var(--dash-y) left top / 1px 100% no-repeat; }
-.ticket-cell::before, .ticket-cell::after { content: ''; position: absolute; z-index: 3; pointer-events: none; left: calc(var(--punch) / -2); width: var(--punch); height: var(--punch); background: radial-gradient(circle, var(--bed) 0 70%, transparent 71%); }
-.ticket-cell::before { top: calc(var(--punch) / -2); }
-.ticket-cell::after { bottom: calc(var(--punch) / -2); }
-.ticket-wide::before, .ticket-wide::after { width: calc(100% + var(--punch)); background: radial-gradient(circle at calc(var(--punch) / 2) center, var(--bed) 0 calc(var(--punch) / 2), transparent calc(var(--punch) / 2)), radial-gradient(circle at center, var(--bed) 0 calc(var(--punch) / 2), transparent calc(var(--punch) / 2)); }
+/* D3: listing slips retain the ticket grid, without punches or cell dashes. */
+.ticket-cell { position: relative; min-width: 0; }
 .listing-table > li:nth-child(odd) { background: transparent; }
-.listing-table .listing-row { grid-template-columns: calc(144 * var(--u)) calc(324 * var(--u)) calc(288 * var(--u)) minmax(0, 1fr) calc(104 * var(--u)); gap: 0; height: auto; min-height: calc(132 * var(--u)); margin-inline: calc(28 * var(--u)); padding: 0; border: 0; align-items: stretch; background: var(--dash-x) left top / 100% 1px no-repeat; }
-.listing-table > li:last-child .listing-row { background-image: var(--dash-x), var(--dash-x); background-position: left top, left bottom; background-size: 100% 1px; background-repeat: no-repeat; }
+.listing-table .listing-row { grid-template-columns: calc(144 * var(--u)) calc(324 * var(--u)) calc(288 * var(--u)) minmax(0, 1fr) calc(104 * var(--u)); gap: 0; height: auto; min-height: calc(120 * var(--u)); margin-inline: calc(28 * var(--u)); padding: 0; border: 0; align-items: stretch; }
 .listing-table .listing-row:hover, .listing-table .listing-row:focus-visible { background-color: var(--row); }
 .listing-table .listing-row:focus-visible { outline-offset: -3px; }
 .listing-table .listing-cover { display: grid; place-items: center; background: none; padding-block: calc(12 * var(--u)); }

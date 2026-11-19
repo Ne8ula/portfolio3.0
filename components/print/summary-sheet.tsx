@@ -2,7 +2,7 @@ import type { CSSProperties } from 'react'
 import { PROFILE } from '@/lib/portfolio/profile'
 import plate from '@/public/v4/plate-desk.json'
 import { Bail } from './bail'
-import { Sheet, FormPerf, PunchedProse } from './sheet'
+import { Sheet, Cut, FormPerf } from './sheet'
 import { Tabs } from './tabs'
 import { ListingTable } from './listing-table'
 import { ContactLinks } from './contact-links'
@@ -31,18 +31,19 @@ export function SummarySheet({ offline = false }: { offline?: boolean }) {
         <div className="sheet-tabs-rail"><Tabs current="" /></div>
         <section className="summary-head">
           <FormPerf label="00 Summary" />
-          <div className="sheet-inset summary-head-grid">
-            <div className="summary-profile">
-              <h1 className="display">{PROFILE.name}</h1>
-              <p className="label summary-role">{PROFILE.targetRole}</p>
-              <PunchedProse className="lead">{PROFILE.summary}</PunchedProse>
-              <p className="data summary-capabilities punched-prose">{PROFILE.capabilities.join(' · ')}</p>
-              <ContactLinks />
-            </div>
+          <div className="sheet-inset summary-profile summary-name-slip">
+            <h1 className="display">{PROFILE.name}</h1>
+            <p className="label summary-role">{PROFILE.targetRole}</p>
           </div>
-          <p className="label sheet-inset summary-cue">Scroll for the six sheets</p>
+          <Cut />
+          <div className="sheet-inset summary-lead-slip"><p className="lead">{PROFILE.summary}</p></div>
+          <Cut />
+          <div className="sheet-inset summary-contact-slip">
+            <p className="data summary-capabilities">{PROFILE.capabilities.join(' · ')}</p>
+            <ContactLinks />
+            <p className="label summary-cue">Scroll for the six sheets</p>
+          </div>
         </section>
-        <FormPerf label="01 Projects" />
         <ListingTable summary />
         <FormPerf label="End of sheet" />
         <RouteReveal />

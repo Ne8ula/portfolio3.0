@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { PROJECTS, type Project } from '@/lib/projects/catalog'
 import { CoverPlate } from './cover-plate'
-import { FormPerf, Keyline, PunchedProse } from './sheet'
+import { Cut, FormPerf, Keyline, PunchedProse } from './sheet'
 import { Stub } from './stub'
 
 export function ProjectSheet({ project, mode }: { project: Project; mode: 'lip' | 'page' }) {
@@ -9,16 +9,22 @@ export function ProjectSheet({ project, mode }: { project: Project; mode: 'lip' 
   const firstLink = project.links[0]
   return <article className={`project-sheet project-sheet-${mode}`} data-project={mode === 'page' ? project.slug : undefined}>
     <header className="project-head sheet-inset">
-      <CoverPlate slug={project.slug} size={240} lettering={false} />
+      <Cut className="head-top-cut" />
+      {project.slug !== 'tencentgames' && <><CoverPlate slug={project.slug} size={216} lettering={false} /><span className="cut-v head-cut-v" aria-hidden="true" /></>}
       <div className="project-head-copy">
+        {project.slug === 'tencentgames' && <Keyline className="head-keyline" aria-hidden="true" />}
         <div className="project-number-row label"><span>{String(index + 1).padStart(2, '0')} / 06</span>{mode === 'page' && <span>Scroll to read</span>}</div>
         <h1 className="display">{project.title}</h1>
+      </div>
+      <Cut className="head-title-cut" />
+      <div className="project-head-detail">
         <p className="lead">{project.tagline}</p>
         <div className="project-actions">
           {mode === 'lip' && <Stub href={`/projects/${project.slug}`}>Open the sheet</Stub>}
           {firstLink && <Stub href={firstLink.href}>{firstLink.label}</Stub>}
         </div>
       </div>
+      {project.slug !== 'tencentgames' && <Cut className="head-meta-cut" />}
       <dl className="project-ticket data">
         {([['Category', project.category], ['Date', project.date], ['Status', project.status.replaceAll('-', ' ')], ['Role', project.role]] as const).map(([label, value]) => <div key={label} className={`ticket-cell ${label === 'Role' ? 'project-ticket-role' : ''}`}><dt className="label">{label}</dt><dd>{value}</dd></div>)}
       </dl>
@@ -34,7 +40,7 @@ export function ProjectForms({ project, showReturn = true }: { project: Project;
   return <div className="project-forms" data-project={project.slug}>
     <ProjectForm label="01 Summary"><ProjectImpression project={project} /></ProjectForm>
     <ProjectForm label="02 Problem"><PunchedProse className="problem-pull lead">{project.problem}</PunchedProse></ProjectForm>
-    <ProjectForm label="03 Contributions"><FormRows values={project.contributions} numbered /></ProjectForm>
+    <ProjectForm label="03 Contributions"><FormRows values={project.contributions} numbered cutAfter={project.slug === 'chuyuhong' ? [3, 5] : undefined} /></ProjectForm>
     <ProjectForm label="04 Outcomes"><dl className="outcome-ledger">
       {project.outcomes.map(outcome => <div key={outcome}><dt className="label">Outcome</dt><dd>{outcome}</dd></div>)}
     </dl></ProjectForm>
@@ -71,6 +77,7 @@ function ProjectImpression({ project }: { project: Project }) {
       <p className="impression-category label">{project.category}</p>
       <PunchedProse className="impression-summary">{project.summary}</PunchedProse>
     </div>
+    {project.slug === 'chuyuhong' && <><span className="cut-v cut-v-right impression-cut-v" aria-hidden="true" /><Cut className="impression-text-cut" /></>}
   </Keyline>
 }
 
@@ -82,8 +89,8 @@ export function ProjectForm({ label, children }: { label: string; children: Reac
   </section>
 }
 
-export function FormRows({ values, numbered = false, data = false }: { values: readonly string[]; numbered?: boolean; data?: boolean }) {
+export function FormRows({ values, numbered = false, data = false, cutAfter }: { values: readonly string[]; numbered?: boolean; data?: boolean; cutAfter?: readonly number[] }) {
   return <ol className={`form-rows ${numbered ? 'numbered' : ''} ${data ? 'data' : ''}`}>
-    {values.map((value, index) => <li key={value}>{numbered && <span className="row-number display" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>}<span>{value}</span></li>)}
+    {values.map((value, index) => <li key={value} className={cutAfter?.includes(index + 1) ? 'row-with-cut' : undefined}>{numbered && <span className="row-number display" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>}<span>{value}</span>{cutAfter?.includes(index + 1) && <Cut className="row-cut" />}</li>)}
   </ol>
 }

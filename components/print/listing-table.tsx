@@ -1,12 +1,14 @@
 import { PROJECTS } from '@/lib/projects/catalog'
 import { CoverPlate } from './cover-plate'
+import { Cut } from './sheet'
 
 export function ListingTable({ compact = false, summary = false }: { compact?: boolean; summary?: boolean }) {
   const narrow = compact || summary
   return <ol className={`listing-table ${compact ? 'listing-compact' : ''} ${summary ? 'listing-summary' : ''}`}>
     {PROJECTS.map((project, index) => <li key={project.slug}>
+      <Cut label={summary && index === 0 ? '01 Projects' : undefined} />
       <a href={`/projects/${project.slug}`} className="listing-row">
-        <div className="listing-cover ticket-cell"><CoverPlate slug={project.slug} size={narrow ? 72 : 108} /></div>
+        <div className="listing-cover ticket-cell"><CoverPlate slug={project.slug} size={narrow ? 72 : 96} /></div>
         <div className="listing-copy ticket-cell ticket-wide">
           <span className="listing-number label">{String(index + 1).padStart(2, '0')} / 06</span>
           <h2 className="display">{project.title}</h2>

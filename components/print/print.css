@@ -9,11 +9,27 @@
 .sheet-edge-left::after { left: 100%; transform: translateX(-50%); }
 .sheet-edge-right::after { right: 100%; transform: translateX(50%); }
 .sheet-inset { padding-inline: calc(44 * var(--u)); }
-.form-perf { position: relative; z-index: 2; height: 1px; margin-block: calc(28 * var(--u)); border-top: 1px dashed var(--rule); }
-.form-perf::before, .form-perf::after { content: ''; position: absolute; top: calc(-6 * var(--u)); width: calc(12 * var(--u)); height: calc(12 * var(--u)); border-radius: 50%; background: var(--bed); }
-.form-perf::before { left: calc(-6 * var(--u)); }
-.form-perf::after { right: calc(-6 * var(--u)); }
-.form-perf h2 { position: absolute; top: -.75em; left: calc(37 * var(--u)); padding-inline: calc(6 * var(--u)); background: var(--sheet); font-size: 11px; white-space: nowrap; }
+/* D1: opaque bed in the slot and holes; the carrier margins stay uncut. */
+.cut, .cut-v { --c: var(--u); position: relative; background-color: var(--sheet); }
+.cut { height: calc(24 * var(--c)); margin-inline: calc(28 * var(--u)); flex: none; background-image: linear-gradient(var(--ink), var(--ink)), linear-gradient(var(--ink), var(--ink)), linear-gradient(var(--ink), var(--ink)), linear-gradient(var(--ink), var(--ink)), linear-gradient(var(--bed), var(--bed)), repeating-linear-gradient(to right, var(--rule) 0 6px, var(--sheet) 6px 10px); background-position: left calc(4 * var(--c)), left calc(12 * var(--c)), left calc(4 * var(--c)), right calc(4 * var(--c)), left calc(4 * var(--c)), left bottom; background-size: 100% 1.5px, 100% 1.5px, 1.5px calc(8 * var(--c)), 1.5px calc(8 * var(--c)), 100% calc(8 * var(--c)), 100% 1px; background-repeat: no-repeat; }
+.cut::before, .cut::after { content: ''; position: absolute; left: var(--cut-offset, 0px); width: round(down, calc(100% - var(--cut-offset, 0px)), calc(24 * var(--u))); pointer-events: none; background: radial-gradient(circle at calc(12 * var(--u)) calc(4 * var(--c)), var(--bed) 0 calc(4 * var(--c)), transparent calc(4 * var(--c))) 0 0 / calc(24 * var(--u)) calc(8 * var(--c)) repeat-x; }
+.cut::before { top: 0; height: calc(8 * var(--c)); }
+.cut::after { top: calc(14 * var(--c)); height: calc(8 * var(--c)); }
+.cut h2 { position: absolute; z-index: 1; top: calc(12 * var(--c)); left: calc(12 * var(--u)); height: calc(11 * var(--c)); display: flex; align-items: center; padding-inline: calc(4 * var(--u)); background: linear-gradient(to bottom, var(--ink) 0 1.5px, var(--sheet) 1.5px); font-size: 11px; line-height: 1; white-space: nowrap; }
+/* Open intersections are part of the slot, not a second printed seam. */
+.cut-join { display: none; position: absolute; z-index: 1; background: linear-gradient(var(--bed), var(--bed)); pointer-events: none; }
+.head-top-cut .cut-join, .head-meta-cut .cut-join { display: block; left: calc(232 * var(--u) + 4 * var(--c)); top: 0; bottom: 0; width: calc(8 * var(--c)); }
+[data-project='tencentgames'] .head-top-cut .cut-join { display: none; }
+.head-title-cut .cut-join { display: block; left: calc(-12 * var(--c) + 1.5px); top: calc(4 * var(--c) + 1.5px); width: calc(12 * var(--c)); height: calc(8 * var(--c) - 1.5px); }
+[data-project='tencentgames'] .head-title-cut .cut-join { display: none; }
+[data-project='chuyuhong'] .project-form:is([data-form='01'], [data-form='02']) > .cut .cut-join { display: block; left: calc(472 * var(--u) - 12 * var(--c)); top: 0; bottom: 0; width: calc(8 * var(--c)); }
+.impression-text-cut .cut-join { display: block; right: calc(-12 * var(--c)); top: calc(4 * var(--c) + 1.5px); width: calc(12 * var(--c) + 1.5px); height: calc(8 * var(--c) - 1.5px); }
+.cut-v { position: absolute; width: calc(24 * var(--c)); background-image: linear-gradient(var(--ink), var(--ink)), linear-gradient(var(--ink), var(--ink)), linear-gradient(var(--bed), var(--bed)), repeating-linear-gradient(to bottom, var(--rule) 0 6px, var(--sheet) 6px 10px); background-position: calc(4 * var(--c)) top, calc(12 * var(--c)) top, calc(4 * var(--c)) top, right top; background-size: 1.5px 100%, 1.5px 100%, calc(8 * var(--c)) 100%, 1px 100%; background-repeat: no-repeat; }
+.cut-v::before, .cut-v::after { content: ''; position: absolute; top: 0; height: round(down, 100%, calc(24 * var(--u))); width: calc(8 * var(--c)); pointer-events: none; background: radial-gradient(circle at calc(4 * var(--c)) calc(12 * var(--u)), var(--bed) 0 calc(4 * var(--c)), transparent calc(4 * var(--c))) 0 0 / calc(8 * var(--c)) calc(24 * var(--u)) repeat-y; }
+.cut-v::before { left: 0; } .cut-v::after { left: calc(14 * var(--c)); }
+.cut-v-right { transform: rotate(180deg); }
+@media (max-height: 1079px), (max-width: 1499px) { .cut, .cut-v { --c: calc(2 * var(--u)); } }
+[data-sheet-foot] { border-bottom: 1.5px solid var(--ink); }
 .sheet-tabs-rail { position: absolute; z-index: 5; top: var(--sheet-tabs-offset, calc(8 * var(--u))); left: calc(100% - 1.5px); height: calc(100% - var(--sheet-tabs-offset, calc(8 * var(--u)))); }
 .sheet-tabs { --tab-start: 120px; --tab-step: 24px; --tab-height: max(22px, calc(26 * var(--u))); --tab-font: 12px; --tab-inset: 22px; position: sticky; top: calc(48px + var(--run-head-height, 0px) + 8 * var(--u)); display: flex; flex-direction: column; gap: 0; width: calc(var(--tab-start) + 6 * var(--tab-step)); z-index: 5; }
 .sheet-tab { --k: 0; position: relative; display: flex; align-items: center; flex: none; width: calc(var(--tab-start) + var(--k) * var(--tab-step)); height: var(--tab-height); border: 0; background: var(--sheet); color: var(--ink); padding: 0 28px 0 var(--tab-inset); font-size: var(--tab-font); text-decoration: none; white-space: nowrap; letter-spacing: 0; transform-origin: 12px 50%; }

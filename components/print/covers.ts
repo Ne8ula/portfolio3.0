@@ -122,8 +122,11 @@ export function paintCover(ctx: CanvasRenderingContext2D, slug: string, px: numb
       title(artTitle[1]!, .035, .78, .22, .93)
       break
     case 1:
-      picture(() => ctx.rect(.58 * size, .14 * size, .42 * size, .86 * size))
-      rect(.575, .14, 1.5 / size, .86, C.jade)
+      picture(() => {
+        if (lettering) ctx.rect(.58 * size, .14 * size, .42 * size, .86 * size)
+        else for (const x of [.04, .37, .70]) ctx.rect(x * size, .14 * size, .26 * size, .86 * size)
+      })
+      rect(lettering ? .575 : .70, .14, 1.5 / size, .86, C.jade)
       project.title.toUpperCase().split(' ').forEach((word, i) => title(word, .035, .18 + i * .25, .27, .51))
       break
     case 2:

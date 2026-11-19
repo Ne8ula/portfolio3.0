@@ -8,12 +8,17 @@ export function Sheet({ children, wide = false, className = '', ...props }: HTML
   </div>
 }
 
+export function Cut({ label, id, className = '' }: { label?: string; id?: string; className?: string }) {
+  return <div className={`cut ${className}`} aria-hidden={label ? undefined : true} data-sheet-foot={label === 'End of sheet' ? '' : undefined}><span className="cut-join" aria-hidden="true" />{label && <h2 className="label" id={id}>{label}</h2>}</div>
+}
+
+// Keep the shared callers' API; the perforation is now a labelled cut.
 export function FormPerf({ label, id }: { label: string; id?: string }) {
-  return <div className="form-perf"><span className="perf-punches" aria-hidden="true" /><h2 className="label" id={id}>{label}</h2></div>
+  return <Cut label={label} id={id} />
 }
 
 export function PunchedProse({ children, className = '', ...props }: HTMLAttributes<HTMLParagraphElement>) {
-  return <p className={`punched-prose ${className}`} {...props}>{children}<span className="prose-perfs" aria-hidden="true"><i /><i /><i /><i /></span></p>
+  return <p className={className} {...props}>{children}</p>
 }
 
 export function Keyline({ children, className = '', ...props }: HTMLAttributes<HTMLDivElement>) {
