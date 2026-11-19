@@ -49,10 +49,16 @@ whole history. Update this file at every round boundary and commit it.
    split into pressed and improvised answers (improvised always labelled),
    one-sheet project pages under a still of the desk on phones, 壹–伍 for
    tracks, and ready questions he approves from a draft.
-2c. IN PROGRESS: `portfolio-design` writes `direction-02.md`, the build
-   spec for Needle Drop: scene corrections, the redesigned desk, the shot
-   list, transitions, the disc as menu, lettering, the model disc, the
-   sleeve-back sheet, and the scope of a motion spike.
+2c. STOPPED PART-WAY (billing): `portfolio-design` was writing
+   `direction-02.md`, the build spec for Needle Drop, and died after sections
+   1 (corrections to the first spike) and 2 (the desk) with "Credit balance
+   is too low" when the owner switched Fable to an API key. The partial file
+   is committed. Relaunch the design agent to finish sections 3 to 10 from
+   the existing text (keep 1 and 2 unless they conflict); the original brief
+   asked for: shot list, transitions, the disc as menu, lettering, the model
+   disc with DRAFT ready questions, sleeve back and phones, the motion spike
+   scope, open points; at most 15,000 characters. Tell the owner the
+   estimated cost before launching any Fable agent; he pays per token now.
 2d. NEXT: engineer(s) build the motion spike on `/v4-scene?look=ink`; the
    owner tries it live and approves or redirects before the full build.
 3. Owner approves, redirects or rejects. If approved: `portfolio-design`
