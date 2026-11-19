@@ -4,62 +4,64 @@ Read this, AGENTS.md "Active task override — Redesign v4", and
 `docs/redesign-v4/scores.md`. That is enough to continue; do not re-read the
 whole history. Update this file at every round boundary and commit it.
 
-## State (2026-11-19, after amendment 04)
+## State (2026-11-19, amendment 04 prototyped, rollout in progress)
 
 - Branch `redesign/v4`. Never push, deploy, touch
   `content/portfolio-approvals.json`, the 8A trees, or use Kimi.
 - The new site ("FEED TABLE": a record desk that prints the page) is built.
   Map: `CLAUDE.md`. System: `DESIGN.md`. Spec history:
-  `direction.md` + `direction-amendment-01..04.md` (04 is not built yet).
+  `direction.md` + `direction-amendment-01..04.md`.
 - Bar: `npm run lint`, `npm run test:unit` (179), and
-  `NEXT_PUBLIC_SITE_URL=https://www.alexxiong.me npm run build`. All pass.
+  `NEXT_PUBLIC_SITE_URL=https://www.alexxiong.me npm run build`. All passed
+  at 3badaf9.
 - Scores (min capped axis is the result; finish line is 9 on all seven):
   baseline 5 · round 1: 6 · round 2: 6, raw 9/9/8/9/9/8/8.
-  Flow and interaction are at 9 capped.
+  Flow and interaction are at 9 capped. Round 3 is not scored yet.
+- Amendment 04 ("the cut") is prototyped on three pages (3badaf9) and
+  spot-checked twice on the same crops (`reviews/08`): check A failed 16 of
+  16 under a brief that paraphrased the rubric more strictly than it is
+  written; check B passed 16 of 16 under the rubric sentence verbatim with
+  the references open. Both stand. The gate is treated as met under the
+  rubric wording; the full round 3 arbitrates.
 
 ## What blocks 9 now
 
-1. **H5 / axis 3 crop test.** Any 400x300 px crop with UI from E3, E5c, E6,
-   E9 must be attributable to this site. The reviewer hunts the plainest
-   interior (mid-paragraph, mid-listing-row, mid-form). Spot check
-   `reviews/07-round-3-spot-check.md`: 7 of 8 interior crops fail. Identity
-   is carried only by: an ink cut edge with sprocket holes and bed beyond;
-   notched tear-off stubs with a cut silhouette; the jade block; the stair
-   tabs; the desk. Not by dashed rules, pale dots, mono labels, titles.
+1. **H5 / axis 3 crop test.** Unsettled until round 3 (see above). If round
+   3 trips H5 on a crop that contains a cut, the cut is insufficient: return
+   to `portfolio-design` with check A's proposal (a subject-specific
+   record-to-print device in every block boundary). Do not spend the
+   two-row fallback; check A said larger holes would not change its view.
 2. **H2** tripped in round 2 on the offline view; the round-3 offline
-   composition (desk plate fixed on the bed beside the sheet) cleared it in
-   the spot check. Not yet confirmed in a full round.
-3. Raw 8s: UI uniqueness (interiors), aesthetics (project first screens,
-   1280x720 metadata, underused form cells), consistency (offline rows).
-4. Two covers left hollow by "title set once": Tencent Games (empty keylined
-   box under its ink band) and Chu Yu Hong (large empty ink block).
+   composition cleared it in spot check 07. Not yet confirmed in a full round.
+3. Raw 8s in round 2: UI uniqueness (interiors), aesthetics (project first
+   screens, 1280x720 metadata, underused form cells), consistency (offline
+   rows). Both spot checks also noted a large empty bed left of the sheet on
+   direct project pages, and check B called the cut conspicuous ("whether it
+   is too busy is a separate aesthetics question").
 
 ## Next steps, in order
 
-1. DONE: `direction-amendment-04.md` is in the repo. Construction: "the cut",
-   a full-interior band (torn ink edge with half-holes, an 8c bed slot, a
-   clean ink edge, a hole row, a tear line) on every block boundary, at most
-   10 rows apart at u = 1 (14 at 720, 7 at 3440), plus a vertical cut beside
-   tall figures. Punches and dashed dividers from amendment 03 are deleted.
-   Tencent Games: the head is the cover (ink block carrying the title).
-   Chu Yu Hong: artwork through three slits. Orchestrator accepted the
-   agent's five sizing changes (direct-head cover 216u, listing cover 96u
-   and row 120u, page-height limits 2.2 / 2.5 screens, 456u head at 720,
-   form-01 apertures at most 216u wide). Its own stated risk: the slot may
-   read as "a tinted double rule with dots"; one fallback is specified.
-   START HERE: brief the print engineer with D6 of the amendment (prototype
-   on the Chu Yu Hong project page, `/projects`, the offline summary, plus
-   one Tencent head frame; twelve `p04-` probe crops), build nothing else.
-2. Print engineer (`portfolio-engineer-astra`) prototypes it on three pages
-   (one project page, the listing, the offline summary) and takes the
-   twelve probe crops.
-3. **Spot check** with a fresh `portfolio-reviewer` on the probe crops only
-   (about 5 minutes, about 65k tokens). Iterate 2-3 until it passes.
-4. Roll out to all pages; stage engineer repaints anything the 3D tape must
-   mirror; regenerate plates (`node docs/redesign-v4/spikes/make-plate.cjs`).
-5. Full capture `node docs/redesign-v4/capture-v4.cjs round-3`, then a fresh
-   reviewer scores it. Record in `reviews/` and `scores.md`.
-6. When all seven are 9: remove unused packages (`@pmndrs/vanilla`,
+1. DONE: amendment 04 written, prototyped (3badaf9), spot-checked (08).
+2. IN PROGRESS (launched 2026-11-19): two engineers in parallel.
+   Print (`portfolio-engineer-astra`): seven prototype defects (720 head
+   overlap, fixed by a 480u head at 720; cut labels across the ink edge;
+   empty slip under form 01; ROLE label baseline; END OF SHEET clearance;
+   title word spacing; SUMMARY tab current state offline), rollout to the
+   other five project pages, /about, /summary, /v4-print, D4 deletions,
+   `spikes/probe-p04.cjs` extended to all pages (L6 and a collision check),
+   plate regenerated. Stage (`portfolio-engineer`): home sheet under the lip
+   (D3 last row), Tencent fall, twin and held head (D5). Neither runs the
+   build; the orchestrator runs lint, tests and build once after both, then
+   commits each agent's paths separately. If a new session finds these
+   changes uncommitted in the tree, check them against this list, run the
+   bar and the probe script, and commit or re-brief.
+3. Full capture `node docs/redesign-v4/capture-v4.cjs round-3`. The capture
+   script may still look for markup amendment 04 deleted (punch,
+   `.form-perf`); if it fails, brief a capture engineer
+   (`portfolio-engineer`) to repair it and to fold in L6.
+4. Fresh `portfolio-reviewer` scores round 3. Record in `reviews/09` and
+   `scores.md`. Quote the rubric in the brief; never paraphrase a test.
+5. When all seven are 9: remove unused packages (`@pmndrs/vanilla`,
    `postprocessing`, `three-mesh-bvh`, `client-only`), refresh `DESIGN.md`
    and `CLAUDE.md` for amendments 02-04, final lint/test/build, final
    Handoff to the owner.
@@ -106,6 +108,10 @@ shader; nobody changes it without the scene engineer changing the shader.
 - The reviewer reads the frozen rubric literally and varies between rounds.
   Audit its cap findings against the captures and record the audit, but
   never relabel a result.
+- Reviewer briefs quote the rubric and name the reference captures to
+  open. A paraphrased test cost one spot check (08, check A).
+- Two engineers in one tree must not both run `next build`; the
+  orchestrator builds once after both report.
 - A permission denial stops that step; never work around it. Standing: node
   PID 15532 (a stalled early capture) is the owner's to end.
 - Local production builds need `NEXT_PUBLIC_SITE_URL`; CI sets it.
