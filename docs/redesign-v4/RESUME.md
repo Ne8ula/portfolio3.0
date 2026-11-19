@@ -4,13 +4,13 @@ Read this, AGENTS.md "Active task override — Redesign v4", and
 `docs/redesign-v4/scores.md`. That is enough to continue; do not re-read the
 whole history. Update this file at every round boundary and commit it.
 
-## State (2026-11-19, HEAD 40163ec + this file)
+## State (2026-11-19, after amendment 04)
 
 - Branch `redesign/v4`. Never push, deploy, touch
   `content/portfolio-approvals.json`, the 8A trees, or use Kimi.
 - The new site ("FEED TABLE": a record desk that prints the page) is built.
   Map: `CLAUDE.md`. System: `DESIGN.md`. Spec history:
-  `direction.md` + `direction-amendment-01..03.md` (04 in progress).
+  `direction.md` + `direction-amendment-01..04.md` (04 is not built yet).
 - Bar: `npm run lint`, `npm run test:unit` (179), and
   `NEXT_PUBLIC_SITE_URL=https://www.alexxiong.me npm run build`. All pass.
 - Scores (min capped axis is the result; finish line is 9 on all seven):
@@ -36,10 +36,20 @@ whole history. Update this file at every round boundary and commit it.
 
 ## Next steps, in order
 
-1. `direction-amendment-04.md` (design agent): a crop-scale construction
-   with a geometric guarantee, the two cover fixes, and a prototype
-   protocol. If the file is not in the repo, launch `portfolio-design` for
-   it again (brief: reviews/07 + amendment 03 C2-C4 + rubric axis 3/H5).
+1. DONE: `direction-amendment-04.md` is in the repo. Construction: "the cut",
+   a full-interior band (torn ink edge with half-holes, an 8c bed slot, a
+   clean ink edge, a hole row, a tear line) on every block boundary, at most
+   10 rows apart at u = 1 (14 at 720, 7 at 3440), plus a vertical cut beside
+   tall figures. Punches and dashed dividers from amendment 03 are deleted.
+   Tencent Games: the head is the cover (ink block carrying the title).
+   Chu Yu Hong: artwork through three slits. Orchestrator accepted the
+   agent's five sizing changes (direct-head cover 216u, listing cover 96u
+   and row 120u, page-height limits 2.2 / 2.5 screens, 456u head at 720,
+   form-01 apertures at most 216u wide). Its own stated risk: the slot may
+   read as "a tinted double rule with dots"; one fallback is specified.
+   START HERE: brief the print engineer with D6 of the amendment (prototype
+   on the Chu Yu Hong project page, `/projects`, the offline summary, plus
+   one Tencent head frame; twelve `p04-` probe crops), build nothing else.
 2. Print engineer (`portfolio-engineer-astra`) prototypes it on three pages
    (one project page, the listing, the offline summary) and takes the
    twelve probe crops.
