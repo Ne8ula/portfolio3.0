@@ -1,6 +1,6 @@
 export { paintCover, prepareCovers, type CoverMode } from './covers'
 export { CoverPlate } from './cover-plate'
-export { ProjectSheet, ProjectForm, FormRows } from './project-sheet'
+export { ProjectSheet, ProjectForms, ProjectForm, FormRows } from './project-sheet'
 export { ListingTable } from './listing-table'
 export { SummarySheet } from './summary-sheet'
 export { Bail, type BailProps } from './bail'

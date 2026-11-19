@@ -17,6 +17,11 @@
 .project-sheet-lip .project-actions { flex-wrap: nowrap; gap: 6px; }
 .project-sheet-lip .project-actions .stub { padding-inline: 10px; font-size: 11px; letter-spacing: .04em; }
 .project-cue { padding-top: 0; font-size: 13px; }
+.project-forms { display: flow-root; }
+.project-forms > .project-form:first-child > .form-perf { margin-block: calc(12 * var(--u)) calc(12 * var(--u) - 1px); }
+/* Direct-load pages keep their original margin collapse and perforation spacing. */
+.project-sheet-page > .project-forms { display: contents; }
+.project-sheet-page > .project-forms > .project-form:first-child > .form-perf { margin-block: calc(28 * var(--u)); }
 .project-form { padding-bottom: calc(8 * var(--u)); }
 .form-content > p { max-width: 68ch; }
 .form-content p + p { margin-top: calc(20 * var(--u)); }

@@ -8,11 +8,12 @@ export type TabsProps = {
   hrefFor?: (index: number | null) => string
   onHover?: (index: number | null) => void
   highlighted?: number | null
+  compact?: boolean
 }
-export function Tabs({ current = null, onPick, hrefFor, onHover, highlighted = null }: TabsProps) {
+export function Tabs({ current = null, onPick, hrefFor, onHover, highlighted = null, compact = false }: TabsProps) {
   const selected = typeof current === 'number' ? PROJECTS[current]?.slug : current
   const entries = [{ slug: null, title: 'Desk' }, ...PROJECTS]
-  return <nav className="sheet-tabs" aria-label="Sheets">
+  return <nav className={`sheet-tabs${compact ? ' sheet-tabs-compact' : ''}`} aria-label="Sheets">
     {entries.map((entry, index) => {
       const isCurrent = entry.slug === selected
       const content = <><span>{String(index).padStart(2, '0')}</span> {entry.title}</>

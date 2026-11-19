@@ -12,6 +12,7 @@ describe('Phase 2 discovery surfaces', () => {
       SITE_ROUTES.home,
       SITE_ROUTES.projects,
       SITE_ROUTES.about,
+      '/summary',
       ...PROJECTS.map(
         (project) => `${SITE_ROUTES.projects}/${project.slug}`,
       ),

@@ -1,13 +1,26 @@
 import { PROJECTS } from '@/lib/projects/catalog'
-import { Bail, Sheet, Tabs, FormPerf, Stub, Keyline, CoverPlate } from '@/components/print'
+import { Bail, Sheet, Tabs, FormPerf, Stub, Keyline, CoverPlate, ProjectForms } from '@/components/print'
 import { TabsSpecimen } from './tabs-specimen'
 import { StatesSpecimen } from './states-specimen'
 import './specimen.css'
 
-export default async function PrintSpecimen({ searchParams }: { searchParams: Promise<{ covers?: string; tabs?: string; states?: string }> }) {
-  const { covers, tabs, states } = await searchParams
+export default async function PrintSpecimen({ searchParams }: { searchParams: Promise<{ covers?: string; tabs?: string; states?: string; forms?: string }> }) {
+  const { covers, tabs, states, forms } = await searchParams
+  if (forms) return <>
+    <Bail place="Print system — forms only" returnTo="/v4-print" />
+    <main className="forms-specimen">
+      {PROJECTS.filter(project => forms === '1' ? ['chuyuhong', 'nyuwelcome'].includes(project.slug) : project.slug === forms).map(project => <Sheet key={project.slug}>
+        <div className="mock-lip sheet-inset">
+          <p className="label">Mock lip · 240u</p>
+          <p className="display">{project.title}</p>
+          <p className="lead">{project.tagline}</p>
+        </div>
+        <ProjectForms project={project} />
+      </Sheet>)}
+    </main>
+  </>
   if (states) return <StatesSpecimen />
-  if (tabs) return <TabsSpecimen />
+  if (tabs) return <TabsSpecimen compact={tabs === 'compact'} />
   if (covers) return <>
     <Bail place="Six sheets — cover plates" returnTo="/v4-print" />
     <main className="cover-gallery">

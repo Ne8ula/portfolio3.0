@@ -56,7 +56,7 @@ come from the catalogue/profile; these components do not own their copy.
 - `TabsProps` — exported prop type for `Tabs` below.
 - `Tabs({ current?: string | number | null, onPick?: (index: number | null) =>
   void, hrefFor?: (index: number | null) => string, onHover?: (index: number |
-  null) => void, highlighted?: number | null })`:
+  null) => void, highlighted?: number | null, compact?: boolean })`:
   - `current=null`: DESK; otherwise catalogue slug or zero-based record index
     0–5. Sets jade current fill and `aria-current='page'`. `current=''` selects
     no tab on non-project documents; null still means DESK for stage callers.
@@ -71,6 +71,14 @@ come from the catalogue/profile; these components do not own their copy.
   - `highlighted=null` means no scene highlight. Index 0–5 applies ink fill
     and sheet text, independently of current/ARIA selection; hover, focus and
     scene highlight visually override jade until cleared.
+  - `compact=false` keeps document rendering unchanged. `compact` gives fixed
+    20px tabs, 1px gaps and 11px type, retaining the default rail width and all
+    link/pick/hover/current behaviour. The caller decides when its lip is small.
+  - `--sheet-tabs-offset` on the rail or an ancestor sets the rail's top and
+    subtracts the same amount from its height. Default: `calc(24 * var(--u))`.
+    Stage: `--sheet-tabs-offset: calc(8 * var(--u))`; the value may be rounded
+    with `round(down, calc(8 * var(--u)), 1px)` when pixel alignment requires it.
+    Mobile document rails remain inline, as before.
   - Stage integration: pass `hrefFor={i => i === null ? '/' :
     \`/?record=${PROJECTS[i].slug}\`}`, `onPick`, `onHover`, and the scene's
     highlighted index. Remove any parent link interception when using onPick.
@@ -84,9 +92,19 @@ come from the catalogue/profile; these components do not own their copy.
 ## Documents
 
 - `ProjectSheet({ project: Project, mode: 'lip' | 'page' })` — both required.
-  Lip renders only the shared 336u head; page renders head and all forms.
-  Neither includes the outer sheet, bail or tabs. Wrap in `Sheet` as needed.
-  Head links are real anchors; stage may intercept OPEN THE SHEET.
+  Legacy lip renders only the shared 336u head; page composes head + cue +
+  `ProjectForms`, preserving direct-load page geometry. Neither includes the
+  outer sheet, bail or tabs. Head links are real anchors. The stage owns its
+  amendment-01 lip rows and mounts `ProjectForms` below them, not this head.
+- `ProjectForms({ project: Project })` — required canonical project; no other
+  props. All forms from 01 SUMMARY through links, PREV/NEXT, BACK TO THE DESK
+  and END OF SHEET, with each project's composition. No head, cue or `h1`;
+  no outer sheet, bail or tabs. Its `.project-forms[data-project]` wrapper
+  contains first-row margins: the 01 SUMMARY perforation/label is centred at
+  12u, and the inset content starts at 24u, identically for all six projects.
+  It follows a stage lip without a blank band or collapsed-margin offset.
+  Inside `ProjectSheet mode="page"` the wrapper is layout-transparent and the
+  original 28u perforation margins remain.
 - `ProjectForm({ label: string, children: ReactNode })` — labelled section,
   `FormPerf` and inset content; derives a `form-...` h2 ID from the label.
 - `FormRows({ values: readonly string[], numbered?: boolean, data?: boolean })`
@@ -117,8 +135,9 @@ come from the catalogue/profile; these components do not own their copy.
 viewport lock or responsive providers. Because Sheet has no layout border,
 stage-owned insets should be `44u`, without subtracting a border width.
 
-- Tabs keep a **212 CSS px minimum width** below u=1 so fixed-size labels fit;
-  height remains at least 22px. At u>=1 they use 212u by 26u.
+- Default tabs keep a **212 CSS px minimum width** below u=1 so fixed-size
+  labels fit; height remains at least 22px. At u>=1 they use 212u by 26u.
+  Compact tabs keep the same width but use the fixed dimensions above.
 - At height <=850px with width >=901px, project heads use 12u top padding,
   zero copy gap and 1.25 lead line-height to retain the 336u head.
 - At width <=900px, documents use u=1, fluid sheets, wrapping inline tabs,
@@ -147,9 +166,29 @@ stage-owned insets should be `44u`, without subtracting a border width.
 - Song of Maka's title has a sheet-colour knock-out stroke (2.4% of the cover
   size) before its ink fill, preserving legibility where it meets the artwork.
 
+## Stage migration
+
+- In `Rest`, replace `ProjectSheet mode="page"` with `ProjectForms`. Delete
+  stage CSS hiding `.project-head` / `.project-cue` and its project-sheet
+  first-perforation override. Keep the separate S0 listing perforation rule.
+  The twin remains the only `h1`; there is no hidden second heading.
+- Replace stage rail `top` / `height` overrides with `--sheet-tabs-offset`.
+  Pass `compact` when the lip is under 200px and delete the stage overrides
+  for `.sheet-tabs` gap and `.sheet-tab` height/font-size. Keep stage-owned
+  feed clipping and temporary image/canvas visibility rules.
+
 `/v4-print` shows the static furniture/covers; `?covers=1` shows the cover
-contact sheet; `?tabs=1` is the interactive Tabs/Stub fixture; `?states=1` shows
+contact sheet; `?tabs=1` is the interactive Tabs/Stub fixture;
+`?tabs=compact` shows the small-lip tabs with an 8u rail offset;
+`?forms=1` shows two forms-only sheets below mock 240u lips, and
+`?forms=<slug>` shows any one canonical project's forms. `?states=1` shows
 focus previews, a disabled stub, the error-sheet link and a paused midpoint of
 route print-in. Focus previews are simultaneous specimens, not three active DOM
 focus targets. The B capture script checks these APIs, all canonical text,
 document heads, edge geometry, contact non-overlap/focus and SSR.
+
+For this extraction, `node docs/redesign-v4/spikes/capture-b1.cjs --before`
+captures three full project pages before editing; `--after` compares their
+decoded pixels exactly, checks all six forms' shared markup and first-row
+coordinates, and captures forms-only and compact-tab specimens. Output goes
+to `docs/redesign-v4/captures/stage4/b-*.jpg`; renderer identity is logged.

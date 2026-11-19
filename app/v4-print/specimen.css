@@ -39,4 +39,10 @@
 .state-bottom .display { font-size: calc(64 * var(--u)); margin-block: 16px 24px; }
 .state-print { height: 240px; padding: 24px; }
 .state-print .route-reveal.is-printing::after { animation-delay: -200ms; animation-play-state: paused; }
+.forms-specimen { display: flex; align-items: flex-start; justify-content: center; gap: calc(64 * var(--u)); padding: 72px 24px 64px; }
+.forms-specimen > .print-sheet { flex-shrink: 0; margin: 0; }
+.mock-lip { height: calc(240 * var(--u)); display: flex; flex-direction: column; justify-content: center; gap: calc(16 * var(--u)); }
+.mock-lip .display { font-size: calc(64 * var(--u)); }
+.compact-tabs-specimen { --sheet-tabs-offset: calc(8 * var(--u)); min-height: calc(240 * var(--u)); }
+.compact-tabs-specimen .specimen-title > .label { margin-block: 16px; }
 

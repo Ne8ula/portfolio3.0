@@ -14,9 +14,11 @@
 .form-perf::before { left: calc(-6 * var(--u)); }
 .form-perf::after { right: calc(-6 * var(--u)); }
 .form-perf h2 { position: absolute; top: -.75em; left: calc(37 * var(--u)); padding-inline: calc(6 * var(--u)); background: var(--sheet); font-size: 11px; white-space: nowrap; }
-.sheet-tabs-rail { position: absolute; top: calc(24 * var(--u)); left: 100%; height: calc(100% - 24 * var(--u)); }
+.sheet-tabs-rail { position: absolute; top: var(--sheet-tabs-offset, calc(24 * var(--u))); left: 100%; height: calc(100% - var(--sheet-tabs-offset, calc(24 * var(--u)))); }
 .sheet-tabs { position: sticky; top: 72px; display: flex; flex-direction: column; gap: calc(2 * var(--u)); width: max(212px, calc(212 * var(--u))); z-index: 5; }
 .sheet-tab { position: relative; display: flex; align-items: center; gap: 9px; height: max(22px, calc(26 * var(--u))); border: 1.5px solid var(--ink); border-left: 1px dashed var(--rule); background: var(--sheet); color: var(--ink); padding-inline: calc(10 * var(--u)); font-size: 12px; text-decoration: none; white-space: nowrap; letter-spacing: 0; }
+.sheet-tabs-compact { gap: 1px; }
+.sheet-tabs-compact .sheet-tab { height: 20px; font-size: 11px; }
 .sheet-tab.is-current { background: var(--jade); }
 .sheet-tab:hover, .sheet-tab:focus-visible, .sheet-tab.is-highlighted { background: var(--ink); color: var(--sheet); }
 .sheet-tab:focus-visible::before { content: ''; position: absolute; left: -9px; border-left: 6px solid var(--ink); border-block: 4px solid transparent; }

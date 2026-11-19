@@ -3,7 +3,7 @@ const path = require('node:path')
 const fs = require('node:fs')
 const assert = require('node:assert/strict')
 const root = path.resolve(__dirname, '../../..')
-const out = path.join(root, 'docs/redesign-v4/captures/stage3')
+const out = path.join(root, 'docs/redesign-v4/captures/stage4')
 const slugs = ['songofmaka', 'chuyuhong', 'tencentgames', 'nyuwelcome', 'shanghainoir', 'procgendungeon']
 fs.mkdirSync(out, { recursive: true })
 
@@ -329,4 +329,80 @@ async function main() {
     console.log('BROWSER CLOSED')
   }
 }
-main().catch(error => { console.error(error); process.exitCode = 1 })
+async function formsPass(phase) {
+  const browser = await chromium.launch({ channel: 'chromium', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] })
+  try {
+    const context = await browser.newContext({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1, reducedMotion: 'reduce' })
+    const page = await context.newPage()
+    const errors = []
+    page.on('pageerror', error => errors.push(error.message))
+    const visit = async route => {
+      const response = await page.goto(`http://localhost:3000${route}`, { waitUntil: 'networkidle', timeout: 120000 })
+      assert.equal(response.status(), 200)
+      await page.evaluate(async () => {
+        await document.fonts.ready
+        await Promise.all([...document.images].map(img => img.decode()))
+      })
+      await page.waitForFunction(() => [...document.querySelectorAll('.cover-plate canvas')].every(canvas => canvas.dataset.painted === 'true'))
+    }
+    const capture = (name, fullPage = false) => page.screenshot({ path: path.join(out, `b-${name}.jpg`), type: 'jpeg', quality: 100, fullPage, style: 'nextjs-portal { display: none !important; }' })
+    await visit('/projects/chuyuhong')
+    console.log('RENDERER', await page.evaluate(() => {
+      const gl = document.createElement('canvas').getContext('webgl')
+      const ext = gl?.getExtension('WEBGL_debug_renderer_info')
+      return ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : 'WebGL unavailable'
+    }))
+    for (const slug of ['chuyuhong', 'nyuwelcome', 'shanghainoir']) {
+      await visit(`/projects/${slug}`)
+      await capture(`page-${slug}-${phase}-1920x1080`, true)
+      if (phase === 'after') {
+        const sharp = require('sharp')
+        const raw = async phase => sharp(path.join(out, `b-page-${slug}-${phase}-1920x1080.jpg`)).raw().toBuffer({ resolveWithObject: true })
+        const before = await raw('before'), after = await raw('after')
+        assert.deepEqual(after.info, before.info)
+        assert(after.data.equals(before.data), `${slug}: before/after pixels differ`)
+        console.log('PIXEL IDENTICAL', slug, after.info.width, after.info.height)
+        assert.equal(await page.locator('h1').count(), 1)
+      }
+    }
+    if (phase === 'after') {
+      const canonical = await (await context.request.get('http://localhost:3000/portfolio.json')).json()
+      for (const slug of slugs) {
+        await visit(`/projects/${slug}`)
+        const pageForms = await page.locator('.project-forms').innerHTML()
+        await visit(`/v4-print?forms=${slug}`)
+        assert.equal(await page.locator('.project-forms').innerHTML(), pageForms, `${slug}: forms must match page exactly`)
+        assert.equal(await page.locator('.project-forms h1, .project-forms .project-head, .project-forms .project-cue').count(), 0)
+        const project = canonical.projects.find(project => project.slug === slug)
+        assert((await page.locator('.project-forms').textContent()).includes(project.summary))
+        const first = await page.locator('.project-forms').evaluate(forms => {
+          const perf = forms.querySelector('.form-perf'), content = forms.querySelector('.form-content')
+          const lip = forms.previousElementSibling.getBoundingClientRect()
+          return { top: forms.getBoundingClientRect().top - lip.bottom, lip: lip.height, perf: perf.getBoundingClientRect().top - lip.bottom, content: content.getBoundingClientRect().top - lip.bottom, label: perf.textContent }
+        })
+        assert.deepEqual(first, { top: 0, lip: 240, perf: 12, content: 24, label: '01 Summary' }, `${slug}: first row must align`)
+        console.log('FORMS FIRST ROW', slug, JSON.stringify(first))
+      }
+      await visit('/v4-print?forms=1')
+      assert.equal(await page.locator('.project-forms').count(), 2)
+      await capture('forms-only-1920x1080')
+      await visit('/v4-print?tabs=compact')
+      const tabs = page.locator('.sheet-tab')
+      assert.equal(await tabs.count(), 7)
+      const dimensions = await page.locator('.sheet-tabs').evaluate(nav => ({ gap: getComputedStyle(nav).gap, tabs: [...nav.children].map(tab => [tab.getBoundingClientRect().height, getComputedStyle(tab).fontSize]), offset: nav.parentElement.getBoundingClientRect().top - nav.closest('.print-sheet').getBoundingClientRect().top }))
+      assert.deepEqual(dimensions, { gap: '1px', tabs: Array(7).fill([20, '11px']), offset: 8 })
+      await tabs.nth(2).click()
+      await expect(tabs.nth(2)).toHaveAttribute('aria-current', 'page')
+      await tabs.nth(4).hover()
+      await expect(tabs.nth(4)).toHaveClass(/is-highlighted/)
+      await page.mouse.move(0, 400)
+      await capture('tabs-compact')
+      console.log('COMPACT TABS', JSON.stringify(dimensions))
+    }
+    assert.deepEqual(errors, [])
+  } finally {
+    await browser.close()
+  }
+}
+const phase = process.argv.includes('--before') ? 'before' : process.argv.includes('--after') ? 'after' : null
+;(phase ? formsPass(phase) : main()).catch(error => { console.error(error); process.exitCode = 1 })
