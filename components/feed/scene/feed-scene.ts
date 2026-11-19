@@ -358,6 +358,12 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
   })
   watcher.observe(canvas)
 
+  /** A point on one of the sheet's cut edges (side -1 left, 1 right) at strip section `i`. */
+  const edge = (i: number, side: number): V3 => {
+    const { c, r } = strip.secs[i]
+    return [c[0] + (r[0] * side * SHEET_W) / 2, c[1], c[2] + (r[2] * side * SHEET_W) / 2]
+  }
+
   const anchors = (): Anchors => {
     const mid = (b: { min: V3; max: V3 }) => toCss((b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2)
     const objects: Anchors['objects'] = {
@@ -365,6 +371,8 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
       deck: toCss(...deck.anchor),
       lamp: mid(lamp.box),
       sheet: toCss(...strip.anchor),
+      // the middle of the carriage's top face (its head stands 46 high on the bridge), where it is now
+      carriage: toCss(desk.carriage.position.x, desk.carriage.position.y + 46, desk.carriage.position.z),
     }
     // each object's projected box as two more points (top-left, bottom-right), for the stage's DOM targets
     for (const [name, b] of [['lamp', lamp.box], ['crate', crate.box], ['deck', deck.box]] as const) {
@@ -389,7 +397,10 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
       plate.top = Math.min(plate.top, p.y)
       plate.bottom = Math.max(plate.bottom, p.y)
     }
-    return { foldY: fold.y, sheetLeft: fold.left, sheetRight: fold.right, objects, plate, rows: { ...strip.rows } }
+    // the head panel on the straight fall: both cut edges at the bridge lip (tape row 0) and the landing perforation (row H)
+    const { lip, floor } = strip.marks
+    const head = { tl: toCss(...edge(lip, -1)), tr: toCss(...edge(lip, 1)), bl: toCss(...edge(floor, -1)), br: toCss(...edge(floor, 1)) }
+    return { foldY: fold.y, sheetLeft: fold.left, sheetRight: fold.right, objects, plate, rows: { ...strip.rows }, head }
   }
 
   /** Solved numbers for the harness and the capture script; u = CSS px / u unless named otherwise. */
@@ -408,7 +419,6 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     }
     const a = anchors()
     const { secs, marks } = strip
-    const edge = (i: number, side: number): V3 => [secs[i].c[0] + (secs[i].r[0] * side * SHEET_W) / 2, secs[i].c[1], secs[i].c[2] + (secs[i].r[2] * side * SHEET_W) / 2]
     // the name's baseline: across the fall, 60% of the way down the head panel
     const across = (side: number): V3 => {
       const [a, b] = [edge(marks.lip, side), edge(marks.floor - 1, side)]

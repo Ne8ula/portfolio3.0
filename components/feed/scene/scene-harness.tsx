@@ -4,7 +4,8 @@
 // on the bed colour, printing the stage's own head panels (stage/tape.ts).
 // Query: ?record=2 (catalogue index loaded at once), ?lip=1 (mock DOM sheet from
 // join J down), ?debug=1 (numbers), ?rm=1 (reduced motion), ?yaw= ?pitch= ?fov=
-// ?fold= (camera comparisons). `window.__feedScene` exposes the scene, its info,
+// ?fold= (camera comparisons), ?tape=blank (the desk at rest with blank paper: no name,
+// no role, no record; for the print engineer's plate script). `window.__feedScene` exposes the scene, its info,
 // the events it sent and `panel(record)` to repaint the tape, for capture scripts.
 import { useEffect, useRef, useState } from 'react'
 
@@ -68,12 +69,14 @@ export function SceneHarness() {
         scene = live
         const rows = live.anchors().rows
         printed.height = (rows.H + rows.F) * ROW_U * SCALE
-        const panel = (record: number | null) => {
+        const panel = (record: number | null | undefined) => {
           paintRest(printed, rows, record)
           live.reprint()
         }
-        const record = num('record') ?? null
-        panel(record)
+        // tape=blank: S0 before the name feeds out (amendment 03 C1); it wins over ?record
+        const blank = q.get('tape') === 'blank'
+        const record = blank ? null : (num('record') ?? null)
+        panel(blank ? undefined : record)
         live.setState({ view: 'desk', record }, { instant: true })
         hook.__feedScene = { scene: live, events, panel, info: () => live.info(), ready: true }
         fit()
