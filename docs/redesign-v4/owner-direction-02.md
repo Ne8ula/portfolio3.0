@@ -104,3 +104,41 @@ lit from behind, bamboo as shadow on that glass, black ink silhouettes and
 heavy ink lettering against it, glow held inside objects in a dark room, and
 one warm red-orange accent. Questions arising are put to the owner before
 the concept candidates are revised.
+
+## Owner's answers on the images (2026-11-19, later still)
+
+Asked seven questions about the eight images, the owner answered:
+
+1. Ink or glass for the objects (a: objects stay flat ink, glass and glow
+   only in a few lit parts; b: a glass record player; c: all photographic
+   glass): "A is the closest, I want to see the visual evidence before I do
+   a final approval though."
+2. Default theme: "Open dark, but have warm hued lighting like the jazz
+   modern setup reference images around the scene."
+3. Warm accent and the lamp: "Yes, please have one warm accent. Have a lamp
+   similar but more simplistic and cultural." (Similar to the pendant
+   lantern in `owner-8-red-lantern-interior`.)
+4. Bamboo only as leaf shadow behind frosted glass: "Yes."
+5. The dragon poster: "real chinese characters. And maybe the font, but
+   leave that up to the design agent."
+6. A room or an empty field: "empty field is good."
+7. Image 8 beyond the lantern: "the dim cinematic mood."
+
+"PS: add a teapot and teacup as deocrative, have steam out of it."
+
+Orchestrator's reading and working assumptions:
+
+- Answer 1 is read as rendering option a. It arrived just after the three
+  concept candidates (`concepts-02.md`), whose first is also "A" and is the
+  design agent's recommendation; concept A (Side A) is taken as the working
+  concept until the owner confirms or corrects it. Nothing is approved: the
+  owner approves after seeing captures.
+- The teapot and teacup are decoration with steam, so the model object is
+  something else (concept A had made it a tea bowl).
+- Chinese characters must be real and supplied or confirmed by the owner.
+  Until then only Chinese text already in the fact files may appear (the
+  Chu Yu Hong project's Chinese title).
+- Not yet answered: whether model answers are quotes only or free prose;
+  free typing or ready questions; the looping author's wording; which
+  Chinese text the owner wants and where.
+- The rubric (revision 2) needs no change for these answers.
