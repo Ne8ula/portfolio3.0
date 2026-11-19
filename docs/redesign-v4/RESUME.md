@@ -4,56 +4,55 @@ Read this, AGENTS.md "Active task override — Redesign v4", and
 `docs/redesign-v4/scores.md`. That is enough to continue; do not re-read the
 whole history. Update this file at every round boundary and commit it.
 
-## State (2026-11-19, owner direction 02: the printing idea is replaced)
+## State (2026-11-19, owner direction 02; visual spike in progress)
 
 - Branch `redesign/v4`. Never push, deploy, touch
   `content/portfolio-approvals.json`, the 8A trees, or use Kimi.
-- **Read `owner-direction-02.md` first.** The owner looked at the amendment
-  04 captures and replaced the printing idea. Subject: the record player and
-  records. Source: Chongqing (bamboo, tea, a city fused with technology).
-  A language-model object on the desk that answers questions about the
-  projects. The shader moves toward Chinese ink painting. Light and dark
-  themes. A looping title and author on the deck. Print bridge, hanging
-  sheet and all paper hardware go. Desk, crate, record and deck keep their
-  style. `direction.md` and amendments 01–04 are superseded where they
-  conflict.
-- `rubric.md` is revision 2 (05fe5a7), revised at the owner's request: an
-  "Owner's sources" section, E11 (model object), E12 (looping title), L5,
-  both themes required, the crop test limited to interface furniture, and
-  new caps H8 (unrelated idiom or any paper hardware), H9 (one theme), H10
-  (model object absent or dead). Scores from revision 1 are not comparable.
-- The built site is still "FEED TABLE" (map: `CLAUDE.md`). Bar passed at
-  3badaf9. Scores so far (revision 1): baseline 5, round 1: 6, round 2: 6.
-- The owner asked to set the direction together. He chooses the concept
-  before anything is built; do not start building on a concept he has not
-  picked.
-
-## Uncommitted work in the tree (do not build on it)
-
-The amendment 04 rollout by the print engineer (`components/print/**`,
-`app/about`, `app/projects`, `spikes/probe-p04.cjs`) and the stage engineer
-(`components/feed/stage/**`, `spikes/probe-p04-stage.cjs`) is moot. It is
-left uncommitted until the owner says discard or keep for the record. Do not
-discard it without his word. Spot checks of the prototype: `reviews/08`.
+- **Read `owner-direction-02.md` first, all of it.** The owner replaced the
+  printing idea and has answered every question in session; that file
+  quotes him. In short: the record player and records are the subject;
+  Chongqing (bamboo only as leaf shadow on frosted jade glass, tea); flat
+  ink objects with glass and glow in a few lit parts; opens dark, dim and
+  cinematic with warm light; one red-orange accent; a simple pendant
+  lantern; teapot and teacup with steam; empty field; a model object on the
+  desk using the GPT API, writing freely from the catalogue, profile and
+  his resumes; ready questions first; looping title and "Alex Xiong";
+  three placeholder records; a confirmed Chinese text set.
+- **Nothing is approved.** The owner approves after seeing captures.
+  Working concept: A "Side A" in `concepts-02.md`. He asked to set the
+  direction together; do not build past the spike without his word.
+- `rubric.md` is revision 2.3. Scores from revision 1 (baseline 5, round 1:
+  6, round 2: 6) are not comparable.
+- The built site is still "FEED TABLE" with the three-page prototype of the
+  cut (3badaf9). The amendment 04 rollout was discarded at the owner's
+  word. Bar passed at 3badaf9.
+- Local only, not in Git: `refs/owner/` holds his eight reference images
+  and the three resume transcriptions (contact line left out).
 
 ## Next steps, in order
 
-1. IN PROGRESS: `portfolio-design` writes `concepts-02.md`, three concept
-   candidates under owner direction 02, at most 12,000 characters, for the
-   owner to choose from.
-2. Present the three to the owner with the design agent's recommendation and
-   its questions. Wait for his choice.
-3. `portfolio-design` writes the direction for the chosen concept
-   (`direction-02.md`) and the new `DESIGN.md`. A fresh
-   `portfolio-reviewer` attacks it against rubric revision 2 before building.
-4. Owner decision needed before the model object is built: provider, key and
-   cost. Answers come only from `catalog.ts` and `profile.ts`; a designed
-   unavailable state is required.
-5. Build with engineers on disjoint files; prototype risky parts (the ink
-   shader, the model object, the project-page form) and spot-check them
-   before rollout. The capture script needs E11, E12, L5 and both themes.
-6. Each round: capture, fresh reviewer on rubric revision 2, record in
-   `reviews/` and `scores.md`. Finish line: 9 on every axis.
+1. IN PROGRESS: scene engineer (`portfolio-engineer`) builds the visual
+   spike from `direction-02-spike.md` as a switchable look on `/v4-scene`
+   (the present look and home page must keep working) and captures F0–F6
+   into `captures/d02-spike/` with `spikes/capture-d02-spike.cjs`.
+2. When it reports: confirm its model, run the bar, open the frames, commit
+   its paths, and show the owner the six frames with what is weak in them.
+3. Owner approves, redirects or rejects. If approved: `portfolio-design`
+   writes the full direction (`direction-02.md`: project page as liner
+   notes, chrome, model object behaviour, recruiter version, placeholders)
+   and the new `DESIGN.md`; a fresh `portfolio-reviewer` attacks it against
+   rubric 2.3 before building.
+4. Owner inputs still needed: an OpenAI key as an environment variable;
+   canonical values for five resume disagreements (attendee counts, ARPDAU
+   wording, studio status, "building" or "shipped", Tencent title), which
+   the model's source leaves out until he settles them; the information for
+   the new records.
+5. Build with engineers on disjoint files; prototype and show the owner the
+   risky parts before rollout. The capture script needs E11, E12, L5 and
+   both themes.
+6. Each round: capture, fresh reviewer on rubric 2.3 (quote the rubric,
+   never paraphrase), record in `reviews/` and `scores.md`. Finish line: 9
+   on every axis.
 7. At the finish: remove unused packages (`@pmndrs/vanilla`,
    `postprocessing`, `three-mesh-bvh`, `client-only`), refresh `DESIGN.md`
    and `CLAUDE.md`, final lint/test/build, final Handoff to the owner.
@@ -107,6 +106,8 @@ shader; nobody changes it without the scene engineer changing the shader.
 - The loop chased one rubric clause into paper hardware the owner did not
   recognise as his. Show him the concept and a few captures before a
   direction is built out, and trace every device to his stated sources.
+- `npm run test:unit` fails to load ("reading 'config'") from a shell whose
+  working directory has a lower-case drive letter; run it from `C:`.
 - A permission denial stops that step; never work around it. Standing: node
   PID 15532 (a stalled early capture) is the owner's to end.
 - Local production builds need `NEXT_PUBLIC_SITE_URL`; CI sets it.
