@@ -153,7 +153,7 @@ async function road(run, browser, size, wantSlug, { prefix = '', only = null, un
     log(`    project content on screen after input ${inputs}: h1 ${JSON.stringify(s.h1)}; lip "${s.lip}"`);
     const inputsToInfo = inputs;
     const slug = new URLSearchParams(s.url.split('?')[1] || '').get('record');
-    const onDeck = s.state === 'S2' && slug === target.slug && s.tab === want && (s.place || '').toUpperCase().includes(want.replace(/^\d+\s+/, '').toUpperCase());
+    const onDeck = s.state === 'S2' && slug === target.slug && s.tab === want && (s.place || '').toUpperCase().includes(want.replace(/^\d+\s*/, '').toUpperCase());
     step(run, `${pass}sleeve click -> record on the deck (S2) for that record`, onDeck, `state ${s.state}, url ${s.url}, tab "${s.tab}", place "${s.place}", h1 ${JSON.stringify(s.h1)}`);
     if (!onDeck) throw new Error(`the sleeve click did not put ${want} on the deck (state ${s.state}, url ${s.url}); the E5b frames of this attempt show whatever the page did instead`);
     if (during.every((d) => d.feedStep === 'none')) note(run, `${pass || 'evidence pass '}vinyl road at ${tag(size)}: no tape feed step was read in the ${during.length} samples after the sleeve click (the record still ended on the deck); the feed may not have run`);
