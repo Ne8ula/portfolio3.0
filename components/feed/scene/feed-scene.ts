@@ -19,6 +19,7 @@ import { createKit } from './kit'
 import { buildLamp } from './lamp'
 import { createTimeline } from './motion'
 import { createPasses } from './passes'
+import { pickSleeve } from './pick'
 import { buildSheetStrip } from './sheet-strip'
 import { LIFT, createVinyl } from './vinyl'
 
@@ -261,16 +262,26 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
   // -- hover and pick ---------------------------------------------------------
   const raycaster = new THREE.Raycaster()
   const ndc = new THREE.Vector2()
-  const under = (e: MouseEvent): { target: SceneTarget; index?: number } => {
+  const sleeveFrame = { up: crate.up, normal: crate.normal, size: SLEEVE.size, thick: SLEEVE.thick }
+  /** What is under a client point. Hover and pick both ask this, on the same state. */
+  const under = (clientX: number, clientY: number): { target: SceneTarget; index?: number } => {
     const r = canvas.getBoundingClientRect()
-    ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2)
+    ndc.set(((clientX - r.left) / r.width) * 2 - 1, 1 - ((clientY - r.top) / r.height) * 2)
     raycaster.setFromCamera(ndc, camera)
-    const first = raycaster.intersectObjects(pickable, false).find((h) => h.object.parent?.visible)
-    const name = first?.object.userData.object as string | undefined
-    if (!name) return { target: null }
-    // sleeves answer one by one only while the fan is up; otherwise the crate is one target
-    if (name.startsWith('sleeve-')) return vinyl.fan ? { target: 'sleeve', index: Number(name.slice(7)) } : { target: 'crate' }
-    return { target: name as SceneTarget }
+    const hits = raycaster.intersectObjects(pickable, false).filter((h) => h.object.parent?.visible)
+    const named = (h?: THREE.Intersection) => h?.object.userData.object as string | undefined
+    if (!vinyl.fan) {
+      // the fan is down: the crate and its sleeves are one target
+      const name = named(hits[0])
+      return { target: name ? (name.startsWith('sleeve-') ? 'crate' : (name as SceneTarget)) : null }
+    }
+    // the fan is up: sleeves answer one by one, by their seats (pick.ts), unless something else stands in front
+    const other = hits.find((h) => !named(h)!.startsWith('sleeve-'))
+    const { origin, direction } = raycaster.ray
+    const planes = crate.sleeves.map((s, k) => ({ base: s.base, seat: vinyl.seat(k), lift: vinyl.caps[k] }))
+    const sleeve = pickSleeve(origin.toArray(), direction.toArray(), planes, vinyl.highlight, sleeveFrame)
+    if (sleeve && !(other && other.distance < sleeve.distance - 1)) return { target: 'sleeve', index: sleeve.index }
+    return { target: (named(other) as SceneTarget) ?? null }
   }
   const none: [number, number] = [-1, -1]
   /** The hovered object's outline prints jade (the lamp's chain and bead instead, §A7); the sheet's edge is the DOM's and stays ink. */
@@ -282,17 +293,27 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     passes.setHot(target === 'crate' ? crateIds : target === 'deck' ? deckIds : sleeve ? [sleeve.id, sleeve.id] : none, lit ? [lit.id, lit.id] : none)
     invalidate()
   }
-  const onMove = (e: PointerEvent) => {
-    const next = e.type === 'pointerleave' ? { target: null } : under(e)
-    if (next.target === pointer.target && next.index === pointer.index) return
+  /** where the pointer last was over the canvas (client px), or null */
+  let at: { x: number; y: number } | null = null
+  /** Report what the pointer is on, if that changed. Also run when the fan turns: the same point then means a sleeve, or the crate. */
+  const point = () => {
+    const next = at ? under(at.x, at.y) : { target: null }
+    if (next.target === pointer.target && next.index === pointer.index) return next
     pointer = next
     hover = next
     canvas.style.cursor = next.target ? 'pointer' : ''
     applyHover()
     options.onEvent({ type: 'hover', ...next })
+    return next
+  }
+  const onMove = (e: PointerEvent) => {
+    at = e.type === 'pointerleave' ? null : { x: e.clientX, y: e.clientY }
+    point()
   }
   const onClick = (e: MouseEvent) => {
-    const picked = under(e)
+    // a click reports its hover first (a touch has none), so the pick is always what the hover said
+    at = { x: e.clientX, y: e.clientY }
+    const picked = point()
     if (picked.target) options.onEvent({ type: 'pick', ...picked })
   }
   canvas.addEventListener('pointermove', onMove)
@@ -380,7 +401,7 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
         far: secs.slice(marks.floor, marks.join + 1).map((_, i) => pu(edge(marks.floor + i, 1))),
       },
       liftCapsMm: [...vinyl.caps],
-      state: { ...state, fan: vinyl.fan, highlight: vinyl.highlight, lamp: lampOn, busy: timeline.active('move') },
+      state: { ...state, fan: vinyl.fan, highlight: vinyl.highlight, lamp: lampOn, busy: timeline.active('move'), carriageX: desk.carriage.position.x },
       anchors: a,
       // CSS px of flat, unshadowed spots, for the capture script's hex check
       probes: {
@@ -407,6 +428,7 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     },
     setFan(on) {
       vinyl.setFan(on, !ready)
+      point()
     },
     setHighlight(index) {
       vinyl.setHighlight(index)
@@ -437,11 +459,20 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
       invalidate()
     },
     carriage(step) {
-      // one crossing of the bridge per four steps, alternating, starting from the park at the right end
+      // Alternating crossings from the park at the right end, about one per four steps, in two legs that each
+      // end parked: the head's H steps (the entry's name: four crossings, §A5) and the rest of a feed
+      // (D - H steps, D = H + F + 11: four more). So the last step of either run is the park, and
+      // `carriage(0)` after it moves nothing. Each crossing turns on a whole step.
+      const { H, F } = strip.rows
       const s = Math.max(0, Math.floor(step))
-      const crossing = Math.floor((s - 1) / 4)
-      const along = s ? (((s - 1) % 4) + 1) / 4 : 0
-      const k = s && crossing % 2 === 0 ? along : s ? 1 - along : 0
+      const [from, n] = s <= H ? [0, H] : [H, F + 11]
+      let k = 0
+      for (let j = 0; j < 4; j++) {
+        const [a, b] = [Math.round((j * n) / 4), Math.round(((j + 1) * n) / 4)]
+        if (s - from <= a || s - from > b) continue
+        const along = (s - from - a) / (b - a)
+        k = j % 2 ? 1 - along : along
+      }
       desk.carriage.position.x = CARRIAGE.right + (CARRIAGE.left - CARRIAGE.right) * k
       invalidate(true)
     },

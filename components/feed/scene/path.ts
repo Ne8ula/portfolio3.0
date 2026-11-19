@@ -29,8 +29,17 @@ const HIDDEN = 40
 /** Flat run facing the lens above J (the join check reads its last 13u), and the tail the DOM sheet covers. */
 const FLAT = 26
 const TAIL = 80
-/** The near cut edge's radius about the fan's pivot: small, so that edge is a corner and a straight, not a bump. */
-const NEAR_R = 40
+/**
+ * The near cut edge's radius about the fan's pivot. Next to nothing (stage 4): at 40 mm that edge ran 23 mm
+ * toward +Z before it turned, a hook at the fall's bottom corner. Now the edge is a corner, then the roll's
+ * one curve down to J. Not zero: the fan keeps a sliver of tape (0.04 row) so the shader can tell it apart.
+ */
+const NEAR_R = 3
+/**
+ * Straight run on the floor between the turn and the roll, mm. It is the paper the old 40 mm corner used
+ * up: with it the roll is as long as before, so J, and the camera solved from J, stand where they stood.
+ */
+const RUN = 21.3
 
 export type Section = {
   c: V3
@@ -62,7 +71,7 @@ export function walk(o: PathOpts) {
   const bendR = (rows.H * ROW_MM - drop) / (Math.PI / 2 - 1)
   if (!(bendR > 2 && bendR < 80)) throw new Error(`sheet path: landing bend radius ${bendR.toFixed(1)} mm (desk top ${topY}, ${rows.H} rows)`)
   // the roll's length makes the near cut edge exactly F rows from the perforation to J
-  const roll = rows.F * ROW_MM - FLAT - nearR * turn
+  const roll = rows.F * ROW_MM - FLAT - nearR * turn - RUN
   if (!(roll > 30)) throw new Error(`sheet path: roll ${roll.toFixed(1)} mm`)
 
   const segs: Seg[] = [
@@ -72,8 +81,11 @@ export function walk(o: PathOpts) {
     { len: (bendR * Math.PI) / 2, dip: -90 },
     { len: 0, mark: 'floor' },
     { len: (SHEET_W / 2 + nearR) * turn, yaw: o.yawDeg },
+    { len: 0, mark: 'turn' },
+    { len: RUN },
     { len: 0, mark: 'roll' },
     { len: roll, dip: down },
+    { len: 0, mark: 'flat' },
     { len: FLAT },
     { len: 0, mark: 'join' },
     { len: TAIL },
@@ -112,16 +124,16 @@ export function walk(o: PathOpts) {
     }
     return acc
   })
-  const { lip, floor, roll: rollAt, join } = marks
+  const { lip, floor, turn: fanEnd, join } = marks
   // The far edge's fan is stretched a hair so a whole number of holes fits it: both columns then
-  // keep the row grid on the fall, and the true pitch from the roll down to J.
-  const farFan = edge[1][rollAt] - edge[1][floor]
-  const farRows = Math.max(1, Math.round((farFan + roll + FLAT) / ROW_MM))
-  const farScale = (farRows * ROW_MM - roll - FLAT) / farFan
+  // keep the row grid on the fall, and the true pitch from the end of the fan down to J.
+  const farFan = edge[1][fanEnd] - edge[1][floor]
+  const farRows = Math.max(1, Math.round((farFan + RUN + roll + FLAT) / ROW_MM))
+  const farScale = (farRows * ROW_MM - RUN - roll - FLAT) / farFan
   const out: Section[] = secs.map((sec, i) => {
     const near = edge[0][join] - edge[0][i]
     let far = edge[1][join] - edge[1][i]
-    if (i < rollAt) far = edge[1][join] - edge[1][rollAt] + (edge[1][rollAt] - edge[1][Math.max(i, floor)]) * farScale + (edge[1][floor] - edge[1][Math.min(i, floor)])
+    if (i < fanEnd) far = edge[1][join] - edge[1][fanEnd] + (edge[1][fanEnd] - edge[1][Math.max(i, floor)]) * farScale + (edge[1][floor] - edge[1][Math.min(i, floor)])
     const row = i <= floor ? (sec.s - secs[lip].s) / ROW_MM : rows.H + (edge[0][i] - edge[0][floor]) / ROW_MM
     return { c: sec.c, r: sec.r, t: sec.t, row, hole: [near, far] }
   })

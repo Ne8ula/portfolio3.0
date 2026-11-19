@@ -4,14 +4,17 @@
 // front of the top, overhanging the edge so the sheet drops straight out of it.
 // Every face is closed.
 //
-// Values (stage 3): faces separate by flat tint first. The table's body is bare
-// paper under a tinted top whose edges take the top's shade. The line screen is
-// kept for what stands in the table's own shade, at three weights: the supply
-// box's front under the slab (lightest), the far support's inner face and the
-// back panel (middle), undersides (heaviest).
+// Values (stage 4): three flat values say which way a face looks. Ends turned to
+// the light (-X) are bare paper, tops the top's tint, and the supports' fronts (+Z)
+// take the top's tint too (flat, no cast shadow): next to the floor shadow seen
+// through the knee gaps a front in the crate's `--rule` would be the same value.
+// What stands in the table's own shade is told apart by kind, not by line weight:
+// the supply box's front is the flat shade tint, the far support's inner face and
+// the back panel carry the line screen, so the two no longer stack as one hatch
+// in the knee gap.
 import * as THREE from 'three'
 
-import { INK, SHEET, TOP, TOP_SHADE } from './inks'
+import { INK, SHEET, TOP, TOP_FLAT, TOP_SHADE } from './inks'
 import type { Ink } from './inks'
 import type { Kit } from './kit'
 import { FALL_Z, TOP_Y } from './path'
@@ -29,28 +32,30 @@ const line = (weight: number): Ink => ({ fam: 1, weight, col: SHEET.col })
 export function buildDesk(kit: Kit) {
   const { span, box, decal, mesh, scene } = kit
 
-  // top slab 1800 x 44 x 620: flat top (never screened), flat shade on its edges
-  const slab = span([-900, 900], [UNDER, TOP_Y], [-310, 310], { py: TOP, ny: line(3), rest: TOP_SHADE })
+  // top slab 1800 x 44 x 620: flat top (never screened), its lit end bare paper, flat shade on its other edges
+  const slab = span([-900, 900], [UNDER, TOP_Y], [-310, 310], { py: TOP, ny: line(3), nx: SHEET, rest: TOP_SHADE })
 
   for (const s of [-1, 1]) {
     // end support 80 deep in X, 560 in Z, sunk 6 mm into its foot rail (no coplanar faces).
     // Near one: its outer end is the lit face. Far one: its inner face looks at the lens from the table's shade.
+    // Both fronts are a flat tint down from the lit end, so the near support shows two faces, not one white shape.
     span(s < 0 ? [-900, -820] : [820, 900], [30, UNDER], [-280, 280], {
       nx: s < 0 ? SHEET : line(2),
       px: line(2),
-      pz: SHEET,
+      pz: TOP_FLAT,
       nz: line(2),
       rest: line(3),
     })
     // foot rail 130 x 36 x 700, proud 70 front and back
     box(130, 36, 700, [s * 860, 18, 0], INK)
-    // contact: the rail's footprint let out 12 mm on the sides away from the light, printed on the floor
+    // contact: the rail's footprint let out 22 mm on the sides away from the light, printed on the floor
     // under it. No outline, no cast, and not part of the light plate: it stays when the chain is pulled.
-    mesh(new THREE.PlaneGeometry(142, 712).rotateX(-Math.PI / 2), TOP_SHADE, [s * 860 + 6, 0.3, -6], { id: -kit.newId(), cast: false })
+    mesh(new THREE.PlaneGeometry(152, 722).rotateX(-Math.PI / 2), TOP_SHADE, [s * 860 + 11, 0.3, -11], { id: -kit.newId(), cast: false })
   }
 
-  // supply box (deep front apron) 1640 x 170 x 240: its front lies in the plane of the supports' fronts, one tint down
-  span([-820, 820], [UNDER - 170, UNDER], [40, 280], { pz: line(1), nz: line(2), ny: line(3), rest: line(2) })
+  // supply box (deep front apron) 1640 x 170 x 240: its front lies in the plane of the supports' fronts, under the
+  // slab's overhang: the flat shade tint, a value below them
+  span([-820, 820], [UNDER - 170, UNDER], [40, 280], { pz: TOP_SHADE, nz: line(2), ny: line(3), rest: line(2) })
   // back panel 1640 x 18, from Y 216 up to the slab; seen from the front it stands in the table's shade
   span([-820, 820], [216, UNDER], [-280, -262], { pz: line(2), nz: line(2), rest: INK })
   // back stretcher 1640 x 60 x 40

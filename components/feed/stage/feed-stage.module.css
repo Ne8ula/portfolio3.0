@@ -15,8 +15,8 @@
   --sheet-w: round(calc(760 * var(--u)), 2px);
   --sheet-x: round(down, calc((100% - var(--sheet-w)) / 2), 1px);
   /* the plate box: the scene's bbox; the fallbacks are its values in this frame, so nothing moves when it reports */
-  --box-x0: var(--plate-x0, calc(50% - 676 * var(--u)));
-  --box-x1: var(--plate-x1, calc(50% + 305 * var(--u)));
+  --box-x0: var(--plate-x0, calc(50% - 668 * var(--u)));
+  --box-x1: var(--plate-x1, calc(50% + 304 * var(--u)));
   --box-top: calc(96 * var(--u));
   position: relative;
   display: flow-root;
@@ -96,6 +96,11 @@
 .ticks {
   top: var(--box-top);
   height: calc(var(--fold) - var(--box-top));
+}
+/* the head line is the machine at work: only once script runs (the stage sets data-feed-js
+   after hydration). Without script the page is the plain flat sheet, with nothing waiting. */
+.root:not([data-feed-js]) .headLine {
+  display: none;
 }
 .headLine {
   z-index: 4;
@@ -194,23 +199,15 @@
   margin-left: var(--sheet-x);
   margin-right: auto;
 }
-/* tabs on the lip's right cut edge, first tab at J + 8u (§A6) */
-.root .sheet :global(.sheet-tabs-rail) {
-  top: calc(8 * var(--u));
-  height: calc(100% - 8 * var(--u));
+/* tabs on the lip's right cut edge, first tab at J + 8u (§A6): the library's rail offset */
+.root .sheet {
+  --sheet-tabs-offset: calc(8 * var(--u));
 }
-/* a lip under 200 px tall: 20 px tabs, 1 px gaps, 11 px type */
+/* a lip under 200 px tall takes the library's compact tabs (stage-input.ts COMPACT_TABS, the
+   same query); whole pixels, so seven tabs end 10 px above a 720 px viewport's bottom */
 @media (max-height: 899px), (max-width: 1249px) {
-  /* whole pixels, so seven tabs end 10 px above a 720 px viewport's bottom */
-  .root .sheet :global(.sheet-tabs-rail) {
-    top: round(down, calc(8 * var(--u)), 1px);
-  }
-  .root .sheet :global(.sheet-tabs) {
-    gap: 1px;
-  }
-  .root .sheet :global(.sheet-tab) {
-    height: 20px;
-    font-size: 11px;
+  .root .sheet {
+    --sheet-tabs-offset: round(down, calc(8 * var(--u)), 1px);
   }
 }
 
@@ -257,6 +254,14 @@
   gap: calc(28 * var(--u));
   min-width: 0;
 }
+/* S3's cue in the spent stub's place: a jade block with ink text, not a control */
+.root .openMark,
+.root .openMark:hover {
+  margin: 0;
+  background: var(--jade);
+  color: var(--ink);
+  cursor: inherit;
+}
 .rowLink {
   line-height: 1;
   white-space: nowrap;
@@ -265,16 +270,16 @@
   color: var(--ink);
 }
 
-/* what continues down the sheet. The project page's own 336u head is not shown on the
-   stage: its facts are the head panel and the lip rows above. */
-.rest :global(.project-head),
-.rest :global(.project-cue) {
-  display: none;
-}
-/* L8: the first form perforation sits in the middle of its row, its label inside the row */
-.rest > :global(.project-form:first-child > .form-perf),
-.rest > :global(.project-sheet) > :global(.project-form[data-form='01'] > .form-perf) {
+/* what continues down the sheet. L8: the first form perforation sits in the middle of its row,
+   its label inside the row. A record's forms (the library's ProjectForms) set this themselves;
+   this is the S0 sheet, whose forms the stage composes. */
+.rest > :global(.project-form:first-child > .form-perf) {
   margin-block: calc(12 * var(--u)) calc(12 * var(--u) - 1px);
+}
+/* its box starts at L8's top edge in every state (the perforation's margin stays inside it):
+   the print-in clips this box */
+.rest {
+  display: flow-root;
 }
 /* during a feed only L8 and L9 of the arriving page are on the tape; the forms follow */
 .rest[data-feeding] {
@@ -285,6 +290,19 @@
    rules only, so the DOM row must not show more than the tape did across J */
 .rest[data-feeding] :global(img),
 .rest[data-feeding] :global(canvas) {
+  visibility: hidden !important;
+}
+/* After the last feed step (runs.ts printIn) the final DOM mounts looking exactly as the tape
+   left it: L8 and L9 without pictures, blank paper below. Then a line descends in whole rows:
+   step 1 prints L9's pictures, each further step the rows below. z-index 2 keeps the clipped
+   block level with its own perforations, whose notches bite the sheet's cut edges (z-index 1). */
+.root[data-feed-print] .rest {
+  position: relative;
+  z-index: 2;
+  clip-path: inset(0 0 calc(100% - max(2, var(--printed-rows, 2)) * var(--rw)) 0);
+}
+.root[data-feed-print='0'] .rest :global(img),
+.root[data-feed-print='0'] .rest :global(canvas) {
   visibility: hidden !important;
 }
 .slack {
@@ -314,9 +332,9 @@
 .callout {
   left: 0;
   justify-content: flex-end;
-  width: var(--cue-x, calc(50% - 560 * var(--u)));
+  width: var(--cue-x, calc(50% - 609 * var(--u)));
   padding-left: 16px;
-  transform: translateY(var(--cue-y, calc(300 * var(--u))));
+  transform: translateY(var(--cue-y, calc(342 * var(--u))));
 }
 /* drawn at the end of the entry, in 120 ms */
 .root[data-print='live'][data-feed-entered] .callout {
@@ -410,6 +428,14 @@
 .root:not([data-print='live']) .crateHit,
 .root:not([data-print='live']) .lamp {
   display: none;
+}
+/* the fanned crate answers the pointer sleeve by sleeve, in the canvas; the button keeps the keyboard */
+.root[data-feed-state='S1'] .crateHit {
+  pointer-events: none;
+}
+/* the open sheet has scrolled the desk away: nothing off-screen takes focus */
+.root[data-feed-state='S3'] .lamp {
+  visibility: hidden;
 }
 
 /* -- proof plate (§A2): print furniture in the empty right field, native pixels, no skew */

@@ -93,28 +93,30 @@ export function buildCrate(kit: Kit, anisotropy: number) {
     const ground: Ink = { fam: SHEET.fam, weight: 0, col: rgb(GROUNDS[i]) }
     const texture = PROJECTS[i] ? cover(PROJECTS[i].slug) : null
     textures.push(texture)
+    // x: 1 while the record is out; y, z: the die-cut window's radius and its ink ring, in uv (66 and 4 mm)
+    const cut = new THREE.Vector4(0, 66 / SLEEVE.size, 4 / SLEEVE.size, 0)
     const front = texture
-      ? mat(ground, partId, THREE.FrontSide, COVER_BODY, undefined, COVER_HEAD, { tMap: { value: texture } })
-      : mat(ground, partId, THREE.FrontSide, '', new THREE.Vector4())
+      ? mat(ground, partId, THREE.FrontSide, COVER_BODY, cut, COVER_HEAD, { tMap: { value: texture } })
+      : mat(ground, partId, THREE.FrontSide, '', cut)
     // the top edge takes the cover's ground, so the fan reads as six different records, not six paper edges
     const top = mat(ground, partId, THREE.FrontSide, '', new THREE.Vector4(1))
     const topInk = top.uniforms.uCol.value as THREE.Vector3
     // BoxGeometry groups: +X, -X, +Y, -Y, +Z, -Z
-    const full = [paper, paper, top, paper, front, paper]
-    const empty = [paper, paper, paper, paper, paper, paper]
-    m.material = full
+    m.material = [paper, paper, top, paper, front, paper]
     return {
       group,
       id: partId,
+      /** where the sleeve stands in the tray, unlifted */
+      base,
       /** mm the sleeve stands out of the crate, along its own plane */
       lift: 0,
       setLift(mm: number) {
         this.lift = mm
         group.position.set(base[0] + up[0] * mm, base[1] + up[1] * mm, base[2] + up[2] * mm)
       },
-      /** the record is out: the sleeve prints as bare paper */
+      /** the record is out: the sleeve keeps its cover and shows an empty die-cut window (no window without a painted cover) */
       setEmpty(on: boolean) {
-        m.material = on ? empty : full
+        cut.x = on ? 1 : 0
       },
       /** §A2: the highlighted sleeve's top edge prints jade */
       setJade(on: boolean) {

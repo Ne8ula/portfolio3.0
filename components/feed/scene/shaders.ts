@@ -61,7 +61,7 @@ void main() {
 export const SHEET_HEAD = /* glsl */ `
 uniform vec4 uE;   // cut edges as the DOM paints them, CSS px in: left [x, y), right [z, w)
 uniform vec4 uT;   // tape rows from the bridge lip: landing perforation (H), end of the printed canvas (H + F), start of the roll; w = 1 when a canvas is loaded
-uniform vec4 uX;   // landing perforation, mm upstream of J along the near and the far hole column
+uniform vec4 uX;   // landing perforation, mm upstream of J along the near and the far hole column; z, w = tape rows where the fan and the roll end
 uniform vec4 uH;   // the DOM's marks as Chrome snaps them, CSS px: hole centre in, hole pitch, hole radius, tear line centre in
 uniform sampler2D tPrint;`
 
@@ -86,13 +86,24 @@ export const SHEET_BODY = /* glsl */ `
   float along = q.y * kpx;  // CSS px upstream of J, on the paper
   // the tape: row k of the stage's canvas is row k of paper (sampled before any branch: mip selection needs derivatives)
   vec3 printed = texture(tPrint, vec2(vUv.x / (2.0 * uP.y) + 0.5, vK / uT.y)).rgb;
-  if (uT.w > 0.5 && vK > 0.0 && vK < uT.y) col = printed;
-  // the floor run lies in another plane: one flat tint from the landing perforation to where the paper rolls up
-  if (vK > uT.x && vK < uT.z) col = min(col, C_ROW);
+  // the fan on the floor is a sliver of tape swept round a corner: nothing prints across it (it would smear)
+  bool fan = vK > uT.x && vK < uX.z;
+  if (uT.w > 0.5 && vK > 0.0 && vK < uT.y && !fan) col = printed;
+  // The floor run lies in another plane: one flat tint from the landing perforation to where the paper rolls
+  // up. Over the roll the tint thins out in single device rows along the paper's rulings (3 of 4, every other,
+  // 1 of 4) and is gone where the sheet faces the lens: the change of plane is a form, not a cut.
+  if (vK > uT.x && vK < uX.w) {
+    float third = vK < uT.z ? -1.0 : floor(clamp((vK - uT.z) / (uX.w - uT.z), 0.0, 0.999) * 3.0);
+    float line = floor(gl_FragCoord.y / ssf);
+    bool on = third < 0.0 || (third < 1.0 ? mod(line, 4.0) > 0.5 : third < 2.0 ? mod(line, 2.0) < 0.5 : mod(line, 4.0) < 0.5);
+    if (on) col = min(col, C_ROW);
+  }
   // tear perforation: 1 px centred 28u in, 6 on / 4 off counted down from J
   float dash = mod(-along, 10.0) < 6.0 ? 1.0 : 0.0;
   col = mix(col, C_RULE, clamp(1.0 - abs(inPx - uH.w), 0.0, 1.0) * dash);
-  // landing perforation (§3 form perforation): 1 px dashed rule across the sheet, a half-round notch biting each cut edge
+  // landing perforation (§3 form perforation): 1 px dashed rule across the sheet. No half-round notch at the cut
+  // edges here (stage 4): this perforation is the crease at the foot of the fall, and a bite out of the outline
+  // at that corner read as a kink in the edge.
   float across = (vK - uT.x) / max(length(vec2(dFdx(vK), dFdy(vK))) * ssf * uP.w, 1e-6); // CSS px from the line, on screen
   if (abs(across) < 0.5 && inPx > 28.0 * U && mod(inPx, 10.0) < 6.0) col = C_RULE;
   // sprocket holes: dia 10u, 14u in, 24u pitch, first centre half a pitch from J
@@ -102,15 +113,19 @@ export const SHEET_BODY = /* glsl */ `
   float edgePx = inMm / max(grad, 1e-6);
   vec2 er = q.x < 0.0 ? uE.xy : uE.zw;
   if (edgePx >= er.x && edgePx < er.y) col = C_INK;
-  if (length(vec2(inPx, (vUv.y - (vUv.x < 0.0 ? uX.x : uX.y)) * kpx)) < 6.0 * U) col = C_BED;
   id = -id; // the sheet draws its own edge: never outlined against anything
 `
 
 export const COVER_HEAD = /* glsl */ `
 uniform sampler2D tMap;`
-/** Sleeve front: the cover painter's poster texture, bytes as painted. */
+/**
+ * Sleeve front: the cover painter's poster texture, bytes as painted. uP.x = 1 when the record is out:
+ * the cover stays and a die-cut window opens on the empty sleeve (uP.y its radius, uP.z the ring's width, in uv).
+ */
 export const COVER_BODY = /* glsl */ `
   col = texture(tMap, vUv).rgb;
+  float hole = length(vUv - 0.5);
+  if (uP.x > 0.5 && hole < uP.y + uP.z) col = hole < uP.y ? C_RULE : C_INK;
 `
 
 export const PRINT_VERT = /* glsl */ `

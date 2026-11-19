@@ -1,6 +1,6 @@
 // Redesign v4 — the deck (direction.md §4.3; amendment 01 §A3): plinth on an inset
-// ink base, the platter with its exposed jade mat, an all-ink tonearm parked
-// pointing +Z, and two records (one plays; the second exists only while a swap is
+// ink base, the platter with its exposed jade mat, an ink tonearm with a paper line
+// along its top, parked pointing +Z on the left margin, and two records (one plays; the second exists only while a swap is
 // in the air). A record's label is its cover, so the deck says which project plays.
 import * as THREE from 'three'
 
@@ -12,9 +12,16 @@ import { COVER_BODY, COVER_HEAD } from './shaders'
 const PLINTH_TOP = TOP_Y + 8 + 54
 export const PLATTER = { x: -70, z: -90, r: 158, h: 14, top: PLINTH_TOP + 14 }
 export const RECORD = { r: 151, h: 3, label: 59 }
-const PIVOT = { x: 140, z: -220 }
-/** The arm plays 24 degrees inward of its park (toward -X). */
-export const ARM_IN = (-24 * Math.PI) / 180
+/**
+ * The tonearm stands on the plinth's left margin and parks along it, pointing +Z (stage 4). On the old
+ * back right pivot the playing arm pointed almost straight at the lens (yaw -33) and showed 45 px of
+ * itself. From here it swings in over the record's near left quarter: two thirds of its length lie on
+ * the disc, 56 degrees off the line of sight, and it never crosses the label.
+ */
+const PIVOT = { x: -241, z: -200, r: 13, h: 24 }
+const ARM_LEN = 200
+/** The arm plays 24 degrees inward of its park (toward +X, onto the record). */
+export const ARM_IN = (24 * Math.PI) / 180
 
 export function buildDeck(kit: Kit) {
   const { span, box, mesh, decal, scene, mat } = kit
@@ -36,18 +43,19 @@ export function buildDeck(kit: Kit) {
   const notch = decal(8, 44, [0, PLATTER.h + 0.5, PLATTER.r - 10 - 22], SHEET, disc.userData.id, platter)
   mesh(new THREE.CylinderGeometry(4, 4, 12, 12), INK, [0, PLATTER.h + 6, 0], { parent: platter, object }) // spindle dia 8
 
-  // tonearm: pivot dia 40 x 46, arm 9 x 9 x 235, headshell 26 x 8 x 44, counterweight dia 38 x 46.
-  // Pivot and counterweight are both ink and overlap on screen: the pivot's cap is a paper knock-out and
-  // the counterweight stands 14 mm clear of it, so the two read as separate parts.
-  mesh(new THREE.CylinderGeometry(20, 20, 46, 32), [INK, SHEET, INK], [PIVOT.x, PLINTH_TOP + 23, PIVOT.z], { object })
+  // tonearm: pivot dia 26 x 24, tube 12 x 8 x 200, headshell 20 x 9 x 40 hung at the tube's end 2 mm over
+  // the record, counterweight dia 38 x 36. The tube's and the headshell's tops are paper knock-outs: one
+  // light line from pivot to stylus, or the arm is lost on the black record it plays. The pivot's cap is
+  // paper too and the counterweight stands 17 mm clear of it, so the two ink masses read as separate parts.
+  mesh(new THREE.CylinderGeometry(PIVOT.r, PIVOT.r, PIVOT.h, 32), [INK, SHEET, INK], [PIVOT.x, PLINTH_TOP + PIVOT.h / 2, PIVOT.z], { object })
   const arm = new THREE.Group()
-  arm.position.set(PIVOT.x, PLINTH_TOP + 46, PIVOT.z)
+  arm.position.set(PIVOT.x, PLINTH_TOP + PIVOT.h, PIVOT.z)
   scene.add(arm)
-  box(9, 9, 235, [0, 4.5, 117.5], INK, { parent: arm, object })
-  // headshell: its top is a paper knock-out, or the arm's end is lost on the black record it plays
-  box(26, 8, 44, [0, 0, 235], { py: SHEET, rest: INK }, { parent: arm, object })
-  box(9, 9, 60, [0, 4.5, -30], INK, { parent: arm, object }) // stub the counterweight rides on
-  mesh(new THREE.CylinderGeometry(19, 19, 46, 24).rotateX(Math.PI / 2), INK, [0, 4.5, -57], { parent: arm, object })
+  const armId = kit.newId() // one part: no outline between tube, stub and headshell
+  box(12, 8, ARM_LEN, [0, 4, ARM_LEN / 2], { py: SHEET, rest: INK }, { parent: arm, object, id: armId })
+  box(20, 9, 40, [0, -0.5, ARM_LEN], { py: SHEET, rest: INK }, { parent: arm, object, id: armId })
+  box(12, 8, 48, [0, 4, -24], INK, { parent: arm, object, id: armId }) // stub the counterweight rides on
+  mesh(new THREE.CylinderGeometry(19, 19, 36, 24).rotateX(Math.PI / 2), INK, [0, 4, -48], { parent: arm, object })
 
   // records dia 302 x 3: ink disc, a jade ring, and inside it the project's cover as the label.
   // The group's origin is the centre of the disc's underside; its local Y is the disc's axis.

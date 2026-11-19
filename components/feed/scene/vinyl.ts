@@ -19,7 +19,10 @@ export const TURN = { loaded: 1800, empty: 6000 }
 const SLIDE = 190
 const RISE = 45
 const BUMP = 26
-/** The empty sleeve of the record that plays stands this far out of the row, mm. */
+/**
+ * The sleeve of the record that plays stands this far out of the row, mm: its cover's head band shows which
+ * record is out. Only while the fan is down: in the fan every sleeve keeps its own step, or it hides the next ones.
+ */
 const PULL = 44
 
 type Deps = {
@@ -40,7 +43,7 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
   /** which of the two record objects is on the platter, or -1 */
   let cur = -1
   let landed = false
-  /** the sleeve whose record is out: it prints blank and stands proud of the row */
+  /** the sleeve whose record is out: its cover shows an empty window and it stands proud of the row */
   let out: number | null = null
   /** the sleeve a record is sliding out of: it stays where it is until the record has left */
   let hold: number | null = null
@@ -165,11 +168,14 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
     invalidate(true)
   }
 
+  /** Sleeve k's seat, mm: where it stands when it is not the highlighted one. Picking reads these, so a lift never moves a hit region. */
+  const seat = (k: number) => (fan ? fanLift(k) : out === k ? PULL : 0)
+
   /** Send every sleeve to where the fan, the highlight and the record that is out want it. */
   function retarget(stagger: boolean, instant = false) {
     sleeves.forEach((s, k) => {
       if (k === hold) return
-      const to = highlight === k ? caps[k] : (fan ? fanLift(k) : 0) + (out === k ? PULL : 0)
+      const to = highlight === k ? caps[k] : seat(k)
       if (to === goal[k] && !instant) return
       goal[k] = to
       if (instant || reduced) {
@@ -215,6 +221,7 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
       if (landed && cur >= 0) deck.records[cur].group.rotation.y = -angle
       return true
     },
+    seat,
     get fan() {
       return fan
     },

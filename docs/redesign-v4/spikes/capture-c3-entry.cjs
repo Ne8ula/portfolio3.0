@@ -56,6 +56,16 @@ async function entry(browser) {
   console.log(`   repeat visit: print-in to rest ${Date.now() - r0} ms by the script clock; page clock ${JSON.stringify(await page.evaluate(() => window.__stamps))}`);
   await ctx.close();
 
+  // E1 ready state: the parked head line and its carriage, only once script runs. The font load
+  // the stage waits on is held back 1.5 s here so the frame can be taken; nothing else is changed.
+  const held = await open(browser, 1920, 1080, { init: () => { const load = document.fonts.load.bind(document.fonts); document.fonts.load = (...a) => new Promise((r) => setTimeout(r, 1500)).then(() => load(...a)); } });
+  await held.page.goto(BASE + '/', { waitUntil: 'commit' });
+  await held.page.waitForSelector('[data-feed-js]', { timeout: 45000 });
+  await held.page.waitForTimeout(600);
+  await shot(held.page, 'c-entry-1b-ready');
+  console.log(`c-entry-1b-ready (script running, scene still loading): data-print ${await held.page.evaluate(() => document.querySelector('[data-feed-stage]').dataset.print || null)}, head line display ${await held.page.evaluate(() => getComputedStyle(document.querySelector('[data-feed-stage] main > i')).display)}`);
+  await held.ctx.close();
+
   // skip: any input completes it
   const second = await open(browser, 1920, 1080);
   await second.page.goto(BASE + '/', { waitUntil: 'commit' });
@@ -81,6 +91,30 @@ async function entry(browser) {
   console.log(`   no WebGL: stage present ${await none.page.locator('[data-feed-stage]').count()}, place "${await none.page.locator('.place-marker').first().textContent()}", h1 ${JSON.stringify(await none.page.locator('h1').allTextContents())}`);
   await shot(none.page, 'c-entry-no-webgl');
   await none.ctx.close();
+
+  // no JavaScript: the plain flat sheet, nothing waiting and nothing moving
+  const nojs = await open(browser, 1920, 1080, { js: false });
+  await nojs.page.goto(BASE + '/', { waitUntil: 'load' });
+  await nojs.page.waitForTimeout(1500);
+  const frameA = await nojs.page.screenshot({ type: 'png' });
+  await shot(nojs.page, 'c-nojs-1920x1080');
+  await nojs.page.waitForTimeout(1100);
+  const frameB = await nojs.page.screenshot({ type: 'png' });
+  const facts = await nojs.page.evaluate(() => {
+    const q = (s) => document.querySelector(s);
+    const line = q('[data-feed-stage] main > i'); // the head line: main's only direct <i>
+    return {
+      js: q('[data-feed-stage]').hasAttribute('data-feed-js'),
+      headLine: line ? `display ${getComputedStyle(line).display}` : 'not found',
+      h1: [...document.querySelectorAll('h1')].map((h) => h.textContent.trim()),
+      place: q('.place-marker').textContent.trim(),
+      tabs: document.querySelectorAll('nav[aria-label="Sheets"] a').length,
+      lip: q('[data-feed-lip]').textContent.slice(0, 60),
+      running: document.getAnimations().length,
+    };
+  }).catch((e) => `evaluate unavailable without script: ${e.message.slice(0, 80)}`);
+  console.log(`   no JavaScript: ${JSON.stringify(facts)} | two frames 1.1 s apart ${frameA.equals(frameB) ? 'are byte-identical (nothing moves)' : 'DIFFER (something is animating)'}`);
+  await nojs.ctx.close();
 }
 
 async function lamp(browser) {
@@ -165,9 +199,19 @@ async function paths(browser) {
   await act('direct load /?record=nope (unknown slug -> S0)', () => page.goto(BASE + '/?record=nope', { waitUntil: 'load' }), 2500);
   // context lost: data-print goes, the flat sheet (the twin) returns
   await settle(page, '/?record=tencentgames');
-  await act('WEBGL_lose_context.loseContext() in S2', () => page.evaluate(() => { const c = document.querySelector('[data-feed-stage] canvas'); const gl = c.getContext('webgl2') || c.getContext('webgl'); gl.getExtension('WEBGL_lose_context').loseContext(); }), 600);
-  console.log('    data-print', await page.evaluate(() => document.querySelector('[data-feed-stage]').dataset.print || null), '| data-feed-lost', await page.evaluate(() => document.querySelector('[data-feed-stage]').dataset.feedLost !== undefined));
+  await page.evaluate(() => { document.querySelector('[data-feed-stage]').__tag = 'stage-B'; document.querySelector('[data-feed-stage] canvas').__tag = 'canvas-B'; });
+  const flags = () => page.evaluate(() => { const el = document.querySelector('[data-feed-stage]'); return `data-print ${el.dataset.print || null} | data-feed-lost ${el.dataset.feedLost !== undefined} | same mount ${el.__tag === 'stage-B' && document.querySelector('[data-feed-stage] canvas').__tag === 'canvas-B'}`; });
+  // how much of the plate the canvas has drawn: opaque pixels in the plate box, read back from the page's own canvas
+  const drawn = () => page.evaluate(() => { const c = document.querySelector('[data-feed-stage] canvas'); const t = document.createElement('canvas'); t.width = 96; t.height = 54; const x = t.getContext('2d'); x.drawImage(c, 0, 0, 96, 54); const d = x.getImageData(0, 0, 96, 54).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 8) n++; return n; });
+  const before = await drawn();
+  await act('WEBGL_lose_context.loseContext() in S2', () => page.evaluate(() => { const c = document.querySelector('[data-feed-stage] canvas'); const gl = c.getContext('webgl2') || c.getContext('webgl'); window.__lose = gl.getExtension('WEBGL_lose_context'); window.__lose.loseContext(); }), 600);
+  console.log('   ', await flags());
   await shot(page, 'c-context-lost-s2');
+  await act('WEBGL_lose_context.restoreContext()', () => page.evaluate(() => window.__lose.restoreContext()), 1200);
+  console.log('   ', await flags(), `| canvas cells drawn: ${before} before the loss, ${await drawn()} after the restore (of 5184)`);
+  await shot(page, 'c-context-restored');
+  await act('click tab 04 after the restore (the road still feeds)', () => page.locator('nav[aria-label="Sheets"] a').nth(4).click(), 2100);
+  await shot(page, 'c-context-restored-next-record');
   await ctx.close();
 }
 

@@ -3,7 +3,7 @@
 // Every fact is text from the catalogue or the profile, unmodified.
 import type { CSSProperties, MouseEvent } from 'react'
 
-import { ContactLinks, CoverPlate, FormPerf, ListingTable, ProjectForm, ProjectSheet, Stub } from '@/components/print'
+import { ContactLinks, CoverPlate, FormPerf, ListingTable, ProjectForm, ProjectForms, Stub } from '@/components/print'
 import { PROFILE } from '@/lib/portfolio/profile'
 import { PROJECTS } from '@/lib/projects/catalog'
 
@@ -43,8 +43,12 @@ export function Twin({ record }: { record: number | null }) {
   )
 }
 
-/** Lip rows L0–L7 (§A1). `onOpen` present: S2, the one primary stub; absent: S3, the sheet is open and the stub is spent. */
-export function Lip({ record, onOpen }: { record: number | null; onOpen?: () => void }) {
+/**
+ * Lip rows L0–L7 (§A1). `onOpen` present: the one primary stub; absent: S3, the sheet is open.
+ * `cue`: the stub is the state's cue (S2). In the crate the stub still opens the sheet, but the
+ * cue is the crate's callout.
+ */
+export function Lip({ record, onOpen, cue = false }: { record: number | null; onOpen?: () => void; cue?: boolean }) {
   if (record === null) {
     return (
       <section className={css.lip} data-feed-lip="name">
@@ -65,18 +69,29 @@ export function Lip({ record, onOpen }: { record: number | null; onOpen?: () => 
       </p>
       <p className={`lead ${css.rowLead} ${css.rowTagline}`}>{project.tagline}</p>
       <div className={css.rowActions}>
-        <Stub
-          href={`/projects/${project.slug}`}
-          data-feed-open=""
-          disabled={!onOpen}
-          onClick={(event) => {
-            if (!plainClick(event)) return
-            event.preventDefault()
-            onOpen?.()
-          }}
-        >
-          Open the sheet
-        </Stub>
+        {onOpen ? (
+          <Stub
+            href={`/projects/${project.slug}`}
+            data-feed-open=""
+            data-feed-cue={cue ? '' : undefined}
+            onClick={(event) => {
+              if (!plainClick(event)) return
+              event.preventDefault()
+              onOpen()
+            }}
+          >
+            Open the sheet
+          </Stub>
+        ) : (
+          // S3: the spent stub's place holds the state's cue, as a mark, not a control.
+          // Same 14 characters of mono as the stub, so the row does not move.
+          <p className={`stub label ${css.openMark}`} data-feed-cue="">
+            Scroll to read
+            <svg aria-hidden="true" width="8" height="8" viewBox="0 0 8 8" fill="none" stroke="currentColor" strokeWidth="1.5">
+              <path d="M4 1v6M1 4l3 3 3-3" />
+            </svg>
+          </p>
+        )}
         {link && (
           <p className={`data ${css.rowLink}`}>
             <span className="label">Link</span> <a href={link.href}>{link.label}</a>
@@ -89,8 +104,8 @@ export function Lip({ record, onOpen }: { record: number | null; onOpen?: () => 
 
 /**
  * What continues down the sheet under the lip rows: L8 is the first form's perforation.
- * S0: the listing and contact. A record: the project's forms (the print library's page with
- * its 336u head hidden by the stage; the head's facts are the panel and the lip rows).
+ * S0: the listing and contact. A record: the project's forms alone (no head, no second h1:
+ * the head's facts are the panel and the lip rows), `01 SUMMARY` first.
  */
 export function Rest({ record }: { record: number | null }) {
   if (record === null) {
@@ -106,7 +121,7 @@ export function Rest({ record }: { record: number | null }) {
       </>
     )
   }
-  return <ProjectSheet project={PROJECTS[record]} mode="page" />
+  return <ProjectForms project={PROJECTS[record]} />
 }
 
 /** §A2: the highlighted sleeve's cover, pulled as a proof in the empty right field. One link. */

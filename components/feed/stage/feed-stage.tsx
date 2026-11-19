@@ -18,22 +18,30 @@ import { runEntry, startFeed } from './runs'
 import { Lip, ProofPlate, Rest, Twin, plainClick, sheetNumber } from './sheet-parts'
 import { steppedScroll } from './stepper'
 import { paintRest } from './tape'
-import { LAMP_EVENT, probeWebGL, session, subscribeLamp, useStageKeys } from './stage-input'
+import { LAMP_EVENT, compactTabs, probeWebGL, session, subscribeCompactTabs, subscribeLamp, useStageKeys } from './stage-input'
 import { navigateStage, parseStageState, stageHref, stateName, useStageState } from './url-state'
 
 const CUE = { S0: 'PICK A RECORD', S1: 'CHOOSE A SLEEVE · 1–6' } as const
 const noSubscribe = () => () => {}
 const noop = () => {}
+const rawPick = () => Boolean((window as unknown as { __feedRawPick?: boolean }).__feedRawPick)
 
-function placeLabel(record: number | null): string {
-  return record === null ? 'SHEET 00 — DESK' : `SHEET ${sheetNumber(record)} — ${PROJECTS[record].title.toUpperCase()}`
+/** Where the visitor is: the sheet on the fall, and the crate while it is being browsed. */
+function placeLabel(record: number | null, inCrate: boolean): string {
+  const sheet = record === null ? 'SHEET 00 — DESK' : `SHEET ${sheetNumber(record)} — ${PROJECTS[record].title.toUpperCase()}`
+  return inCrate ? `${sheet} · RECORDS` : sheet
 }
+
+/** The road's own controls: focus on one of these (or on nothing) moves on with the state. */
+const ROAD = '[data-feed-crate], [data-feed-open], [data-feed-proof], .bail-left > .stub'
+const ROAD_FOCUS = { S0: '[data-feed-crate]', S1: '[data-feed-crate]', S2: '[data-feed-open]', S3: '.bail-left > .stub' } as const
 
 export function FeedStage() {
   const state = useStageState()
   // null on the server and during hydration: SSR always paints the stage (§A5 E1).
   const webgl = useSyncExternalStore<boolean | null>(noSubscribe, probeWebGL, () => null)
   const lampOn = useSyncExternalStore(subscribeLamp, () => session.get('feed:lamp') !== 'off', () => true)
+  const compact = useSyncExternalStore(subscribeCompactTabs, compactTabs, () => false)
   const name = stateName(state)
   const inCrate = name === 'S1'
 
@@ -49,13 +57,6 @@ export function FeedStage() {
   if (wasCrate !== inCrate) {
     setWasCrate(inCrate)
     setHighlight(inCrate ? (state.record ?? 0) : null)
-  }
-  // The tape changes only by feeding (§A0). No feed when it would not be seen: not printed
-  // yet, reduced motion, or the fall scrolled out of view (§A3); then everything swaps at once.
-  if (tape !== state.record) {
-    setTape(state.record)
-    const seen = print === 'live' && !reducedMotion() && window.scrollY + BAIL < geometry.foldY
-    setFeed(seen ? { from: tape, to: state.record } : null)
   }
 
   const rootRef = useRef<HTMLDivElement>(null)
@@ -91,9 +92,10 @@ export function FeedStage() {
     }
   }
   const openSheet = () => {
-    if (name !== 'S2') return
+    // S2, and S1 with a record loaded: its lip, stub included, is still on the paper
+    if (state.record === null || state.open) return
     swapped.current = false
-    navigateStage({ ...state, open: true }, 'push')
+    navigateStage({ view: 'desk', record: state.record, open: true }, 'push')
   }
   const back = () => {
     if (name === 'S1') leaveCrate()
@@ -138,14 +140,23 @@ export function FeedStage() {
         if (event.target === 'lamp') now.toggleLamp()
         else if (event.target !== 'crate' && event.target !== 'sleeve') return
         else if (now.name !== 'S1') now.enterCrate()
-        // The click plays the sleeve the pointer was last reported on: lifting it must not hand
-        // the click to the sleeve behind. A touch has no hover, so it plays what it hit.
-        else if (event.target === 'sleeve' && event.index !== undefined) now.pick(pointed.current ?? event.index)
+        // The click plays the sleeve the pointer was last reported on: once that sleeve has lifted,
+        // the scene's pick can name the one behind it (capture-c3-road.cjs `picking` measures this
+        // with `window.__feedRawPick`, which the product never sets). A touch has no hover, so it plays what it hit.
+        else if (event.target === 'sleeve' && event.index !== undefined) now.pick((rawPick() ? null : pointed.current) ?? event.index)
       }
     },
   })
   const { machine, ready, lost } = useMachine(webgl, rootRef, canvasRef, handlers)
   useStageKeys(live)
+
+  // The tape changes only by feeding (§A0). No feed when it would not be seen: not printed
+  // yet, context lost, reduced motion, or the fall scrolled out of view (§A3); then everything swaps at once.
+  if (tape !== state.record) {
+    setTape(state.record)
+    const seen = print === 'live' && !lost && !reducedMotion() && window.scrollY + BAIL < geometry.foldY
+    setFeed(seen ? { from: tape, to: state.record } : null)
+  }
 
   // -- entry (§A5) ---------------------------------------------------------
   useEffect(() => {
@@ -216,6 +227,19 @@ export function FeedStage() {
     }
   }, [])
 
+  // -- focus follows the road: after a transition it stands on the next state's control.
+  // Focus the visitor put elsewhere (a tab, the nav, a link in the sheet) is left alone.
+  const focusName = useRef(name)
+  useEffect(() => {
+    if (focusName.current === name) return
+    focusName.current = name
+    const root = rootRef.current
+    const active = document.activeElement
+    // not before the entry has finished: a restored record is not the visitor's move
+    if (!root || root.dataset.feedEntered === undefined || (active && active !== document.body && !active.matches(ROAD))) return
+    root.querySelector<HTMLElement>(ROAD_FOCUS[name])?.focus({ preventScroll: true })
+  }, [name])
+
   // -- sessionStorage['feed:last'] (§7): `/` restores the last record ----------------
   const restored = useRef(false)
   useEffect(() => {
@@ -272,6 +296,7 @@ export function FeedStage() {
       className={css.root}
       data-feed-stage=""
       data-feed-state={name}
+      data-feed-js={webgl ? '' : undefined}
       data-feed-ready={ready ? 'true' : 'false'}
       data-print={lost ? undefined : (print ?? undefined)}
       data-feed-lost={lost ? '' : undefined}
@@ -282,7 +307,7 @@ export function FeedStage() {
       <a className={css.skip} href="#sheet">
         Skip to the sheet
       </a>
-      <Bail place={placeLabel(state.record)} desk={name === 'S0'} returnTo={returnTo} />
+      <Bail place={placeLabel(state.record, inCrate)} desk={name === 'S0'} returnTo={returnTo} />
       <main className={css.main}>
         <div className={css.plate} aria-hidden="true">
           <canvas ref={canvasRef} className={css.canvas} />
@@ -300,9 +325,11 @@ export function FeedStage() {
           <span className="sheet-edge sheet-edge-right" aria-hidden="true" />
           <Twin record={state.record} />
         </div>
-        {(name === 'S0' || name === 'S2') && (
-          <button type="button" className={css.crateHit} data-feed-crate="" onClick={enterCrate} onPointerEnter={sceneHover('crate')} onPointerLeave={sceneHover(null)} onFocus={sceneHover('crate')} onBlur={sceneHover(null)}>
-            <span className={css.srOnly}>Crate — six records</span>
+        {/* S1: the pointer passes through to the sleeves (CSS); the button keeps the keyboard's
+            focus on the crate and Enter plays the highlighted sleeve */}
+        {name !== 'S3' && (
+          <button type="button" className={css.crateHit} data-feed-crate="" onClick={inCrate ? () => highlight !== null && pick(highlight) : enterCrate} onPointerEnter={sceneHover('crate')} onPointerLeave={sceneHover(null)} onFocus={sceneHover('crate')} onBlur={sceneHover(null)}>
+            <span className={css.srOnly}>{inCrate && highlight !== null ? `Crate — play sleeve ${sheetNumber(highlight)}, ${PROJECTS[highlight].title}` : 'Crate — six records'}</span>
           </button>
         )}
         {/* the one cue, beside the thing it describes; S2's cue is the OPEN THE SHEET stub */}
@@ -327,7 +354,7 @@ export function FeedStage() {
         <Sheet id="sheet" className={css.sheet} data-feed-sheet="">
           <div className={css.clip}>
             <div ref={columnRef} onClick={onSheetClick}>
-              <Lip record={state.record} onOpen={name === 'S3' ? undefined : openSheet} />
+              <Lip record={state.record} onOpen={name === 'S3' ? undefined : openSheet} cue={!inCrate} />
               <div className={css.rest} data-feeding={feed ? '' : undefined}>
                 <Rest record={state.record} />
               </div>
@@ -344,7 +371,7 @@ export function FeedStage() {
             </div>
           </div>
           <div className="sheet-tabs-rail">
-            <Tabs current={state.record} hrefFor={(i) => stageHref({ view: 'desk', record: i })} onPick={pick} onHover={hoverSleeve} highlighted={highlight} />
+            <Tabs current={state.record} hrefFor={(i) => stageHref({ view: 'desk', record: i })} onPick={pick} onHover={hoverSleeve} highlighted={highlight} compact={compact} />
           </div>
         </Sheet>
       </main>

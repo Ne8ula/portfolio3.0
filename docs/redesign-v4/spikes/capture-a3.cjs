@@ -113,7 +113,7 @@ async function rest(browser, quick) {
   console.log('WebGL renderer:', renderer);
 }
 
-module.exports = { open, harness, jpg, OUT, SOFTWARE, sharp, path, report, crops };
+module.exports = { open, harness, jpg, OUT, SOFTWARE, sharp, path, report, crops, hexCheck };
 
 if (require.main === module) (async () => {
   fs.mkdirSync(OUT, { recursive: true });

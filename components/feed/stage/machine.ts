@@ -80,7 +80,14 @@ export function useMachine(
       event.preventDefault()
       setLost(true)
     }
-    const onRestored = () => setLost(false)
+    // The context is back (three.js rebuilds its GL state on this same event). The scene prints
+    // on demand, so ask it for a whole frame: the tape re-uploaded, and the park call re-bakes the
+    // shadows. The stage goes live again only once that frame has been drawn (§A1).
+    const onRestored = () => {
+      scene?.reprint()
+      scene?.carriage(0)
+      requestAnimationFrame(() => requestAnimationFrame(() => !disposed && setLost(false)))
+    }
     canvas.addEventListener('webglcontextlost', onLost)
     canvas.addEventListener('webglcontextrestored', onRestored)
 

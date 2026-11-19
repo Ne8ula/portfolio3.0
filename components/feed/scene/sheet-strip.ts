@@ -7,7 +7,7 @@ import * as THREE from 'three'
 import { SHEET_W, add, cross } from './camera'
 import { RULE, SHEET } from './inks'
 import type { Kit } from './kit'
-import { ROW_MM, walk } from './path'
+import { walk } from './path'
 import { SHEET_BODY, SHEET_HEAD } from './shaders'
 
 /** §3 edge construction: content margin 44u in, as mm on the paper. */
@@ -49,7 +49,7 @@ export function buildSheetStrip(kit: Kit, yawDeg: number, pitchDeg: number) {
     uP: new THREE.Vector4(1, SHEET_W / 2, 1, 1), // CSS px per mm at J, half width mm, CSS px per u, device px per CSS px
     uE: new THREE.Vector4(0, 1.5, 0, 1.5), // cut edges as the DOM paints them: left [x, y), right [z, w) CSS px in
     uT: new THREE.Vector4(rows.H, rows.H + rows.F, secs[roll].row, 0), // perforation row, canvas rows, roll row, canvas loaded
-    uX: new THREE.Vector4(secs[floor].hole[0], secs[floor].hole[1], ROW_MM, 0),
+    uX: new THREE.Vector4(secs[floor].hole[0], secs[floor].hole[1], secs[marks.turn].row, secs[marks.flat].row), // z, w: the rows where the fan and the roll end
     uH: new THREE.Vector4(14, 24, 5, 28), // hole centre in, hole pitch, hole radius, tear line centre in: CSS px
   }
   const id = kit.newId()

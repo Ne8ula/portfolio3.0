@@ -13,6 +13,41 @@ const PRINT_STEP_MS = 50
 /** The J-agreement capture slows the feed between records with `window.__feedStepScale`; the product never sets it. */
 const feedScale = () => (window as unknown as { __feedStepScale?: number }).__feedStepScale || 1
 
+let cancelPrintIn = () => {}
+const PRINT_IN_MAX_STEPS = 12
+
+/**
+ * What the tape did not carry prints in after the last feed step, instead of appearing with the
+ * final DOM: the pictures in L9, then the forms below it, as far as the viewport shows them.
+ * A line descends from the top of L9 in whole rows, one step per feed step (two steps at
+ * scroll 0; at most twelve, of several rows each, when the sheet is scrolled). The stage's CSS
+ * reads `data-feed-print` (the step) and `--printed-rows`; any input completes it.
+ */
+function printIn(root: HTMLElement, rest: Element | undefined, rowPx: number) {
+  const top = rest?.getBoundingClientRect().top ?? Infinity
+  // rows of the arriving page that the viewport shows, L8 included
+  const rows = Math.ceil((window.innerHeight - top) / rowPx)
+  if (rows < 2) return
+  const steps = Math.min(rows - 1, PRINT_IN_MAX_STEPS)
+  const show = (step: number) => {
+    root.dataset.feedPrint = String(step)
+    root.style.setProperty('--printed-rows', String(1 + Math.ceil((step * (rows - 1)) / steps)))
+  }
+  const end = () => {
+    delete root.dataset.feedPrint
+    root.style.removeProperty('--printed-rows')
+    remove()
+    cancelPrintIn = () => {}
+  }
+  show(0)
+  const run = runSteps(steps, FEED_STEP_MS * feedScale(), show, end)
+  const remove = skipOnInput(run)
+  cancelPrintIn = () => {
+    run.cancel()
+    end()
+  }
+}
+
 type FeedArgs = {
   machine: Machine
   root: HTMLElement
@@ -44,11 +79,16 @@ export function startFeed({ machine, root, column, old, from, to, onSkip, onDone
   old.height = printed.height
   old.getContext('2d')?.drawImage(stack, 0, steps * ROW_U * SCALE, old.width, old.height, 0, 0, old.width, old.height)
 
+  // Moved by `top`, not by a transform: a transform would make the column a stacking context
+  // and drop its perforations' notches under the sheet's cut edges until the last step.
   const place = (step: number) => {
-    column.style.transform = step < steps ? `translateY(calc(var(--rw) * ${step - steps}))` : ''
+    column.style.position = step < steps ? 'relative' : ''
+    column.style.top = step < steps ? `calc(var(--rw) * ${step - steps})` : ''
   }
+  cancelPrintIn()
   place(0)
   root.dataset.feedStep = '0'
+  let skipped = false
   const run = runSteps(
     steps,
     FEED_STEP_MS * feedScale(),
@@ -63,11 +103,14 @@ export function startFeed({ machine, root, column, old, from, to, onSkip, onDone
       scene.carriage?.(0)
       delete root.dataset.feedStep
       remove()
+      // set before the final DOM mounts, so that mount changes nothing on screen
+      if (!skipped) printIn(root, lipRoots[1], ROW_U * u)
       onDone()
     },
   )
   const remove = skipOnInput({
     finish() {
+      skipped = true
       onSkip()
       run.finish()
     },
