@@ -1,0 +1,31 @@
+/* C4. The display title is set beside, never on, the head's cover. */
+.project-sheet .project-head { position: relative; display: block; height: calc(336 * var(--u)); min-height: 0; padding-top: calc(24 * var(--u)); }
+.project-sheet .project-head-copy { position: absolute; left: calc(308 * var(--u)); right: calc(44 * var(--u)); top: calc(24 * var(--u)); display: block; }
+.project-number-row { height: calc(34 * var(--u)); display: flex; justify-content: space-between; font-size: 12px; }
+.project-sheet .project-head h1 { position: relative; font-size: calc(72 * var(--u)); white-space: nowrap; }
+.project-sheet:is([data-project='tencentgames'], [data-project='shanghainoir']) .project-head h1 { font-size: calc(64 * var(--u)); }
+.project-sheet:is([data-project='nyuwelcome'], [data-project='procgendungeon']) .project-head h1 { font-size: calc(56 * var(--u)); }
+.project-head-copy > .lead { margin-top: calc(8 * var(--u)); line-height: 1.4; }
+.project-sheet .project-actions { padding: 0; margin-top: calc(8 * var(--u)); }
+.project-ticket { position: absolute; left: calc(44 * var(--u)); right: calc(44 * var(--u)); bottom: 0; margin: 0; display: grid; grid-template-columns: 180fr 132fr 120fr 240fr; height: calc(60 * var(--u)); background: var(--dash-x) left top / 100% 1px no-repeat, var(--dash-x) left bottom / 100% 1px no-repeat; }
+.project-ticket > div { display: flex; flex-direction: column; justify-content: center; padding: calc(6 * var(--u)) calc(8 * var(--u)); }
+.project-ticket dt { font-size: 11px; }
+.project-ticket dd { margin: 0; }
+.project-sheet[data-project='tencentgames'] .project-head h1 { height: calc(98 * var(--u)); display: flex; align-items: center; color: var(--sheet); background: var(--ink); }
+.project-sheet[data-project='tencentgames'] .project-head h1::before { content: ''; position: absolute; inset: 0 100% 0 calc(-24 * var(--u)); background: var(--ink); }
+@media (max-height: 849px) {
+  .project-sheet .project-head { height: calc(384 * var(--u)); }
+  .project-ticket { height: calc(96 * var(--u)); bottom: 0; grid-template-columns: 40% 30% 30%; grid-template-rows: 1fr 1fr; }
+  .project-ticket-role { grid-column: 1 / -1; flex-direction: row !important; align-items: center; justify-content: flex-start !important; gap: 12px; background: var(--dash-x) left top / 100% 1px no-repeat; }
+  .project-ticket dd { white-space: nowrap; }
+}
+@media (max-width: 900px) {
+  .project-sheet .project-head { height: auto; padding-bottom: 24px; }
+  .project-sheet .project-head-copy { position: static; margin-top: 24px; }
+  .project-sheet .project-head h1 { white-space: normal; }
+  .project-ticket { position: relative; inset: auto; height: auto; min-height: 120px; margin-top: 24px; grid-template-columns: 40% 30% 30%; }
+  .project-ticket-role { grid-column: 1 / -1; }
+  .project-sheet[data-project='tencentgames'] .project-head h1 { height: auto; padding-block: 12px; }
+  .project-sheet[data-project='tencentgames'] .project-head h1::before { content: none; }
+  .project-ticket dd { white-space: normal; }
+}

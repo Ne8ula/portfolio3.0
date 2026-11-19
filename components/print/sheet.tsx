@@ -9,7 +9,11 @@ export function Sheet({ children, wide = false, className = '', ...props }: HTML
 }
 
 export function FormPerf({ label, id }: { label: string; id?: string }) {
-  return <div className="form-perf"><h2 className="label" id={id}>{label}</h2></div>
+  return <div className="form-perf"><span className="perf-punches" aria-hidden="true" /><h2 className="label" id={id}>{label}</h2></div>
+}
+
+export function PunchedProse({ children, className = '', ...props }: HTMLAttributes<HTMLParagraphElement>) {
+  return <p className={`punched-prose ${className}`} {...props}>{children}<span className="prose-perfs" aria-hidden="true"><i /><i /><i /><i /></span></p>
 }
 
 export function Keyline({ children, className = '', ...props }: HTMLAttributes<HTMLDivElement>) {

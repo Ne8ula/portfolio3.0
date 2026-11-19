@@ -1,8 +1,52 @@
 # Print exports
 
 Imports use `@/components/print` or the lowercase module filename. Facts come
-only from the catalogue/profile. Amendment 02 supersedes the earlier furniture.
+only from the catalogue/profile. Amendment 03 supersedes earlier dimensions.
 All existing exports and existing prop meanings remain available.
+
+## Cover painter — C4 (amendment 03)
+
+Additive unlettered calls (existing calls remain lettered):
+
+```tsx
+paintCover(ctx, slug, px, 'poster', { lettering: false })
+<CoverPlate slug={slug} size={240} mode="poster" lettering={false} />
+```
+
+`CoverOptions = { lettering?: boolean }` is exported from `covers.ts`.
+Only the Display title is omitted: spine text, grounds and artwork remain.
+Song's circle and ProcGen's tiles centre below the spine when unlettered.
+Use on direct/held heads and the fall/twin; sleeves, listing and proof stay lettered.
+
+## Amendment 03 — punched documents
+
+- `ListingTable({ compact?, summary? })` retains one anchor per row. Default
+  is the 1120u ticket (144/324/288/204/104u cells, 108u cover); either narrow
+  variant is the 760u ticket (96/324/228/56u cells, 72u cover). Minimum row
+  height is 132u; text grows it. At 720, the 40px minimum stub takes 2.67px
+  from the role cell rather than widening the sheet. All titles stay 40u.
+- `FormPerf` now includes a decorative punch lattice; sheet edges are untouched.
+  Forms 02–07 use punched boundaries, content-height rows and wrapping tools
+  and skills bands. Song's final odd row stretches without an empty cell;
+  text knocks out its centre axis. ProcGen tiles have punched corners.
+- New `PunchedProse({ children, className?, ...HTMLAttributes<HTMLParagraphElement> })`
+  preserves the complete text node and overlays decorative perforations in
+  every fifth line gap (through line 20). Used on summary, problem and form 01
+  copy so a tall text interior keeps the grammar without splitting facts.
+- Direct heads use 240u unlettered covers, one-line 72/64/56u titles, cue on
+  the number row and a full-measure metadata strip. Under 850px height, the
+  head is 384u and metadata has two tiers. The strip ends at 384u (not 372u):
+  bottom alignment leaves the fixed 32px link stub clear at 720. Held heads
+  use the unlettered 72u cover; their existing controller/API is unchanged.
+- `SummarySheet({ offline? })` is now 760u. A fixed native-pixel desk plate,
+  40u gap, paper and tab rail are centred as one group. Below 1200px width or
+  600px height the plate is in normal flow, above the sheet, without a leader.
+  Responsive picture sources and foot/leader geometry use `plate-desk.json`.
+  The carriage dot is raised by the allowed 8u to clear most of its ink body.
+- `make-plate.cjs` uses `?v=1&tape=blank`, renders native 400/480/800/960/1067/
+  1600/2134px files, checks exact bed corners, and publishes height, bottom-row
+  paper extent and carriage point. The crop ends at the last printed paper
+  row, as before: this harness leaves bed below its join inside the canvas.
 
 ## Cover painter — B5 / B7
 
@@ -150,12 +194,10 @@ New exports:
   margins and 6u row padding. I4's 72u item-minimum cap takes precedence over
   the worked Tencent 120u / ProcGen 96u minima; content may grow naturally.
   Form 01 imagery/furniture remains unchanged.
-- `ListingTable({ compact?, summary? })`: six canonical rows. Existing sizes
-  and variants retained: default 108u/132u, compact 64u/auto, summary 96u/112u.
-- `SummarySheet({ offline? })`: complete wide sheet, bail and tabs. Offline
-  omits OPEN THE DESK. Native desk plate remains 400px (800px srcSet). The first
-  `00 SUMMARY` perforation extends across the desktop field to the bail's 36px
-  insets; its single label remains visible in the offline top-left chrome crop.
+- `ListingTable({ compact?, summary? })`: six canonical punched tickets; the
+  amendment 03 dimensions above replace the earlier row sizes.
+- `SummarySheet({ offline? })`: 760u sheet, bail, tabs and fixed free-standing
+  desk plate; offline omits OPEN THE DESK.
 - `DocumentFrame({ children, place, current='', wide=false, returnTo='/' })`:
   unchanged. Omitted returnTo still means BACK TO THE DESK in this wrapper.
 - `RouteReveal()` stays direct-import only, nonessential 400ms print overlay;
@@ -173,9 +215,8 @@ real current-nav page. `?forms=1` or `?forms=<slug>` and `?states=1` still work.
 
 `node docs/redesign-v4/spikes/capture-b1.cjs` uses the existing localhost:3000
 server, repository Chromium/D3D11, DSF1, JPEG80, and closes in finally. It
-checks helper boundaries, cover-mode/shared-painter pixel identity, every
-catalogue field, tab text collisions (excluding the intentional corner-notch
-protrusion), contact bounds/both close paths/focus/internal scrolling, direct
-head rows in both directions and reduced motion, and the B4 dimension budgets.
-The empty bail crop uses x1000 at 3840px, where no document lies below it.
-Captures: `captures/stage5/b-*.jpg`.
+checks helper boundaries, default/explicit lettering pixel identity, unchanged
+spine pixels and distinct unlettered artwork, every catalogue field, held-head
+expansion/retraction, and M4–M8 on genuinely WebGL-disabled home pages. It logs
+all six direct title fits, metadata widths and problem heights at both sizes.
+Captures: `captures/stage6/b-*.jpg`, including eight interior probe crops.

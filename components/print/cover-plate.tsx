@@ -5,7 +5,7 @@ import { PROJECTS } from '@/lib/projects/catalog'
 import { paintCover, prepareCovers, type CoverMode } from './covers'
 import { Keyline } from './sheet'
 
-export function CoverPlate({ slug, size, mode = 'poster', fixed = false }: { slug: string; size: number; mode?: CoverMode; fixed?: boolean }) {
+export function CoverPlate({ slug, size, mode = 'poster', fixed = false, lettering = true }: { slug: string; size: number; mode?: CoverMode; fixed?: boolean; lettering?: boolean }) {
   const host = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const index = PROJECTS.findIndex(project => project.slug === slug)
@@ -22,7 +22,7 @@ export function CoverPlate({ slug, size, mode = 'poster', fixed = false }: { slu
         canvas.current.style.width = canvas.current.style.height = `${cssPx}px`
         const ctx = canvas.current.getContext('2d')
         if (!ctx) return
-        paintCover(ctx, slug, px, mode)
+        paintCover(ctx, slug, px, mode, { lettering })
         canvas.current.dataset.painted = 'true'
       } catch { /* The server-rendered spine remains readable if artwork is unavailable. */ }
     }
@@ -31,7 +31,7 @@ export function CoverPlate({ slug, size, mode = 'poster', fixed = false }: { slu
     window.addEventListener('resize', paint)
     void paint()
     return () => { active = false; observer.disconnect(); window.removeEventListener('resize', paint) }
-  }, [slug, mode])
+  }, [slug, mode, lettering])
   if (!project) return null
   return <div ref={host} className="cover-plate" style={{ '--cover-size': fixed ? `${size}px` : `calc(${size} * var(--u))` } as CSSProperties}>
     <Keyline>

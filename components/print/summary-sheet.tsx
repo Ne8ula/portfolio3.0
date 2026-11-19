@@ -1,16 +1,33 @@
+import type { CSSProperties } from 'react'
 import { PROFILE } from '@/lib/portfolio/profile'
+import plate from '@/public/v4/plate-desk.json'
 import { Bail } from './bail'
-import { Sheet, FormPerf, Keyline } from './sheet'
+import { Sheet, FormPerf, PunchedProse } from './sheet'
 import { Tabs } from './tabs'
 import { ListingTable } from './listing-table'
 import { ContactLinks } from './contact-links'
 import { RouteReveal } from './route-reveal'
 
 export function SummarySheet({ offline = false }: { offline?: boolean }) {
+  const plateStyle = Object.fromEntries(Object.entries(plate).flatMap(([width, value]) => [
+    [`--plate-h-${width}`, `${value.h}px`], [`--paper-left-${width}`, `${value.paper[0]}px`],
+    [`--paper-right-${width}`, `${value.paper[1]}px`], [`--carriage-x-${width}`, `${value.carriage[0]}px`], [`--carriage-y-${width}`, `${value.carriage[1]}px`],
+  ])) as CSSProperties
   return <>
     <Bail place={offline ? 'Summary sheet — 3D view offline' : 'Summary sheet'} returnTo={offline ? undefined : { href: '/', label: 'Open the desk' }} />
-    <main className="document-frame summary-frame" id="main">
-      <Sheet wide>
+    <main className="document-frame summary-frame" id="main" style={plateStyle}>
+      <figure className="summary-plate-wrap">
+        <picture className="summary-plate">
+          <source media="(max-width: 559px)" srcSet="/v4/plate-desk-400.png 1x, /v4/plate-desk-800.png 2x" />
+          <source media="(min-width: 2540px) and (min-height: 1340px)" srcSet="/v4/plate-desk-1067.png 1x, /v4/plate-desk-2134.png 2x" />
+          <source media="(min-width: 1900px) and (min-height: 1000px)" srcSet="/v4/plate-desk-800.png 1x, /v4/plate-desk-1600.png 2x" />
+          <img src="/v4/plate-desk-480.png" srcSet="/v4/plate-desk-480.png 1x, /v4/plate-desk-960.png 2x" width="480" height={plate['480'].h} alt="The record desk: crate, turntable and jade lamp, with a blank sheet falling from its print bridge." />
+        </picture>
+        <span className="plate-foot" aria-hidden="true" />
+        <span className="plate-feed-line" aria-hidden="true" />
+        <figcaption className="stub stub-plain label">Plate — the desk</figcaption>
+      </figure>
+      <Sheet>
         <div className="sheet-tabs-rail"><Tabs current="" /></div>
         <section className="summary-head">
           <FormPerf label="00 Summary" />
@@ -18,14 +35,10 @@ export function SummarySheet({ offline = false }: { offline?: boolean }) {
             <div className="summary-profile">
               <h1 className="display">{PROFILE.name}</h1>
               <p className="label summary-role">{PROFILE.targetRole}</p>
-              <p className="lead">{PROFILE.summary}</p>
-              <p className="data summary-capabilities">{PROFILE.capabilities.join(' · ')}</p>
+              <PunchedProse className="lead">{PROFILE.summary}</PunchedProse>
+              <p className="data summary-capabilities punched-prose">{PROFILE.capabilities.join(' · ')}</p>
               <ContactLinks />
             </div>
-            <figure className="summary-plate-wrap">
-              <Keyline className="summary-plate"><img src="/v4/plate-desk-400.png" srcSet="/v4/plate-desk-400.png 1x, /v4/plate-desk-800.png 2x" width="400" height="296" alt="The record desk, crate, turntable and jade lamp, with its printed sheet falling to the floor." /></Keyline>
-              <figcaption className="label">Plate — the desk</figcaption>
-            </figure>
           </div>
           <p className="label sheet-inset summary-cue">Scroll for the six sheets</p>
         </section>

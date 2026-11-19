@@ -17,7 +17,7 @@ export function RunHead({ project, rows }: { project: Project; rows: RunHeadRows
   const index = PROJECTS.findIndex(item => item.slug === project.slug)
   return <div className="run-head" data-rows={rows} aria-hidden="true" style={{ '--run-head-height': `calc(${rows * 24} * var(--u))` } as CSSProperties}>
     <Sheet className="run-head-sheet">
-      <CoverPlate slug={project.slug} size={72} mode="poster" />
+      <CoverPlate slug={project.slug} size={72} mode="poster" lettering={false} />
       <p className="run-head-number label">{String(index + 1).padStart(2, '0')} / 06</p>
       <p className="run-head-title display">{project.title}</p>
     </Sheet>

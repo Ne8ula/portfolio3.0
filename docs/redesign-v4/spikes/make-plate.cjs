@@ -26,11 +26,12 @@ async function main() {
   const browser = await chromium.launch({ channel: 'chromium', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] })
   try {
     let displayHeight
-    for (const width of [400, 800]) {
+    const measurements = {}
+    for (const width of [400, 480, 800, 960, 1067, 1600, 2134]) {
       const scale = width / 400, margin = 12 * scale
       let height = Math.round(410 * scale), image, box, info
       const page = await browser.newPage({ viewport: { width: Math.round(height * 5 / 3), height }, deviceScaleFactor: 1 })
-      const response = await page.goto('http://localhost:3000/v4-scene?v=1', { waitUntil: 'networkidle', timeout: 120000 })
+      const response = await page.goto('http://localhost:3000/v4-scene?v=1&tape=blank', { waitUntil: 'networkidle', timeout: 120000 })
       assert.equal(response.status(), 200)
       await page.waitForFunction(() => window.__feedScene?.ready)
       for (let attempt = 0; attempt < 5; attempt++) {
@@ -47,17 +48,27 @@ async function main() {
       assert(box.width <= width - margin, 'Desk/shadow must have side margins')
       const left = Math.floor((box.left + box.right + 1 - width) / 2)
       if (width === 400) displayHeight = box.bottom - Math.max(0, box.top - margin) + 1
-      const top = box.bottom + 1 - displayHeight * scale
+      const top = box.bottom + 1 - Math.round(displayHeight * scale)
       assert(top >= 0 && top < box.top, 'The native crop must retain a top margin')
       assert(left >= 0 && left + width <= info.canvas.w, 'Crop must stay inside the native render')
       assert(info.anchors.plate.bottom < box.bottom, 'Feet must remain above the sheet crop')
       const file = path.join(out, `plate-desk-${width}.png`)
+      const carriage = info.anchors.objects.carriage
+      assert(carriage, 'Blank-tape harness must publish the carriage anchor')
       await sharp(image).extract({ left, top, width, height: box.bottom - top + 1 }).png().toFile(file)
-      const saved = await sharp(file).metadata()
+      const { data, info: saved } = await sharp(file).removeAlpha().raw().toBuffer({ resolveWithObject: true })
+      const pixel = (x, y) => [...data.subarray((y * width + x) * 3, (y * width + x) * 3 + 3)]
+      const bed = [233, 229, 214]
+      for (const [x, y] of [[0, 0], [width - 1, 0], [0, saved.height - 1], [width - 1, saved.height - 1]]) assert.deepEqual(pixel(x, y), bed, `Non-bed plate corner at ${width}: ${x},${y}`)
+      const paper = []
+      for (let x = 0; x < width; x++) if (pixel(x, saved.height - 1).some((v, c) => v !== bed[c])) paper.push(x)
+      assert(paper.length > 0, 'Blank paper must reach the bottom row')
+      measurements[width] = { h: saved.height, paper: [paper[0], paper.at(-1)], carriage: [carriage.x - left, carriage.y - top] }
       assert.equal(saved.width, width)
       console.log(JSON.stringify({ file, renderer: info.renderer, viewport: info.canvas, camera: info.camera, crop: { left, top, width, height: saved.height } }))
       await page.close()
     }
+    fs.writeFileSync(path.join(out, 'plate-desk.json'), `${JSON.stringify(measurements, null, 2)}\n`)
   } finally { await browser.close() }
 }
 main().catch(error => { console.error(error); process.exitCode = 1 })

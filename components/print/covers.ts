@@ -1,6 +1,7 @@
 import { PROJECTS } from '@/lib/projects/catalog'
 
 export type CoverMode = 'screen' | 'poster'
+export type CoverOptions = { lettering?: boolean }
 const C = { sheet: '#FAF8F0', ink: '#13251E', jade: '#0E9F6E', top: '#C3D8C8', shade: '#9DB8A5' }
 const images = new Map<string, HTMLImageElement>()
 let preparation: Promise<void> | undefined
@@ -26,7 +27,7 @@ function fontFamily(variable: string) {
   return getComputedStyle(document.documentElement).getPropertyValue(variable).trim() || 'sans-serif'
 }
 
-function printedArtwork(slug: string, px: number) {
+function printedArtwork(slug: string, px: number, lettering: boolean) {
   const image = images.get(slug)
   if (!image) return null
   const canvas = document.createElement('canvas')
@@ -35,7 +36,7 @@ function printedArtwork(slug: string, px: number) {
   if (!ctx) return null
   const dungeon = slug === 'procgendungeon', horror = slug === 'chuyuhong'
   const source = dungeon ? [3, 25, 334, 116] : [0, 0, image.width, image.height]
-  const frame = dungeon ? [.035, .17, .93, .45] : horror ? [.58, .14, .42, .86] : [0, 0, 1, 1]
+  const frame = dungeon ? [.035, lettering ? .17 : .345, .93, .45] : horror ? [.58, .14, .42, .86] : [0, 0, 1, 1]
   const [sx, sy, sw, sh] = source as [number, number, number, number]
   const [fx, fy, fw, fh] = frame as [number, number, number, number]
   const scale = Math.max(fw * px / sw, fh * px / sh)
@@ -68,7 +69,7 @@ function printedArtwork(slug: string, px: number) {
 }
 
 /** Synchronous after prepareCovers; px is the destination's exact backing-store size. */
-export function paintCover(ctx: CanvasRenderingContext2D, slug: string, px: number, mode: CoverMode): void {
+export function paintCover(ctx: CanvasRenderingContext2D, slug: string, px: number, mode: CoverMode, { lettering = true }: CoverOptions = {}): void {
   const index = PROJECTS.findIndex(project => project.slug === slug)
   const project = PROJECTS[index]
   if (!project || !Number.isFinite(px) || px < 1) throw new Error('Invalid cover request')
@@ -80,7 +81,7 @@ export function paintCover(ctx: CanvasRenderingContext2D, slug: string, px: numb
   const ground = dark ? C.ink : index === 3 ? C.top : C.sheet
   const foreground = dark ? C.sheet : C.ink
   void mode // 'screen' remains a compatibility alias; every destination is poster-level.
-  const artwork = printedArtwork(slug, size)
+  const artwork = printedArtwork(slug, size, lettering)
   ctx.save()
   ctx.setTransform(1, 0, 0, 1, 0, 0)
   ctx.clearRect(0, 0, size, size)
@@ -90,6 +91,7 @@ export function paintCover(ctx: CanvasRenderingContext2D, slug: string, px: numb
     ctx.fillStyle = color; ctx.fillRect(x * size, y * size, w * size, h * size)
   }
   const title = (text: string, x: number, y: number, height: number, width: number, color = foreground) => {
+    if (!lettering) return
     ctx.font = `900 ${height * size}px ${sans}`
     ctx.fontStretch = 'ultra-condensed'
     ctx.textBaseline = 'top'
@@ -115,7 +117,7 @@ export function paintCover(ctx: CanvasRenderingContext2D, slug: string, px: numb
   const artTitle = String(project.visual?.artTitle ?? project.title.toUpperCase()).split('\n')
   switch (index) {
     case 0:
-      picture(() => ctx.arc(.5 * size, .46 * size, .31 * size, 0, Math.PI * 2))
+      picture(() => ctx.arc(.5 * size, (lettering ? .46 : .57) * size, .31 * size, 0, Math.PI * 2))
       title(artTitle[0]!, .035, .57, .22, .91)
       title(artTitle[1]!, .035, .78, .22, .93)
       break
@@ -143,7 +145,7 @@ export function paintCover(ctx: CanvasRenderingContext2D, slug: string, px: numb
     case 5: {
       const tile = .21, gap = .03
       for (let row = 0; row < 2; row++) for (let column = 0; column < 4; column++) {
-        const x = .035 + column * (tile + gap), y = .17 + row * (tile + gap)
+        const x = .035 + column * (tile + gap), y = (lettering ? .17 : .345) + row * (tile + gap)
         picture(() => ctx.rect(x * size, y * size, tile * size, tile * size))
       }
       title(artTitle[0]!, .035, .66, .17, .93)

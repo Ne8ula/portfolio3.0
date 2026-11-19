@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { PROJECTS, type Project } from '@/lib/projects/catalog'
 import { CoverPlate } from './cover-plate'
-import { FormPerf, Keyline } from './sheet'
+import { FormPerf, Keyline, PunchedProse } from './sheet'
 import { Stub } from './stub'
 
 export function ProjectSheet({ project, mode }: { project: Project; mode: 'lip' | 'page' }) {
@@ -9,23 +9,21 @@ export function ProjectSheet({ project, mode }: { project: Project; mode: 'lip' 
   const firstLink = project.links[0]
   return <article className={`project-sheet project-sheet-${mode}`} data-project={mode === 'page' ? project.slug : undefined}>
     <header className="project-head sheet-inset">
-      <CoverPlate slug={project.slug} size={240} />
+      <CoverPlate slug={project.slug} size={240} lettering={false} />
       <div className="project-head-copy">
-        <p className="label">{String(index + 1).padStart(2, '0')} / 06</p>
+        <div className="project-number-row label"><span>{String(index + 1).padStart(2, '0')} / 06</span>{mode === 'page' && <span>Scroll to read</span>}</div>
         <h1 className="display">{project.title}</h1>
-        <p className="project-meta data">{project.category} · {project.date} · {project.status.replaceAll('-', ' ')}</p>
-        <p className="project-role data"><span className="label">Role</span> {project.role}</p>
         <p className="lead">{project.tagline}</p>
         <div className="project-actions">
           {mode === 'lip' && <Stub href={`/projects/${project.slug}`}>Open the sheet</Stub>}
           {firstLink && <Stub href={firstLink.href}>{firstLink.label}</Stub>}
         </div>
       </div>
+      <dl className="project-ticket data">
+        {([['Category', project.category], ['Date', project.date], ['Status', project.status.replaceAll('-', ' ')], ['Role', project.role]] as const).map(([label, value]) => <div key={label} className={`ticket-cell ${label === 'Role' ? 'project-ticket-role' : ''}`}><dt className="label">{label}</dt><dd>{value}</dd></div>)}
+      </dl>
     </header>
-    {mode === 'page' && <>
-      <p className="project-cue label sheet-inset">Scroll to read</p>
-      <ProjectForms project={project} />
-    </>}
+    {mode === 'page' && <ProjectForms project={project} />}
   </article>
 }
 
@@ -35,7 +33,7 @@ export function ProjectForms({ project, showReturn = true }: { project: Project;
   const next = PROJECTS[(index + 1) % PROJECTS.length]!
   return <div className="project-forms" data-project={project.slug}>
     <ProjectForm label="01 Summary"><ProjectImpression project={project} /></ProjectForm>
-    <ProjectForm label="02 Problem"><p className="problem-pull lead">{project.problem}</p></ProjectForm>
+    <ProjectForm label="02 Problem"><PunchedProse className="problem-pull lead">{project.problem}</PunchedProse></ProjectForm>
     <ProjectForm label="03 Contributions"><FormRows values={project.contributions} numbered /></ProjectForm>
     <ProjectForm label="04 Outcomes"><dl className="outcome-ledger">
       {project.outcomes.map(outcome => <div key={outcome}><dt className="label">Outcome</dt><dd>{outcome}</dd></div>)}
@@ -63,7 +61,7 @@ export function ProjectForms({ project, showReturn = true }: { project: Project;
 function ProjectImpression({ project }: { project: Project }) {
   if (project.cover.kind !== 'image') return <div className="type-impression">
     <p className="display">{project.skills[0]}</p>
-    <p className="impression-summary">{project.summary}</p>
+    <PunchedProse className="impression-summary">{project.summary}</PunchedProse>
   </div>
   return <Keyline className={`artwork-aperture project-impression impression-${project.slug}`}>
     <div className="impression-image">
@@ -71,7 +69,7 @@ function ProjectImpression({ project }: { project: Project }) {
     </div>
     <div className="impression-copy">
       <p className="impression-category label">{project.category}</p>
-      <p className="impression-summary">{project.summary}</p>
+      <PunchedProse className="impression-summary">{project.summary}</PunchedProse>
     </div>
   </Keyline>
 }
