@@ -1,194 +1,181 @@
 # Print exports
 
-Imports use `@/components/print` or the lowercase module filename. Public facts
-come from the catalogue/profile; these components do not own their copy.
+Imports use `@/components/print` or the lowercase module filename. Facts come
+only from the catalogue/profile. Amendment 02 supersedes the earlier furniture.
+All existing exports and existing prop meanings remain available.
 
-## Cover painter
+## Cover painter — B5 / B7
 
-- `CoverMode = 'screen' | 'poster'` — exported type. Both use three flat artwork
-  levels. Screen adds a 1-of-4 horizontal line only to mid-tones at >=240 CSS px;
-  smaller DOM plates and moving poster textures stay flat. Type is never screened.
-- `prepareCovers(): Promise<void>` — browser-only, cached artwork/font
-  preparation. Waits for `document.fonts.ready` and the canonical images. An
-  image failure rejects; `CoverPlate` keeps its real-text fallback.
+- `CoverMode = 'screen' | 'poster'`: both now produce the **same poster pixels**.
+  `screen` is a compatibility alias, not a separate branch.
+- `prepareCovers(): Promise<void>`: cached browser-only artwork/font preparation.
+  Image failure rejects; `CoverPlate` retains its real-text fallback.
 - `paintCover(ctx: CanvasRenderingContext2D, slug: string, px: number,
-  mode: CoverMode): void` — synchronous after `await prepareCovers()`. `px` is
-  the destination backing-store size, rounded to integer pixels. Unknown slugs,
-  non-finite sizes and sizes below 1 throw. Does not import three.js.
-- `CoverPlate({ slug: string, size: number, mode?: CoverMode, fixed?: boolean })`
-  — `mode='screen'`, `fixed=false`. `size` is in u; `fixed` uses CSS px. Paints at
-  measured device pixels after fonts/artwork load, and repaints on resize. Canvas
-  has the catalogue alt text; SSR has the ground/spine text. Unknown slug: null.
+  mode: CoverMode): void`: synchronous after preparation. `px` is the rounded
+  destination backing-store size. Invalid sizes/unknown slugs still throw.
+  Source artwork is drawn at this resolution before three-level quantisation;
+  below 128 backing pixels there is one 3×3 majority pass (ties keep the centre).
+  The quantised result is copied 1:1, never rescaled. No three.js dependency.
+- Spine: Plex Mono 600, 0.06 × cover, caps, no tracking, x=.035, actual cap
+  top=.022. Jade disc diameter=.08, centre=(.925,.07); rule stays at .14.
+  Every scene consumer receives this through the existing painter call.
+- `CoverPlate({ slug, size, mode?, fixed? })`: **default mode is now `poster`**;
+  `fixed=false`, size in u (CSS px if fixed). Paints at measured device pixels,
+  repaints on resize, keeps canonical alt/spine text. Unknown slug returns null.
 
 ## Paper and furniture
 
-- `Sheet({ children: ReactNode, wide?: boolean, className?: string,
-  ...HTMLAttributes<HTMLDivElement> })` — `wide=false`, `className=''`.
-  Centred 760u sheet (1120u when wide), holes, cut edges and tear perforations.
-  No vertical margins, top border, inset, tabs or bail are supplied implicitly.
-  Cut edges are painted 1.5px strips, not layout borders: outer-edge coordinates
-  stay independent of device-pixel border rounding. Both hole centres are 14u
-  in; both 1px tear-line centres are 28u in. `.sheet-inset` starts at 44u.
-  `.sheet-tabs-rail` starts at the sheet's outer right edge.
-- `FormPerf({ label: string, id?: string })` — semantic h2 on a notched
-  horizontal perforation; `id` belongs to the h2.
-- `Keyline({ children?, className?: string, ...HTMLAttributes<HTMLDivElement> })`
-  — `className=''`; picture outline and four external 10u corner ticks, all
-  authored at 1.5px stroke. Native attributes apply to the enclosing div.
-- `Stub({ children: ReactNode, href?, onClick?, disabled?, plain?,
-  icon?: 'arrow' | 'back' | 'cross', className?, ... })` — `icon='arrow'`,
-  `plain=false`, `className=''`. Anchor with required string `href`, otherwise
-  button (`type='button'` by default); accepts the respective native element
-  attributes/events. `disabled` uses native button disabling or anchor
-  `aria-disabled`, tab exclusion and pointer exclusion. `plain` removes only
-  the two notches for margin callouts; it retains the dashed side, SVG icon,
-  colours and interaction. The prop is not forwarded to DOM.
+- `Sheet({ children, wide?, className?, ...HTMLAttributes<HTMLDivElement> })`:
+  760u, or 1120u with `wide`; centred. No implicit bail, tabs, or outer margins.
+  **Sheet-edge geometry is unchanged**: 1.5px cut edge, hole centres 14u in,
+  hole r=5u and pitch=24u, tear-line centres 28u in, 1px stroke and 6/4 dashes.
+  `.sheet-inset` starts at 44u. The tab rail now starts **1.5px inside** the
+  outer right edge so its sheet ground covers the cut line, not the hole column.
+- `FormPerf({ label, id? })`: notched horizontal perforation with semantic h2.
+- `Keyline({ children?, className?, ...HTMLAttributes<HTMLDivElement> })`:
+  1.5px outline, four external 10u corner ticks.
+- `Stub({ children, href?, onClick?, disabled?, plain?, icon?, className?, ... })`:
+  icon `arrow | back | cross` (default arrow); plain=false. A native anchor
+  with href, otherwise a button. Native props/events remain supported. Disabled
+  anchors are aria-disabled, non-tabbable and non-pickable. Plain removes only
+  the two notches. Default height 32px; inside the bail it is 24px.
 
-## Navigation and contact
+## Bail and contact — B1
 
-- `BailProps` — exported prop type for `Bail` below.
-- `Bail({ place: string, returnTo?: string | { href: string; label: string;
-  onClick?: MouseEventHandler<HTMLAnchorElement> }, desk?: boolean })` —
-  `desk=false`; literal place marker, profile identity, nav and owned contact
-  slip. `desk` hides the name/role for S0. Omitted `returnTo` hides the return
-  stub; string means BACK TO THE DESK; object supplies its label and optional
-  click interception. Record glyph follows scroll except under reduced motion.
-- `TabsProps` — exported prop type for `Tabs` below.
-- `Tabs({ current?: string | number | null, onPick?: (index: number | null) =>
-  void, hrefFor?: (index: number | null) => string, onHover?: (index: number |
-  null) => void, highlighted?: number | null, compact?: boolean })`:
-  - `current=null`: DESK; otherwise catalogue slug or zero-based record index
-    0–5. Sets jade current fill and `aria-current='page'`. `current=''` selects
-    no tab on non-project documents; null still means DESK for stage callers.
-  - Always seven real anchors in `nav[aria-label='Sheets']`. Default hrefs are
-    `/` for DESK and `/projects/<slug>` for the records.
-  - `hrefFor` overrides each href; receives null for DESK, otherwise 0–5.
-  - `onPick` intercepts an unmodified primary click (including keyboard Enter)
-    and receives that same index/null. Modified clicks retain native link
-    behaviour. Without `onPick`, navigation is entirely native.
-  - `onHover` receives 0–5 on pointer enter/focus, null on pointer leave/blur
-    or entry/focus on DESK. It does not change selection.
-  - `highlighted=null` means no scene highlight. Index 0–5 applies ink fill
-    and sheet text, independently of current/ARIA selection; hover, focus and
-    scene highlight visually override jade until cleared.
-  - `compact=false` keeps document rendering unchanged. `compact` gives fixed
-    20px tabs, 1px gaps and 11px type, retaining the default rail width and all
-    link/pick/hover/current behaviour. The caller decides when its lip is small.
-  - `--sheet-tabs-offset` on the rail or an ancestor sets the rail's top and
-    subtracts the same amount from its height. Default: `calc(24 * var(--u))`.
-    Stage: `--sheet-tabs-offset: calc(8 * var(--u))`; the value may be rounded
-    with `round(down, calc(8 * var(--u)), 1px)` when pixel alignment requires it.
-    Mobile document rails remain inline, as before.
-  - Stage integration: pass `hrefFor={i => i === null ? '/' :
-    \`/?record=${PROJECTS[i].slug}\`}`, `onPick`, `onHover`, and the scene's
-    highlighted index. Remove any parent link interception when using onPick.
-- `ContactLinks()` — no props; canonical profile link and résumé stubs, usable
-  on server or client. Does not include the separate email data row.
-- `ContactSlip({ onClose: () => void })` — required close callback. Native
-  modal; Escape and TEAR OFF share the tear animation (instant under reduced
-  motion). Closes the native dialog **before** calling `onClose`, allowing
-  Bail to remove it and return focus to CONTACT with `preventScroll`.
+- `BailProps`, `Bail({ place, returnTo?, desk? })`: unchanged API. `desk=false`;
+  desk hides identity for S0. Missing returnTo omits the return cell. A string
+  supplies BACK TO THE DESK; `{ href, label, onClick? }` allows stage interception.
+- Bail is a fixed 48px sheet ticket. Its holes, tear line, perforated cell
+  dividers, cut-edge notches and cut edge do not depend on a DocumentFrame.
+  Place is a jade cell with the record glyph, not a chip. It precedes identity:
+  the 400px crop keeps the whole place title and the start of identity, rather
+  than cutting the title after `SHEET`. Both 288px cells remain full size.
+  Identity/nav hover and focus reverse; current nav is jade; CONTACT OPEN
+  reverses and grows. Notches follow the ink cut contour; divider dashes mix
+  60% rule with ink to survive fractional-pixel placement.
+- Blank cells are derived from available width using ResizeObserver: ceil of
+  width/240, capped by floor(width/144), at least one. This gives eleven equal
+  cells at 3840px, three at 1920px and one at 1280px with a project return.
+  Identity becomes name-only at <=1600 and disappears below 1200. Below 900
+  the existing 80px two-row bail remains, with holes/tear line only on top.
+- `ContactSlip({ onClose, anchor? })`: **new optional**
+  `anchor: RefObject<HTMLElement | null>`. Bail supplies its CONTACT anchor.
+  Standalone use falls back to the bail's dialog trigger. Fixed top is the
+  bail bottom (48px on desktop), left is exactly the CONTACT cell divider.
+  It never queries `.print-sheet`, reserves document space, or scrolls the host.
+  Width is min(320px, remaining viewport width minus 12px), normally 264px
+  because the open cell/right-nav geometry leaves only 276px. Internal overflow
+  scrolls; height is bounded by the viewport. No host frame is required.
+- Escape and TEAR OFF share the 120ms tear; the 300ms entrance is a clipped
+  reveal. Reduced motion skips both. Dialog closes before onClose; Bail restores
+  trigger focus with preventScroll. `ContactLinks()` remains canonical link and
+  résumé stubs, without the separate email data row.
 
-## Documents
+## Tabs — B2
 
-- `ProjectSheet({ project: Project, mode: 'lip' | 'page' })` — both required.
-  Legacy lip renders only the shared 336u head; page composes head + cue +
-  `ProjectForms`, preserving direct-load page geometry. Neither includes the
-  outer sheet, bail or tabs. Head links are real anchors. The stage owns its
-  amendment-01 lip rows and mounts `ProjectForms` below them, not this head.
-- `ProjectForms({ project: Project })` — required canonical project; no other
-  props. All forms from 01 SUMMARY through links, PREV/NEXT, BACK TO THE DESK
-  and END OF SHEET, with each project's composition. No head, cue or `h1`;
-  no outer sheet, bail or tabs. Its `.project-forms[data-project]` wrapper
-  contains first-row margins: the 01 SUMMARY perforation/label is centred at
-  12u, and the inset content starts at 24u, identically for all six projects.
-  It follows a stage lip without a blank band or collapsed-margin offset.
-  Inside `ProjectSheet mode="page"` the wrapper is layout-transparent and the
-  original 28u perforation margins remain.
-- `ProjectForm({ label: string, children: ReactNode })` — labelled section,
-  `FormPerf` and inset content; derives a `form-...` h2 ID from the label.
-- `FormRows({ values: readonly string[], numbered?: boolean, data?: boolean })`
-  — both flags false by default. Alternating ordered-list rows; `numbered`
-  shows two-digit row numbers, `data` uses mono data typography.
-- `ListingTable({ compact?: boolean, summary?: boolean })` — both false by
-  default, six canonical-order linked rows. Default: 108u covers/132u rows;
-  compact: 64u covers/auto rows with 132u minimum; summary: 96u covers/112u
-  rows. Use one variant at a time; compact sizing takes precedence if both.
-- `SummarySheet({ offline?: boolean })` — `offline=false`. Complete wide
-  sheet, bail, tabs and listing. Offline suppresses OPEN THE DESK and changes
-  the bail label. The native 400px desk plate has an 800px `srcSet` alternative.
-  Regenerate both PNGs with `node docs/redesign-v4/spikes/make-plate.cjs` against
-  the existing localhost:3000 server. The script crops, never resizes, the live
-  v1 harness render; the continuous sheet ends at the lower crop edge.
-- `DocumentFrame({ children: ReactNode, place: string, current?: string | null,
-  wide?: boolean, returnTo?: BailProps['returnTo'] })` — `current=''` (no tab),
-  `wide=false`, `returnTo='/'`. Document bail, sheet, sticky tabs and route
-  reveal. Unlike Bail's optional return, omission here means BACK TO THE DESK.
-- `RouteReveal()` — no props; direct import from `./route-reveal` only (not the
-  barrel). Nonessential 400ms print overlay; key/pointer input completes it;
-  reduced motion skips it. SSR content stays visible without JavaScript.
+`TabsProps`, `Tabs({ current?, onPick?, hrefFor?, onHover?, highlighted?, compact? })`:
 
-## CSS and spec adaptations
+- current=null means DESK; catalogue slug or index 0–5 selects a record;
+  current='' selects nothing. Current fill is jade with aria-current=page.
+- Seven real anchors, default hrefs `/` and `/projects/<slug>`. `hrefFor` takes
+  null for DESK or 0–5. `onPick` intercepts only unmodified primary activation;
+  modified clicks retain native behaviour. Keyboard Enter works identically.
+- `onHover` receives index on pointer/focus, null on exit/blur or DESK entry.
+  `highlighted` is an independent scene highlight; hover/focus/highlight reverse
+  ink/sheet and override current visually, not semantically.
+- Seven zero-gap tongues: widths 120+24k px, heights max(22px,26u), type 12px.
+  Only outside contour is ink; inner dividers/hinge are perforations. The six
+  stair corners and top/bottom root are notched. Numerals descend on the right.
+- Compact: widths 108+18k px, 20px high, 11px type, zero gap. Caller passes
+  compact for a lip under 200px; CSS also makes every tab compact below 1400px.
+- `--sheet-tabs-offset` is preserved; default now 8u. It controls the absolute
+  rail top and subtracts from rail height, not sticky top. Sticky top is now
+  `48px + var(--run-head-height, 0px) + 8u`.
+- Stage should remove old tab border/width/gap/top overrides. Keep stage-owned
+  clipping while feeding. Do not move or redraw the shared sheet edge.
 
-`--u = min(100vh / 1080, 100vw / 1500)`, nine palette tokens and
-`--font-sans`/`--font-mono` come from the root. Stage owns fold J. No global
-viewport lock or responsive providers. Because Sheet has no layout border,
-stage-owned insets should be `44u`, without subtracting a border width.
+## Held head — B3
 
-- Default tabs keep a **212 CSS px minimum width** below u=1 so fixed-size
-  labels fit; height remains at least 22px. At u>=1 they use 212u by 26u.
-  Compact tabs keep the same width but use the fixed dimensions above.
-- At height <=850px with width >=901px, project heads use 12u top padding,
-  zero copy gap and 1.25 lead line-height to retain the 336u head.
-- At width <=900px, documents use u=1, fluid sheets, wrapping inline tabs,
-  an 80px two-row bail and reflowed heads/listings; profile role/identity and
-  nav gaps compress at earlier bail breakpoints. At <=560px, heads and data
-  columns stack, listing covers hide and content uses a 36px inset. These are
-  document reflows, not independent changes to the 3D scene.
-- Page forms carry the cover geometry through `data-project` selectors in
-  `project-forms.css`: circular ordinals/paired ledgers, right-hand slit registers,
-  equal type splits, full-width bands, stepped diagonal margins and tiled cells.
-  `data-form` identifies each form. Long prose stays in body/lead type. Tencent
-  still has no image. Other projects retain one full-colour aperture each;
-  ProcGen's is a continuous crop of the existing editor viewport, not fragments.
-- Chu Yu Hong's cover slit is widened to 42% and its dark artwork uses adjusted
-  luminance thresholds. ProcGen's cover uses eight square tiles in two rows,
-  with a common scene crop; neither changes the catalogue or source artwork.
-- At height <=850px, document listing rows grow with their fixed-size text;
-  the 1920×1080 listing and summary geometry is unchanged.
-- Contact extends the main sheet's right edge into the bed below the tabs.
-  When that margin cannot fit 320px, the document reserves vertical paper for
-  the slip; it returns to its previous scroll position on closing. CONTACT OPEN
-  uses ink, while the underlying page alone keeps the jade current state.
-- Contact's 300ms/12-step entrance is a **clipped reveal**, rather than moving
-  its top edge over the fixed bail. The 120ms tear-off translates 40px right;
-  the fixed 320px slip uses u=1. Reduced motion skips both.
-- Song of Maka's title has a sheet-colour knock-out stroke (2.4% of the cover
-  size) before its ink fill, preserving legibility where it meets the artwork.
+New exports:
 
-## Stage migration
+- `RunHeadRows = 0 | 1 | 2 | 3 | 4`.
+- `getRunHeadRows(distanceBelowBail: number, threshold: number, u: number,
+  reducedMotion = false): RunHeadRows`. Pure helper. All arguments are CSS px
+  except u (CSS px per sheet unit). Returns clamp(ceil((threshold-d)/(24u)),0,4).
+  Reduced motion returns 0 or 4 at the same threshold; invalid/nonfinite inputs
+  or nonpositive u return 0.
+- `RunHead({ project: Project, rows: RunHeadRows })`: **presentational only**.
+  Fixed at y48, z49, full bed field, bottom cut line. A centred 760u sheet has
+  both untouched edge strips, a 72u poster cover at (44,12), number at (140,12),
+  Display 64u single-line title at (140,30). The 96u content box is bottom-anchored
+  inside the row-height clip. aria-hidden, pointer-events:none, no focusables.
+- `DocumentRunHead({ project: Project })`: direct-route controller, already
+  mounted on `/projects/<slug>`. Measures the 336u head's title bottom against
+  the bail, drives the helper, and publishes `--run-head-height` on html for
+  tabs. Retracts on reverse scroll and cleans the property on unmount.
+- Root `scroll-padding-top` is `48px + 96u`.
 
-- In `Rest`, replace `ProjectSheet mode="page"` with `ProjectForms`. Delete
-  stage CSS hiding `.project-head` / `.project-cue` and its project-sheet
-  first-perforation override. Keep the separate S0 listing perforation rule.
-  The twin remains the only `h1`; there is no hidden second heading.
-- Replace stage rail `top` / `height` overrides with `--sheet-tabs-offset`.
-  Pass `compact` when the lip is under 200px and delete the stage overrides
-  for `.sheet-tabs` gap and `.sheet-tab` height/font-size. Keep stage-owned
-  feed clipping and temporary image/canvas visibility rules.
+### Stage adoption
 
-`/v4-print` shows the static furniture/covers; `?covers=1` shows the cover
-contact sheet; `?tabs=1` is the interactive Tabs/Stub fixture;
-`?tabs=compact` shows the small-lip tabs with an 8u rail offset;
-`?forms=1` shows two forms-only sheets below mock 240u lips, and
-`?forms=<slug>` shows any one canonical project's forms. `?states=1` shows
-focus previews, a disabled stub, the error-sheet link and a paused midpoint of
-route print-in. Focus previews are simultaneous specimens, not three active DOM
-focus targets. The B capture script checks these APIs, all canonical text,
-document heads, edge geometry, contact non-overlap/focus and SSR.
+1. Keep existing Bail props; the slip and ticket strip require no stage work.
+2. Pass `showReturn={false}` to ProjectForms (below): the bail is the one return.
+3. Import RunHead and getRunHeadRows. Measure `d = J - bailBottom`; measure T
+   from the existing printed title/anchors at the threshold, not a fixed 448.
+   Drive rows from the stage's same scroll publication. Do not mount
+   DocumentRunHead in the stage: it measures the direct DOM head instead.
+4. Mount RunHead outside transformed/clipped feed surfaces. Publish
+   `--run-head-height: calc(rows * 24 * var(--u))` on the tabs' common ancestor
+   (RunHead's own style is local). End OPEN at J=48px+96u and use the same
+   helper for retraction/skip/reduced motion. Stage owns the 24-step scroll.
+5. Stage must measure M1/M2 against its anchors and M3 against its fan. This
+   library does not change the camera, printed head, feed stepper, or join.
 
-For this extraction, `node docs/redesign-v4/spikes/capture-b1.cjs --before`
-captures three full project pages before editing; `--after` compares their
-decoded pixels exactly, checks all six forms' shared markup and first-row
-coordinates, and captures forms-only and compact-tab specimens. Output goes
-to `docs/redesign-v4/captures/stage4/b-*.jpg`; renderer identity is logged.
+## Documents — B4
+
+- `ProjectSheet({ project, mode: 'lip' | 'page' })`: unchanged. Legacy lip is
+  just the 336u head; page has head/cue/forms. No outer sheet, bail or tabs.
+- `ProjectForms({ project, showReturn = true })`: **new optional showReturn**
+  omits only the foot BACK TO THE DESK stub when false. PREV/NEXT, links and
+  END OF SHEET remain. No head, cue or h1. First standalone perforation centre
+  remains 12u and content starts 24u; direct page margins remain 28u.
+- `ProjectForm({ label, children })`, `FormRows({ values, numbered?, data? })`:
+  unchanged semantic DOM. The latter still works for About outside project CSS.
+- Forms 02–04 now use only body/lead catalogue text and 12px Mono ordinals.
+  OUTCOME dt stays in every dl, visually hidden. No ordinal fills or discs.
+  Circle → paired centre axis; slit → reading column/right register; split →
+  two text halves in outcomes; band → full-width registers; diagonal → 68%
+  reading steps; tiles → six-column grid. Tencent contributions use full-measure
+  rows with a 24u ordinal register and 4u padding: the specified 2×2/24u grid
+  cannot fit the unmodified 20u copy inside the 280u budget. Song uses 16u form
+  margins and 6u row padding. I4's 72u item-minimum cap takes precedence over
+  the worked Tencent 120u / ProcGen 96u minima; content may grow naturally.
+  Form 01 imagery/furniture remains unchanged.
+- `ListingTable({ compact?, summary? })`: six canonical rows. Existing sizes
+  and variants retained: default 108u/132u, compact 64u/auto, summary 96u/112u.
+- `SummarySheet({ offline? })`: complete wide sheet, bail and tabs. Offline
+  omits OPEN THE DESK. Native desk plate remains 400px (800px srcSet). The first
+  `00 SUMMARY` perforation extends across the desktop field to the bail's 36px
+  insets; its single label remains visible in the offline top-left chrome crop.
+- `DocumentFrame({ children, place, current='', wide=false, returnTo='/' })`:
+  unchanged. Omitted returnTo still means BACK TO THE DESK in this wrapper.
+- `RouteReveal()` stays direct-import only, nonessential 400ms print overlay;
+  input/reduced motion skip it and SSR text remains visible without JS.
+
+## Specimens and checks
+
+`/v4-print`: furniture, all covers in both accepted mode names for pixel
+comparison. `?covers=1`: all six at 72, 96, 240, 264, 288 fixed px.
+`?tabs=1` / `?tabs=compact`: interactive pick/hover/focus/highlight/current/active.
+`?bail=desk`: S0 without identity/return. `?bail=place`: place and return;
+CONTACT opens the slip. `?bail=offline`: WebGL-free offline summary.
+`?head=0` through `?head=4`: held-head row specimens. State fixture links to a
+real current-nav page. `?forms=1` or `?forms=<slug>` and `?states=1` still work.
+
+`node docs/redesign-v4/spikes/capture-b1.cjs` uses the existing localhost:3000
+server, repository Chromium/D3D11, DSF1, JPEG80, and closes in finally. It
+checks helper boundaries, cover-mode/shared-painter pixel identity, every
+catalogue field, tab text collisions (excluding the intentional corner-notch
+protrusion), contact bounds/both close paths/focus/internal scrolling, direct
+head rows in both directions and reduced motion, and the B4 dimension budgets.
+The empty bail crop uses x1000 at 3840px, where no document lies below it.
+Captures: `captures/stage5/b-*.jpg`.

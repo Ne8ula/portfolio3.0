@@ -1,60 +1,38 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type RefObject } from 'react'
 import { PROFILE } from '@/lib/portfolio/profile'
 import { ContactLinks } from './contact-links'
 import { FormPerf } from './sheet'
 import { Stub } from './stub'
 
-export function ContactSlip({ onClose }: { onClose: () => void }) {
+export function ContactSlip({ onClose, anchor }: { onClose: () => void; anchor?: RefObject<HTMLElement | null> }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const closing = useRef(false)
   useEffect(() => {
     const element = dialog.current
-    const sheet = document.querySelector<HTMLElement>('.print-sheet')
-    const frame = document.querySelector<HTMLElement>('.document-frame')
-    const savedScroll = window.scrollY
-    const savedOverflow = document.documentElement.style.overflow
-    let inset = false
+    const trigger = anchor?.current ?? document.querySelector<HTMLElement>('.bail [aria-haspopup="dialog"]')
     const align = () => {
       if (!element) return
-      const edge = sheet?.getBoundingClientRect().right ?? innerWidth / 2
-      const bail = document.querySelector('.bail')?.getBoundingClientRect().bottom ?? 48
-      const fits = edge + element.offsetWidth <= innerWidth - 12
-      element.dataset.dock = fits ? 'edge' : 'feed'
-      element.style.left = `${fits ? edge : Math.max(12, edge - element.offsetWidth)}px`
-      const tabs = sheet?.querySelector('.sheet-tabs')?.getBoundingClientRect()
-      const top = fits ? Math.max(bail, (tabs?.bottom ?? bail) + 16) : bail
+      const left = trigger?.getBoundingClientRect().left ?? Math.max(12, innerWidth - 332)
+      const top = trigger?.closest('.bail')?.getBoundingClientRect().bottom ?? 48
+      element.style.left = `${left}px`
       element.style.top = `${top}px`
-      element.style.maxHeight = `${innerHeight - top - 12}px`
-      if (frame && !fits) {
-        frame.style.setProperty('--contact-reserve', `${element.offsetHeight + 24}px`)
-        if (!inset) window.scrollTo(0, 0)
-        document.documentElement.style.overflow = 'hidden'
-        inset = true
-      } else {
-        frame?.style.removeProperty('--contact-reserve')
-        document.documentElement.style.overflow = savedOverflow
-        if (inset) window.scrollTo(0, savedScroll)
-        inset = false
-      }
+      // The open CONTACT cell leaves 276px to the viewport edge, not a 320px sheet.
+      element.style.width = `${Math.min(320, innerWidth - left - 12)}px`
+      element.style.maxHeight = `${Math.max(0, innerHeight - top - 12)}px`
     }
     element?.showModal()
     align()
     const observer = new ResizeObserver(align)
-    if (sheet) observer.observe(sheet)
+    if (trigger?.parentElement) observer.observe(trigger.parentElement)
     window.addEventListener('resize', align)
-    window.addEventListener('scroll', align, { passive: true })
     return () => {
       observer.disconnect()
       window.removeEventListener('resize', align)
-      window.removeEventListener('scroll', align)
-      frame?.style.removeProperty('--contact-reserve')
-      document.documentElement.style.overflow = savedOverflow
-      if (inset) window.scrollTo(0, savedScroll)
       element?.close()
     }
-  }, [])
+  }, [anchor])
   const tearOff = () => {
     if (closing.current) return
     closing.current = true

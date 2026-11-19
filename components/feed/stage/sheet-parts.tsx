@@ -24,6 +24,7 @@ export function Twin({ record }: { record: number | null }) {
     return (
       <div className={css.panel} data-feed-twin="name">
         <h1 className={`display ${css.twinName}`}>{PROFILE.name}</h1>
+        <p className={`label ${css.twinRole}`}>{PROFILE.targetRole}</p>
       </div>
     )
   }
@@ -52,7 +53,6 @@ export function Lip({ record, onOpen, cue = false }: { record: number | null; on
   if (record === null) {
     return (
       <section className={css.lip} data-feed-lip="name">
-        <p className={`label ${css.rowLabel}`}>{PROFILE.targetRole}</p>
         <p className={`lead ${css.rowLead}`}>{PROFILE.summary}</p>
       </section>
     )
@@ -83,9 +83,9 @@ export function Lip({ record, onOpen, cue = false }: { record: number | null; on
             Open the sheet
           </Stub>
         ) : (
-          // S3: the spent stub's place holds the state's cue, as a mark, not a control.
+          // S3: the spent stub's place holds the state's cue, as a mark, not a control (no `.stub`).
           // Same 14 characters of mono as the stub, so the row does not move.
-          <p className={`stub label ${css.openMark}`} data-feed-cue="">
+          <p className={`label ${css.openMark}`} data-feed-cue="">
             Scroll to read
             <svg aria-hidden="true" width="8" height="8" viewBox="0 0 8 8" fill="none" stroke="currentColor" strokeWidth="1.5">
               <path d="M4 1v6M1 4l3 3 3-3" />
@@ -121,7 +121,8 @@ export function Rest({ record }: { record: number | null }) {
       </>
     )
   }
-  return <ProjectForms project={PROJECTS[record]} />
+  // the bail's stub is the state's one return (amendment 02): no second one at the sheet's foot
+  return <ProjectForms project={PROJECTS[record]} showReturn={false} />
 }
 
 /** §A2: the highlighted sleeve's cover, pulled as a proof in the empty right field. One link. */

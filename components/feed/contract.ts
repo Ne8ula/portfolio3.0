@@ -40,6 +40,14 @@ export type Anchors = {
    * `printed` is `760u × (H + F)` rows.
    */
   rows: { H: number; F: number };
+  /**
+   * Amendment 02 §B3: the head panel's four corners on the straight fall, projected: the
+   * sheet's two cut edges at the bridge lip (tape row 0: `tl`, `tr`) and at the landing
+   * perforation (tape row H: `bl`, `br`). The stage maps its own panel layout through them to
+   * find where the printed title stands on screen (the held head's threshold T). Optional
+   * while the scene lands it.
+   */
+  head?: { tl: { x: number; y: number }; tr: { x: number; y: number }; bl: { x: number; y: number }; br: { x: number; y: number } };
 };
 
 /**
@@ -85,6 +93,13 @@ export type FeedScene = {
    * on skip).
    */
   carriage(step: number): void;
+  /**
+   * Amendment 02 §B9: place the carriage along the bridge. `t` = 0 is parked at the right
+   * end, 1 is the left end, values between are positions along the bridge. No timing of its
+   * own: the stage's stepper animates `t` during a hold and leaves it at 0 or 1 at every jump.
+   * Optional while the scene lands it; the stage falls back to `carriage(step)`.
+   */
+  carriageAt?(t: number): void;
   /**
    * `sheetWidthPx` is the DOM lip's width in CSS px (760u); the scene fits its sheet to it.
    * `sheetLeftPx` is the lip's left edge relative to the canvas; omitted, the sheet is centred.

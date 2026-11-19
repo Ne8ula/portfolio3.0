@@ -8,7 +8,7 @@ export function StatesSpecimen() {
     <div className="sheet-inset state-controls">
       <section><h2 className="label">Stub · focus</h2><Stub href="/projects" data-focus-preview="">Projects</Stub></section>
       <section><h2 className="label">Stub · disabled</h2><Stub disabled>Open the sheet</Stub></section>
-      <section className="state-tab"><h2 className="label">Tab · focus</h2><a href={`/projects/${PROJECTS[2]!.slug}`} className="sheet-tab label" data-focus-preview="">03 {PROJECTS[2]!.title}</a></section>
+      <section className="state-tab"><h2 className="label">Tab · focus</h2><div className="sheet-tabs"><a href={`/projects/${PROJECTS[2]!.slug}`} className="sheet-tab label" data-focus-preview=""><span className="tab-number">03</span><span className="tab-title">{PROJECTS[2]!.title}</span><i className="tab-hinge" aria-hidden="true" /></a></div></section>
     </div>
     <FormPerf label="02 Row · focus" />
     <div className="state-row"><ListingTable summary /></div>

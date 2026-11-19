@@ -45,12 +45,15 @@ async function feedEnd(browser, scroll) {
     const rw = Math.round((sheet.width / 760) * 24);
     // left out of the shifted comparison: the sheet's own tear lines (a 10 px dash period, they
     // do not travel with the rows) and the tabs beyond the right edge (they do not travel at all)
-    const still = (x) => x >= 4 + sheet.width || Math.abs(x - (4 + (rw * 28) / 24)) <= 2 || Math.abs(x - (4 + sheet.width - (rw * 28) / 24)) <= 2;
+    // (amendment 02 B2: the tab block begins 1.5 px inside the cut edge and its half notches bite 4 px further in)
+    const still = (x) => x >= 4 + sheet.width - 6 || Math.abs(x - (4 + (rw * 28) / 24)) <= 2 || Math.abs(x - (4 + sheet.width - (rw * 28) / 24)) <= 2;
     await page.evaluate(() => { window.__feedStepScale = 10; });
     const name = (await page.locator('nav[aria-label="Sheets"] a').nth(tab).textContent()).trim();
     await page.locator('nav[aria-label="Sheets"] a').nth(tab).click();
     await page.waitForFunction((d) => document.querySelector('[data-feed-stage]').dataset.feedStep === String(d - 1), D, { timeout: 30000, polling: 16 });
     const A = await page.screenshot({ clip, type: 'png' });
+    // amendment 02 B9: the tape rests on clean cuts only, so the last jump is as many rows as it still has to go
+    const last = D - Number(await page.evaluate(() => document.querySelector('[data-feed-stage]').dataset.feedRest));
     await page.waitForFunction(() => !document.querySelector('[data-feed-stage]').dataset.feedStep, null, { timeout: 30000, polling: 16 });
     const B0 = await page.screenshot({ clip, type: 'png' });
     const at = await page.evaluate(() => document.querySelector('[data-feed-stage]').dataset.feedPrint ?? 'over');
@@ -69,7 +72,7 @@ async function feedEnd(browser, scroll) {
     const B2 = await page.screenshot({ clip, type: 'png' });
     const [a, b0, b, b2] = [await raw(A), await raw(B0), await raw(B), await raw(B2)];
     console.log(`\n${url} -> tab ${name} (scrollY ${scroll}, D ${D} steps, row ${rw} px; B0 taken at print-in step ${at})`);
-    console.log(`   last step but one, moved one row, vs the first frame after the last step: ${diff(a, b0, rw, still)}`);
+    console.log(`   last step but one, moved ${last} row(s) (its last jump), vs the first frame after the last step: ${diff(a, b0, rw * last, still)}`);
     console.log(`   print-in: ${seen.join(', ') || 'none seen'}, then the whole sheet`);
     console.log(`   end state vs 1.2 s later: ${diff(b, b2, 0)}`);
     // the four frames, stacked

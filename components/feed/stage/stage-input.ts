@@ -42,7 +42,7 @@ export const session = {
   },
 }
 
-/** A lip under 200 px tall takes the compact tabs (§A6). The stage's CSS repeats this query for the rail offset. */
+/** A lip under 200 px tall takes the compact tabs (amendment 02 §B2); the library's CSS makes them compact under 1400 px wide by itself. */
 const COMPACT_TABS = '(max-height: 899px), (max-width: 1249px)'
 export function subscribeCompactTabs(notify: () => void): () => void {
   const query = window.matchMedia(COMPACT_TABS)

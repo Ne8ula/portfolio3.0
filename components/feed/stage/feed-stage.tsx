@@ -4,15 +4,15 @@
 // between A's scene (canvas) and B's printed sheet (DOM). SSR renders the whole flat S0
 // page; the scene mounts after a WebGL probe. No three.js import here.
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
-import type { MouseEvent } from 'react'
+import type { CSSProperties, MouseEvent } from 'react'
 
 import type { SceneEvent, SceneTarget } from '@/components/feed/contract'
-import { Bail, Sheet, SummarySheet, Tabs } from '@/components/print'
-import type { BailProps } from '@/components/print'
+import { Bail, RunHead, Sheet, SummarySheet, Tabs } from '@/components/print'
+import type { BailProps, RunHeadRows } from '@/components/print'
 import { PROJECTS } from '@/lib/projects/catalog'
 
 import css from './feed-stage.module.css'
-import { BAIL, geometry, reducedMotion, useMachine } from './machine'
+import { BAIL, GEOMETRY_EVENT, HELD_U, geometry, heldRows, reducedMotion, unit, useMachine } from './machine'
 import type { Machine, MachineHandlers } from './machine'
 import { runEntry, startFeed } from './runs'
 import { Lip, ProofPlate, Rest, Twin, plainClick, sheetNumber } from './sheet-parts'
@@ -24,7 +24,17 @@ import { navigateStage, parseStageState, stageHref, stateName, useStageState } f
 const CUE = { S0: 'PICK A RECORD', S1: 'CHOOSE A SLEEVE · 1–6' } as const
 const noSubscribe = () => () => {}
 const noop = () => {}
-const rawPick = () => Boolean((window as unknown as { __feedRawPick?: boolean }).__feedRawPick)
+/** The held head follows the scroll, and the geometry it is measured against (amendment 02 §B3). */
+function subscribeScroll(notify: () => void): () => void {
+  window.addEventListener('scroll', notify, { passive: true })
+  window.addEventListener(GEOMETRY_EVENT, notify)
+  return () => {
+    window.removeEventListener('scroll', notify)
+    window.removeEventListener(GEOMETRY_EVENT, notify)
+  }
+}
+/** OPEN THE SHEET ends here: J stands under the bail and the whole held head. */
+const openTop = () => Math.max(0, geometry.foldY - BAIL - HELD_U * unit())
 
 /** Where the visitor is: the sheet on the fall, and the crate while it is being browsed. */
 function placeLabel(record: number | null, inCrate: boolean): string {
@@ -42,6 +52,8 @@ export function FeedStage() {
   const webgl = useSyncExternalStore<boolean | null>(noSubscribe, probeWebGL, () => null)
   const lampOn = useSyncExternalStore(subscribeLamp, () => session.get('feed:lamp') !== 'off', () => true)
   const compact = useSyncExternalStore(subscribeCompactTabs, compactTabs, () => false)
+  // whole rows of the held head, from the scroll position alone: it never pops with a state
+  const held = useSyncExternalStore<RunHeadRows>(subscribeScroll, () => heldRows(state.record), () => 0)
   const name = stateName(state)
   const inCrate = name === 'S1'
 
@@ -66,8 +78,6 @@ export function FeedStage() {
   const cratePushed = useRef(false)
   const swapped = useRef(false)
   const entryShort = useRef(false)
-  /** The sleeve the scene last reported under the pointer. */
-  const pointed = useRef<number | null>(null)
 
   // -- §7 transitions ------------------------------------------------------
   const enterCrate = () => {
@@ -133,17 +143,14 @@ export function FeedStage() {
       const now = live.current
       if (event.type === 'hover') {
         setHot(event.target)
-        pointed.current = event.target === 'sleeve' && event.index !== undefined ? event.index : null
         // only the fanned crate answers the pointer sleeve by sleeve (§A2); at rest the crate is one target
-        if (pointed.current !== null && now.name === 'S1') now.hoverSleeve(pointed.current)
+        if (event.target === 'sleeve' && event.index !== undefined && now.name === 'S1') now.hoverSleeve(event.index)
       } else if (event.type === 'pick') {
         if (event.target === 'lamp') now.toggleLamp()
         else if (event.target !== 'crate' && event.target !== 'sleeve') return
         else if (now.name !== 'S1') now.enterCrate()
-        // The click plays the sleeve the pointer was last reported on: once that sleeve has lifted,
-        // the scene's pick can name the one behind it (capture-c3-road.cjs `picking` measures this
-        // with `window.__feedRawPick`, which the product never sets). A touch has no hover, so it plays what it hit.
-        else if (event.target === 'sleeve' && event.index !== undefined) now.pick((rawPick() ? null : pointed.current) ?? event.index)
+        // the scene's pick names the sleeve its hover showed (capture-c3-road.cjs `picking` checks all six)
+        else if (event.target === 'sleeve' && event.index !== undefined) now.pick(event.index)
       }
     },
   })
@@ -154,7 +161,8 @@ export function FeedStage() {
   // yet, context lost, reduced motion, or the fall scrolled out of view (§A3); then everything swaps at once.
   if (tape !== state.record) {
     setTape(state.record)
-    const seen = print === 'live' && !lost && !reducedMotion() && window.scrollY + BAIL < geometry.foldY
+    // the fall is in view when J stands clear of the bail and of the held head under it
+    const seen = print === 'live' && !lost && !reducedMotion() && geometry.foldY - window.scrollY - BAIL - held * 24 * unit() > 1
     setFeed(seen ? { from: tape, to: state.record } : null)
   }
 
@@ -211,7 +219,7 @@ export function FeedStage() {
   // -- open and back (§A4): the sheet is the road, opening is a scripted scroll ---------
   const wasOpen = useRef(false)
   useEffect(() => {
-    const top = Math.max(0, geometry.foldY - BAIL)
+    const top = openTop()
     if (state.open === wasOpen.current) {
       if (state.open) window.scrollTo(0, top) // a sheet swapped in place starts at its top
       return
@@ -303,6 +311,7 @@ export function FeedStage() {
       data-feed-entered={entered ? '' : undefined}
       data-feed-lamp={lampOn ? 'on' : 'off'}
       data-hot={hot ?? undefined}
+      style={{ '--run-head-height': `calc(${held * 24} * var(--u))` } as CSSProperties}
     >
       <a className={css.skip} href="#sheet">
         Skip to the sheet
@@ -375,6 +384,9 @@ export function FeedStage() {
           </div>
         </Sheet>
       </main>
+      {/* The held head (§B3): fixed under the bail, outside every feeding surface. After `main` in the
+          tree, so the scene's canvas stays the stage's first canvas. S0 has no record and no held head. */}
+      {state.record !== null && <RunHead project={PROJECTS[state.record]} rows={held} />}
     </div>
   )
 }

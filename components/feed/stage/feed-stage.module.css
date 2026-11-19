@@ -164,10 +164,18 @@
 }
 .twinName {
   left: calc(44 * var(--u));
-  top: 50%;
-  transform: translateY(-50%);
-  /* 139.15 is the measured fit of PROFILE.name to 600u; the stage re-fits after fonts load */
-  font-size: calc(var(--name-k, 139.15) * var(--u));
+  /* name + 16u + role, centred as one group (amendment 02 §B8). The fallbacks are the measured
+     values of tape.ts nameLayout(); the stage sets them again after the fonts load */
+  top: calc(var(--name-y, 95.09) * var(--u));
+  font-size: calc(var(--name-k, 138.15) * var(--u));
+}
+.twinRole {
+  position: absolute;
+  left: calc(44 * var(--u));
+  top: calc(var(--role-y, 213) * var(--u));
+  font-size: calc(20 * var(--u));
+  line-height: 1;
+  white-space: nowrap;
 }
 .twinCover {
   position: absolute;
@@ -199,17 +207,7 @@
   margin-left: var(--sheet-x);
   margin-right: auto;
 }
-/* tabs on the lip's right cut edge, first tab at J + 8u (§A6): the library's rail offset */
-.root .sheet {
-  --sheet-tabs-offset: calc(8 * var(--u));
-}
-/* a lip under 200 px tall takes the library's compact tabs (stage-input.ts COMPACT_TABS, the
-   same query); whole pixels, so seven tabs end 10 px above a 720 px viewport's bottom */
-@media (max-height: 899px), (max-width: 1249px) {
-  .root .sheet {
-    --sheet-tabs-offset: round(down, calc(8 * var(--u)), 1px);
-  }
-}
+/* tabs: the library's rail on the lip's right cut edge, first tab at J + 8u (its default offset) */
 
 /* J clips the column: during a feed its upper rows are still on the 3D side of the join */
 .clip {
@@ -244,6 +242,10 @@
   align-self: start;
   line-height: var(--rw);
 }
+/* the name sheet: the role is on the head panel, so the summary starts at L0 (amendment 02 §B8) */
+.lip[data-feed-lip='name'] .rowLead {
+  grid-row: 1 / span 7;
+}
 .rowTagline {
   grid-row: 3 / span 2;
 }
@@ -254,13 +256,19 @@
   gap: calc(28 * var(--u));
   min-width: 0;
 }
-/* S3's cue in the spent stub's place: a jade block with ink text, not a control */
-.root .openMark,
-.root .openMark:hover {
-  margin: 0;
+/* S3's cue in the spent stub's place. A mark, not a control: the system's mark is the bail's
+   place block, a jade block with ink text, no outline and no notches, so stubs stay the things
+   that can be pressed. As wide and as tall as the stub it replaces: the row does not move. */
+.openMark {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  height: 32px;
+  padding: 0 15.5px 0 15px;
   background: var(--jade);
   color: var(--ink);
-  cursor: inherit;
+  font-size: 12px;
+  white-space: nowrap;
 }
 .rowLink {
   line-height: 1;
@@ -456,10 +464,6 @@
   line-height: 1;
 }
 .proofTitle {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
   font-size: calc(40 * var(--u));
 }
 @media (max-width: 900px) {

@@ -43,6 +43,7 @@ in float vK;
 const vec3 C_INK = ${glsl(HEX.ink)};
 const vec3 C_JADE = ${glsl(HEX.jade)};
 const vec3 C_BED = ${glsl(HEX.bed)};
+const vec3 C_SHEET = ${glsl(HEX.sheet)};
 const vec3 C_RULE = ${glsl(HEX.rule)};
 const vec3 C_ROW = ${glsl(HEX.row)};
 ${head}
@@ -89,15 +90,15 @@ export const SHEET_BODY = /* glsl */ `
   // the fan on the floor is a sliver of tape swept round a corner: nothing prints across it (it would smear)
   bool fan = vK > uT.x && vK < uX.z;
   if (uT.w > 0.5 && vK > 0.0 && vK < uT.y && !fan) col = printed;
-  // The floor run lies in another plane: one flat tint from the landing perforation to where the paper rolls
-  // up. Over the roll the tint thins out in single device rows along the paper's rulings (3 of 4, every other,
-  // 1 of 4) and is gone where the sheet faces the lens: the change of plane is a form, not a cut.
-  if (vK > uT.x && vK < uX.w) {
-    float third = vK < uT.z ? -1.0 : floor(clamp((vK - uT.z) / (uX.w - uT.z), 0.0, 0.999) * 3.0);
-    float line = floor(gl_FragCoord.y / ssf);
-    bool on = third < 0.0 || (third < 1.0 ? mod(line, 4.0) > 0.5 : third < 2.0 ? mod(line, 2.0) < 0.5 : mod(line, 4.0) < 0.5);
-    if (on) col = min(col, C_ROW);
-  }
+  // The floor run lies in another plane: one flat tint from the landing perforation to the fold where the paper
+  // rolls up, and bare paper from the fold to J. The fold is drawn (round 2): a 1 px rule across the sheet
+  // between the tear perforations. Tint end and rule are decided per device pixel, at its centre, so no row of
+  // the paper is ever partly covered (the old thinning tint read as fine ruling above the join).
+  vec2 dc = (floor(gl_FragCoord.xy / ssf) + 0.5) * ssf - gl_FragCoord.xy;
+  float kc = vK + dFdx(vK) * dc.x + dFdy(vK) * dc.y;
+  if (vK > uT.x && kc < uT.z) col = min(col, C_ROW);
+  float fold = (kc - uT.z) / max(length(vec2(dFdx(vK), dFdy(vK))) * ssf * uP.w, 1e-6); // CSS px from the fold, on screen
+  if (abs(fold) < 0.5 && inPx > uH.w) col = C_RULE;
   // tear perforation: 1 px centred 28u in, 6 on / 4 off counted down from J
   float dash = mod(-along, 10.0) < 6.0 ? 1.0 : 0.0;
   col = mix(col, C_RULE, clamp(1.0 - abs(inPx - uH.w), 0.0, 1.0) * dash);
@@ -121,9 +122,14 @@ uniform sampler2D tMap;`
 /**
  * Sleeve front: the cover painter's poster texture, bytes as painted. uP.x = 1 when the record is out:
  * the cover stays and a die-cut window opens on the empty sleeve (uP.y its radius, uP.z the ring's width, in uv).
+ * uP.w = 1 on the highlighted sleeve (amendment 02 §B5): its spine band, the cover's top 0.14, prints jade
+ * where it is paper and ink where it is printed (the type, the rule, and the disc, which would be lost on jade).
+ * uP.w = -1 on a sleeve shut in the row: the top tenth of its cover, all of it that could show, stays bare paper.
  */
 export const COVER_BODY = /* glsl */ `
   col = texture(tMap, vUv).rgb;
+  if (uP.w > 0.5 && vUv.y > 0.86) col = mix(C_INK, C_JADE, clamp((col.r - C_INK.r) / (C_SHEET.r - C_INK.r), 0.0, 1.0));
+  if (uP.w < -0.5 && vUv.y > 0.9) col = C_SHEET;
   float hole = length(vUv - 0.5);
   if (uP.x > 0.5 && hole < uP.y + uP.z) col = hole < uP.y ? C_RULE : C_INK;
 `

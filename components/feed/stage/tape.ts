@@ -6,6 +6,10 @@ import { PROFILE } from '@/lib/portfolio/profile'
 import { PROJECTS } from '@/lib/projects/catalog'
 
 export type Rows = { H: number; F: number }
+/** The rows a glyph covers, in u from the top of what was painted: [top, bottom]. A block that must arrive whole is one box. */
+export type Ink = [top: number, bottom: number]
+/** A stack and its clean row boundaries (amendment 02 §B9), as row indexes from the stack's top. */
+export type Stack = { canvas: HTMLCanvasElement; clean: number[] }
 
 export const ROW_U = 24
 export const SHEET_U = 760
@@ -17,7 +21,7 @@ export const DEFAULT_ROWS: Rows = { H: 14, F: 4 }
 export const feedLength = (rows: Rows) => rows.H + rows.F + LIP_ROWS + 1
 
 // §A1 panel layout, in u inside the 760 x 336 box. The twin's CSS uses the same numbers.
-export const PANEL = { inset: 44, nameWidth: 600, coverY: 36, cover: 264, columnX: 332, columnWidth: 384, numberSize: 20, titleY: 76, titleMax: 120, lineHeight: 0.86 }
+export const PANEL = { inset: 44, nameWidth: 600, roleSize: 20, roleGap: 16, coverY: 36, cover: 264, columnX: 332, columnWidth: 384, numberSize: 20, titleY: 76, titleMax: 120, lineHeight: 0.86 }
 
 const SHEET = '#FAF8F0'
 const INK = '#13251E'
@@ -28,6 +32,14 @@ function setDisplay(ctx: CanvasRenderingContext2D, size: number) {
   ctx.font = `900 ${size}px ${family('--font-sans')}`
   ctx.fontStretch = 'extra-condensed' // 62.5%: the twin sets the same font-stretch
   ctx.letterSpacing = `${-0.01 * size}px`
+  ctx.textBaseline = 'alphabetic'
+}
+
+/** The label face (`.label`): Plex Mono 500, tracking 0.08em; the caller sets caps. */
+function setMono(ctx: CanvasRenderingContext2D, size: number) {
+  ctx.font = `500 ${size}px ${family('--font-mono')}`
+  ctx.fontStretch = 'normal'
+  ctx.letterSpacing = `${0.08 * size}px`
   ctx.textBaseline = 'alphabetic'
 }
 
@@ -47,6 +59,25 @@ function displayWidth(text: string): number {
 /** Font size in u at which `PROFILE.name` sets 600u wide. */
 export const fitName = () => (PANEL.nameWidth / displayWidth(PROFILE.name)) * 100
 
+/**
+ * Amendment 02 §B8: the name and the role under it are one group, centred in the panel: the
+ * role's cap top stands `roleGap` under the name's baseline. Baselines for the painter and
+ * line-box tops for the twin's CSS (`--name-y`, `--role-y`), in u from the panel's top.
+ */
+export function nameLayout(height = DEFAULT_ROWS.H * ROW_U) {
+  const size = fitName()
+  ruler ??= document.createElement('canvas').getContext('2d')!
+  setDisplay(ruler, size)
+  const name = ruler.measureText('H')
+  setMono(ruler, PANEL.roleSize)
+  const role = ruler.measureText('H')
+  const nameBase = (height - (name.actualBoundingBoxAscent + PANEL.roleGap + role.actualBoundingBoxAscent)) / 2 + name.actualBoundingBoxAscent
+  const roleBase = nameBase + PANEL.roleGap + role.actualBoundingBoxAscent
+  // the inverse of `baseline`: where a CSS line box of this face starts for that baseline
+  const top = (base: number, m: TextMetrics, line: number) => base - (line - (m.fontBoundingBoxAscent + m.fontBoundingBoxDescent)) / 2 - m.fontBoundingBoxAscent
+  return { size, nameBase, roleBase, nameCap: name.actualBoundingBoxAscent, nameTop: top(nameBase, name, size * PANEL.lineHeight), roleTop: top(roleBase, role, PANEL.roleSize) }
+}
+
 /** At most two lines, broken at the space nearest the middle. Pure: the twin renders it on the server. */
 export function titleLines(title: string): string[] {
   let best = -1
@@ -62,15 +93,41 @@ export function fitTitle(title: string): number {
   return Math.min(PANEL.titleMax, (PANEL.columnWidth / widest) * 100)
 }
 
-/** One head panel; the context's origin is the panel's top left, in u. */
-function paintHead(ctx: CanvasRenderingContext2D, record: number | null, rows: Rows) {
+const titleInks = new Map<number, { x0: number; x1: number; top: number; bottom: number }[]>()
+/** Each printed title line's ink box (cap top to baseline) in u from the panel's top left, as `paintHead` sets it. */
+export function titleInk(record: number) {
+  let lines = titleInks.get(record)
+  if (!lines) {
+    const title = PROJECTS[record].title
+    const size = fitTitle(title)
+    ruler ??= document.createElement('canvas').getContext('2d')!
+    setDisplay(ruler, size)
+    const cap = ruler.measureText('H').actualBoundingBoxAscent
+    const line = size * PANEL.lineHeight
+    lines = titleLines(title).map((text, i) => {
+      const bottom = baseline(ruler!, PANEL.titleY + i * line, line)
+      return { x0: PANEL.columnX, x1: PANEL.columnX + ruler!.measureText(text.toUpperCase()).width, top: bottom - cap, bottom }
+    })
+    titleInks.set(record, lines)
+  }
+  return lines
+}
+
+const inkOf = (m: TextMetrics, base: number): Ink => [base - m.actualBoundingBoxAscent, base + m.actualBoundingBoxDescent]
+
+/** One head panel; the context's origin is the panel's top left, in u. Returns its glyphs' line boxes. */
+function paintHead(ctx: CanvasRenderingContext2D, record: number | null, rows: Rows): Ink[] {
+  const ink: Ink[] = []
   const height = rows.H * ROW_U
   ctx.fillStyle = INK
   if (record === null) {
-    const size = fitName()
-    setDisplay(ctx, size)
-    const line = size * PANEL.lineHeight
-    ctx.fillText(PROFILE.name.toUpperCase(), PANEL.inset, baseline(ctx, (height - line) / 2, line))
+    const layout = nameLayout(height)
+    setDisplay(ctx, layout.size)
+    ctx.fillText(PROFILE.name.toUpperCase(), PANEL.inset, layout.nameBase)
+    setMono(ctx, PANEL.roleSize)
+    ctx.fillText(PROFILE.targetRole.toUpperCase(), PANEL.inset, layout.roleBase)
+    // one box: the name and its role arrive in one jump
+    ink.push([layout.nameBase - layout.nameCap, layout.roleBase])
   } else {
     const project = PROJECTS[record]
     const cover = coverCanvas(project.slug)
@@ -90,19 +147,23 @@ function paintHead(ctx: CanvasRenderingContext2D, record: number | null, rows: R
     ctx.stroke()
 
     ctx.fillStyle = INK
-    ctx.font = `500 ${PANEL.numberSize}px ${family('--font-mono')}`
-    ctx.fontStretch = 'normal'
-    ctx.letterSpacing = `${0.08 * PANEL.numberSize}px`
-    ctx.fillText(`${String(record + 1).padStart(2, '0')} / 06`, PANEL.columnX, baseline(ctx, PANEL.coverY, PANEL.numberSize))
+    setMono(ctx, PANEL.numberSize)
+    const number = `${String(record + 1).padStart(2, '0')} / 06`
+    const numberBase = baseline(ctx, PANEL.coverY, PANEL.numberSize)
+    ctx.fillText(number, PANEL.columnX, numberBase)
+    ink.push(inkOf(ctx.measureText(number), numberBase))
     const size = fitTitle(project.title)
     setDisplay(ctx, size)
     titleLines(project.title).forEach((text, i) => {
       const line = size * PANEL.lineHeight
-      ctx.fillText(text.toUpperCase(), PANEL.columnX, baseline(ctx, PANEL.titleY + i * line, line))
+      const base = baseline(ctx, PANEL.titleY + i * line, line)
+      ctx.fillText(text.toUpperCase(), PANEL.columnX, base)
+      ink.push(inkOf(ctx.measureText(text.toUpperCase()), base))
     })
   }
   // No perforation is painted under the head: the scene draws the landing perforation where
   // the paper bends, and like the sprocket holes it does not travel (only print moves, §A0).
+  return ink
 }
 
 type PaintCover = (ctx: CanvasRenderingContext2D, slug: string, px: number, mode: 'screen' | 'poster') => void
@@ -138,12 +199,16 @@ function sheetCanvas(rowCount: number): { canvas: HTMLCanvasElement; ctx: Canvas
   return { canvas, ctx }
 }
 
-function headAt(ctx: CanvasRenderingContext2D, row: number, record: number | null, rows: Rows) {
+function headAt(ctx: CanvasRenderingContext2D, row: number, record: number | null, rows: Rows): Ink[] {
   ctx.save()
   ctx.translate(0, row * ROW_U)
-  paintHead(ctx, record, rows)
+  const ink = paintHead(ctx, record, rows)
   ctx.restore()
+  return ink.map(([top, bottom]) => [top + row * ROW_U, bottom + row * ROW_U])
 }
+
+/** A glyph whose top is nearer than this under a cut reads as touching it, in u. */
+const CLEAR_U = 2
 
 /** The canvas handed to the scene as `options.printed`: 760u x (H + F) rows. */
 export function createPrinted(rows: Rows): HTMLCanvasElement {
@@ -155,21 +220,33 @@ export function createPrinted(rows: Rows): HTMLCanvasElement {
  * `paintLip` in a context whose origin is the lip's top left, in u) above what is on the
  * sheet now (`from`). `to === undefined` leaves the arriving head blank; `from === undefined`
  * leaves the present sheet blank (the entry: the name feeds onto blank paper).
+ *
+ * With the stack come its clean row boundaries (amendment 02 §B9), from the painters' own
+ * line boxes: a boundary is clean when the arriving tape has no glyph across it and none
+ * starting within `CLEAR_U` under it, so the paper cut there at the bridge lip shows whole
+ * type only. Cover artwork, keylines and rules may be cut. Row 0 and row `steps` always are.
  */
-export function buildStack(rows: Rows, steps: number, to: number | null | undefined, from: number | null | undefined, paintLip?: (ctx: CanvasRenderingContext2D) => void): HTMLCanvasElement {
+export function buildStack(rows: Rows, steps: number, to: number | null | undefined, from: number | null | undefined, paintLip?: (ctx: CanvasRenderingContext2D) => Ink[]): Stack {
   const { canvas, ctx } = sheetCanvas(steps + rows.H + rows.F)
-  if (to !== undefined) headAt(ctx, 0, to, rows)
+  const ink = to !== undefined ? headAt(ctx, 0, to, rows) : []
   if (paintLip) {
+    const [top, limit] = [(rows.H + rows.F) * ROW_U, LIP_ROWS * ROW_U]
     ctx.save()
-    ctx.translate(0, (rows.H + rows.F) * ROW_U)
+    ctx.translate(0, top)
     ctx.beginPath()
-    ctx.rect(0, 0, SHEET_U, LIP_ROWS * ROW_U)
+    ctx.rect(0, 0, SHEET_U, limit)
     ctx.clip()
-    paintLip(ctx)
+    // what the clip cut off is not on the tape
+    for (const [a, b] of paintLip(ctx)) if (a < limit) ink.push([top + a, top + Math.min(b, limit)])
     ctx.restore()
   }
   if (from !== undefined) headAt(ctx, steps, from, rows)
-  return canvas
+  const clean: number[] = []
+  for (let row = 0; row <= steps; row++) {
+    const y = row * ROW_U
+    if (row === 0 || row === steps || !ink.some(([a, b]) => a < y + CLEAR_U && b > y + 0.5)) clean.push(row)
+  }
+  return { canvas, clean }
 }
 
 /** Copy the `H + F` rows of `stack` that start at `row` into `printed` (a plain blit, no scaling). */
@@ -181,5 +258,5 @@ export function blit(printed: HTMLCanvasElement, stack: HTMLCanvasElement, row: 
 
 /** Paint the rest state of one record's tape (its head and blank floor) into `printed`. */
 export function paintRest(printed: HTMLCanvasElement, rows: Rows, record: number | null | undefined) {
-  blit(printed, buildStack(rows, 0, record, undefined), 0)
+  blit(printed, buildStack(rows, 0, record, undefined).canvas, 0)
 }

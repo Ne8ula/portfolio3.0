@@ -16,7 +16,7 @@ export function Tabs({ current = null, onPick, hrefFor, onHover, highlighted = n
   return <nav className={`sheet-tabs${compact ? ' sheet-tabs-compact' : ''}`} aria-label="Sheets">
     {entries.map((entry, index) => {
       const isCurrent = entry.slug === selected
-      const content = <><span>{String(index).padStart(2, '0')}</span> {entry.title}</>
+      const content = <><span className="tab-number">{String(index).padStart(2, '0')}</span><span className="tab-title">{entry.title}</span><i className="tab-hinge" aria-hidden="true" /></>
       const record = index === 0 ? null : index - 1
       return <a key={entry.slug ?? 'desk'}
         href={hrefFor ? hrefFor(record) : entry.slug ? `/projects/${entry.slug}` : '/'}

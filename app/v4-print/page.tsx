@@ -1,11 +1,24 @@
 import { PROJECTS } from '@/lib/projects/catalog'
-import { Bail, Sheet, Tabs, FormPerf, Stub, Keyline, CoverPlate, ProjectForms } from '@/components/print'
+import { Bail, Sheet, Tabs, FormPerf, Stub, Keyline, CoverPlate, ProjectForms, RunHead, SummarySheet, type RunHeadRows } from '@/components/print'
 import { TabsSpecimen } from './tabs-specimen'
 import { StatesSpecimen } from './states-specimen'
 import './specimen.css'
 
-export default async function PrintSpecimen({ searchParams }: { searchParams: Promise<{ covers?: string; tabs?: string; states?: string; forms?: string }> }) {
-  const { covers, tabs, states, forms } = await searchParams
+export default async function PrintSpecimen({ searchParams }: { searchParams: Promise<{ covers?: string; tabs?: string; states?: string; forms?: string; bail?: string; head?: string }> }) {
+  const { covers, tabs, states, forms, bail, head } = await searchParams
+  if (bail === 'offline') return <SummarySheet offline />
+  if (bail || head !== undefined) return <>
+    <Bail place={bail === 'desk' ? 'Sheet 00 — Desk' : 'Sheet 03 / 06 — Tencent Games'} desk={bail === 'desk'} returnTo={bail === 'desk' ? undefined : '/v4-print'} />
+    {head !== undefined && <RunHead project={PROJECTS[2]!} rows={Math.max(0, Math.min(4, Number(head) || 0)) as RunHeadRows} />}
+    <main className="specimen-main"><Sheet className="bail-specimen-sheet">
+      <header className="sheet-inset specimen-title"><h1 className="display">Ticket strip</h1><p className="label">Contact opens from the nav cell</p></header>
+      <FormPerf label="01 Bail states" />
+      <div className="sheet-inset specimen-stubs">
+        <Stub href="?bail=desk">S0 · no identity</Stub><Stub href="?bail=place">Place · return</Stub><Stub href="/projects">Nav · current</Stub><Stub href="?bail=offline">Offline summary</Stub>
+        {[0, 1, 2, 3, 4].map(rows => <Stub key={rows} href={`?head=${rows}`}>Held head · {rows} rows</Stub>)}
+      </div><FormPerf label="End of sheet" />
+    </Sheet></main>
+  </>
   if (forms) return <>
     <Bail place="Print system — forms only" returnTo="/v4-print" />
     <main className="forms-specimen">
@@ -25,8 +38,8 @@ export default async function PrintSpecimen({ searchParams }: { searchParams: Pr
     <Bail place="Six sheets — cover plates" returnTo="/v4-print" />
     <main className="cover-gallery">
       <h1 className="display">Six sheets</h1>
-      {[240, 108, 96, 64].map(size => <section key={size}>
-        <h2 className="label">Screen · {size} px</h2>
+      {[72, 96, 240, 264, 288].map(size => <section key={size}>
+        <h2 className="label">Poster · {size} px</h2>
         <div className="six-covers">{PROJECTS.map(project => <CoverPlate key={project.slug} slug={project.slug} size={size} fixed />)}</div>
       </section>)}
     </main>
@@ -54,7 +67,7 @@ export default async function PrintSpecimen({ searchParams }: { searchParams: Pr
       </Sheet>
       {(['screen', 'poster'] as const).map(mode => <section key={mode} className="specimen-covers">
         <h2 className="display">{mode}</h2>
-        {[315, 240, 108, 64].map(size => <div key={size} className="specimen-cover-group">
+        {[72, 96, 240, 264, 288].map(size => <div key={size} className="specimen-cover-group">
           <p className="label">{size} px</p>
           <div className={`specimen-cover-row size-${size}`}>{PROJECTS.map(project => <CoverPlate key={project.slug} slug={project.slug} size={size} fixed mode={mode} />)}</div>
         </div>)}

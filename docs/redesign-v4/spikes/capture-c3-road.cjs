@@ -78,64 +78,61 @@ async function keyboard(browser) {
   await ctx.close();
 }
 
-// Does the scene's pick name the sleeve its hover showed? `window.__feedRawPick` takes the
-// stage's correction out of the way for this test only (the stage otherwise plays the sleeve
-// last hovered), so the index in the scene's pick event is what plays. The tab highlight is sticky in S1, so a
-// hover only counts when the highlight CHANGES to that sleeve on arrival: before each approach
-// the keyboard puts the highlight (and the lift) on a different sleeve. Then the pointer rests
-// until the hovered sleeve has lifted and clicks without moving.
+// Does the scene's pick name the sleeve its hover showed? The stage plays the index in the scene's
+// pick event as it is (its round-1 correction is removed). The tab highlight is sticky in S1, so
+// before each approach the keyboard puts the highlight (and the slide) on a different sleeve.
+// Then the pointer rests until the hovered sleeve has slid and clicks without moving.
 async function picking(browser) {
   const { ctx, page } = await open(browser, 1920, 1080);
   await settle(page, '/?view=crate');
-  await page.evaluate(() => { window.__feedRawPick = true; });
   const crate = (await state(page)).anchors.objects.crate;
   const highlighted = () => page.evaluate(() => { const t = document.querySelector('nav[aria-label="Sheets"] .is-highlighted'); return t && t.textContent.trim(); });
   const away = () => page.mouse.move(crate.x - 400, crate.y + 300);
-  // sweep: every point at which the highlight changed to a sleeve as the pointer arrived
+  // sweep the fanned stair (amendment 02 §B5): at every point where the scene reports a sleeve under
+  // the pointer (data-hot), the highlighted tab is that sleeve
   const points = {};
-  let last = await highlighted();
-  for (let dy = -170; dy <= 60; dy += 10) {
-    for (let dx = -150; dx <= 150; dx += 10) {
-      await away();
+  const under = () => page.evaluate(() => { const t = document.querySelector('nav[aria-label="Sheets"] .is-highlighted'); return document.querySelector('[data-feed-stage]').dataset.hot === 'sleeve' && t ? t.textContent.trim() : null; });
+  for (let dy = -300; dy <= 10; dy += 10) {
+    for (let dx = -30; dx <= 300; dx += 10) {
       await page.mouse.move(crate.x + dx, crate.y + dy);
-      await page.waitForTimeout(25);
-      const now = await highlighted();
-      if (now && now !== last) (points[now] = points[now] || []).push({ x: crate.x + dx, y: crate.y + dy });
-      last = now;
+      await page.waitForTimeout(20);
+      const now = await under();
+      if (now) (points[now] = points[now] || []).push({ x: crate.x + dx, y: crate.y + dy });
     }
   }
   const names = Object.keys(points).sort();
-  log(`\nHOVER / PICK AGREEMENT IN THE SCENE (fanned crate, mouse, the stage's correction switched off)\n    sleeves the scene reported under the pointer in a sweep: ${names.map((k) => `${k} (${points[k].length} points)`).join(', ') || 'none'}`);
+  log(`\nHOVER / PICK AGREEMENT IN THE SCENE (fanned crate, mouse; the stage plays the scene's pick as it is)\n    sleeves the scene reported under the pointer in a sweep: ${names.map((k) => `${k} (${points[k].length} points)`).join(', ') || 'none'}`);
   let bad = 0;
   let tested = 0;
   for (const name of names) {
-    let done = false;
-    for (const p of points[name].slice(0, 8)) {
-      // highlight and lift another sleeve first: 01, or 02 when 01 is the one under test
+    // four points across the sleeve's region (its band and its strip)
+    const list = points[name];
+    let here = 0;
+    for (const p of [1, 3, 5, 7].map((k) => list[Math.floor((k * list.length) / 8)])) {
+      // highlight and slide another sleeve first: 01, or 02 when 01 is the one under test
       await away();
       for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowUp');
       if (name.startsWith('01')) await page.keyboard.press('ArrowDown');
       await page.waitForTimeout(300);
       const from = await highlighted();
       await page.mouse.move(p.x, p.y, { steps: 4 });
-      await page.waitForTimeout(450); // the lift has finished; the pointer has not moved since
+      await page.waitForTimeout(450); // the slide has finished; the pointer has not moved since
       const hovered = await highlighted();
-      if (hovered !== name) continue; // from this lift the point belongs to another sleeve: try the next
+      if (hovered !== name) continue; // approached from here the point belongs to another sleeve
       await page.mouse.click(p.x, p.y);
       await page.waitForTimeout(1900);
       const s = await state(page);
       const ok = s.state === 'S2' && s.tab === hovered;
       if (!ok) bad++;
-      tested++;
-      log(`    at (${p.x.toFixed(0)}, ${p.y.toFixed(0)}), arriving with "${from}" lifted: hover showed "${hovered}", the click played "${s.state === 'S2' ? s.tab : `nothing (state ${s.state})`}" ${ok ? 'AGREE' : 'DISAGREE'}`);
+      here++;
+      log(`    at (${p.x.toFixed(0)}, ${p.y.toFixed(0)}), arriving with "${from}" highlighted: hover showed "${hovered}", the click played "${s.state === 'S2' ? s.tab : `nothing (state ${s.state})`}" ${ok ? 'AGREE' : 'DISAGREE'}`);
       await page.keyboard.press('Escape');
       await page.waitForTimeout(600);
-      done = true;
-      break;
     }
-    if (!done) log(`    ${name}: no point reported it again on a second approach (not tested)`);
+    if (here) tested++;
+    else log(`    ${name}: no point reported it again on a second approach (not tested)`);
   }
-  log(`    result: ${tested} sleeves tested, ${bad ? `${bad} DISAGREEMENT(S)` : 'hover and pick agree on each'}`);
+  log(`    result: ${tested} of 6 sleeves tested, ${bad ? `${bad} DISAGREEMENT(S)` : 'hover and pick agree on each'}`);
   await ctx.close();
   return { tested, bad };
 }
@@ -177,14 +174,15 @@ async function picking(browser) {
     const want = await page.evaluate((i) => document.querySelectorAll('nav[aria-label="Sheets"] a')[i + 1].textContent.trim(), TARGET);
     let hit = null;
     const hits = {};
-    for (let dy = -150; dy <= 60 && !hit; dy += 10) {
-      for (let dx = -140; dx <= 140 && !hit; dx += 10) {
+    // the fanned stair stands above and to the right of the crate's anchor (amendment 02 §B5)
+    for (let dy = -300; dy <= 10 && !hit; dy += 10) {
+      for (let dx = -30; dx <= 300 && !hit; dx += 10) {
         await page.mouse.move(crate.x + dx, crate.y + dy);
         await page.waitForTimeout(30);
-        const now = await page.evaluate(() => { const t = document.querySelector('nav[aria-label="Sheets"] .is-highlighted'); return t && t.textContent.trim(); });
+        // a sleeve counts only while the scene reports one under the pointer (the highlight itself is sticky)
+        const now = await page.evaluate(() => { const t = document.querySelector('nav[aria-label="Sheets"] .is-highlighted'); return document.querySelector('[data-feed-stage]').dataset.hot === 'sleeve' && t ? t.textContent.trim() : null; });
         if (now) hits[now] = (hits[now] || 0) + 1;
-        // entering S1 highlights 01, so 03 can only come from the scene answering the pointer
-        if (now === want) hit = { x: crate.x + dx, y: crate.y + dy };
+        if (now === want) hit = { x: crate.x + dx + 10, y: crate.y + dy + 5 };
       }
     }
     log(`sweep over the crate: sleeves the scene reported under the pointer: ${JSON.stringify(hits)}`);
@@ -228,7 +226,7 @@ async function picking(browser) {
     const mid = await page.evaluate(() => Math.round(scrollY));
     const midFrame = await frame('open-mid');
     s = await step('INPUT 3: mouse click on OPEN THE SHEET', async () => {}, 800, 'open-end');
-    log(`    mid-scroll frame ${midFrame}: scrollY ${mid}; J - bail = ${Math.round(s.anchors.foldY - 48)} (the scroll's target)`);
+    log(`    mid-scroll frame ${midFrame}: scrollY ${mid}; J - bail - 96u = ${Math.round(s.anchors.foldY - 48 - 96)} (the scroll's target: J under the bail and the held head)`);
 
     // 5. back to the desk
     const backBox = await page.locator('.bail-left > .stub').boundingBox();

@@ -76,7 +76,8 @@ export function steppedScroll(top: number, reducedMotion: boolean) {
   }
   const run = runSteps(
     24,
-    25,
+    // the captures slow the scroll like the feed, with `window.__feedStepScale`; the product never sets it
+    25 * ((window as unknown as { __feedStepScale?: number }).__feedStepScale || 1),
     (step) => window.scrollTo(0, Math.round(from + ((top - from) * step) / 24)),
     () => {
       removeScrollSkip?.()

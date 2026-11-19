@@ -29,7 +29,7 @@ export function ProjectSheet({ project, mode }: { project: Project; mode: 'lip' 
   </article>
 }
 
-export function ProjectForms({ project }: { project: Project }) {
+export function ProjectForms({ project, showReturn = true }: { project: Project; showReturn?: boolean }) {
   const index = PROJECTS.findIndex(item => item.slug === project.slug)
   const previous = PROJECTS[(index + PROJECTS.length - 1) % PROJECTS.length]!
   const next = PROJECTS[(index + 1) % PROJECTS.length]!
@@ -54,7 +54,7 @@ export function ProjectForms({ project }: { project: Project }) {
         <Stub href={`/projects/${previous.slug}`} icon="back">Prev · {previous.title}</Stub>
         <Stub href={`/projects/${next.slug}`}>Next · {next.title}</Stub>
       </nav>
-      <Stub href={`/?record=${project.slug}`} icon="back">Back to the desk</Stub>
+      {showReturn && <Stub href={`/?record=${project.slug}`} icon="back">Back to the desk</Stub>}
     </footer>
     <FormPerf label="End of sheet" />
   </div>

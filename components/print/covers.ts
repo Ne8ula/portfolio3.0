@@ -26,7 +26,7 @@ function fontFamily(variable: string) {
   return getComputedStyle(document.documentElement).getPropertyValue(variable).trim() || 'sans-serif'
 }
 
-function printedArtwork(slug: string, px: number, mode: CoverMode) {
+function printedArtwork(slug: string, px: number) {
   const image = images.get(slug)
   if (!image) return null
   const canvas = document.createElement('canvas')
@@ -42,19 +42,26 @@ function printedArtwork(slug: string, px: number, mode: CoverMode) {
   ctx.drawImage(image, sx, sy, sw, sh, fx * px + (fw * px - sw * scale) * (horror ? .22 : .5), fy * px + (fh * px - sh * scale) / 2, sw * scale, sh * scale)
   const data = ctx.getImageData(0, 0, px, px)
   const rgb = (hex: string) => [1, 3, 5].map(start => Number.parseInt(hex.slice(start, start + 2), 16))
-  const paper = rgb(C.sheet), ink = rgb(C.ink), shade = rgb(C.shade)
-  const period = Math.max(4, Math.round(4 * window.devicePixelRatio))
-  for (let y = 0; y < px; y++) for (let x = 0; x < px; x++) {
-    const i = (y * px + x) * 4
+  const colors = [rgb(C.sheet), rgb(C.shade), rgb(C.ink)]
+  const levels = new Uint8Array(px * px)
+  for (let p = 0; p < levels.length; p++) {
+    const i = p * 4
     const luminance = (data.data[i]! * .2126 + data.data[i + 1]! * .7152 + data.data[i + 2]! * .0722) / 255
-    const tone = luminance > (horror ? .2 : .66) ? 1 : luminance > (horror ? .07 : .33) ? 2 : 3
-    // Small DOM plates need masses, not a resampled screen; only large mid-tones carry lines.
-    const screenMid = mode === 'screen' && px >= 240 * window.devicePixelRatio && tone === 2
-    const color = screenMid ? (y % period < period / 4 ? ink : paper) : [paper, shade, ink][tone - 1]!
-    data.data[i] = color[0]!
-    data.data[i + 1] = color[1]!
-    data.data[i + 2] = color[2]!
-    data.data[i + 3] = 255
+    levels[p] = luminance > (horror ? .2 : .66) ? 0 : luminance > (horror ? .07 : .33) ? 1 : 2
+  }
+  for (let y = 0; y < px; y++) for (let x = 0; x < px; x++) {
+    const p = y * px + x
+    let level = levels[p]!
+    if (px < 128) {
+      const counts = [0, 0, 0]
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const nx = x + dx, ny = y + dy
+        if (nx >= 0 && nx < px && ny >= 0 && ny < px) counts[levels[ny * px + nx]!]!++
+      }
+      for (let candidate = 0; candidate < 3; candidate++) if (counts[candidate]! > counts[level]!) level = candidate
+    }
+    const color = colors[level]!
+    data.data.set([...color, 255], p * 4)
   }
   ctx.putImageData(data, 0, 0)
   return canvas
@@ -72,7 +79,8 @@ export function paintCover(ctx: CanvasRenderingContext2D, slug: string, px: numb
   const dark = [1, 2, 4].includes(index)
   const ground = dark ? C.ink : index === 3 ? C.top : C.sheet
   const foreground = dark ? C.sheet : C.ink
-  const artwork = printedArtwork(slug, size, mode)
+  void mode // 'screen' remains a compatibility alias; every destination is poster-level.
+  const artwork = printedArtwork(slug, size)
   ctx.save()
   ctx.setTransform(1, 0, 0, 1, 0, 0)
   ctx.clearRect(0, 0, size, size)
@@ -96,11 +104,10 @@ export function paintCover(ctx: CanvasRenderingContext2D, slug: string, px: numb
     }
     ctx.fillText(text, x * size, y * size, width * size)
   }
-  const picture = (path: () => void, x = 0, y = 0, w = 1, h = 1) => {
+  const picture = (path: () => void) => {
     if (!artwork) return
     ctx.save(); ctx.beginPath(); path(); ctx.clip()
-    // Integer destination pixels keep the screen's horizontal 4px period intact.
-    ctx.drawImage(artwork, Math.round(x * size), Math.round(y * size), Math.round(w * size), Math.round(h * size))
+    ctx.drawImage(artwork, 0, 0)
     ctx.restore()
   }
   // Composition space excludes the shared spine.
@@ -147,8 +154,10 @@ export function paintCover(ctx: CanvasRenderingContext2D, slug: string, px: numb
   ctx.restore()
   rect(0, 0, 1, .14, C.sheet)
   rect(0, .14 - 1.5 / size, 1, 1.5 / size, C.ink)
-  ctx.font = `500 ${size * .032}px ${mono}`; ctx.fontStretch = 'normal'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillStyle = C.ink
-  ctx.fillText(`${String(index + 1).padStart(2, '0')} ${project.title.toUpperCase()}`, size * .03, size * .07, size * .8)
-  ctx.beginPath(); ctx.arc(size * .925, size * .07, size * .045, 0, Math.PI * 2); ctx.fillStyle = C.jade; ctx.fill()
+  ctx.font = `600 ${size * .06}px ${mono}`; ctx.fontStretch = 'normal'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = C.ink
+  const spine = `${String(index + 1).padStart(2, '0')} ${project.title.toUpperCase()}`
+  const cap = ctx.measureText(spine).actualBoundingBoxAscent
+  ctx.fillText(spine, size * .035, size * .022 + cap)
+  ctx.beginPath(); ctx.arc(size * .925, size * .07, size * .04, 0, Math.PI * 2); ctx.fillStyle = C.jade; ctx.fill()
   ctx.restore()
 }

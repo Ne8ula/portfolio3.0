@@ -1,16 +1,19 @@
 // The two printing runs (amendment §A3, §A5), each on the one stepper: the feed between
 // records and the entry. Imperative on purpose: a step writes the tape, the scene and the
 // DOM column together.
+import type { FeedScene } from '@/components/feed/contract'
+
 import { geometry } from './machine'
 import type { Machine } from './machine'
 import { paintDom } from './paint-dom'
 import { runSteps, skipOnInput } from './stepper'
 import type { Run } from './stepper'
 import { LIP_ROWS, ROW_U, SCALE, SHEET_U, blit, buildStack, feedLength, paintRest } from './tape'
+import type { Stack } from './tape'
 
 const FEED_STEP_MS = 40
 const PRINT_STEP_MS = 50
-/** The J-agreement capture slows the feed between records with `window.__feedStepScale`; the product never sets it. */
+/** The captures slow the feeds (and the entry's name feed) with `window.__feedStepScale`; the product never sets it. */
 const feedScale = () => (window as unknown as { __feedStepScale?: number }).__feedStepScale || 1
 
 let cancelPrintIn = () => {}
@@ -48,6 +51,84 @@ function printIn(root: HTMLElement, rest: Element | undefined, rowPx: number) {
   }
 }
 
+let parking: Run | null = null
+const PARK_STEPS = 4
+
+/**
+ * The carriage after a run. It parks at the right end; left standing at the left end by an odd
+ * number of crossings, it goes home in four steps (the lip is clean at rest). `now`: the skip rule.
+ */
+function park(scene: FeedScene, side: number, ms: number, now: boolean) {
+  parking?.cancel()
+  parking = null
+  if (!scene.carriageAt) return scene.carriage?.(0)
+  if (!side || now) return scene.carriageAt(0)
+  parking = runSteps(PARK_STEPS, ms, (step) => scene.carriageAt?.(1 - step / PARK_STEPS), () => (parking = null))
+}
+
+type PrintArgs = {
+  scene: FeedScene
+  printed: HTMLCanvasElement
+  stack: Stack
+  /** Rows to feed: the clock ticks once per row. */
+  steps: number
+  ms: number
+  /** The tape has just jumped to this step: move what moves with it. */
+  onRest?(rest: number): void
+  /** Every tick of the clock, after the tape and the carriage. */
+  onTick?(step: number, rest: number): void
+  skipped(): boolean
+  onDone(): void
+}
+
+/**
+ * Print, then feed, on clean cuts (amendment 02 §B9). The clock ticks once per row as before,
+ * `steps` x `ms` in all, but the tape rests only where its cut at the bridge lip is clean
+ * (tape.ts): a jump of n rows is a hold of n ticks, then one jump. The carriage crosses the
+ * bridge only inside holds (once in a hold of four ticks or more, there and back in one of
+ * eight or more) and stands at a bridge end on every jump.
+ */
+function printRun({ scene, printed, stack, steps, ms, onRest, onTick, skipped, onDone }: PrintArgs): Run {
+  const rests = [...new Set([0, ...stack.clean.map((row) => steps - row).filter((step) => step > 0 && step < steps), steps])].sort((a, b) => a - b)
+  /** Per clock step: the step the tape rests on, and the carriage's place along the bridge (0 right, 1 left). */
+  const restAt: number[] = [0]
+  const along: number[] = [0]
+  let side = 0
+  for (let i = 1; i < rests.length; i++) {
+    const [from, n] = [rests[i - 1], rests[i] - rests[i - 1]]
+    const crossings = n >= 8 ? 2 : n >= 4 ? 1 : 0
+    const out = crossings === 2 ? Math.ceil(n / 2) : n
+    for (let j = 1; j <= n; j++) {
+      restAt[from + j] = j < n ? from : from + n
+      const k = crossings === 0 ? 0 : j <= out ? j / out : 1 - (j - out) / (n - out)
+      along[from + j] = side ? 1 - k : k
+    }
+    if (crossings === 1) side = 1 - side
+  }
+  parking?.cancel()
+  parking = null
+  let shown = 0
+  return runSteps(
+    steps,
+    ms,
+    (step) => {
+      if (restAt[step] !== shown) {
+        shown = restAt[step]
+        blit(printed, stack.canvas, steps - shown)
+        scene.reprint?.()
+        onRest?.(shown)
+      }
+      if (scene.carriageAt) scene.carriageAt(along[step])
+      else scene.carriage?.(step)
+      onTick?.(step, shown)
+    },
+    () => {
+      park(scene, side, ms, skipped())
+      onDone()
+    },
+  )
+}
+
 type FeedArgs = {
   machine: Machine
   root: HTMLElement
@@ -63,8 +144,9 @@ type FeedArgs = {
 }
 
 /**
- * Feed `D` rows: at step i the 3D sheet shows the stack's rows from `D - i` and the DOM
- * column stands `D - i` rows above its place, so both are one tape at one row index.
+ * Feed `D` rows: resting on step i the 3D sheet shows the stack's rows from `D - i` and the DOM
+ * column stands `D - i` rows above its place, so both are one tape at one row index, and both
+ * make the same jumps on the same ticks (`printRun`).
  * Returns the cancel (unmount, or another feed taking over).
  */
 export function startFeed({ machine, root, column, old, from, to, onSkip, onDone }: FeedArgs): () => void {
@@ -75,9 +157,9 @@ export function startFeed({ machine, root, column, old, from, to, onSkip, onDone
   // the arriving lip rows, painted from their own DOM boxes (the column is already laid out)
   const lipRoots = [column.children[0], column.children[1]].filter(Boolean)
   const stack = buildStack(rows, steps, to, from, (ctx) => paintDom(ctx, lipRoots, box, u, LIP_ROWS * ROW_U))
-  old.width = stack.width
+  old.width = stack.canvas.width
   old.height = printed.height
-  old.getContext('2d')?.drawImage(stack, 0, steps * ROW_U * SCALE, old.width, old.height, 0, 0, old.width, old.height)
+  old.getContext('2d')?.drawImage(stack.canvas, 0, steps * ROW_U * SCALE, old.width, old.height, 0, 0, old.width, old.height)
 
   // Moved by `top`, not by a transform: a transform would make the column a stacking context
   // and drop its perforations' notches under the sheet's cut edges until the last step.
@@ -87,27 +169,30 @@ export function startFeed({ machine, root, column, old, from, to, onSkip, onDone
   }
   cancelPrintIn()
   place(0)
-  root.dataset.feedStep = '0'
+  root.dataset.feedStep = root.dataset.feedRest = '0'
   let skipped = false
-  const run = runSteps(
+  const run = printRun({
+    scene,
+    printed,
+    stack,
     steps,
-    FEED_STEP_MS * feedScale(),
-    (step) => {
-      blit(printed, stack, steps - step)
-      scene.reprint?.()
-      scene.carriage?.(step)
-      place(step)
+    ms: FEED_STEP_MS * feedScale(),
+    onRest: place,
+    // the clock's step and the step the tape rests on: read by the capture scripts
+    onTick(step, rest) {
       root.dataset.feedStep = String(step)
+      root.dataset.feedRest = String(rest)
     },
-    () => {
-      scene.carriage?.(0)
+    skipped: () => skipped,
+    onDone() {
       delete root.dataset.feedStep
+      delete root.dataset.feedRest
       remove()
       // set before the final DOM mounts, so that mount changes nothing on screen
       if (!skipped) printIn(root, lipRoots[1], ROW_U * u)
       onDone()
     },
-  )
+  })
   const remove = skipOnInput({
     finish() {
       skipped = true
@@ -121,6 +206,7 @@ export function startFeed({ machine, root, column, old, from, to, onSkip, onDone
     remove()
     place(steps)
     delete root.dataset.feedStep
+    delete root.dataset.feedRest
   }
 }
 
@@ -151,26 +237,19 @@ export function runEntry({ machine, root, short, record, setPrint, onDone }: Ent
   const end = () => {
     paintRest(printed, rows, record())
     scene.reprint?.()
-    scene.carriage?.(0)
     root.style.removeProperty('--print-y')
     remove()
     onDone()
   }
   const printHead = () => {
     setPrint('live')
-    if (short) return end()
-    // the head feeds onto blank paper; the lip does not move (blank rows feed invisibly)
-    const stack = buildStack(rows, rows.H, record(), undefined)
-    run = runSteps(
-      rows.H,
-      FEED_STEP_MS,
-      (step) => {
-        blit(printed, stack, rows.H - step)
-        scene.reprint?.()
-        scene.carriage?.(step)
-      },
-      end,
-    )
+    if (short) {
+      scene.carriage?.(0)
+      return end()
+    }
+    // the head feeds onto blank paper, on the same clean cuts as any feed (the name and its role
+    // in one jump); the lip does not move (blank rows feed invisibly)
+    run = printRun({ scene, printed, stack: buildStack(rows, rows.H, record(), undefined), steps: rows.H, ms: FEED_STEP_MS * feedScale(), skipped: () => skipped, onDone: end })
     if (skipped) run.finish()
   }
 

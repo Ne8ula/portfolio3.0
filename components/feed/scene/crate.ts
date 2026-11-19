@@ -1,6 +1,6 @@
 // Redesign v4 — the crate and its six sleeves (direction.md §4.4; amendment 01 §A2).
 // An open tray: high back wall, low front wall, a sloping wall on the lit end and
-// only a lip on the end that faces the deck, because that is where the sleeves'
+// only a low lip on the end that faces the deck, because that is where the sleeves'
 // mouths are and a record leaves sideways (§A3). Sleeves stand on edge leaning
 // back 20 deg, catalogue order front to back, each carrying its cover from the
 // print library's painter (poster mode, §11).
@@ -23,13 +23,34 @@ const WALL = 12
 const BASE_TOP = TOP_Y + 16
 const BACK_TOP = TOP_Y + 250
 const FRONT_TOP = TOP_Y + 120
-/** The deck-side lip: a record tipped 45 mm up its sleeve clears it. */
-const LIP_TOP = BASE_TOP + 30
+/**
+ * The deck-side lip. 12 mm (it was 30): in the fan the second sleeve is drawn out over it standing only one
+ * rise (16 mm at the least, 15 mm of height) out of the tray (amendment 02 §B5).
+ */
+const LIP_TOP = BASE_TOP + 12
 export const SLEEVE = { size: 315, thick: 5, lean: 20, count: 6 }
+/** Where a sleeve stands: `lift` mm out of the tray along its own plane, `x` mm slid toward the deck (§B5). */
+export type SleevePose = { lift: number; x: number }
+export const REST: SleevePose = { lift: 0, x: 0 }
+const LEAN = (SLEEVE.lean * Math.PI) / 180
+/** A sleeve's axes in the world: up its plane, and the way its cover faces. */
+export const UP: V3 = [0, Math.cos(LEAN), -Math.sin(LEAN)]
+export const NORMAL: V3 = [0, Math.sin(LEAN), Math.cos(LEAN)]
+/** The cover's face for a sleeve standing at `base` in `pose`: its bottom-centre point and its axes (pick.ts). */
+export const face = (base: V3, pose: SleevePose) => {
+  const o: V3 = [
+    base[0] + pose.x,
+    base[1] + UP[1] * pose.lift + (NORMAL[1] * SLEEVE.thick) / 2,
+    base[2] + UP[2] * pose.lift + (NORMAL[2] * SLEEVE.thick) / 2,
+  ]
+  return { o, up: UP, normal: NORMAL }
+}
 // shortcut: 44 mm pitch, not §4.4's 46: six sleeves at 46 with a 20 deg lean are 338 mm
 // deep and pass through the back wall of a 316 mm tray; restore 46 if the tray grows.
 const PITCH = 44
 const COVER_PX = 512
+/** A sleeve standing less than this out of the row, mm, is shut: its spine band is not printed (see `band`). */
+const SHUT = 20
 // §11 ground per cover, catalogue order: the sleeve's top edge, and its front if the cover cannot be painted
 const GROUNDS = [HEX.sheet, HEX.ink, HEX.ink, HEX.top, HEX.ink, HEX.sheet]
 
@@ -59,6 +80,7 @@ export function buildCrate(kit: Kit, anisotropy: number) {
   // deck-side lip
   span([X1 - WALL, X1], [BASE_TOP, LIP_TOP], [zb, zf], { nx: TOP_SHADE, rest: INK }, { id, object })
 
+  let coverPx = COVER_PX
   /** The cover as a texture, bytes as painted (no colour management); null if the painter is not ready. */
   const cover = (slug: string) => {
     const canvas = document.createElement('canvas')
@@ -76,13 +98,11 @@ export function buildCrate(kit: Kit, anisotropy: number) {
   }
 
   // sleeves 315 x 315 x 5: cover faces +Z, back is sheet, side edges are outline only
-  const lean = (-SLEEVE.lean * Math.PI) / 180
-  const up: V3 = [0, Math.cos(lean), Math.sin(lean)]
   const sleeves = Array.from({ length: SLEEVE.count }, (_, i) => {
     const base: V3 = [(X0 + X1) / 2, BASE_TOP, Z1 - WALL - 6 - i * PITCH]
     const group = new THREE.Group()
     group.position.set(...base)
-    group.rotation.x = lean
+    group.rotation.x = -LEAN
     scene.add(group)
     const m = mesh(new THREE.BoxGeometry(SLEEVE.size, SLEEVE.size, SLEEVE.thick), SHEET, [0, SLEEVE.size / 2, 0], {
       parent: group,
@@ -93,8 +113,14 @@ export function buildCrate(kit: Kit, anisotropy: number) {
     const ground: Ink = { fam: SHEET.fam, weight: 0, col: rgb(GROUNDS[i]) }
     const texture = PROJECTS[i] ? cover(PROJECTS[i].slug) : null
     textures.push(texture)
-    // x: 1 while the record is out; y, z: the die-cut window's radius and its ink ring, in uv (66 and 4 mm)
+    // x: 1 while the record is out; y, z: the die-cut window's radius and its ink ring, in uv (66 and 4 mm);
+    // w: the spine band, 1 jade (highlighted), -1 blank (shut in the row)
     const cut = new THREE.Vector4(0, 66 / SLEEVE.size, 4 / SLEEVE.size, 0)
+    let jade = false
+    // Shut in the row behind another sleeve, 7 mm of a cover's head shows: the tops of its spine label's caps,
+    // which print as a broken line. The band stays blank until the sleeve stands out of the row or is fanned.
+    const band = (p: SleevePose) => (cut.w = jade ? 1 : i > 0 && p.x === 0 && p.lift < SHUT ? -1 : 0)
+    band(REST)
     const front = texture
       ? mat(ground, partId, THREE.FrontSide, COVER_BODY, cut, COVER_HEAD, { tMap: { value: texture } })
       : mat(ground, partId, THREE.FrontSide, '', cut)
@@ -108,30 +134,51 @@ export function buildCrate(kit: Kit, anisotropy: number) {
       id: partId,
       /** where the sleeve stands in the tray, unlifted */
       base,
-      /** mm the sleeve stands out of the crate, along its own plane */
-      lift: 0,
-      setLift(mm: number) {
-        this.lift = mm
-        group.position.set(base[0] + up[0] * mm, base[1] + up[1] * mm, base[2] + up[2] * mm)
+      /** how it stands right now */
+      pose: { ...REST },
+      setPose(p: SleevePose) {
+        this.pose = { ...p }
+        band(p)
+        group.position.set(base[0] + p.x, base[1] + UP[1] * p.lift, base[2] + UP[2] * p.lift)
       },
       /** the record is out: the sleeve keeps its cover and shows an empty die-cut window (no window without a painted cover) */
       setEmpty(on: boolean) {
         cut.x = on ? 1 : 0
       },
-      /** §A2: the highlighted sleeve's top edge prints jade */
+      /** §A2, §B5: the highlighted sleeve's top edge prints jade, and so does its cover's spine band under its ink type */
       setJade(on: boolean) {
         topInk.set(...((on ? rgb(HEX.jade) : ground.col) as unknown as V3))
+        jade = on
+        band(this.pose)
       },
     }
   })
 
+  /**
+   * Paint the covers again at `px` a side: about the size a sleeve is drawn at in the supersampled buffer, so
+   * the spine label (0.06 of the cover) reaches the plate texel for sample, not through three mip levels.
+   */
+  const repaint = (px: number) => {
+    const size = Math.min(1024, Math.max(128, Math.round(px)))
+    if (size === coverPx) return
+    coverPx = size
+    textures.forEach((texture, i) => {
+      if (!texture) return
+      const canvas = texture.image as HTMLCanvasElement
+      const ctx = canvas.getContext('2d')
+      if (!ctx) return
+      texture.dispose() // storage is immutable: a resized canvas takes new storage on the next upload
+      canvas.width = canvas.height = size
+      paintCover(ctx, PROJECTS[i].slug, size, 'poster')
+      texture.needsUpdate = true
+    })
+  }
+
   return {
     sleeves,
+    repaint,
     /** each cover as painted, catalogue order: the deck uses them as record labels */
     textures,
-    /** a sleeve's axes in the world: its plane's up, and its normal (the cover's facing) */
-    up,
-    normal: [0, -Math.sin(lean), Math.cos(lean)] as V3,
     /** the callout's dot: middle of the tray's outer left wall */
     anchor: [X0, TOP_Y + 110, (Z0 + Z1) / 2 + 40] as V3,
     box: { min: [X0, TOP_Y, Z0] as V3, max: [X1, BASE_TOP + SLEEVE.size, Z1] as V3 },

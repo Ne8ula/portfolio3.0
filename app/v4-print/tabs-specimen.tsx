@@ -13,7 +13,7 @@ export function TabsSpecimen({ compact = false }: { compact?: boolean }) {
       <Sheet className={`specimen-chrome${compact ? ' compact-tabs-specimen' : ''}`} data-tab-specimen="" data-current={current ?? 'desk'} data-highlighted={highlighted ?? 'none'}>
         <div className="sheet-inset specimen-title">
           <h1 className="display">{compact ? 'Compact tabs' : 'Tab controls'}</h1>
-          {compact && <p className="label">20px tabs · 1px gaps · 11px type · 8u offset</p>}
+          {compact && <p className="label">20px tabs · no gaps · 11px type · 8u offset</p>}
           <Stub plain onClick={() => setHighlighted(0)}>Scene highlight</Stub>
         </div>
         <div className="sheet-tabs-rail"><Tabs compact={compact} current={current} highlighted={highlighted} onPick={setCurrent} onHover={setHighlighted}

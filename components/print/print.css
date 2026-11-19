@@ -14,14 +14,24 @@
 .form-perf::before { left: calc(-6 * var(--u)); }
 .form-perf::after { right: calc(-6 * var(--u)); }
 .form-perf h2 { position: absolute; top: -.75em; left: calc(37 * var(--u)); padding-inline: calc(6 * var(--u)); background: var(--sheet); font-size: 11px; white-space: nowrap; }
-.sheet-tabs-rail { position: absolute; top: var(--sheet-tabs-offset, calc(24 * var(--u))); left: 100%; height: calc(100% - var(--sheet-tabs-offset, calc(24 * var(--u)))); }
-.sheet-tabs { position: sticky; top: 72px; display: flex; flex-direction: column; gap: calc(2 * var(--u)); width: max(212px, calc(212 * var(--u))); z-index: 5; }
-.sheet-tab { position: relative; display: flex; align-items: center; gap: 9px; height: max(22px, calc(26 * var(--u))); border: 1.5px solid var(--ink); border-left: 1px dashed var(--rule); background: var(--sheet); color: var(--ink); padding-inline: calc(10 * var(--u)); font-size: 12px; text-decoration: none; white-space: nowrap; letter-spacing: 0; }
-.sheet-tabs-compact { gap: 1px; }
-.sheet-tabs-compact .sheet-tab { height: 20px; font-size: 11px; }
-.sheet-tab.is-current { background: var(--jade); }
-.sheet-tab:hover, .sheet-tab:focus-visible, .sheet-tab.is-highlighted { background: var(--ink); color: var(--sheet); }
-.sheet-tab:focus-visible::before { content: ''; position: absolute; left: -9px; border-left: 6px solid var(--ink); border-block: 4px solid transparent; }
+.sheet-tabs-rail { position: absolute; z-index: 5; top: var(--sheet-tabs-offset, calc(8 * var(--u))); left: calc(100% - 1.5px); height: calc(100% - var(--sheet-tabs-offset, calc(8 * var(--u)))); }
+.sheet-tabs { --tab-start: 120px; --tab-step: 24px; --tab-height: max(22px, calc(26 * var(--u))); --tab-font: 12px; --tab-inset: 22px; position: sticky; top: calc(48px + var(--run-head-height, 0px) + 8 * var(--u)); display: flex; flex-direction: column; gap: 0; width: calc(var(--tab-start) + 6 * var(--tab-step)); z-index: 5; }
+.sheet-tab { --k: 0; position: relative; display: flex; align-items: center; flex: none; width: calc(var(--tab-start) + var(--k) * var(--tab-step)); height: var(--tab-height); border: 0; background: var(--sheet); color: var(--ink); padding: 0 28px 0 var(--tab-inset); font-size: var(--tab-font); text-decoration: none; white-space: nowrap; letter-spacing: 0; transform-origin: 12px 50%; }
+.sheet-tab:nth-child(2) { --k: 1; } .sheet-tab:nth-child(3) { --k: 2; } .sheet-tab:nth-child(4) { --k: 3; } .sheet-tab:nth-child(5) { --k: 4; } .sheet-tab:nth-child(6) { --k: 5; } .sheet-tab:nth-child(7) { --k: 6; }
+.sheet-tab::before { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(var(--ink), var(--ink)) right top / 1.5px 100% no-repeat, linear-gradient(var(--ink), var(--ink)) right top / var(--tab-step) 1.5px no-repeat, repeating-linear-gradient(to right, var(--rule) 0 6px, transparent 6px 10px) 12px 0 / calc(100% - var(--tab-step) - 12px) 1px no-repeat; }
+.sheet-tab:first-child::before { background: linear-gradient(var(--ink), var(--ink)) right top / 1.5px 100% no-repeat, linear-gradient(var(--ink), var(--ink)) left top / 100% 1.5px no-repeat; }
+.sheet-tab:last-child { background-image: linear-gradient(var(--ink), var(--ink)); background-position: left bottom; background-size: 100% 1.5px; background-repeat: no-repeat; }
+.sheet-tab:not(:last-child)::after { content: ''; position: absolute; z-index: 2; bottom: -4px; right: -4px; width: 8px; height: 8px; border-radius: 50%; background: radial-gradient(circle, var(--bed) 0 3px, transparent 3px), conic-gradient(var(--bed) 0 90deg, var(--ink) 90deg 360deg); pointer-events: none; }
+.tab-number { position: absolute; right: 6px; font-weight: 600; }
+.tab-hinge { position: absolute; inset: 0 auto 0 12px; width: 1px; background: repeating-linear-gradient(to bottom, var(--rule) 0 6px, transparent 6px 10px); }
+.sheet-tabs::before, .sheet-tabs::after { content: ''; position: absolute; z-index: 3; left: -4px; width: 8px; height: 8px; border-radius: 50%; background: var(--bed); pointer-events: none; }
+.sheet-tabs::before { top: -4px; } .sheet-tabs::after { bottom: -4px; }
+.sheet-tabs-compact { --tab-start: 108px; --tab-step: 18px; --tab-height: 20px; --tab-font: 11px; --tab-inset: 20px; }
+.sheet-tab.is-current { background-color: var(--jade); }
+.sheet-tab:hover, .sheet-tab:focus-visible, .sheet-tab.is-highlighted { background-color: var(--ink); color: var(--sheet); }
+.sheet-tab:focus-visible .tab-hinge::after { content: ''; position: absolute; left: -9px; top: calc(50% - 4px); border-left: 6px solid var(--ink); border-block: 4px solid transparent; }
+.sheet-tab:active { transform: rotate(-2deg); }
+@media (max-width: 1399px) { .sheet-tabs { --tab-start: 108px; --tab-step: 18px; --tab-height: 20px; --tab-font: 11px; --tab-inset: 20px; } }
 .stub { position: relative; display: inline-flex; align-items: center; justify-content: space-between; gap: 12px; height: 32px; padding: 0 14px; border: 1.5px solid var(--ink); border-left: 1px dashed var(--rule); background: var(--sheet); color: var(--ink); font-size: 12px; text-decoration: none; white-space: nowrap; transform-origin: left center; }
 .stub::before, .stub::after { content: ''; position: absolute; left: -4px; width: 8px; height: 8px; background: var(--bed); border-radius: 50%; }
 .stub::before { top: -5px; } .stub::after { bottom: -5px; }
@@ -36,17 +46,31 @@
 .tick-tr { top: calc(-5 * var(--u)); right: calc(-5 * var(--u)); border-left-width: 1.5px; border-bottom-width: 1.5px; transform: translate(50%, -50%); }
 .tick-bl { bottom: calc(-5 * var(--u)); left: calc(-5 * var(--u)); border-right-width: 1.5px; border-top-width: 1.5px; transform: translate(-50%, 50%); }
 .tick-br { bottom: calc(-5 * var(--u)); right: calc(-5 * var(--u)); border-left-width: 1.5px; border-top-width: 1.5px; transform: translate(50%, 50%); }
-.bail { position: fixed; z-index: 50; top: 0; left: 0; right: 0; height: 48px; padding-inline: 40px; display: flex; justify-content: space-between; align-items: center; gap: 20px; border-bottom: 1.5px solid var(--ink); background: var(--bed); }
-.bail-left { display: flex; align-items: center; gap: 20px; min-width: 0; }
-.bail-identity { color: var(--ink); text-decoration: none; white-space: nowrap; font-size: 12px; letter-spacing: 0; }
-.place-marker { height: 26px; border: 1.5px solid var(--ink); display: flex; align-items: center; gap: 10px; padding-inline: 8px; white-space: nowrap; font-size: 12px; letter-spacing: 0; }
+.bail { position: fixed; z-index: 50; inset: 0 0 auto; height: 48px; padding: 19px 36px 1.5px; display: flex; align-items: stretch; background: var(--sheet); overflow: clip; font-size: 12px; }
+.bail::before { content: ''; position: absolute; inset: 0 0 auto; height: 19px; background: radial-gradient(circle at 12px 9px, var(--bed) 0 4px, transparent 4px) 0 0 / 24px 18px repeat-x, repeating-linear-gradient(to right, var(--rule) 0 6px, var(--sheet) 6px 10px) 0 18px / 100% 1px no-repeat; }
+.bail::after { content: ''; position: absolute; inset: auto 0 0; height: 1.5px; background: var(--ink); }
+.bail-left, .bail-nav { display: flex; flex: none; align-items: stretch; }
+.bail-cell { position: relative; display: flex; align-items: center; flex: none; padding-inline: 12px; color: var(--ink); text-decoration: none; white-space: nowrap; letter-spacing: 0; }
+.bail-cell::before, .bail-nav::after { content: ''; position: absolute; top: -1px; bottom: -1.5px; left: 0; width: 1px; background: repeating-linear-gradient(to bottom, color-mix(in srgb, var(--rule) 60%, var(--ink)) 0 6px, transparent 6px 10px); }
+.bail-cell::after { content: ''; position: absolute; z-index: 2; left: -4px; bottom: -5.5px; width: 8px; height: 8px; border: 1px solid var(--ink); border-radius: 50%; background: var(--bed); }
+.bail-identity { width: 288px; }
+.bail-identity:hover, .bail-identity:focus-visible { background: var(--ink); color: var(--sheet); }
+.place-marker { width: 288px; gap: 8px; background: var(--jade); }
 .record-glyph { flex-shrink: 0; }
-.bail-nav { display: flex; gap: 28px; align-items: center; }
-.bail-nav a, .bail-nav button { display: flex; align-items: center; height: 24px; color: var(--ink); border: 0; padding: 0 4px; background: var(--bed); text-decoration: none; font: inherit; letter-spacing: inherit; text-transform: uppercase; }
+.bail-return-divider { width: 0; padding: 0; }
+.bail-return { margin-inline: 8px; height: 24px; align-self: center; }
+.bail-blanks { flex: 1; min-width: 0; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
+.bail-blanks .bail-cell { min-width: 0; padding: 0; }
+.bail-nav { position: relative; }
+.bail-nav::after { left: auto; right: 0; background: radial-gradient(circle at 4px 30px, var(--bed) 0 3px, var(--ink) 3px 4px, transparent 4px), repeating-linear-gradient(to bottom, color-mix(in srgb, var(--rule) 60%, var(--ink)) 0 6px, transparent 6px 10px) center / 1px 100% no-repeat; width: 8px; transform: translateX(4px); z-index: 2; bottom: -5.5px; }
+.bail-nav .bail-cell { width: 96px; letter-spacing: .08em; }
+.bail-nav .bail-cell:nth-child(2) { width: 72px; }
 .bail-nav [aria-current] { background: var(--jade); }
-.bail-nav [aria-expanded='true'] { background: var(--ink); color: var(--sheet); }
-.bail-nav [aria-expanded='true']::after { content: 'OPEN'; margin-left: 8px; padding-left: 8px; border-left: 1px dashed var(--sheet); font-size: 10px; }
-.bail-nav a:hover, .bail-nav button:hover { background: var(--ink); color: var(--sheet); }
+.bail-nav [aria-expanded='true'] { width: 144px; background: var(--ink); color: var(--sheet); }
+.bail-nav [aria-expanded='true'] { gap: 4px; }
+.bail-nav [aria-expanded='true'] > .bail-open { font-size: 11px; }
+.bail-nav a:hover, .bail-nav a:focus-visible { background: var(--ink); color: var(--sheet); }
+.bail :focus-visible { outline-offset: -3px; }
 .contact-slip { --u: 1px; position: fixed; inset: 48px auto auto 50%; width: 320px; max-width: calc(100vw - 24px); max-height: calc(100dvh - 96px); margin: 0; padding: 0 0 24px; overflow-y: auto; background: var(--sheet); color: var(--ink); border: 1.5px solid var(--ink); border-top: 0; animation: slip-feed 300ms steps(12); }
 .contact-slip::backdrop { background: none; }
 .contact-slip { border-left: 0; }
@@ -58,23 +82,22 @@
 .contact-links { display: flex; flex-wrap: wrap; gap: 12px; }
 @keyframes slip-feed { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0); } }
 .document-frame { padding-top: 48px; padding-bottom: calc(40 * var(--u)); }
-.document-frame > .print-sheet { padding-top: var(--contact-reserve, 0px); padding-bottom: calc(28 * var(--u)); }
-.contact-slip[data-dock='edge'] { border-top: 1.5px solid var(--ink); }
+.document-frame > .print-sheet { padding-bottom: calc(28 * var(--u)); }
 .route-reveal { pointer-events: none; position: absolute; inset: 0; z-index: 7; overflow: hidden; }
 .route-reveal.is-printing::after { content: ''; position: absolute; inset: 0; background: var(--sheet); border-top: 4px solid var(--jade); animation: route-print 400ms steps(24) forwards; }
 @keyframes route-print { to { transform: translateY(100%); } }
-@media (max-width: 1600px) { .bail-identity span { display: none; } .bail-left { gap: 12px; } .bail { gap: 12px; } }
-@media (max-width: 1200px) { .bail-identity { display: none; } .bail-nav { gap: 10px; } .bail { padding-inline: 20px; } }
+@media (max-width: 1600px) { .bail-identity { width: 120px; } .bail-identity span { display: none; } }
+@media (max-width: 1199px) { .bail-identity { display: none; } }
 @media (max-width: 900px) {
   .document-frame { --u: 1px; padding-top: 96px; padding-inline: 16px; }
   .document-frame > .print-sheet { width: 100%; }
   .document-frame .sheet-tabs-rail { position: relative; top: auto; left: auto; height: auto; padding: 24px 44px; }
   .document-frame .sheet-tabs { position: static; width: auto; flex-flow: row wrap; }
   .document-frame .sheet-tab { width: auto; }
-  .bail { height: 80px; flex-wrap: wrap; justify-content: center; padding: 8px 12px; }
-  .bail-left { max-width: 100%; }
-  .bail-left > .stub { display: none; }
-  .place-marker { max-width: 100%; font-size: 10px; }
-  .bail-nav { gap: 12px; font-size: 12px; }
+  .bail { height: 80px; flex-wrap: wrap; justify-content: center; padding: 19px 12px 1.5px; }
+  .bail-left { height: 28.5px; }
+  .bail-blanks { display: none; }
+  .bail-return { display: none; }
+  .bail-nav { height: 31px; }
   .contact-slip { top: 80px; }
 }

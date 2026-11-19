@@ -157,15 +157,21 @@ async function join(browser) {
     const period = (pitch * 10) / gcd(pitch, 10);
     const N = Math.floor(13 * u);
     const row = (y) => { let left = '', right = ''; for (let x = Math.round(m.sheet.x); x < Math.round(m.sheet.x) + span; x++) left += code(x, y); for (let x = Math.round(m.sheet.r) - span; x < Math.round(m.sheet.r); x++) right += code(x, y); return left + '   ' + right; };
-    let bad = 0;
+    let bad = 0, badInside = 0;
     const sample = [];
+    // Round 2 (amendment 02 §B2): the DOM's tab block starts 1.5 px left of the sheet's right cut edge and covers
+    // it, so a DOM row inside the block has no ink edge there by design. Counted apart: rows that differ anywhere
+    // else than the right edge's last 2 px.
+    const tabs = await page.evaluate(() => { const el = document.querySelector('nav[aria-label="Sheets"]'); if (!el) return null; const b = el.getBoundingClientRect(); return { top: b.top, bottom: b.bottom, left: b.left }; });
     for (let y = J - N; y < J; y++) {
       const [a, b] = [row(y), row(y + period)];
+      if (a.slice(0, -2) !== b.slice(0, -2)) badInside++;
       if (a !== b) { bad++; if (sample.length < 3) sample.push(`   row ${y} (3D) vs ${y + period} (DOM)\n     3D  ${a}\n     DOM ${b}`); }
     }
     console.log(`== join ${w}x${h}: scene=${m.scene} print=${m.print} renderer: ${m.renderer}`);
     console.log(`   sheet x ${m.sheet.x}..${m.sheet.r}; J at y ${J}; anchors dL ${(m.anchors.sheetLeft - m.sheet.x).toFixed(2)} dR ${(m.anchors.sheetRight - m.sheet.r).toFixed(2)}; rows ${JSON.stringify(m.anchors.rows)}`);
-    console.log(`   join continuity: ${bad} of the ${N} 3D rows above J differ from the DOM row one period (${period} px) below`);
+    console.log(`   join continuity: ${bad} of the ${N} 3D rows above J differ from the DOM row one period (${period} px) below; ${badInside} differ anywhere but the right cut edge's last 2 px`);
+    if (tabs) console.log(`   DOM tab block: y ${tabs.top.toFixed(1)}..${tabs.bottom.toFixed(1)}, from x ${tabs.left.toFixed(1)} (sheet's right edge ${m.sheet.r}); DOM rows compared: y ${J - N + period}..${J - 1 + period}`);
     if (sample.length) console.log(sample.join('\n'));
     if (w === 1920) {
       await sharp(png).jpeg({ quality: 80 }).toFile(path.join(OUT, 'a-home-1920x1080.jpg'));

@@ -10,18 +10,20 @@ import * as THREE from 'three'
 
 import type { Anchors, FeedScene, FeedSceneOptions, FeedState, SceneTarget } from '@/components/feed/contract'
 
-import { FOV_DEG, FRAME_U, PITCH_DEG, SHEET_U, SHEET_W, YAW_DEG, solvePose } from './camera'
+import { FOV_DEG, FRAME_U, PITCH_DEG, SHEET_U, SHEET_W, YAW_DEG, add, solvePose } from './camera'
 import type { Pose, V3 } from './camera'
-import { buildCrate, SLEEVE } from './crate'
-import { buildDeck, PLATTER } from './deck'
+import { buildCrate, REST, SLEEVE, face } from './crate'
+import type { SleevePose } from './crate'
+import { buildDeck, PLATTER, RECORD } from './deck'
 import { buildDesk, CARRIAGE, TOP_Y } from './desk'
 import { createKit } from './kit'
 import { buildLamp } from './lamp'
 import { createTimeline } from './motion'
 import { createPasses } from './passes'
 import { pickSleeve } from './pick'
+import { SS } from './shaders'
 import { buildSheetStrip } from './sheet-strip'
-import { LIFT, createVinyl } from './vinyl'
+import { FAN, LIFT, createVinyl } from './vinyl'
 
 /** Internal knobs (harness and comparisons only); the product uses the defaults. */
 export type FeedSceneDebug = { yawDeg?: number; pitchDeg?: number; fovDeg?: number; foldYU?: number }
@@ -33,8 +35,10 @@ const FAR = 12000
 const FOLD_YU = 838
 /** The DOM sheet's cut edge is a 1.5 px box; Chrome snaps both of its sides to device pixels. */
 const DOM_EDGE_PX = 1.5
-/** A lifted sleeve's top stays this far from the frame's top: 72u at 1920x1080, 12 px under the bail at 1280x720. */
+/** §A2: a sleeve lifted by the highlight while the fan is down keeps its top this far from the frame's top. */
 const LIFT_CLEAR_U = 90
+/** §B5: the fanned back sleeve's top corners stay 16 px under the 48 px bail (CSS px from the canvas's top, which is the page's). */
+const FAN_CLEAR_PX = 48 + 16
 /** The platter alone is re-printed about 12 times a second. */
 const SPIN_MS = 1000 / 12
 /** §A7: the bead's dip. */
@@ -148,6 +152,18 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     return b
   }
 
+  /** A sleeve's top face in `pose`, CSS px: front edge left and right, back edge left and right. */
+  const sleeveTop = (k: number, pose: SleevePose) => {
+    const f = face(crate.sleeves[k].base, pose)
+    const half = SLEEVE.size / 2
+    return [0, -SLEEVE.thick].flatMap((back) =>
+      [-half, half].map((x) => {
+        const p = add(add(f.o, f.up, SLEEVE.size), f.normal, back)
+        return toCss(p[0] + x, p[1], p[2])
+      }),
+    )
+  }
+
   const schedule = () => {
     if (!frame && !disposed) frame = requestAnimationFrame(tick)
   }
@@ -207,20 +223,24 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     // Chrome paints the DOM sheet's 28u x 24u hole tile and its 1 px tear line on whole device pixels
     strip.uniforms.uH.set(snap(28 * u) / 2, snap(24 * u), 5 * u, snap(28 * u))
 
-    // §A2 lift cap: the highest lift, 150 mm down to 110, that keeps the sleeve's top corners clear of the bail
-    vinyl.setCaps(
-      crate.sleeves.map((s) => {
-        const p = s.group.position
-        const half = SLEEVE.size / 2
-        for (let mm = LIFT.max; mm > LIFT.min; mm -= 2) {
-          const d = mm - s.lift + SLEEVE.size
-          const y = p.y + crate.up[1] * d
-          const z = p.z + crate.up[2] * d
-          if (Math.min(toCss(p.x - half, y, z).y, toCss(p.x + half, y, z).y) >= LIFT_CLEAR_U * u) return mm
-        }
-        return LIFT.min
+    // §B5: the fan's rise is the most, 30 mm down to 16, that keeps the back sleeve's top corners 16 px under the
+    // bail at its seat (drawn out by the highlight its far corner stands about 2 px higher). §A2: the highlight's
+    // lift while the fan is down, 150 mm down to 110, keeps a sleeve's top 90u from the frame's top.
+    const clear = (k: number, pose: SleevePose, y: number) => sleeveTop(k, pose).every((p) => p.y >= y)
+    const back = SLEEVE.count - 1
+    let rise = FAN.rise
+    while (rise > FAN.floor && !clear(back, { lift: rise * back, x: FAN.slide * back }, FAN_CLEAR_PX)) rise = Math.max(FAN.floor, rise - 0.5)
+    vinyl.setFit(
+      rise,
+      crate.sleeves.map((_, k) => {
+        let mm = LIFT.max
+        while (mm > LIFT.min && !clear(k, { lift: mm, x: 0 }, LIFT_CLEAR_U * u)) mm -= 2
+        return mm
       }),
     )
+    // the covers are painted at the size the front sleeve is drawn at in the supersampled buffer
+    const [l, r] = sleeveTop(0, REST)
+    crate.repaint(Math.hypot(r.x - l.x, r.y - l.y) * dpr * SS)
     // the platter's own box, device px from the bottom-left: all that is re-printed while only it turns
     const b = boxCss([PLATTER.x - PLATTER.r, PLATTER.top - PLATTER.h, PLATTER.z - PLATTER.r], [PLATTER.x + PLATTER.r, PLATTER.top + 6, PLATTER.z + PLATTER.r])
     const x0 = Math.max(0, Math.floor((b.left - 4) * dpr))
@@ -262,7 +282,6 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
   // -- hover and pick ---------------------------------------------------------
   const raycaster = new THREE.Raycaster()
   const ndc = new THREE.Vector2()
-  const sleeveFrame = { up: crate.up, normal: crate.normal, size: SLEEVE.size, thick: SLEEVE.thick }
   /** What is under a client point. Hover and pick both ask this, on the same state. */
   const under = (clientX: number, clientY: number): { target: SceneTarget; index?: number } => {
     const r = canvas.getBoundingClientRect()
@@ -278,8 +297,10 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     // the fan is up: sleeves answer one by one, by their seats (pick.ts), unless something else stands in front
     const other = hits.find((h) => !named(h)!.startsWith('sleeve-'))
     const { origin, direction } = raycaster.ray
-    const planes = crate.sleeves.map((s, k) => ({ base: s.base, seat: vinyl.seat(k), lift: vinyl.caps[k] }))
-    const sleeve = pickSleeve(origin.toArray(), direction.toArray(), planes, vinyl.highlight, sleeveFrame)
+    const seats = crate.sleeves.map((s, k) => face(s.base, vinyl.seat(k)))
+    const lit = vinyl.highlight
+    const out = lit === null ? null : { index: lit, face: face(crate.sleeves[lit].base, vinyl.target(lit)) }
+    const sleeve = pickSleeve(origin.toArray(), direction.toArray(), seats, out, SLEEVE.size)
     if (sleeve && !(other && other.distance < sleeve.distance - 1)) return { target: 'sleeve', index: sleeve.index }
     return { target: (named(other) as SceneTarget) ?? null }
   }
@@ -311,14 +332,24 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     point()
   }
   const onClick = (e: MouseEvent) => {
-    // a click reports its hover first (a touch has none), so the pick is always what the hover said
-    at = { x: e.clientX, y: e.clientY }
+    // A click's coordinates are whole px and a pointermove's are not: on a band's edge the same pointer named two
+    // sleeves (hover 01 at y 191.6, pick 02 at y 191). The pick is asked at the pointer's own last position when
+    // the click is that pointer; a touch has no hover and is asked where it landed. Either way the click reports
+    // its hover first, on the state as it is now, so the pick is always what the hover says.
+    if (!at || Math.abs(at.x - e.clientX) > 1 || Math.abs(at.y - e.clientY) > 1) at = { x: e.clientX, y: e.clientY }
     const picked = point()
     if (picked.target) options.onEvent({ type: 'pick', ...picked })
+  }
+  // The context is back (three.js has rebuilt its GL state on this same event, registered before this one):
+  // nothing of the old frame exists, so print a whole one, tape and shadows included.
+  const onRestored = () => {
+    upload()
+    invalidate(true)
   }
   canvas.addEventListener('pointermove', onMove)
   canvas.addEventListener('pointerleave', onMove)
   canvas.addEventListener('click', onClick)
+  canvas.addEventListener('webglcontextrestored', onRestored)
 
   // out of view: nothing is printed and the platter's clock stops (§A4)
   const watcher = new IntersectionObserver(([entry]) => {
@@ -341,10 +372,14 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
       objects[`${name}Min`] = { x: css.left, y: css.top }
       objects[`${name}Max`] = { x: css.right, y: css.bottom }
     }
+    // Sleeves, where they are going (never half way through a move). `sleeveTop-k`: the middle of its top edge,
+    // drawn out if it is the highlighted one. `sleeve-k`: the middle of its spine label's row at its seat, which
+    // is inside its hit region whatever is highlighted.
     crate.sleeves.forEach((s, i) => {
-      s.group.updateMatrixWorld()
-      const top = s.group.localToWorld(v.set(0, SLEEVE.size, 0))
-      objects[`sleeve-${i}`] = objects[`sleeveTop-${i}`] = toCss(top.x, top.y, top.z)
+      const [tl, tr] = sleeveTop(i, vinyl.target(i))
+      objects[`sleeveTop-${i}`] = { x: (tl.x + tr.x) / 2, y: (tl.y + tr.y) / 2 }
+      const f = face(s.base, vinyl.seat(i))
+      objects[`sleeve-${i}`] = toCss(...add(f.o, f.up, SLEEVE.size * 0.95))
     })
     const plate = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity }
     for (const c of plateCorners) {
@@ -400,7 +435,30 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
         near: secs.slice(marks.floor, marks.join + 1).map((_, i) => pu(edge(marks.floor + i, -1))),
         far: secs.slice(marks.floor, marks.join + 1).map((_, i) => pu(edge(marks.floor + i, 1))),
       },
-      liftCapsMm: [...vinyl.caps],
+      // Each sleeve as it stands, in CSS px, for the capture script's M3 (§B10): its top face (front edge `left`,
+      // `right`; back edge `backLeft`, `backRight`), its cover's bottom right corner, and the spine label's cap
+      // line and baseline at the label's left end (0.022 and 0.022 + 0.06 x 0.698 of the cover under the top edge).
+      fan: { riseMm: vinyl.rise, slideMm: FAN.slide, drawMm: FAN.draw, liftCapsMm: [...vinyl.caps] },
+      sleeves: crate.sleeves.map((s, k) => {
+        const [left, right, backLeft, backRight] = sleeveTop(k, s.pose)
+        const f = face(s.base, s.pose)
+        const on = (x: number, down: number) => toCss(...add(add(f.o, f.up, SLEEVE.size * (1 - down)), [1, 0, 0], SLEEVE.size * (x - 0.5)))
+        return { ...s.pose, left, right, backLeft, backRight, bottomRight: on(1, 1), capTop: on(0.035, 0.022), capBase: on(0.035, 0.022 + 0.06 * 0.698) }
+      }),
+      // a record in the air or on the platter: its rim's box, CSS px
+      records: deck.records.filter((r) => r.group.visible).map((r) => {
+        r.group.updateMatrixWorld()
+        const b = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity }
+        for (let i = 0; i < 24; i++) {
+          const p = r.group.localToWorld(v.set(RECORD.r * Math.cos((i * Math.PI) / 12), 0, RECORD.r * Math.sin((i * Math.PI) / 12)))
+          const c = toCss(p.x, p.y, p.z)
+          b.left = Math.min(b.left, c.x)
+          b.right = Math.max(b.right, c.x)
+          b.top = Math.min(b.top, c.y)
+          b.bottom = Math.max(b.bottom, c.y)
+        }
+        return b
+      }),
       state: { ...state, fan: vinyl.fan, highlight: vinyl.highlight, lamp: lampOn, busy: timeline.active('move'), carriageX: desk.carriage.position.x },
       anchors: a,
       // CSS px of flat, unshadowed spots, for the capture script's hex check
@@ -412,6 +470,14 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
         ink: toCss(-860, 18, 300),
       },
     }
+  }
+
+  /** Amendment 02 §B9: a place on the bridge (0 parked right, 1 the left end) and nothing else; the stage's stepper owns the timing. */
+  const carriageAt = (t: number) => {
+    const x = CARRIAGE.right + (CARRIAGE.left - CARRIAGE.right) * Math.min(1, Math.max(0, t))
+    if (x === desk.carriage.position.x) return
+    desk.carriage.position.x = x
+    invalidate(true)
   }
 
   layout()
@@ -473,9 +539,9 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
         const along = (s - from - a) / (b - a)
         k = j % 2 ? 1 - along : along
       }
-      desk.carriage.position.x = CARRIAGE.right + (CARRIAGE.left - CARRIAGE.right) * k
-      invalidate(true)
+      carriageAt(k)
     },
+    carriageAt,
     resize(widthPx, leftPx) {
       const next = { width: widthPx, left: leftPx ?? -1 }
       const same = next.width === sheet.width && next.left === sheet.left
@@ -492,6 +558,7 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
       canvas.removeEventListener('pointermove', onMove)
       canvas.removeEventListener('pointerleave', onMove)
       canvas.removeEventListener('click', onClick)
+      canvas.removeEventListener('webglcontextrestored', onRestored)
       canvas.style.cursor = ''
       passes.dispose()
       crate.dispose()

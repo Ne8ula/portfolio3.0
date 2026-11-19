@@ -61,7 +61,7 @@ function report(stem, info) {
   const s = info.sheetU;
   const near = arcDeviation(s.near), far = arcDeviation(s.far);
   console.log(`${stem}: rows H ${info.rows.H} F ${info.rows.F}; J ${info.fold.yU.toFixed(1)}u, sheet ${info.fold.widthU.toFixed(1)}u; desk top front edge ${info.deskTopFrontEdgeU.toFixed(1)}u at ${info.deskTopFrontEdgeDeg.toFixed(1)} deg; plate top ${info.plateU.top.toFixed(1)}u, left ${info.plateU.left.toFixed(0)}u, right ${info.plateU.right.toFixed(0)}u (from centre)`);
-  console.log(`  name baseline ${info.nameBaselineDeg.toFixed(1)} deg, perforation ${info.perforationDeg.toFixed(1)} deg; single-arc deviation perforation->J: near edge ${near.dev.toFixed(1)}u (r ${near.r.toFixed(0)}u), far edge ${far.dev.toFixed(1)}u (r ${far.r.toFixed(0)}u); lift caps ${info.liftCapsMm.join(', ')} mm`);
+  console.log(`  name baseline ${info.nameBaselineDeg.toFixed(1)} deg, perforation ${info.perforationDeg.toFixed(1)} deg; single-arc deviation perforation->J: near edge ${near.dev.toFixed(1)}u (r ${near.r.toFixed(0)}u), far edge ${far.dev.toFixed(1)}u (r ${far.r.toFixed(0)}u)`);
 }
 
 async function hexCheck(page, info) {

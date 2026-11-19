@@ -5,7 +5,7 @@ import { PROJECTS } from '@/lib/projects/catalog'
 import { paintCover, prepareCovers, type CoverMode } from './covers'
 import { Keyline } from './sheet'
 
-export function CoverPlate({ slug, size, mode = 'screen', fixed = false }: { slug: string; size: number; mode?: CoverMode; fixed?: boolean }) {
+export function CoverPlate({ slug, size, mode = 'poster', fixed = false }: { slug: string; size: number; mode?: CoverMode; fixed?: boolean }) {
   const host = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const index = PROJECTS.findIndex(project => project.slug === slug)

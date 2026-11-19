@@ -1,21 +1,28 @@
 // Redesign v4 — crate to record to deck (amendment 01 §A2, §A3): the fan, the
 // lifted sleeve, the disc's flight, the arm and the platter. No rendering here:
 // it moves objects through the clip list and says when a caster moved.
-import type { buildCrate } from './crate'
-import { SLEEVE } from './crate'
+import type { buildCrate, SleevePose } from './crate'
+import { NORMAL, REST, SLEEVE, UP } from './crate'
 import type { buildDeck } from './deck'
 import { ARM_IN, PLATTER, RECORD } from './deck'
 import type { Clip, createTimeline } from './motion'
 import { easeIn, easeInOut, easeOut } from './motion'
 
-/** §A2 fan heights, mm; the highlight height is capped per sleeve by the camera (feed-scene). */
-const fanLift = (k: number) => 10 + 12 * k
+/**
+ * The opened crate (amendment 02 §B5): a stair. Sleeve k (0 front) stands `rise x k` mm out of the tray in its
+ * own plane and `slide x k` mm toward the deck; the front one does not move. `rise` is the most the viewport
+ * allows, `floor` at the least (feed-scene solves it against the bail). The highlighted sleeve is drawn `draw`
+ * mm further toward the deck: sideways, so it hides no band behind it.
+ */
+export const FAN = { rise: 30, floor: 16, slide: 30, draw: 36 }
+/** Sleeve moves: 120 ms in three steps, 30 ms apart back to front. `max`/`min`: the highlight's lift while the fan is down (§A2). */
 export const LIFT = { max: 150, min: 110, ms: 120, steps: 3, stagger: 30 }
 /** §A3 timings, ms. The return is the same path backwards in 250 ms after the arm's 150. */
 export const PLAY = { out: 200, over: 300, drop: 100, arm: 300, armOut: 150, back: 250, swapAt: 300 }
 /** Platter periods, ms per turn. */
 export const TURN = { loaded: 1800, empty: 6000 }
 // the disc slides this far out of the sleeve's mouth, rising a little up the sleeve's plane to clear the tray's lip
+// (a sleeve that already stands that far out of the tray needs no rise: from the fan's back steps the disc leaves level)
 const SLIDE = 190
 const RISE = 45
 const BUMP = 26
@@ -23,7 +30,8 @@ const BUMP = 26
  * The sleeve of the record that plays stands this far out of the row, mm: its cover's head band shows which
  * record is out. Only while the fan is down: in the fan every sleeve keeps its own step, or it hides the next ones.
  */
-const PULL = 44
+const PULLED: SleevePose = { ...REST, lift: 44 }
+const same = (a: SleevePose, b: SleevePose) => a.lift === b.lift && a.x === b.x
 
 type Deps = {
   crate: ReturnType<typeof buildCrate>
@@ -37,7 +45,7 @@ type Deps = {
 }
 
 export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, invalidate }: Deps) {
-  const { sleeves, up, normal } = crate
+  const { sleeves } = crate
   const tilt = Math.PI / 2 - (SLEEVE.lean * Math.PI) / 180
   let loaded: number | null = null
   /** which of the two record objects is on the platter, or -1 */
@@ -50,17 +58,22 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
   let fan = false
   let highlight: number | null = null
   let angle = 0
+  /** the fan's rise per sleeve, and each sleeve's highlight lift while the fan is down: both fitted to the viewport (setFit) */
+  let rise = FAN.rise
   const caps = sleeves.map(() => LIFT.max)
-  const goal = sleeves.map(() => 0)
+  const goal: SleevePose[] = sleeves.map(() => REST)
 
   /** A record's place on its way: u 0 in sleeve `i`, 1 slid out of its mouth, 2 flat above the spindle, 3 on the platter. */
   const place = (slot: number, i: number, u: number) => {
     const g = deck.records[slot].group
     const s = sleeves[i].group.position
+    const [up, normal] = [UP, NORMAL]
     const half = SLEEVE.size / 2
     const back = RECORD.h / 2 // the group's origin is the disc's underside
+    // from the sleeve as it stands now, fanned or not
+    const lift = Math.max(0, RISE - sleeves[i].pose.lift)
     const p0 = [s.x + up[0] * half - normal[0] * back, s.y + up[1] * half - normal[1] * back, s.z + up[2] * half - normal[2] * back]
-    const p1 = [p0[0] + SLIDE + up[0] * RISE, p0[1] + up[1] * RISE, p0[2] + up[2] * RISE]
+    const p1 = [p0[0] + SLIDE + up[0] * lift, p0[1] + up[1] * lift, p0[2] + up[2] * lift]
     const p2 = [PLATTER.x, PLATTER.top + 10, PLATTER.z]
     const mix = (a: number[], b: number[], k: number, lift = 0) => g.position.set(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k + lift, a[2] + (b[2] - a[2]) * k)
     if (u <= 1) {
@@ -143,7 +156,7 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
       const { out: slide, over, drop, arm } = PLAY
       // the sleeve stops wherever the fan or the highlight has it, and waits for its record to leave
       hold = next
-      goal[next] = sleeves[next].lift
+      goal[next] = { ...sleeves[next].pose }
       clips.push({ at: 0, dur: 0, key: `lift-${next}`, group: 'fx', run: () => {} })
       clips.push(
         move(t0, slide, (k) => {
@@ -168,26 +181,35 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
     invalidate(true)
   }
 
-  /** Sleeve k's seat, mm: where it stands when it is not the highlighted one. Picking reads these, so a lift never moves a hit region. */
-  const seat = (k: number) => (fan ? fanLift(k) : out === k ? PULL : 0)
+  /** Sleeve k's seat: where it stands when it is not the highlighted one. Picking reads these, so a highlight never moves a hit region. */
+  const seat = (k: number): SleevePose => (fan ? { lift: rise * k, x: FAN.slide * k } : out === k ? PULLED : REST)
+  /**
+   * Where sleeve k is going: its seat, or, when it is the highlighted one, drawn out toward the deck (fan up:
+   * no extra rise, §B5) or lifted to its cap (fan down, §A2).
+   */
+  const target = (k: number): SleevePose => {
+    const s = seat(k)
+    if (highlight !== k) return s
+    return fan ? { lift: s.lift, x: s.x + FAN.draw } : { lift: Math.max(s.lift, caps[k]), x: 0 }
+  }
 
   /** Send every sleeve to where the fan, the highlight and the record that is out want it. */
   function retarget(stagger: boolean, instant = false) {
     sleeves.forEach((s, k) => {
       if (k === hold) return
-      const to = highlight === k ? caps[k] : seat(k)
-      if (to === goal[k] && !instant) return
+      const to = target(k)
+      if (same(to, goal[k]) && !instant) return
       goal[k] = to
       if (instant || reduced) {
-        timeline.add(now(), [{ at: 0, dur: 0, key: `lift-${k}`, group: 'fx', cast: true, run: () => s.setLift(to) }])
+        timeline.add(now(), [{ at: 0, dur: 0, key: `lift-${k}`, group: 'fx', cast: true, run: () => s.setPose(to) }])
         return
       }
-      let from = NaN
+      let from: SleevePose | null = null
       const run = (v: number) => {
-        if (Number.isNaN(from)) from = s.lift
-        s.setLift(from + (to - from) * v)
+        from ??= { ...s.pose }
+        s.setPose({ lift: from.lift + (to.lift - from.lift) * v, x: from.x + (to.x - from.x) * v })
       }
-      // back to front, 30 ms apart; each rise prints in three steps
+      // back to front, 30 ms apart; each move prints in three steps
       timeline.add(now(), [{ at: stagger ? (SLEEVE.count - 1 - k) * LIFT.stagger : 0, dur: LIFT.ms, steps: LIFT.steps, key: `lift-${k}`, group: 'fx', cast: true, run }])
     })
     invalidate(true)
@@ -208,10 +230,12 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
       if (next !== null) sleeves[next].setJade(true)
       retarget(false)
     },
-    /** highlight heights that keep each sleeve's top clear of the bail from this camera */
-    setCaps(next: number[]) {
-      next.forEach((v, k) => (caps[k] = v))
-      if (highlight !== null) retarget(false, true)
+    /** The fan's rise and the highlight caps that keep the sleeves' tops clear of the bail from this camera; sleeves that stand on either go there at once. */
+    setFit(nextRise: number, nextCaps: number[]) {
+      if (nextRise === rise && nextCaps.every((v, k) => v === caps[k])) return
+      rise = nextRise
+      nextCaps.forEach((v, k) => (caps[k] = v))
+      if (fan || highlight !== null) retarget(false, true)
     },
     /** Turn the platter by `ms` of time; true if it moved. */
     spin(ms: number) {
@@ -222,6 +246,7 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
       return true
     },
     seat,
+    target,
     get fan() {
       return fan
     },
@@ -230,6 +255,9 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
     },
     get loaded() {
       return loaded
+    },
+    get rise() {
+      return rise
     },
     get caps() {
       return caps

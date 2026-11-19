@@ -10,8 +10,10 @@ const STRETCH: Record<string, CanvasFontStretch> = { '62%': 'extra-condensed', '
  * @param origin viewport position of the lip's top left corner (it may be transformed away)
  * @param u      CSS px per u
  * @param limit  height of the painted region, in u
+ * @returns the rows each painted word's glyphs cover, [top, bottom] in u (tape.ts `Ink`)
  */
-export function paintDom(ctx: CanvasRenderingContext2D, roots: readonly Element[], origin: { left: number; top: number }, u: number, limit: number) {
+export function paintDom(ctx: CanvasRenderingContext2D, roots: readonly Element[], origin: { left: number; top: number }, u: number, limit: number): [number, number][] {
+  const ink: [number, number][] = []
   const X = (px: number) => (px - origin.left) / u
   const Y = (px: number) => (px - origin.top) / u
   const range = document.createRange()
@@ -44,6 +46,17 @@ export function paintDom(ctx: CanvasRenderingContext2D, roots: readonly Element[
     }
     ctx.setLineDash([])
     if (el instanceof HTMLCanvasElement && el.width > 0 && style.visibility !== 'hidden') ctx.drawImage(el, x, y, w, h)
+    // a stub's icon: stroked paths in the svg's own view box
+    if (el instanceof SVGSVGElement && style.stroke !== 'none') {
+      const view = el.viewBox.baseVal
+      ctx.save()
+      ctx.translate(x, y)
+      ctx.scale(w / (view.width || r.width), h / (view.height || r.height))
+      ctx.strokeStyle = style.stroke
+      ctx.lineWidth = parseFloat(style.strokeWidth) || 1
+      for (const path of el.querySelectorAll('path')) ctx.stroke(new Path2D(path.getAttribute('d') ?? ''))
+      ctx.restore()
+    }
   }
 
   const text = (node: Text, style: CSSStyleDeclaration) => {
@@ -60,7 +73,11 @@ export function paintDom(ctx: CanvasRenderingContext2D, roots: readonly Element[
       range.setEnd(node, word.index + word[0].length)
       const r = range.getBoundingClientRect()
       if (!r.width) continue
-      ctx.fillText(upper ? word[0].toUpperCase() : word[0], X(r.left), Y(r.top) + ascent)
+      const shown = upper ? word[0].toUpperCase() : word[0]
+      const base = Y(r.top) + ascent
+      ctx.fillText(shown, X(r.left), base)
+      const m = ctx.measureText(shown)
+      ink.push([base - m.actualBoundingBoxAscent, base + m.actualBoundingBoxDescent])
     }
   }
 
@@ -77,4 +94,5 @@ export function paintDom(ctx: CanvasRenderingContext2D, roots: readonly Element[
       else if (node instanceof Text && node.parentElement) text(node, getComputedStyle(node.parentElement))
     }
   }
+  return ink
 }

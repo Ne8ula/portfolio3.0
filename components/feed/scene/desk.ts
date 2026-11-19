@@ -8,13 +8,14 @@
 // the light (-X) are bare paper, tops the top's tint, and the supports' fronts (+Z)
 // take the top's tint too (flat, no cast shadow): next to the floor shadow seen
 // through the knee gaps a front in the crate's `--rule` would be the same value.
-// What stands in the table's own shade is told apart by kind, not by line weight:
-// the supply box's front is the flat shade tint, the far support's inner face and
-// the back panel carry the line screen, so the two no longer stack as one hatch
-// in the knee gap.
+// What stands in the table's own shade is flat too (round 2): the supply box's front
+// is the shade tint and the far support's inner face, the one face under the table
+// that looks at the lens, is `--rule`, a value apart from the box's front above it and
+// from its own front beside it. No face the frozen camera sees carries a line screen
+// any more: the screens left are on undersides, backs and the ends turned from the lens.
 import * as THREE from 'three'
 
-import { INK, SHEET, TOP, TOP_FLAT, TOP_SHADE } from './inks'
+import { INK, RULE, SHEET, TOP, TOP_FLAT, TOP_SHADE } from './inks'
 import type { Ink } from './inks'
 import type { Kit } from './kit'
 import { FALL_Z, TOP_Y } from './path'
@@ -24,8 +25,11 @@ export { TOP_Y }
 const UNDER = TOP_Y - 44
 /** The print bridge; its front face stands 6 mm proud of the slab's, over the fall. */
 export const GANTRY = { x: 760, y0: TOP_Y, y1: TOP_Y + 70, z0: FALL_Z - 117, z1: FALL_Z + 3 }
-/** Carriage travel along the bridge: the ends of a crossing. It parks at the right end (§A3). */
-export const CARRIAGE = { left: -590, right: 590 }
+/**
+ * Carriage travel along the bridge: the ends of a crossing. It parks at the right end (§A3). At either end the
+ * 100 mm carriage stands on the 110 mm of bridge outside the 1300 mm sheet (amendment 02 §B9), 5 mm clear each side.
+ */
+export const CARRIAGE = { left: -705, right: 705, width: 100 }
 
 const line = (weight: number): Ink => ({ fam: 1, weight, col: SHEET.col })
 
@@ -40,7 +44,7 @@ export function buildDesk(kit: Kit) {
     // Near one: its outer end is the lit face. Far one: its inner face looks at the lens from the table's shade.
     // Both fronts are a flat tint down from the lit end, so the near support shows two faces, not one white shape.
     span(s < 0 ? [-900, -820] : [820, 900], [30, UNDER], [-280, 280], {
-      nx: s < 0 ? SHEET : line(2),
+      nx: s < 0 ? SHEET : RULE, // round 2: flat (it was the 2 px screen, the one busy hatch block in view)
       px: line(2),
       pz: TOP_FLAT,
       nz: line(2),
@@ -65,11 +69,12 @@ export function buildDesk(kit: Kit) {
   const gantry = span([-GANTRY.x, GANTRY.x], [GANTRY.y0, GANTRY.y1], [GANTRY.z0, GANTRY.z1], { py: TOP_SHADE, rest: INK })
   decal(1440, 10, [0, GANTRY.y1 + 1, (GANTRY.z0 + GANTRY.z1) / 2], INK, gantry.userData.id)
 
-  // carriage 110 x 46 x 150 riding the bridge, one 60 x 12 sheet stripe on top
+  // carriage 100 x 46 x 96 riding the bridge's top only (round 2: it overhung the front by 15 mm and joined the
+  // bridge's ink front into one mass over the print), one 60 x 12 sheet stripe on top
   const carriage = new THREE.Group()
   carriage.position.set(CARRIAGE.right, GANTRY.y1, (GANTRY.z0 + GANTRY.z1) / 2)
   scene.add(carriage)
-  const head = box(110, 46, 150, [0, 23, 0], INK, { parent: carriage })
+  const head = box(CARRIAGE.width, 46, GANTRY.z1 - GANTRY.z0 - 24, [0, 23, 0], INK, { parent: carriage })
   decal(60, 12, [0, 47, 0], SHEET, head.userData.id, carriage)
 
   return { slabId: slab.userData.id as number, carriage }

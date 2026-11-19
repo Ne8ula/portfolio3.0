@@ -35,7 +35,7 @@ p, h1, h2, h3, dd, dt { cursor: text; }
 canvas, img, svg { display: block; }
 :focus-visible { outline: 1.5px solid var(--ink); outline-offset: 3px; box-shadow: inset 0 0 0 1.5px var(--ink); }
 ::selection { background: var(--jade); color: var(--ink); }
-html { scrollbar-color: var(--ink) var(--sheet); }
+html { scrollbar-color: var(--ink) var(--sheet); scroll-padding-top: calc(48px + 96 * var(--u)); }
 ::-webkit-scrollbar { width: 14px; height: 14px; }
 ::-webkit-scrollbar-track { background: radial-gradient(circle at center, var(--bed) 0 3px, var(--sheet) 3px) center top / 12px 12px; border-left: 1.5px solid var(--ink); }
 ::-webkit-scrollbar-thumb { background: var(--ink); border-radius: 0; }
