@@ -11,6 +11,7 @@ gateway route log, not from the reviewer's own statement.
 | Stage 1 checkpoint (partial, no interaction) | `captures/stage1/` | 7 | 7 | 8 | — | 7 | 7 | 8 | n/a | H2 undetermined |
 | Stage 1b checkpoint (partial, V1 frame + documents round 2) | `captures/stage1b/`, `captures/stage2/` | 7 | 7 | 8 | — | 8 | 6 | 8 | n/a | H2 undetermined |
 | **Round 1** (first complete round) | `captures/round-1/` | 9 | 7 | 7 (raw 8) | 9 | 7 (raw 8) | 7 | 6 (raw 8) | **6** | H5 (crop test on the header) |
+| **Round 2** | `captures/round-2/` | 6 (raw 9) | 9 | 7 (raw 8) | 9 | 7 (raw 9) | 6 (raw 8) | 6 (raw 8) | **6** | H2 (applied to the offline view), H5 (listing row interior) |
 
 ## Baseline — 2026-11-18
 
@@ -63,3 +64,12 @@ See `reviews/05-round-1.md`. Impact and interaction at 9. H5 trips on the
 generic header crop and caps axes 3, 5 and 7. Next: redesign the bail and
 tabs, fix the contact slip, the paper bend, the project arrival and
 interiors, and open the crate fan.
+
+## Round 2 — 2026-11-19
+
+See `reviews/06-round-2.md`. Raw scores 9, 9, 8, 9, 9, 8, 8; flow and
+interaction at the finish line. Two caps hold the minimum at 6. Audit: the
+H2 finding rests on a statement that the offline view at 3840 shows no desk,
+but the capture shows the desk plate; recorded as given, not relabelled.
+Next: make the desk the subject of the offline view, give listing rows and
+form cells an owned interior grammar, and fix the project first screens.
