@@ -1,624 +1,219 @@
-# DESIGN.md — Editorial Cockpit Design Guide
+# DESIGN.md — FEED TABLE
 
-The visual and interaction reference for every page, view, overlay, and
-rendered artifact in this portfolio.
+Standing design system for Redesign v4. Replaces the "Editorial Cockpit" guide
+in full. Written from `docs/redesign-v4/direction.md`, amendment 01 and the
+code as built; where they differ this file states what is built. Units:
+`u = min(100vh / 1080, 100vw / 1500)` CSS px (`--u`); world units are mm.
+`px` means fixed CSS px.
 
-**Editorial Cockpit** is a personal workstation imagined in 2050 through the
-industrial language of late-1990s translucent electronics. Its cockpit is a
-softly photographed desk of familiar, dreamlike artifacts. Its project pages
-are the accessible editorial catalogue that explains what those artifacts
-contain.
+## 1. The idea
 
-The two experiences share one world, but they do different jobs:
+- **Idea:** a record desk printing its work onto the page.
+- **Mechanic:** pick a record; while it turns, the desk prints that project's
+  sheet, which falls from the front of the desk, lands, and becomes the page
+  you read.
+- **320 px test:** still readable as a table, one bright sheet falling from it
+  to the bottom of the frame, a jade disc and a jade lamp shade, and the name
+  as a dark band on the sheet.
+- **Never mistaken for:** a first-person room or cockpit, a terminal or boot
+  screen, a glass or neon dashboard, a card-grid portfolio template, or a 3D
+  toy beside an unrelated website.
 
-| Cockpit — the workstation | Project routes — the catalogue |
+## 2. The one-print rule
+
+The plate (3D), the covers (canvas 2D) and the page (DOM) are one print run.
+
+| One | Rule |
 |---|---|
-| Interactive 3D artifacts | Direct, semantic case studies |
-| Studio-lit atmosphere | Editorial product documentation |
-| Hazy acrylic and visible internals | Opaque, highly readable text surfaces |
-| Terminal and camera operation | Familiar headings and navigation |
-| Quiet fictional details | Explicit portfolio language |
-| Discovery and spatial memory | Complete canonical content |
+| Palette | the nine hexes of §3, byte-identical and unmanaged, in `app/globals.css`, `components/feed/scene/inks.ts` (shader), `components/print/covers.ts` and `components/feed/stage/tape.ts` (canvas). Change one, change all four |
+| Screen | horizontal lines, period `round(4 × dpr)` device px, three weights (1, 2, 3 of 4), locked to the pixel grid: the same in the print shader, the cover painter and CSS `.scr-1/2/3` |
+| Picture frame | every picture (cover, aperture, proof plate, static desk plate) sits in a 1.5 px ink keyline with four 10u corner ticks |
+| Paper | every surface is flat `--bed` or `--sheet`; the 3D sheet and the DOM sheet are one strip, joined at J to ±1 px (§7) |
+| Source of words | anything printed on the tape or a cover also exists as real DOM text (§10) |
 
-Do not force every surface to look simultaneously like a terminal, a product
-advertisement, and a book. The 3D world is the machine. The project routes
-are the catalogue.
+## 3. Palette
 
-Token sources remain
-[app/globals.css](app/globals.css) (`:root` variables) and
-[components/cockpit/materials.ts](components/cockpit/materials.ts)
-(`PALETTE`). Exact object transforms and runtime dial-ins remain in code; this
-guide owns their visual hierarchy and intended relationships.
+Nine tokens. Nothing else exists, in CSS variables or shader constants.
 
----
-
-## 1. North star
-
-The portfolio should feel:
-
-- **personal** — a workstation owned and used by Alex, not an anonymous
-  spaceship or corporate control room;
-- **archival and friendly** — preserved equipment that invites inspection,
-  never hostile machinery;
-- **late-1990s by way of 2050** — translucent consumer electronics reimagined
-  with contemporary speculative rendering;
-- **photographed, not merely rendered** — composed through light, material,
-  atmosphere, and a studio background;
-- **dreamlike but plausible** — familiar product forms with restrained
-  exaggeration, not literal replicas or physically impossible spectacle;
-- **clear before clever** — interaction and content remain recognizably
-  portfolio-based.
-
-The strongest reference qualities are:
-
-1. milky translucent shells with muted jade transmission;
-2. selectively visible circuitry and fasteners;
-3. consistent studio-product lighting;
-4. technical labeling integrated into objects;
-5. calm editorial framing around the work.
-
-## 2. Non-negotiable design laws
-
-1. **Cream, ink, mauve, and jade.** Jade is the only chromatic family. Never
-   introduce red, blue, orange, or yellow as an interface or material accent.
-2. **DOM geometry is hard-cornered.** `--radius: 0` remains the interface
-   rule. Physical objects may and should use believable molded radii, bevels,
-   seams, and softened polycarbonate edges.
-3. **The cockpit is quiet at rest.** Interaction reveals focus; it does not
-   compete with the objects through persistent glow, labels, or motion.
-4. **The catalogue is explicit.** Project pages use recognizable navigation
-   and section names. Vinyl references influence composition and material,
-   never information clarity.
-5. **Fiction stays peripheral.** Model numbers, firmware, and terminal
-   language may reward attention, but primary navigation and portfolio actions
-   say what they do.
-6. **Accessibility outranks atmosphere.** System preferences, visible focus,
-   contrast, text sizing, reduced transparency, and reduced motion always win.
-7. **The DOM owns meaning.** The cockpit presents canonical project/profile
-   records; it never becomes the sole source of a fact or action.
-8. **No cyberpunk.** No neon color soup, tactical HUD clutter, constant
-   glitches, hostile darkness, or decorative diagnostics without purpose.
-9. **No luxury editorial.** Avoid fashion-brand preciousness, ornamental
-   minimalism, and typography so delicate that the work feels untouchable.
-10. **No portfolio gimmick.** The experience may be memorable without
-    becoming unreadable, exhausting, or dependent on mastering an experiment.
-
-## 3. Palette and color hierarchy
-
-Use CSS variables in `globals.css`, never component-local hex values. Theme
-inversion and accessibility states depend on the token system.
-
-Phase 2 document routes use the bounded `--doc-*` surface tier from
-`globals.css`. It draws only from this palette, follows
-`data-appearance="light|dark"` plus system fallbacks, and stays independent
-from the cockpit-only `data-theme` inversion. This is one palette with two
-presentation contexts, not a second design system.
-
-| Family | Role |
-|---|---|
-| `--cream` / `--cream-deep` / `--cream-warm` | Polycarbonate, paper, primary light-theme fields, dark-theme foreground |
-| `--ink` / `--ink-soft` / `--ink-faint` | Dark housings, dark-theme stage, primary and secondary text |
-| `--fog` / `--mist` | Diffusion, secondary shells, quiet rules, studio atmosphere |
-| `--mauve-deep` / `--mauve` / `--mauve-light` | Cool neutral depth, shadowed atmosphere, inactive structure |
-| `--jade` / `--jade-deep` / `--jade-light` | Material tint, circuitry, active state, focus, CTA |
-
-### 60 / 30 / 10
-
-Treat the split as a hierarchy of visual energy, not a literal pixel count:
-
-- **60% foundation** — cream, ink, fog, and mauve establish the scene;
-- **30% material jade** — muted tinted acrylic, circuitry, printed details,
-  reflections, and transmitted edge light;
-- **10% signal jade** — the most vivid jade, reserved for CTAs, focus, active
-  controls, and important indicators.
-
-Signal jade may occupy far less than 10% of the screen. Its job is to carry
-the final 10% of emphasis. Do not turn 40% of the viewport into saturated
-green.
-
-Additional rules:
-
-- Jade is a material as well as an interface accent.
-- Bright jade must indicate more than color alone through text, position,
-  shape, focus, or state.
-- When a vivid jade fill is used, choose ink or cream text by measured
-  contrast rather than habit.
-- Dark mode uses ink/mauve depth with cream objects and jade transmission.
-- Light mode uses cream/fog atmosphere with ink structure and the same jade
-  hierarchy.
-- Boot and warp retain their authored-dark identity subject to accessibility
-  overrides.
-
-## 4. Typography
-
-The approved direction is an editorial serif paired with an industrial
-grotesque and a true mono:
-
-- **Newsreader** — owner identity, project titles, major editorial headings,
-  and restrained italic captions;
-- **IBM Plex Sans** — body copy, navigation, controls, explanations, and
-  accessible reading;
-- **IBM Plex Sans Condensed** — compact product labels, metadata groups, and
-  technical captions;
-- **IBM Plex Mono** — model numbers, timestamps, object inscriptions, terminal
-  output, and diagnostic detail;
-- **VT323** — boot/CRT flavor only, never ordinary portfolio content.
-
-This is the target system. Migrating the currently loaded runtime fonts is a
-separate rendered-UI task and must be implemented and validated as one
-coherent change; do not leave old and new families mixed indefinitely.
-
-### Typographic roles
-
-| Role | Treatment | Example |
+| Token | Hex | Job |
 |---|---|---|
-| Owner identity | Newsreader Display, light/regular, large | `Alex Xiong` |
-| Professional role | IBM Plex Sans, medium, stable | `Creative Technologist` |
-| Project title | Newsreader Display, regular/medium | `Song of Maka` |
-| Project body | IBM Plex Sans, 17–19px target, `1.55–1.7` line height, `60–72ch` measure | Problem, process, contribution, outcome |
-| Section heading | IBM Plex Sans or Sans Condensed, semibold | `RESEARCH`, `CONTRIBUTIONS`, `OUTCOMES` |
-| Project metadata | IBM Plex Mono, 12–14px | `PROJECT 01 · 2025 · COMPLETED` |
-| Navigation and actions | IBM Plex Sans, 14–16px, medium | `View project`, `All projects`, `Contact` |
-| Object inscription | IBM Plex Sans Condensed or Mono | `AX-01`, serial and control labels |
-| Object screen | IBM Plex Mono; VT323 only where the screen is explicitly CRT-like | Playback information, AX/OS output |
-| Editorial caption | Newsreader italic, readable secondary size | Explanation beneath an image |
-| Decorative micrograph | IBM Plex Mono, may be smaller when nonessential | Registration marks and circuit labels |
-
-Rules:
-
-- Large identity and project titles may use extreme scale contrast, but
-  readable content must retain a normal middle register.
-- Never set project body copy in 9–11px mono.
-- Wide-tracked uppercase belongs to metadata and product labeling, not every
-  control or sentence.
-- Important instructions use ordinary letter spacing and direct wording.
-- Serif italic is an editorial voice, not a universal subtitle treatment.
-- Use middots for compact metadata groups. Slashes remain valid inside actual
-  model/system names such as `AX/OS` and `A.X / STUDIO`.
-- The landing identity reads its name and role from
-  `lib/portfolio/profile.ts`; never hard-code either in a client-only
-  component. The chosen role wording is **Creative Technologist**; the owner
-  approved the canonical amendment and recorded its content hash on
-  2026-07-28. Future wording changes use the same owner-controlled workflow.
-- The role may type on once, then remains stable. It does not delete and loop
-  indefinitely. Reduced motion renders it immediately.
-
-## 5. Cockpit composition
-
-The visitor is sitting at Alex's personal workstation. The view is spatial
-and interactive, but it remains recognizably a portfolio landing page.
-
-- The desk and artifacts occupy the lower compositional field.
-- Owner identity has a distinct, readable landing-page region and does not
-  masquerade as object labeling.
-- The center remains calm enough for camera movement and object recognition.
-- Stage chrome belongs at the perimeter; subject-attached controls follow
-  projected geometry.
-- At most three large masses compete for first reading: the crate, turntable,
-  and AX-01 workstation.
-- Coffee and personal artifacts enrich the scene without creating a second
-  row of heroes.
-- Peripheral objects may fall outside the camera crop as aspect ratio changes;
-  they may not be independently rescaled or rearranged per viewport.
-- The scene should still read correctly if decorative props fail to load.
-
-The cockpit may use model codes and quiet system details, but visible primary
-navigation remains literal: projects, about/recruiter information, contact,
-accessibility, theme, and return.
-
-## 6. 3D physical scale and narrative hierarchy
-
-Physical size, narrative importance, interaction priority, and screen
-coverage are different axes. The physically largest artifact does not
-automatically become the portfolio's primary hero.
-
-Use a 12-inch vinyl record as the world-scale anchor. Objects should feel
-plausibly related to that record and to one another. A restrained
-approximately 10–15% heroic exaggeration is allowed for the AX-01, crate, and
-turntable to preserve the dreamlike concept-render quality.
-
-The ratios below describe **perceived mass relative to one project hero**,
-not viewport percentages or literal Three.js `scale` values:
-
-| Artifact | Physical scale | Narrative tier | Visual treatment |
-|---|---:|---|---|
-| Vinyl crate | `1.0` hero reference | Primary | Project-bearing hero; layered sleeves, used surfaces, clear interaction |
-| A.X / STUDIO turntable | `1.0–1.1` | Primary | Project-bearing hero; precise mechanics, gently aged finish |
-| AX-01 PC + keyboard + mouse | `1.15–1.35` silhouette | Secondary workstation anchor | May be physically largest and partly edge-framed; protected visual benchmark |
-| Pour-over + mug | `0.3–0.45` | Ambient interactive | Pristine ritual object; quiet contrast and no project-level emphasis |
-| Drawing tablet | `0.45–0.6`, low profile | Personal artifact | Broad but visually flat; must not read as a fourth hero |
-| Saxophone | `0.3–0.45`, vertical | Personal artifact | Narrow silhouette and restrained reflectance |
-| Plant, shaker | `0.15–0.3` each | Personal/decorative | Small identity cues; limited detail and interaction emphasis |
-
-Exact transforms remain in `TWEAK_DEFAULTS` and the model modules. Do not copy
-runtime scale numbers into this guide as a second source of truth.
-
-### Hierarchy laws
-
-- Crate and turntable are the project-discovery heroes.
-- AX-01 establishes the personal-workstation fiction and is the protected
-  modeling/material benchmark. Future work may improve its lighting and
-  material response but must not casually redesign its form language.
-- A focused view may make one artifact temporarily dominant through camera,
-  lighting, and attached UI; it may not resize the artifact.
-- Responsive behavior changes camera aspect, distance, target, crop, and
-  negative space. Model geometry and authored relative transforms remain
-  invariant.
-- Detail density descends with hierarchy. Heroes receive internals, seams,
-  fasteners, decals, and material layering; small props receive only what
-  they need to read.
-- Hover treatment cannot promote an ambient object above a project hero.
-- Do not add new desk objects merely to fill negative space. New objects need
-  a narrative purpose, a hierarchy tier, and a density review.
-
-## 7. Material and aging language
-
-The world is translucent but not uniformly transparent.
-
-- **Hero glass** reveals an authored layer of the object, not the entire scene
-  behind it.
-- **Milky polycarbonate** diffuses silhouettes and transmitted jade while
-  preserving the object's mass.
-- **Opaque cream liners** prevent glass objects from reading as empty shells.
-- **Visible internals** are primary visual texture; they need not simulate a
-  complete functional circuit.
-- **Printed details** use lit materials. Unlit accent planes that glow like
-  light bars are forbidden for ordinary ink.
-- **Hazy acrylic** may carry mild bloom, diffusion, edge wear, and imperfect
-  refraction.
-- Avoid glass-on-glass stacks that collapse into visual noise or rendering
-  artifacts.
-
-Condition is object-specific:
-
-| Object | Condition |
-|---|---|
-| AX-01 | Archival, friendly, personally familiar; current form is the benchmark |
-| Turntable | Gently aged, carefully maintained |
-| Vinyl crate and sleeves | Clearly handled and personally used |
-| Coffee equipment | Pristine and deliberate |
-| Personal artifacts | Selective wear appropriate to use, never universal grime |
-
-Permitted imperfections include subtle scratches, softened printing, mild
-edge haze, fingerprints visible only in highlights, and gentle display aging.
-Avoid heavy dirt, horror decay, distressed overlays, or nostalgia applied as
-a uniform filter.
-
-### External material reference boundary
-
-[Modal's landing-page cube](https://modal.com/) is an approved **quality
-reference for its translucent shell texture only**, not a style, lighting, or
-motion source. Study only:
-
-- the local opacity, roughness, and density variation that makes the shell
-  appear layered instead of uniformly transparent;
-- the way the surface texture preserves readable depth across broad faces and
-  rounded edges;
-- the balance between milky diffusion and selectively visible material behind
-  the shell.
-
-Translate those qualities into this portfolio's own material system. Do not
-copy Modal's cube geometry, texture artwork, source assets, black-void
-composition, neon-lime palette, cyan/yellow color separation, lighting,
-post-processing, animation, particle field, layout, or brand presentation.
-Any new shell texture must be original or procedurally generated for this
-project. Lighting and motion continue to follow this guide independently and
-take no direction from the Modal website.
-
-The result must still read as Alex's cream/ink/mauve/jade personal
-workstation: milky polycarbonate, opaque cream liners, selectively visible
-internals, restrained jade transmission, believable wear, and physical
-grounding. Reference similarity is successful when the shell gains comparable
-textural depth—not when the cockpit begins to resemble Modal's landing page.
-
-## 8. Studio lighting and scene background
-
-Every cockpit view belongs to one consistent virtual product-photography
-studio. Interaction moves the camera through that studio; it does not switch
-to unrelated lighting setups per object.
-
-### Lighting roles
-
-1. **Large soft key** — broad cream light from above/front-side establishes
-   form without hard commercial gloss.
-2. **Low frontal fill** — preserves circuitry and labels inside translucent
-   shells.
-3. **Jade transmission/rim** — a controlled rear or side contribution catches
-   acrylic edges and internal material. It is not a neon outline.
-4. **Ambient studio field** — mauve/ink depth in dark mode and cream/fog depth
-   in light mode.
-5. **Physical grounding** — soft contact shadows and ambient occlusion connect
-   objects to the desk.
-
-The DOM rule against drop shadows remains. Physically generated 3D shadows
-are part of the photographed world and are encouraged when soft and
-plausible.
-
-### Background
-
-- Replace flat scene colors with slow, broad studio gradients or a curved
-  seamless-backdrop impression.
-- Gradients use palette tokens only; they do not introduce a second accent.
-- Dark mode should retain visible atmospheric separation between ink,
-  mauve, cream objects, and jade transmission.
-- Light mode should not wash cream objects into the background; edge
-  separation and contact grounding remain visible.
-- Grain and vignette are restrained finishing tools, not mandatory proof of
-  style. Reduced transparency, high contrast, and forced colors may remove
-  or replace them.
-- Exposure, tone mapping, and color balance remain consistent across cockpit,
-  crate, deck, and monitor camera views.
-
-The desired result is a scene that looks photographed from every interactive
-angle, not a single hero render that falls apart when the camera moves.
-
-## 9. Interaction and motion
-
-Interaction should feel like operating a terminal and moving a camera around
-a physical desk.
-
-- Free-look remains bounded and quiet.
-- Default camera and objects are still; only purposeful machinery moves.
-- Hover/focus uses a light-jade wireframe trace and a concise name tag.
-- Focused transitions reveal the artifact rather than performing spectacle.
-- Physical controls should feel pressed, lifted, opened, or moved—not merely
-  recolored.
-- The role text types once and settles. It never becomes a perpetual loading
-  indicator.
-- Glitch belongs to boot/warp transitions only, remains brief, and never
-  flashes continuously.
-- No bounce, overshoot, elastic easing, gratuitous parallax, or idle bobbing
-  that makes the desk feel weightless.
-
-`prefers-reduced-motion` and the explicit reduced-motion setting disable boot
-timelines, warp, free-look parallax, inertia, and nonessential object
-animation while preserving immediate state changes and explicit panning.
-
-Never animate `transform` on an element whose position also depends on a
-translate. Use the established wrapper split: the outer element owns
-position/transform; the inner element owns entrance animation.
-
-## 10. Project catalogue and case-study pages
-
-Project routes are first-class portfolio pages, not a fallback and not a
-flattened imitation of the cockpit.
-
-They should feel like an archival product catalogue with vinyl-related
-art direction:
-
-- sleeve-like hero imagery and square media crops;
-- liner-note captions;
-- catalogue numbers and technical metadata;
-- groove, label, spindle, track, and registration micrographics;
-- sequential previous/next project rhythm;
-- cream/ink/mauve fields with material jade and signal jade;
-- generous negative space and one clear reading column.
-
-The vinyl language is visual, not semantic. Use explicit headings such as:
-
-- `Overview`
-- `Problem`
-- `Role`
-- `Contributions`
-- `Process`
-- `Outcomes`
-- `Tools and skills`
-- `Next project`
-
-Do not replace these with `SIDE A`, `TRACK 01`, or other metaphors as the sole
-label. A decorative track number may accompany the real heading.
-
-Catalogue rules:
-
-- Body copy sits on opaque or sufficiently solid surfaces; never place long
-  reading text directly over busy glass or 3D imagery.
-- Navigation uses ordinary links and buttons with descriptive names.
-- The page may be editorially composed without forcing a single viewport or
-  hiding overflow.
-- Light and dark themes are both fully authored and honor the persisted theme
-  choice.
-- Reduced transparency replaces glass/blur framing with opaque equivalents
-  without weakening hierarchy.
-- Project pages remain complete without JavaScript, WebGL, animation, or the
-  cockpit.
-
-## 11. Components and interface chrome
-
-### Actions
-
-- Primary actions use direct labels and may use signal-jade fill when contrast
-  passes.
-- Secondary actions use transparent or neutral fills with tokenized borders.
-- All buttons remain hard-cornered and meet the shared hit-area policy.
-- Active/hover color is paired with border, weight, text, or motion-safe state
-  change.
-
-### Chips and metadata
-
-- Use compact rectilinear groups for state, category, date, and model
-  information.
-- A jade square or rule may punctuate a state, but never becomes the only
-  state indicator.
-- Avoid rounded status pills and excessive glass chips.
-
-### Dialogs and panels
-
-- AX/OS and object-screen panels may retain terminal anatomy.
-- Ordinary project forms and accessibility settings use clear web semantics,
-  labels, help text, error text, and predictable control placement.
-- Status and recovery notices use the standard panel anatomy: plain factual
-  wording, palette-only treatment with jade reserved for the action, no alarm
-  color, no decorative animation, and always a visible canonical route out.
-- Reduced transparency produces opaque backing.
-- Do not apply fictional headers to every modal.
-
-### Subject-attached UI
-
-- Name tags, brackets, browse arrows, and info cards attach to projected
-  subject geometry.
-- Stage chrome—identity, global navigation, accessibility, theme, and
-  return—attaches to the stage.
-- Subject UI is additive on hover/focus and has keyboard/click parity.
-
-### Focus and selection
-
-- Global focus remains visible and tokenized; never remove it.
-- Focus must not be obscured by the cockpit crop, stage controls, or a
-  translucent panel.
-- Selection may invert ink and cream when contrast remains valid.
-
-## 12. Voice and microcopy
-
-The dominant voice is Alex's portfolio, not a fictional operating system.
-
-- Navigation says `Projects`, `About`, `Contact`, `Accessibility`, and
-  `Theme`. `/recruiter` is a legacy redirect to `/about`, not a navigation
-  label.
-- Project actions say `View project`, `Previous project`, and `Next project`.
-- System language is quietly discoverable in boot, model codes, object
-  screens, and technical annotations.
-- Use `AX/OS`, `AX-01`, firmware strings, coordinates, and timestamps as
-  texture—not as substitutes for explanation.
-- Avoid generic sci-fi phrases, tactical jargon, excessive brackets, and
-  fake warnings.
-- Serif captions are humane and brief; body copy is plain, specific, and
-  factual.
-
-Canonical project/profile facts live only in
-`lib/projects/catalog.ts` and `lib/portfolio/profile.ts`. Do not invent,
-paraphrase beyond approval, or store a fact solely in JSX, canvas, a decal,
-hover state, or a client-only module.
-
-## 13. Responsive and accessibility contract
-
-Technical source of truth:
-[docs/responsive-system.md](docs/responsive-system.md). Where this guide and
-the technical contract differ, the technical contract wins.
-
-### Invariant versus adaptive
-
-3D geometry, authored relative transforms, materials, and hero hierarchy are
-fixed. The following may adapt:
-
-- camera aspect, distance, and look target;
-- visible negative space and peripheral scenery;
-- stage-chrome position and proportional scale;
-- projected subject-attached UI;
-- ordinary document reflow.
-
-Never resize, deform, or independently rearrange models in response to
-resolution. Letterboxing is not the default.
-
-### Responsive tiers
-
-| Tier | Viewport | Behavior |
+| `--bed` | `#E9E5D6` | field, bail ground, sprocket holes and notches (show-through) |
+| `--sheet` | `#FAF8F0` | the sheet (3D and DOM), lit faces, the lamp's light patch |
+| `--row` | `#EEF2E6` | alternate-row tint (1.07:1 on sheet); the sheet's floor run |
+| `--rule` | `#B9C2B4` | perforations, quiet rules; in 3D the "one tint down" fronts and the ground shadow |
+| `--ink` | `#13251E` | type, outlines, solid parts |
+| `--top` | `#C3D8C8` | desk top; shadow inside the light patch |
+| `--top-shade` | `#9DB8A5` | cast shadow on the top, slab edges, bridge/plinth tops, tray interior, cover mid-tone |
+| `--jade` | `#0E9F6E` | the one spot ink: platter, shade, current tab/nav, hover outline, head line |
+| `--jade-deep` | `#0A6B4B` | shade end caps and underside; text links on the sheet |
+
+**Banned:** any other hue (no grey, amber, red, project colours in chrome);
+opacity or `rgba` tints; soft gradients; shadows; blur; grain; glow; glass.
+Hard-stop CSS gradients are construction only (holes, dashes, the line
+screen). `box-shadow` exists once, as the inset half of the focus ring.
+**Full colour** appears only inside a project's artwork aperture (§9).
+Forced-colors remaps the tokens to system colours; nothing else may.
+
+## 4. Type
+
+Two families from `next/font/google`: **Archivo** (variable `wdth`,
+`--font-sans`) and **IBM Plex Mono** 400/500/600 (`--font-mono`).
+
+| Role | Setting | Used for |
 |---|---|---|
-| Normal | `1024×600` through `3440×1536` | Dynamic 3D framing; HUD repositions/scales within its contract |
-| Zoom/narrow | Below either normal threshold | Ordinary content reflows; cockpit becomes a contained pannable region |
-| Reflow floor | Down to `320px` content width | Non-exempt content remains readable in one primary scroll direction |
-| Large | Above the normal maximum | Cap designed scale and center with negative space or ambient background |
+| Display | Archivo `wdth 62`, `wght 900`, caps (CSS), tracking −0.01em, line-height 0.86 | name, project and listing titles, page heads, list ordinals |
+| Body / lead | Archivo `wdth 100`, 400, line-height 1.5; lead 500, 1.4 | summaries, prose, taglines |
+| Label | Plex Mono 500, caps, tracking 0.08em | bail, form labels, cue, field names; tabs and stubs (tracking 0) |
+| Data | Plex Mono 400, sentence case | field values, tools, dates, link text |
 
-At 200% browser zoom, content magnifies. Never counter-scale to cancel zoom.
+| Scale | Sizes |
+|---|---|
+| Display: 40u and up | name fitted to 600u (≈139u); head title fitted to 384u, cap 120u; 120u, 72u, 64u, 56u, 48u, 40u |
+| Text: 20u and down | lead `clamp(14px, 20u, 20px)`; body `clamp(14px, 16u, 17px)`; label 13 px; tabs, stubs, bail, data 12 px; form labels 11 px |
 
-### Layout law
+- Nothing is set between 21u and 39u. A new size joins one scale or is cut.
+- Display never sets prose: one or two lines, titles and ordinals only.
+- Label type is fixed px; it does not scale with `u`.
+- Titles are catalogue text; they wrap, never truncate. Nothing is screened,
+  outlined, skewed or tracked out. No third family, no dot-matrix or terminal
+  face.
 
-If a DOM element describes or controls a 3D subject, it anchors to that
-subject's projected geometry. If it is application chrome, it anchors to the
-stage. CSS pixel constants are legal only for gaps, padding, and minimum hit
-areas—not unrelated subject positions.
+## 5. The sheet and its furniture
 
-### Accessibility baseline
+Every view is **bed** (the field) plus **sheet** (continuous form paper):
+760u standard (stage, project, about), 1120u wide (listing, summary). `--radius: 0`;
+only holes, notches, dots and one cover's circle (§9) are round. Source: `components/print/`.
 
-WCAG 2.2 AA is always on:
- 
-- semantic landmarks and complete keyboard operation;
-- visible, unobscured focus;
-- no color-only information;
-- hover duplicated by focus/activation;
-- at least `24×24` targets under the WCAG spacing rule, with `44×44`
-  preferred for this portfolio;
-- complete content without WebGL;
-- system behavior and explicit states for reduced motion, high contrast,
-  reduced transparency, large text, and large controls;
-- `forced-colors` and system preferences win over authored styling.
+| Part | Construction |
+|---|---|
+| Cut edge | 1.5 px `--ink`, painted strip (not a border), both sides |
+| Hole column | Ø10u `--bed` holes, 24u pitch, centred 14u in, no outline |
+| Tear perforation | 1 px `--rule`, dash 6 / gap 4 px, centred 28u in; content starts 44u in |
+| Form perforation | 1 px dashed `--rule` across the sheet, a Ø12u `--bed` half-round notch on each cut edge, label (`02 PROBLEM`, 11 px, an `h2`) on the line on a sheet knock-out |
+| Index tabs | seven on the right cut edge, `00 DESK` + six records: 212u × 26u (min 212 × 22 px), 2u gap, 1.5 px ink, dashed left side. Current: jade fill. Hover, focus, scene highlight: ink fill, sheet text. Sticky at 72 px on documents; first tab at J + 8u on the stage; compact (20 px, 1 px gap, 11 px) when the lip is short |
+| Stub (every button and action link) | 32 px high, 12 px label, 1.5 px ink on three sides, dashed left side with two Ø8 px `--bed` notches, 8 px inline-SVG icon. Hover: ink fill. Active: `rotate(-2deg)` about the perforation. Disabled: `--rule` |
+| Keyline | 1.5 px ink outline, four 10u corner ticks outside it |
+| Bail (header) | fixed, 48 px, `--bed`, 1.5 px ink bottom rule, 40 px insets. Left: name · role (hidden on the desk at rest), place marker, return stub. Right: four nav words 28 px apart; current is a 24 px jade block |
+| Place marker | 1.5 px ink box, 26 px high: 16 px record glyph (turns with scroll) and `SHEET 03 / 06 — TITLE` |
+| Margin callout | 4 px ink dot on the object, 1 px horizontal ink leader, a stub without notches. One at a time |
+| Cursor | bed and plate: 21 px registration cross with a ring. Anything clickable: 18 px jade tear triangle, ink outline. Text: I-beam |
+| Focus | `outline: 1.5px solid ink; offset 3px` plus inset 1.5 px ink (double-struck); a focused tab adds a 6 px ink triangle at its left |
+| Selection / scrollbar | jade ground, ink text / 14 px, sheet track with `--bed` holes at 12 px pitch and an ink left edge, square ink thumb |
 
-Boot and warp keep their authored-dark identity, but they do not override
-motion, contrast, transparency, text, control-size, or forced-color needs.
+**Crop test.** Any 400 × 300 crop containing UI shows at least two of:
+(a) cut edge + hole column + tear perforation; (b) a tab or stub with its
+perforated side; (c) a form perforation with its label; (d) a keyline with
+ticks; (e) a jade block with ink text. Otherwise it is not done.
 
-### Canonical content and degradation
+## 6. The plate (3D)
 
-The visible semantic DOM is the portfolio record. Required project/profile
-information must be server-rendered and understandable without JavaScript,
-WebGL, hover, or cockpit navigation.
+**Camera, frozen:** yaw −33°, pitch 31°, vertical FOV 46°, roll 0
+(`scene/camera.ts`). Only its position is solved, from the paper: the sheet's
+last stretch faces the lens, spans 760u and ends at join J = 838u. The pose in
+mm is identical at every viewport. No tween, drag, parallax or second camera.
 
-- Tier 1, JavaScript disabled: semantic content and ordinary links remain.
-- Tier 2, JavaScript enabled and WebGL disabled: meaningful interactive DOM
-  alternatives remain.
-- Tier 3: full cockpit.
+**Four objects and nothing else** (all faces closed, no coplanar faces):
 
-Every route/view declares the required `LayoutContract`; content-bearing
-routes additionally declare a `ContentContract`. Rendered roots carry the
-matching `data-hud`, `data-layout-region`, `data-layout-contract`, and
-`data-content-contract` identifiers.
+| Object | As built |
+|---|---|
+| Feed table | slab 1800 × 44 × 620, **top at Y 570**; two end supports on ink foot rails; supply box under the front; back panel and stretcher; **print bridge 1520 × 70 × 120 on the front edge**, overhanging it so the sheet drops straight; ink carriage, parks right |
+| Lamp | ink base and post; jade half-cylinder shade 420 long, r 62, one 12 mm `--sheet` stripe, `--jade-deep` caps; ink chain and bead |
+| Deck | plinth 450 × 54 × 360 on an ink base; Ø316 platter with jade mat and sheet notch; all-ink tonearm (pivot cap and headshell top knocked out in sheet). Record: Ø302 ink, jade ring, its cover as the label |
+| Crate | 420 × 340 tray; six 315 mm sleeves on edge, leaning back 20°, 44 mm pitch, catalogue order front to back, mouths toward the deck; top edges take the cover's ground |
 
-## 14. Phase discipline
+| Ink family | Prints | Used on |
+|---|---|---|
+| Flat | one hex, unaffected by shadow | ink parts, jade, lit faces (`--sheet`), fronts one tint down (`--rule`), slab edges, covers |
+| Top | `--top`; `--top-shade` under a cast shadow | the desk top only |
+| Light | `--sheet`; `--top` under a cast shadow or with the lamp off | the patch under the shade (545 × 250 mm) |
+| Screen 1 / 2 / 3 | ink lines over `--sheet` | only faces in the table's own shade: supply-box front (1); far support's inner face, backs, back panel (2); undersides (3) |
 
-The implementation sequence in
-[docs/hud-responsive-layout-plan.md](docs/hud-responsive-layout-plan.md)
-remains authoritative. The current sequence is: Phase 6 re-anchors the deck
-HUD, Phase 7 re-anchors the crate HUD, Phase 8 implements the approved
-appearance and art-direction migration, and Phase 9 is final enforcement,
-browser matrix, CI, and release verification.
+| Rule | Binding statement |
+|---|---|
+| Never screened | tops, the sheet, lamp, deck, crate, sleeves, covers in 3D, the floor, anything that moves, any type. Flat masses first |
+| Thin parts | under 16 mm in the visible direction is solid flat ink; no screened cylinder under Ø50 |
+| Wedge | no edge of a screened face lies 1–12° from horizontal on screen (built: ≥ 12.5°). Yaw and FOV move together, which is why both are frozen |
+| Outline | 1.5 px ink at silhouettes and part boundaries; 1 px at creases over 30°, dropped within 4 px of a silhouette. A hovered object's outline prints jade. The sheet draws its own cut edge and is never outlined |
+| Lamp: printed light, no pool | the lamp emits nothing. The patch is unprinted paper, hard-edged, no outline: `--sheet` over `--top` = **1.45:1** by hex; accept 1.2–1.6 measured. No falloff, bloom or highlight on the desk |
+| Lamp chain | pulled, the light plate stops printing: patch → `--top`, cast and ground shadows gone, shade → `--sheet` in outline. `sessionStorage['feed:lamp']`; lit on every first visit |
+| Shadows | one key light, toward-light `normalize(−0.55, 0.75, 0.37)`; hard-edged and flat: `--top-shade` on the top, `--rule` on the floor. None on screened faces or on the sheet |
+| Ultrawide (21:9, 32:9) | `u` is capped by height and the bed extends. Nothing is added, enlarged or repeated; the right field stays empty at rest |
 
-- Do not implement later phases ad hoc.
-- Sanctioned ordering exception (owner, 2026-10-27): Phase 8A, the early
-  visual candidate defined by plan §0.9 and `docs/phase-8-design.md`, may
-  precede Phases 6/7; 8B and the Phase 8 checkpoint still follow them.
-- Do not stopgap the known deck HUD overlap before Phase 6.
-- Plan §8 **Phase 8 owns the approved visual migration** as scheduled
-  rendered work: material and texture migration (§7); lighting and physical
-  grounding (§8); environment/background migration (§8); typography
-  migration (§4); restrained visual finishing — grain/vignette (§8); and
-  general aesthetic reconciliation with §§1–11. Identity-animation changes
-  remain rendered changes under the same discipline. Update applicable
-  contracts and run the full gates.
-- Phase 9 evaluates the post-Phase-8 visual state against the
-  owner-approved Phase 8 replacement baselines; earlier capture sets stay
-  immutable pre-migration evidence.
-- Preserve the documented `window.__cockpit*` bridge.
-- Test instrumentation stays additive and development-only through
-  `__COCKPIT_TEST_HOOKS__`.
-- Three.js remains imperative. Do not introduce React Three Fiber, WebGPU, or
-  TSL.
+## 7. The tape
 
-## 15. Completion checklist
+One sheet, 1300 mm wide in the world, 760u at J. **Row = 24u = hole pitch =
+one feed step**, so blank paper feeds invisibly and only print moves.
 
-### Any rendered page, view, component, or scene
+| Stretch | Rows | What it is |
+|---|---|---|
+| Head `H` | 14 (760 × 336u) | the straight fall, bridge lip to landing perforation; the headline surface |
+| Floor `F` | 4 | blank; printed `--row`, thinning to nothing as the paper rolls up to J |
+| Lip | L0–L7, then L8–L9 | real DOM from J down; L8 is the first form perforation |
+| Slack | 1 | feed length `D = H + F + 10 + 1 = 29` rows |
 
-- [ ] Reads as part of the 2050 personal workstation / archival catalogue
-- [ ] Does not drift into cyberpunk, luxury editorial, or experimental-art
-      illegibility
-- [ ] Uses the approved palette hierarchy and no second chromatic family
-- [ ] Honors light/dark plus all accessibility states
-- [ ] Uses the approved typographic role rather than generic mono everywhere
-- [ ] Keeps DOM geometry square while allowing believable physical radii
-- [ ] Preserves the physical-scale and narrative hierarchy
-- [ ] Keeps essential facts/actions in the canonical semantic path
-- [ ] Respects reduced motion and the transform-wrapper rule
-- [ ] Uses stage versus subject attachment correctly
+| Part | Rule |
+|---|---|
+| Head panel | rest: `PROFILE.name`, Display, fitted to 600u, 44u in, centred, nothing else. Record: cover 264u in its keyline at (44u, 36u); `03 / 06` mono 20u and the title (two lines at most, fitted to 384u) from x 332u |
+| The one tilted line | head type lies on the fall, about 18° off horizontal as built. Never counter-shear it; all DOM type stays level |
+| Twin | the same panel in DOM, holding the page's only `h1`. Exactly one of print and twin is visible: the twin until the stage sets `data-print="live"`, then clipped (never removed); it returns on context loss |
+| Lip | S0: `targetRole` label, `summary` as lead. Record: number · `category` · `date` · `status`; `ROLE role`; `tagline` as lead; the `OPEN THE SHEET` stub and `links[0]`. The forms continue down the same sheet |
+| **Only feeding changes the hanging sheet** | no hover, preview or highlight alters it. It swaps unfed only when unseen (fall scrolled away, context lost) or under reduced motion |
+| The join | no rule is drawn at J. The 3D strip repeats `.sheet-edge` exactly: 1.5 px edge, hole r 5u at 14u in on a 24u pitch (first centre half a pitch from J), 1 px tear line 28u in, dash 6/4 counted from J. **Those numbers also live in `SHEET_BODY` (`scene/shaders.ts`) and `uE`/`uH` (`feed-scene.ts`, `sheet-strip.ts`): change both sides or neither** |
 
-### New or changed route/view
+## 8. States and motion
 
-- [ ] `LayoutContract` declared and registered
-- [ ] `ContentContract` declared when content-bearing
-- [ ] Matching `data-*` contract and HUD identifiers rendered
-- [ ] Ordinary content reflows; protected regions declare an alternative
-- [ ] No invented project/profile facts
-- [ ] Owner approval obtained before canonical public content changes
-- [ ] Both themes and all five accessibility states verified
-- [ ] Full gates green:
-      `npm run lint` ·
-      `npm run typecheck:contracts` ·
-      `npm run validate:contracts` ·
-      `npm run test:unit` ·
-      `npm run test:e2e`
+State is the URL plus scroll (`stage/url-state.ts`). One cue per state; every
+return control is a stub that names where it goes. Escape is the same return.
+
+| State | URL | The one cue | Return |
+|---|---|---|---|
+| S0 Rest | `/` | `PICK A RECORD` (callout at the crate) | none |
+| S1 Crate | `/?view=crate` (+ `&record=`) | `CHOOSE A SLEEVE · 1–6` | `BACK TO DESK` |
+| S2 Deck | `/?record=<slug>` | the `OPEN THE SHEET` stub | `BACK TO RECORDS` |
+| S3 Project | `/projects/<slug>` (from the deck: same sheet, scrolled; direct: SSR, no canvas) | `SCROLL TO READ` | `BACK TO THE DESK` |
+| S4 Listing | `/projects` | `SIX SHEETS — PICK ONE` | `BACK TO THE DESK` |
+| S5 About | `/about` | `SCROLL TO READ` | `BACK TO THE DESK` |
+| S6 Contact slip | overlay, any state | `TEAR OFF — ESC` | `TEAR OFF` |
+| S7 Summary | `/summary`; `/` without WebGL | `SCROLL FOR THE SIX SHEETS` | `OPEN THE DESK` (absent offline) |
+
+| Motion rule | Statement |
+|---|---|
+| Camera | never tweens; a view change is a print, not a move |
+| What may move | only flat-ink parts: sleeves, disc, arm, carriage, platter, chain bead. Nothing screened moves |
+| Paper | moves in whole rows, never eased: 40 ms per row for a feed (29 rows), 50 ms per row for the entry print-in, 24 steps over 600 ms to open or close the sheet |
+| One stepper | one JS timer chain (`stage/stepper.ts`) sets the row, blits the 3D tape and moves the DOM column in the same task. No free-running CSS `steps()` across J |
+| Vinyl road | fan: sleeves rise 10 + 12k mm; highlight lifts one to 150 mm (min 110) in 120 ms / 3 steps and prints it jade, with its proof plate in the right field. Disc out 200, over 300, drop 100, arm 300 ms. Platter 1.8 s per turn loaded, 6 s empty, printed at 12 fps |
+| Entry | zero inputs. First paint is the complete flat page (SSR); a 4 px jade head line prints the plate from 96u down to J, then the name feeds out of the bridge. Repeat visit or direct S1/S2 load: 450 ms |
+| Skip | any click, key, wheel or touch jumps a run to its end state. Runs never queue. `h1`, bail, tab and URL change at t = 0 |
+| Reduced motion | every move is an instant swap; no head line, no carriage travel, platter still |
+
+## 9. Covers and project pages
+
+| Cover | Ground | Composition (`components/print/covers.ts`, one canvas-2D painter) |
+|---|---|---|
+| All six | — | square; inks `--sheet`, `--ink`, `--jade`, `--top`, `--top-shade` only. Top 14% is the spine band on `--sheet`: sheet number and `title` in mono, a jade disc at the right, 1.5 px ink rule under it. Title again in Display, broken as `visual.artTitle`. Artwork is the project PNG in three flat levels (sheet, top-shade, ink); the 1-of-4 line screen only on mid-tones at ≥ 240 px. No other words, numbers or symbols |
+| 01 Song of Maka | sheet | artwork in a circle (Ø 62%) upper centre; title in two lines at the bottom with a sheet knock-out stroke |
+| 02 Chu Yu Hong | ink | artwork in a vertical slit, the right 42%, behind a 1.5 px jade rule; title in sheet, one word per line at the left |
+| 03 Tencent Games | ink | no artwork exists: type alone, split in two; first line sheet on ink, second line ink on a sheet block (lower 45%) |
+| 04 NYU Welcome 2022 | top | artwork as a full-width band (38%) across the middle; one title line above at the left, one below at the right |
+| 05 Shanghai Noir | ink | artwork fills the triangle above the bottom-left to top-right diagonal, edged by a 1.5 px jade rule; title in sheet, bottom right |
+| 06 ProcGen Dungeon | sheet | artwork cut into eight square tiles, two rows of four, 3% gutters; title in two lines across the bottom |
+
+- **Each page inherits its cover's composition** through `data-project` in `project-forms.css`: 01 circular ordinals and a round aperture; 02 right-hand slit registers; 03 equal type splits; 04 full-width bands; 05 stepped diagonal margins and a diagonal-cut aperture; 06 tiled cells. Same forms, same furniture; long prose always in body or lead type.
+- **Full colour** appears once per project: the artwork aperture on form `01 SUMMARY`, in a keyline with ticks. Tencent Games has none and shows `skills[0]` in Display instead; no picture stands in. Covers in 3D (sleeves, record labels, the head panel) and the proof plate use the same painter in `poster` mode. Project colours never reach chrome.
+
+## 10. Content rules
+
+- Every public fact comes from `lib/projects/catalog.ts` or `lib/portfolio/profile.ts` and is rendered as DOM text, unmodified: never reworded, abbreviated, recalculated or invented. Only two presentational changes exist: caps by CSS, and `status` printing its hyphen as a space. Use `date`, not `visual.dateLabel`.
+- No fact lives only in the canvas, a texture, a cover or a hover. Field names (`ROLE`, `LINK`, form labels) and cues are chrome, not facts.
+- The only numerals that are not catalogue facts are sheet numbers `00`–`06` (`03 / 06`), form numbers and list ordinals. No decorative metrics, dates, coordinates, serials, versions or rulers.
+- Never create, edit or refresh `content/portfolio-approvals.json`. A design change never needs a catalogue or profile change.
+
+## 11. Never
+
+- **Shape and surface:** rounded corners, pills or cards; drop shadows, glows, blur, glass, grain, soft gradients or opacity tints.
+- **Colour:** a second hue, a grey, a dark theme, or project colours outside the artwork aperture.
+- **Chrome:** floating HUD cards, tags or tooltips over the plate, bracket corners, a nav bar of pills, a modal that is not paper; terminal, boot, typewriter or prompt text; spinners, progress bars, percentages.
+- **Camera and scene:** a free, orbiting, tweening or parallax camera; a second camera or a detail window; a fifth object or any decor; a hot lamp, an emitted light, a pool or falloff on the desk; a screen on a top, on the sheet or on anything that moves.
+- **Scale:** enlarging, repeating or adding to the desk on ultrawide; type between 21u and 39u; Display type for prose; label type that scales with `u`.
+- **Paper:** changing the hanging sheet on hover; eased or sub-row paper movement; a rule, shade band or seam at J; editing `.sheet-edge` without the shader.
