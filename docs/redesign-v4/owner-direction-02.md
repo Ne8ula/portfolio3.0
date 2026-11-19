@@ -186,3 +186,34 @@ write freely about."
   are not public in this repository until he says so.
 - The resumes describe work that is not among the six catalogue projects.
   Whether any of it becomes a record is the owner's call; nothing is added.
+
+## Owner's answers on the resumes, new records and Chinese text (2026-11-19)
+
+1. Canonical values: "Development ran for 5 years. We used different
+   project management techniques throughout like with Scrum and other
+   processes."
+2. Public figures: "Dont list the GPA, seed raise is okay, not the
+   valuation."
+3. New records: "Yes new records, however, I need to update the projects
+   part. So put placeholders for now, I will ask you to do the information
+   later."
+4. "Recommend chinese characters as a form of aesthetics."
+
+Orchestrator's reading:
+
+- The model's source states that the studio's development ran for five
+  years with Scrum among several project-management methods; the "24
+  months" and "48 months" figures are left out.
+- The model's source leaves out the GPA and the valuation. The seed raise
+  may be stated.
+- The owner settled one of the six disagreements between the resume
+  versions. Until he settles the others, the model's source leaves the
+  disputed figure or wording out and keeps what all versions agree on.
+- The crate gains placeholder records for projects the owner will add. A
+  placeholder is marked as not yet available, carries no title, role, date
+  or other fact, and opens nothing. `catalog.ts` is not edited for them;
+  the owner supplies the project information later. Working number: three
+  placeholders, to be confirmed.
+- Chinese characters: the orchestrator recommends a small set, each doing a
+  job, in simplified characters as used in Chongqing. The owner reads
+  Mandarin and confirms the set before any of it is built.

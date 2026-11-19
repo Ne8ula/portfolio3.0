@@ -1,12 +1,13 @@
 # Redesign v4 — scoring rubric
 
-Revision 2.2, fixed on 2026-11-19 at the owner's direction
+Revision 2.3, fixed on 2026-11-19 at the owner's direction
 (`owner-direction-02.md`); it does not change afterwards. Revision 1
 (2026-11-18, commit `6ba81f1`) scored the baseline and rounds 1 and 2;
 those scores are not comparable with scores under this revision.
 Revisions 2.1 and 2.2 reword H6 for the owner's later decisions that the
-model object writes freely and draws on his resumes; nothing else differs
-from revision 2. Finish
+model object writes freely and draws on his resumes; revision 2.3 adds
+his placeholder records to the sources; nothing else differs from
+revision 2. Finish
 line (owner): every axis at 9 or above. References are the captures in
 `docs/redesign-v4/refs/`, cited below by file name without `.jpg`.
 
@@ -31,6 +32,11 @@ wherever an anchor or a cap says so.
 - **Audience:** people who look at inventive portfolio design, and
   recruiters judging the owner as a product designer and creative
   technologist.
+- **Placeholder records:** the crate may hold records for projects the
+  owner has yet to add. Each is visibly marked as not yet available,
+  states no fact and opens no page. "The six" below means the six
+  catalogue projects; a placeholder is neither counted among them nor a
+  break in the vinyl road under H1.
 
 ## Scale
 
