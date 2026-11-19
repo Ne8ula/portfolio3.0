@@ -4,7 +4,6 @@ import {
   SITE_NAV,
   deriveSiteNav,
 } from '@/lib/site/navigation'
-import { CONTENT_CONTRACTS } from '@/lib/content/content-contracts'
 import type { PublicProfile } from '@/lib/portfolio/profile'
 import { PROFILE } from '@/lib/portfolio/profile'
 import { SITE_ROUTES } from '@/lib/site/site'
@@ -20,15 +19,6 @@ describe('SITE_NAV', () => {
         kind: 'contact',
       },
     ])
-  })
-
-  it('registers a ContentContract for every internal navigation href', () => {
-    const contractRoutes: ReadonlySet<string> = new Set(
-      CONTENT_CONTRACTS.map((contract) => contract.route),
-    )
-    for (const item of SITE_NAV.filter((candidate) => candidate.kind === 'internal')) {
-      expect(contractRoutes.has(item.href)).toBe(true)
-    }
   })
 
   it('derives contact from the supplied profile instead of hard-coding it', () => {

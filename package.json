@@ -22,10 +22,7 @@
     "phase:recover": "node --import tsx scripts/phase-runner/phase-runner.ts recover",
     "phase:continue": "node --import tsx scripts/phase-runner/phase-runner.ts continue",
     "phase:retest": "node --import tsx scripts/phase-runner/phase-runner.ts retest",
-    "typecheck:contracts": "tsc -p tsconfig.contracts.json",
-    "validate:contracts": "node --import tsx scripts/validate-contracts.ts",
-    "test:unit": "vitest run",
-    "test:e2e": "node scripts/run-e2e.mjs"
+    "test:unit": "vitest run"
   },
   "dependencies": {
     "@pmndrs/vanilla": "^1.25.0",

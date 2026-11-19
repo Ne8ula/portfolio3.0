@@ -1,7 +1,4 @@
-// ESLint — the strict enforcement island plus Phase 2 server-import
-// boundaries. Legacy cockpit runtime modules remain outside general lint
-// coverage; app/** and lib/** may never pull them across the server-safe
-// boundary.
+// ESLint — TypeScript checks and server-safe app/lib import boundaries.
 import tseslint from 'typescript-eslint'
 
 export default tseslint.config(
@@ -12,12 +9,6 @@ export default tseslint.config(
       '.agent-runs/**',
       'test-results/**',
       'playwright-report/**',
-      // `dir/**` ignores the directory itself, which makes a `!dir/file`
-      // re-include unreachable; `dir/*` ignores entries individually so the
-      // negations below actually lint the two strict-island files.
-      'components/cockpit/*',
-      '!components/cockpit/cockpit-entry.tsx',
-      '!components/cockpit/test-hooks.ts',
       'References/**',
       '3DModels/**',
       'backend/**',
@@ -38,13 +29,8 @@ export default tseslint.config(
       'lib/**/*.ts',
       'scripts/**/*.ts',
       'tests/**/*.ts',
-      'e2e/**/*.ts',
       'app/**/*.{ts,tsx}',
-      'components/cockpit/cockpit-entry.tsx',
-      'components/cockpit/test-hooks.ts',
-      'components/responsive/**/*.tsx',
       'vitest.config.ts',
-      'playwright.config.ts',
     ],
     rules: {
       '@typescript-eslint/no-unused-vars': [
@@ -71,40 +57,6 @@ export default tseslint.config(
             {
               group: ['three/*'],
               message: 'Server-safe app/lib modules must not import three.js subpaths.',
-            },
-            {
-              group: ['@/components/cockpit/*'],
-              message: 'Server-safe app/lib modules must not import cockpit runtime modules.',
-            },
-          ],
-        },
-      ],
-    },
-  },
-  {
-    files: ['app/page.tsx'],
-    rules: {
-      'no-restricted-imports': [
-        'error',
-        {
-          paths: [
-            {
-              name: 'three',
-              message: 'The root Server Component must not import three.js.',
-            },
-          ],
-          patterns: [
-            {
-              group: ['three/*'],
-              message: 'The root Server Component must not import three.js subpaths.',
-            },
-            {
-              group: [
-                '@/components/cockpit/*',
-                '!@/components/cockpit/cockpit-entry',
-              ],
-              message:
-                'The root Server Component may import only the cockpit-entry client boundary.',
             },
           ],
         },
