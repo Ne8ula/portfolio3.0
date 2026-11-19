@@ -10,6 +10,7 @@ gateway route log, not from the reviewer's own statement.
 | Baseline (current site) | `captures/baseline/` | 6 (raw 7) | 7 | 5 | 7 | 6 | 6 | 6 | **5** | H2, H3, H5 |
 | Stage 1 checkpoint (partial, no interaction) | `captures/stage1/` | 7 | 7 | 8 | — | 7 | 7 | 8 | n/a | H2 undetermined |
 | Stage 1b checkpoint (partial, V1 frame + documents round 2) | `captures/stage1b/`, `captures/stage2/` | 7 | 7 | 8 | — | 8 | 6 | 8 | n/a | H2 undetermined |
+| **Round 1** (first complete round) | `captures/round-1/` | 9 | 7 | 7 (raw 8) | 9 | 7 (raw 8) | 7 | 6 (raw 8) | **6** | H5 (crop test on the header) |
 
 ## Baseline — 2026-11-18
 
@@ -55,3 +56,10 @@ Orchestrator audit: opened v1-home-1920x1080, v2-home-1920x1080,
 v1-home-3840x1080, the six-project contact sheet, the cover specimen and
 the Tencent full page. The small desk under a dominant banner, the blank
 stretch before the role and the empty right half are visible as described.
+
+## Round 1 — 2026-11-19
+
+See `reviews/05-round-1.md`. Impact and interaction at 9. H5 trips on the
+generic header crop and caps axes 3, 5 and 7. Next: redesign the bail and
+tabs, fix the contact slip, the paper bend, the project arrival and
+interiors, and open the crate fan.
