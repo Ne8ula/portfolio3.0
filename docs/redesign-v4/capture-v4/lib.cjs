@@ -29,7 +29,7 @@ function createRun(name) {
   fs.mkdirSync(out, { recursive: true });
   // the marker goes down first, so a run that dies half way can still be re-run over
   fs.writeFileSync(path.join(out, 'INDEX.md'), `# Captures: ${name}\n\nRun in progress or aborted (${MARKER}).\n`);
-  return { name, out, started: new Date(), files: [], missing: [], errors: [], notes: [], steps: [], renderer: null, software: false };
+  return { name, out, started: new Date(), files: [], missing: [], optional: [], offline: [], errors: [], notes: [], steps: [], renderer: null, software: false };
 }
 
 // a file written twice (a retried section) keeps only its last entry
@@ -201,4 +201,15 @@ async function section(run, ids, fn) {
   console.log(`   (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
 }
 
-module.exports = { root, sharp, BASE, MARKER, V16, V21, V32, sleep, createRun, record, miss, note, step, launch, open, goto, settle, settleDoc, state, brief, checkGpu, boxOf, shot, crop, section };
+/**
+ * A section whose evidence is an amendment probe, not one of the rubric's own E/L items:
+ * whatever it throws or reports missing is listed in the manifest but never changes the exit code.
+ */
+async function probe(run, ids, fn) {
+  const before = new Set(run.missing.map((m) => m.id));
+  await section(run, ids, fn);
+  run.optional.push(...run.missing.filter((m) => !before.has(m.id)));
+  run.missing = run.missing.filter((m) => before.has(m.id));
+}
+
+module.exports = { root, sharp, BASE, MARKER, V16, V21, V32, sleep, createRun, record, miss, note, step, launch, open, goto, settle, settleDoc, state, brief, checkGpu, boxOf, shot, crop, section, probe };

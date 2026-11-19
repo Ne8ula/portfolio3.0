@@ -1,6 +1,7 @@
 // capture-v4: the document pages. E6 (project pages) and /about by direct load; the contact slip,
 // E7 (listing) and the summary by real clicks in the bail; E9 (recruiter version, WebGL forced off).
-const { V16, open, goto, settle, settleDoc, state, checkGpu, shot, crop, note, miss } = require('./lib.cjs');
+const { V16, open, goto, settle, settleDoc, state, checkGpu, shot, crop, note, miss, probe: optional } = require('./lib.cjs');
+const probes = require('./probes.cjs');
 
 const tag = ([w, h]) => `${w}x${h}`;
 const heads = (page) => page.evaluate(() => ({
@@ -95,6 +96,7 @@ async function fromNav(run, browser) {
       const d = await heads(page);
       const rows = href === '/projects' ? `; ${await page.locator('.listing-row').count()} rows with class listing-row in the DOM` : '';
       await shot(run, page, file, id, `${what} (${describe(d)}${rows})`, `Real mouse: one click on ${href.slice(1).toUpperCase()} in the bail of ${from}; pointer then parked bottom-left`);
+      if (href === '/projects') await optional(run, 'crop-E7-1', () => probes.fixed(run, page, 'crop-E7-1.jpg', 'E7 probe', 'E7 probe: the listing interior', [900, 400], `Clip of the page ${file} shows, same moment`));
       lines.push(`${href.slice(1)}, from ${from}
 INPUT 1: mouse click on ${href.slice(1).toUpperCase()} in the bail
     url after: ${d.url}
@@ -132,10 +134,19 @@ async function recruiter(run, browser, size, { crops = false, full = false } = {
     if (!offline) miss(run, `E9 ${tag(size)} offline state`, `with WebGL stubbed out the place marker reads "${(d.place || '').trim()}", not an offline state`);
     const how = 'Direct load of / in a fresh context with HTMLCanvasElement.prototype.getContext stubbed to return null for webgl, webgl2 and experimental-webgl before any script';
     await shot(run, page, `E9-1-first-${tag(size)}.jpg`, 'E9', `Recruiter version, first screen (${describe(d)}; reports offline: ${offline ? 'yes' : 'NO'})`, how);
+    const measured = { size: tag(size), first: await probes.measure(page).catch(() => null), scrolled: null };
     await page.evaluate(() => scrollTo(0, innerHeight));
     await page.waitForTimeout(400);
     await shot(run, page, `E9-2-scrolled-${tag(size)}.jpg`, 'E9', `Recruiter version, scrolled: scrollTo(0, ${size[1]}) reached scrollY ${await page.evaluate(() => Math.round(scrollY))} of a ${d.height} px page (the page's end when that is less than ${size[1]})`, `${how}; then scrollTo(0, innerHeight)`);
+    measured.scrolled = await probes.measure(page).catch(() => null);
+    if (measured.first) run.offline.push(measured);
     if (crops) {
+      await page.evaluate(() => scrollTo(0, 0));
+      await page.waitForTimeout(300);
+      const clip = 'Clip of the E9 1920x1080 first screen (same load, scrolled back to the top)';
+      await optional(run, 'crop-E9-3', () => probes.fixed(run, page, 'crop-E9-3.jpg', 'E9 probe', 'E9 probe: the listing region of the offline first screen', [1000, 600], clip));
+      await optional(run, 'crop-E9-4', () => probes.fixed(run, page, 'crop-E9-4.jpg', 'E9 probe', 'E9 probe: the offline first screen away from the bail (plate, feed line, sheet edge)', [628, 230], clip));
+      await optional(run, 'crop-E9-5', () => crop(run, page, 'crop-E9-5.jpg', 'E9 probe', ['main p.lead', 'p.lead', 'main p'], 'E9 plain text: the middle of the summary lead paragraph on the offline first screen', clip));
       await page.evaluate(() => scrollTo(0, 0));
       await page.waitForTimeout(300);
       await crop(run, page, 'crop-E9-1.jpg', 'E9 chrome', ['.bail-left'], 'E9 chrome: the bail with the offline place marker', 'Clip of the E9 1920x1080 first screen', 'start');

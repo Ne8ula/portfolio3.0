@@ -4,11 +4,14 @@
 // Reuses the dev server on http://localhost:3000; never starts one. Re-runnable: it replaces
 // only a folder it wrote itself. Exit codes: 0 clean; 2 software renderer; 3 an evidence item
 // is missing or a vinyl-road step failed; 1 bad usage.
-// Helpers: capture-v4/{lib,home,road,docs,lamp,sheets}.cjs.
+// Amendment 03 (C5) adds optional probes: E9 at 1280x720, crop-E9-3..5, crop-E7-1, crop-E6-3..6,
+// M-offline.txt (M4-M8) and an unheld entry timing in L1. A missing probe is listed, never fatal.
+// Helpers: capture-v4/{lib,home,road,docs,lamp,sheets,probes}.cjs.
 const path = require('path');
 const fs = require('fs');
 const { execFileSync } = require('child_process');
-const { root, V16, V21, V32, createRun, launch, section, miss, note } = require('./capture-v4/lib.cjs');
+const { root, V16, V21, V32, createRun, launch, section, probe, miss, note } = require('./capture-v4/lib.cjs');
+const probes = require('./capture-v4/probes.cjs');
 const home = require('./capture-v4/home.cjs');
 const { road, viaTab } = require('./capture-v4/road.cjs');
 const docs = require('./capture-v4/docs.cjs');
@@ -38,6 +41,7 @@ async function main() {
   const run = createRun(process.argv[2]);
   const t0 = Date.now();
   const l1 = [];
+  const unheld = []; // the entry timing with nothing held: appended to L1 after the road
   const found = {}; // file names later sections need
   let roadSlug = ROAD_SLUG;
   let secondSlug = SECOND_SLUG;
@@ -45,6 +49,7 @@ async function main() {
   const browser = await launch();
   try {
     await section(run, 'E1-E2 entry', () => home.entry(run, browser));
+    await probe(run, 'L1 unheld entry timing', async () => { unheld.push('', ...(await home.entryUnheld(run, browser))); });
 
     await section(run, 'E3 1920x1080, E5a-E5d, E10, L1 (vinyl road)', async () => {
       const r = await twice(run, '', () => road(run, browser, V16, ROAD_SLUG, { restOptions: { png: true, crops: true } })).catch((e) => { l1.push(`THE ROAD STOPPED: ${e.message.split('\n')[0]}`); throw e; });
@@ -74,12 +79,14 @@ async function main() {
 
     await section(run, 'E6 project pages 1920x1080', () => docs.projects(run, browser, V16, [roadSlug, secondSlug], { crops: true }));
     await section(run, 'E6 first screens 3440x1440', () => docs.projects(run, browser, V21, [roadSlug, secondSlug], { firstOnly: true }));
+    await probe(run, 'E6 probes: crop-E6-3 to crop-E6-6', () => probes.projects(run, browser));
     await section(run, 'E8 about', () => docs.about(run, browser));
     await section(run, 'E8 contact slip, E7 listing, E8 summary: from the bail', async () => { l1.push('', 'routes that skip the 3D path, one real click each', ...(await docs.fromNav(run, browser))); });
 
     const offline = [];
     await section(run, 'E9 recruiter version 1920x1080', async () => { offline.push(await docs.recruiter(run, browser, V16, { crops: true, full: true })); });
     await section(run, 'E9 recruiter version 3840x1080', async () => { offline.push(await docs.recruiter(run, browser, V32)); });
+    await probe(run, 'E9 recruiter version 1280x720', async () => { offline.push(await docs.recruiter(run, browser, X)); });
     offline.forEach((line) => note(run, line));
 
     await section(run, 'X pass 1280x720: E3, E5a, E5c', async () => {
@@ -111,8 +118,9 @@ async function main() {
       { id: 'E9', size: '1920x1080', baseline: 'fallback-unavailable-light-1920x1080.jpg', candidate: pick('E9-1-first-1920x1080.jpg') },
     ]);
     await soft('L3-facts-diff.txt', () => sheets.factsDiff(run));
-    fs.writeFileSync(path.join(run.out, 'L1-input-log.txt'), l1.join('\n') + '\n');
-    run.files.push({ file: 'L1-input-log.txt', id: 'L1', state: 'Input log: the road E3 -> E5d -> E10 at 1920x1080 with the input count, the second project by its tab, the bail routes, and the 1280x720 pass', how: 'Written by the script as it made each input; every "changed" line is a DOM read before and after' });
+    try { probes.writeOffline(run); } catch (e) { run.optional.push({ id: 'M-offline.txt', why: e.message }); }
+    fs.writeFileSync(path.join(run.out, 'L1-input-log.txt'), [...l1, ...unheld].join('\n') + '\n');
+    run.files.push({ file: 'L1-input-log.txt', id: 'L1', state: `Input log: the road E3 -> E5d -> E10 at 1920x1080 with the input count, the second project by its tab, the bail routes, the 1280x720 pass, and ${unheld.length ? 'the entry timing with nothing held (navigation start to data-print="live" and to rest, zero inputs)' : 'NO unheld entry timing (it could not be taken)'}`, how: 'Written by the script as it made each input; every "changed" line is a DOM read before and after' });
     for (const id of ['E1', 'E2', 'E3', 'E4', 'E5a', 'E5b', 'E5c', 'E5d', 'E6', 'E7', 'E8', 'E9', 'E10']) {
       if (!run.files.some((f) => f.file.startsWith(id + '-')) && !run.missing.some((m) => m.id.includes(id))) miss(run, id, 'no file with this evidence ID was written');
     }
@@ -127,6 +135,7 @@ async function main() {
   console.log(`renderer: ${run.renderer}`);
   console.log(`vinyl road: ${run.steps.map((s) => `${s.ok ? 'ok' : 'FAILED'} ${s.name}`).join('; ') || 'not run'}`);
   console.log(`missing: ${run.missing.map((m) => m.id).join('; ') || 'none'}`);
+  console.log(`optional probes not produced: ${run.optional.map((m) => m.id).join('; ') || 'none'}`);
   console.log(`console/page errors: ${run.errors.length}`);
   console.log(`${seconds} s; exit ${exit}`);
   process.exitCode = exit;

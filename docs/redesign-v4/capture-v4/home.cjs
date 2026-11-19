@@ -173,4 +173,48 @@ async function deckDirect(run, browser, size, slugs, prefix = 'E5c', id = 'E5c')
   }
 }
 
-module.exports = { entry, rest, restFrame, hovers, deckDirect };
+/**
+ * The entry once more with nothing held or delayed: a first visit, no input, timed in the page
+ * (performance.now(), 0 = navigation start) by an observer installed before any page script.
+ * Returns the lines for L1.
+ */
+async function entryUnheld(run, browser) {
+  const init = () => {
+    const t = (window.__entryT = {});
+    const look = () => {
+      const s = document.querySelector('[data-feed-stage]');
+      if (!s) return;
+      if (t.stage === undefined) t.stage = performance.now();
+      if (s.dataset.print && t[s.dataset.print] === undefined) t[s.dataset.print] = performance.now();
+      if (s.dataset.feedEntered !== undefined && t.entered === undefined) t.entered = performance.now();
+    };
+    new MutationObserver(look).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-print', 'data-feed-entered'] });
+  };
+  const { ctx, page } = await open(run, browser, V16, { init, where: 'L1 unheld entry' });
+  try {
+    await goto(page, '/', { waitUntil: 'commit' });
+    const reached = await page.waitForSelector('[data-feed-entered]', { timeout: 45000 }).then(() => true, () => false);
+    const r = await page.evaluate(() => {
+      const nav = performance.getEntriesByType('navigation')[0] || {};
+      const fcp = performance.getEntriesByName('first-contentful-paint')[0];
+      const s = document.querySelector('[data-feed-stage]');
+      return { ...window.__entryT, responseEnd: nav.responseEnd, dcl: nav.domContentLoadedEventEnd, load: nav.loadEventEnd, fcp: fcp && fcp.startTime, now: performance.now(), print: s ? s.dataset.print || 'none' : 'no stage' };
+    });
+    const ms = (v) => (typeof v === 'number' && v > 0 ? `${Math.round(v)} ms` : 'not reached');
+    if (!reached) miss(run, 'L1 unheld entry timing', `the stage had not reached rest (data-feed-entered) ${ms(r.now)} after navigation; data-print was "${r.print}"`);
+    return [
+      'entry with nothing held (first visit, 1920x1080, zero inputs, no request held, delayed or routed)',
+      `    navigation start to the stage in the DOM: ${ms(r.stage)}`,
+      `    navigation start to data-print="in" (print-in begins): ${ms(r.in)}`,
+      `    navigation start to data-print="live" (the stage reports the live print): ${ms(r.live)}`,
+      `    navigation start to rest (data-feed-entered): ${ms(r.entered)}`,
+      `    for scale, same load: response end ${ms(r.responseEnd)}, first contentful paint ${ms(r.fcp)}, DOMContentLoaded ${ms(r.dcl)}, load ${ms(r.load)}`,
+      '    clock: performance.now() in the page (0 = navigation start), stamped by a MutationObserver on data-print and data-feed-entered installed before any page script',
+      '    this is the dev server (unminified, compiled on demand, no production caching): it is not the shipped timing',
+    ];
+  } finally {
+    await ctx.close();
+  }
+}
+
+module.exports = { entry, entryUnheld, rest, restFrame, hovers, deckDirect };
