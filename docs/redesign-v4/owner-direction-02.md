@@ -278,3 +278,34 @@ Orchestrator's reading:
   shots, one per state.
 - Next: `portfolio-design` proposes interaction-flow concepts as
   storyboards for the owner to choose from, before any further building.
+
+## Owner's choice of interaction flow (2026-11-19)
+
+Shown the three storyboards in `concepts-03-flow.md` and five questions, the
+owner answered:
+
+1. Which flow: "Needle drop with aesthetic and innovative transitions and
+   animations."
+2. Phones: "One sheet project page under a still of the desk, but still
+   make it aesthetic."
+3. May 壹 to 伍 also number the tracks: "Yes it may."
+4. The ready questions: "I approve a draft."
+5. Label every improvised answer as the model's: "Yes."
+
+Orchestrator's reading:
+
+- The flow is concept 1, Needle Drop: the record on the deck is the menu,
+  its five bands are the project's tracks, the tonearm is the cursor, the
+  needle drop confirms, and each track cuts to its own staged shot. The
+  transitions and animations are to be a strength of the site, not a
+  finish applied later.
+- Answer 5 accepts the model behaviour the design agent attached to it from
+  concept 2: answers taken word for word from the catalogue ("pressed") and
+  answers written by the model ("improvised"), the latter always labelled.
+- Phones get the one-sheet project page under a still of the desk, designed
+  with the same care, not the staged flow.
+- Track numbers use 壹 贰 叁 肆 伍.
+- The design agent drafts the ready questions; the owner approves them
+  before they ship.
+- This choice is of the flow on paper. The owner still approves the look
+  and the feel from a working spike.

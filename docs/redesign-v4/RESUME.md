@@ -44,11 +44,17 @@ whole history. Update this file at every round boundary and commit it.
    should be immersive like the Persona games and Metaphor, not "the vinyl
    goes in the player and a scroll appears". The frozen-camera rule is
    lifted. See the last sections of `owner-direction-02.md`.
-2b. WAITING ON THE OWNER: `concepts-03-flow.md` holds three interaction-flow
-   storyboards (Needle Drop, Call and Response, Hand on the Record); the
-   design agent recommends Needle Drop with Call and Response's model
-   behaviour. He picks; then a design spec for the chosen flow (shot list,
-   lettering, desk), then a motion spike he can try live.
+2b. DONE: the owner chose Needle Drop (concept 1 in `concepts-03-flow.md`)
+   "with aesthetic and innovative transitions and animations", the model
+   split into pressed and improvised answers (improvised always labelled),
+   one-sheet project pages under a still of the desk on phones, 壹–伍 for
+   tracks, and ready questions he approves from a draft.
+2c. IN PROGRESS: `portfolio-design` writes `direction-02.md`, the build
+   spec for Needle Drop: scene corrections, the redesigned desk, the shot
+   list, transitions, the disc as menu, lettering, the model disc, the
+   sleeve-back sheet, and the scope of a motion spike.
+2d. NEXT: engineer(s) build the motion spike on `/v4-scene?look=ink`; the
+   owner tries it live and approves or redirects before the full build.
 3. Owner approves, redirects or rejects. If approved: `portfolio-design`
    writes the full direction (`direction-02.md`: project page as liner
    notes, chrome, model object behaviour, recruiter version, placeholders)
