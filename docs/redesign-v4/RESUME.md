@@ -122,22 +122,35 @@ whole history. Update this file at every round boundary and commit it.
    MAIN. Orchestrator's view of the frames: the wall is far better than
    the blade but reads as a flat green wall with a spotlight and a few
    faint leaves, short of the owner's reference 2.
-   Running now:
-   - `portfolio-engineer-astra` on the stage (A4 whole: `fonts.ts`,
-     `headers.tsx`, `han.tsx`, `silk.ts`, `labels.ts`, the weather tag
-     and `W`); evidence to `captures/d02-lettering-r3/`. Uncommitted
-     stage files in the tree are its work in flight.
-   - `portfolio-engineer` on scene 3b: every A3 device and the marks
-     system, `?fx=0`, and four fixes (arm clear of y 100 on every band;
-     the wall moved toward reference 2 at the orchestrator's instruction,
-     which may exceed A1's cluster count; the lantern pop; blur ceiling
-     in every shot). Evidence to `captures/d02-motion-r3b/`. Neither
-     engineer runs `next build`; the orchestrator builds once.
-   Then: scene 3c (A5 weather, fog, rain, awning, `setWeather`; variant
-   c's name on the wall, `setHead`); build; capture; fresh reviewer spot
-   check against the owner's references; show the owner with A9's
-   questions. Cost told to the owner: design about 300k spent; build now
-   estimated 1.4 to 1.5M in total (first quoted 600 to 800k).
+   Stage DONE (c7222d4, GPT-6 Astra confirmed; lint, tsc, 179 tests
+   pass): `?head=a|b|c` with a top line and faces each, fusion, the
+   behind-silk treatment, track readout, meta strip, legend, weather tag;
+   all 15 confirmed characters present in each Chinese face. Evidence
+   `captures/d02-lettering-r3/`. Fails kept: variant c at 1920 wide (the
+   navigation overprints the name; A8 test 14); two fusion ratios outside
+   A4(c). Variants b and c were not captured on the real scene.
+   Scene 3b DONE (a6fde56, Fable 5.2 confirmed, about 440k tokens; lint,
+   tsc, 179 tests pass): a device per change (`light`, `riffle`,
+   `flight`, `sweep`, `drop`, `slip`, `leaf`, Back reversed),
+   `marks.ts` and `devices.ts`, `?fx=0`, `burst?` on the contract;
+   the wall now carries about 70 small sprigs on stalks; DECK and ASK
+   re-posed so the arm clears y 100 on every band; the lantern swings
+   aside for overhead shots. Evidence `captures/d02-motion-r3b/` (open
+   `sheet-mids.png`). Fails kept: Arrive's reach 11.3% against 12%; DECK
+   disc 572u against 630; sleeves brighter than the platter; the jade
+   model disc for Ask does not exist; Arm cursor's sweep reads weakly.
+   For the stage, not yet done: call `arrive()` as soon as `ready`
+   fires; call `burst` at the 渝 stamp; fix variant c at 1920.
+   Running now: `portfolio-engineer` on scene 3c at the owner's word
+   ("continue with the weather pass when transitions finish"): A5 whole
+   (cycle, fog, rain in the new `rain` token, ripples, the awning),
+   `setWeather`, the `weather` event, `setHead` with 熊浩辰 on the wall
+   for variant c. Evidence to `captures/d02-motion-r3c/`; it runs the
+   build.
+   Then: a small stage tidy on Astra (the three items above); fresh
+   reviewer spot check against the owner's references; show the owner
+   with A9's questions. Tokens so far this round: design about 300k,
+   scene 3a 400k, 3b 440k; 3c estimated 350 to 400k.
    Spec points for `portfolio-design` to rule on when the full direction
    is written (step 3): the 1776u block does not fit 4:3 (text edges are
    clamped to the viewport for now); §6 says all text is inside the shot's
