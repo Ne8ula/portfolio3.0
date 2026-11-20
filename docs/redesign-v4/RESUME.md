@@ -4,7 +4,7 @@ Read this, AGENTS.md "Active task override — Redesign v4", and
 `docs/redesign-v4/scores.md`. That is enough to continue; do not re-read the
 whole history. Update this file at every round boundary and commit it.
 
-## State (2026-11-20, motion spike built and spot-checked; waiting for the owner to try it)
+## State (2026-11-20, the owner approved the direction and asked for the spike to be improved first; round 3 design pass running)
 
 - Branch `redesign/v4`. Never push, deploy, touch
   `content/portfolio-approvals.json`, the 8A trees, or use Kimi.
@@ -18,10 +18,17 @@ whole history. Update this file at every round boundary and commit it.
   desk using the GPT API, writing freely from the catalogue, profile and
   his resumes; ready questions first; looping title and "Alex Xiong";
   three placeholder records; a confirmed Chinese text set.
-- **Nothing is approved.** The owner approves look and feel from a working
-  motion spike. He chose the flow Needle Drop; its build spec is
-  `direction-02.md` (complete, unapproved). He asked to set the direction
-  together; do not build past the spike without his word.
+- **Read `owner-direction-03.md` next, all of it.** The owner tried the
+  spike live: "I really like this camera view flow ... I do approve of the
+  direction but please improve the spike first." The direction (Needle
+  Drop, cuts between composed shots) is approved. The look and feel are
+  not; do not build past the spike without his word. He asked for: more
+  effects and particles in the transitions; the name not covering the
+  table or the screen; a livelier header, more interface elements, new
+  fonts, English and Chinese fused; Chinese characters partly behind a
+  silk screen; the screen as a wall-to-wall bamboo glass wall; a weather
+  cycle (drawn rain, transparent drifting fog) with an automatic awning.
+  His six references and video frames are in `refs/owner/d03-*`.
 - `rubric.md` is revision 2.3. Scores from revision 1 (baseline 5, round 1:
   6, round 2: 6) are not comparable.
 - The built site is still "FEED TABLE" with the three-page prototype of the
@@ -88,14 +95,20 @@ whole history. Update this file at every round boundary and commit it.
    changes use the same iris and read as a generic page transition; the
    navigation collides with the arm in DECK and ASK; the glass outweighs
    the player on MAIN.
-   NEXT: the owner tries it live at
-   `http://localhost:3000/v4-scene?look=ink` and approves, redirects or
-   rejects. If he wants the spike improved first, round 3 is:
-   `portfolio-design` revises §3, §4 and §6 (camera fields that are
-   really empty in place of the wash; a different physical transition per
-   change; chrome clear of the hardware; the glass subordinate on MAIN)
-   and rules on the spec points below, then one engineer builds it. Tell
-   the owner the estimated cost before launching any Fable agent.
+   Owner verdict DONE (`owner-direction-03.md`): direction approved,
+   improve the spike first.
+   Round 3 IN PROGRESS: `portfolio-design` is writing
+   `direction-02-amendment-01.md` (sections A1 to A9: glass wall, shots
+   without the wash, one physical transition per change, faces and three
+   header variants on `?head=a|b|c`, weather and awning, look rules, the
+   split, tests, rulings on the spec points below). When it lands: read
+   it, commit it, tell the owner its questions, then launch the scene
+   engineer (`portfolio-engineer`) and the stage engineer
+   (`portfolio-engineer-astra`) on disjoint files, capture, and get a
+   fresh reviewer spot check before showing the owner. Cost told to the
+   owner: design 150 to 200k Fable tokens, build 600 to 800k across both.
+   Five questions are with the owner (weather trigger, rain colour, more
+   Chinese text, font licences, what "header" means); defaults apply.
    Spec points for `portfolio-design` to rule on when the full direction
    is written (step 3): the 1776u block does not fit 4:3 (text edges are
    clamped to the viewport for now); §6 says all text is inside the shot's
