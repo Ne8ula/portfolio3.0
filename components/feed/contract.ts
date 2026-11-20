@@ -8,9 +8,11 @@
 /** URL-derived stage state (§7). `record` is an index in catalogue order (0–5), or null. */
 export type FeedState = { view: 'desk' | 'crate'; record: number | null };
 
-export type SceneTarget = 'crate' | 'sleeve' | 'deck' | 'lamp' | 'sheet' | null;
+export type ShotName = 'MAIN' | 'CRATE' | 'DECK' | 'T1' | 'T2' | 'T3' | 'T4' | 'T5' | 'ASK';
 
-/** Scene → stage. `index` is a catalogue-order record index where the target carries one. */
+export type SceneTarget = 'crate' | 'sleeve' | 'deck' | 'lamp' | 'sheet' | 'band' | 'ask' | null;
+
+/** Scene → stage. `index` is a catalogue index for sleeves, or 0–4 for band hover/pick. */
 export type SceneEvent =
   | { type: 'ready' }
   | { type: 'busy'; busy: boolean }
@@ -30,6 +32,7 @@ export type Anchors = {
    * top edge at its current height, index in catalogue order). For 'lamp', 'crate' and
    * 'deck' the scene also gives the projected box as two points, '<name>Min' (left, top)
    * and '<name>Max' (right, bottom), which size the stage's DOM buttons.
+   * The ink look also adds 'stylus' (the stylus tip) and 'platter' (its centre).
    */
   objects: Record<string, { x: number; y: number }>;
   /** Bounding box of the desk and what stands on it (not the sheet, not the shadow). */
@@ -85,6 +88,10 @@ export type FeedSceneOptions = {
 
 /** Handle returned by A's `createFeedScene`. The scene never reads the URL or touches DOM outside its canvas. */
 export type FeedScene = {
+  /** Needle Drop spike: optional while the existing print stage remains mounted at /. */
+  setShot?(shot: ShotName, options?: { instant?: boolean }): void;
+  /** 0–4 moves the arm and lights that band; null parks it. */
+  setBand?(band: number | null): void;
   /** Record on the platter, arm, platter speed (§A3 objects). The tape is not the scene's business. */
   setState(state: FeedState, options?: { instant?: boolean }): void;
   setHover(target: SceneTarget, index?: number): void;
