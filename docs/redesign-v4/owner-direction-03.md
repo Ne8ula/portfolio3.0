@@ -94,3 +94,27 @@ reading, and it adds to `owner-direction-02.md` without replacing it.
    proposed additions for his approval and none ships without it.
 4. Fonts: default is open-licence faces only (loadable with `next/font`).
 5. "Header": read as the name block plus the top line of navigation.
+
+## The owner's answers to the five questions (2026-11-20)
+
+> 1. Accept Default.
+> 2. No, change the accent to something that fits the scene.
+> 3. Accept default.
+> 4. Open license faces, I have Adobe Fonts though. So anything there also counts
+> 5. Yes, both elements are too boring. Especially the top navigation line.
+
+Orchestrator's reading:
+
+1. The weather cycles on its own (clear, fog, rain, clear) with one control
+   to hold it; a still under reduced motion.
+2. The rain is not red-orange. Its colour is one that fits the scene. Read
+   narrowly: this is about the rain's lines and ripples. Whether he also
+   wants the site's one red-orange accent replaced everywhere is not
+   settled; ask before changing it outside the weather.
+3. Only the confirmed Chinese set ships. The design agent lists proposed
+   additions; he approves or strikes each.
+4. Faces may come from open-licence sources or from Adobe Fonts. An Adobe
+   face needs a web project on his Adobe account and its kit ID from him;
+   it cannot be loaded with `next/font`.
+5. Both the name block and the top navigation line are to be redesigned;
+   the navigation line most of all.
