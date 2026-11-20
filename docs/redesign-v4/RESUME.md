@@ -4,7 +4,7 @@ Read this, AGENTS.md "Active task override — Redesign v4", and
 `docs/redesign-v4/scores.md`. That is enough to continue; do not re-read the
 whole history. Update this file at every round boundary and commit it.
 
-## State (2026-11-19, owner direction 02; visual spike in progress)
+## State (2026-11-20, Needle Drop spec complete; motion spike round 1 in progress)
 
 - Branch `redesign/v4`. Never push, deploy, touch
   `content/portfolio-approvals.json`, the 8A trees, or use Kimi.
@@ -18,9 +18,10 @@ whole history. Update this file at every round boundary and commit it.
   desk using the GPT API, writing freely from the catalogue, profile and
   his resumes; ready questions first; looping title and "Alex Xiong";
   three placeholder records; a confirmed Chinese text set.
-- **Nothing is approved.** The owner approves after seeing captures.
-  Working concept: A "Side A" in `concepts-02.md`. He asked to set the
-  direction together; do not build past the spike without his word.
+- **Nothing is approved.** The owner approves look and feel from a working
+  motion spike. He chose the flow Needle Drop; its build spec is
+  `direction-02.md` (complete, unapproved). He asked to set the direction
+  together; do not build past the spike without his word.
 - `rubric.md` is revision 2.3. Scores from revision 1 (baseline 5, round 1:
   6, round 2: 6) are not comparable.
 - The built site is still "FEED TABLE" with the three-page prototype of the
@@ -49,18 +50,24 @@ whole history. Update this file at every round boundary and commit it.
    split into pressed and improvised answers (improvised always labelled),
    one-sheet project pages under a still of the desk on phones, 壹–伍 for
    tracks, and ready questions he approves from a draft.
-2c. STOPPED PART-WAY (billing): `portfolio-design` was writing
-   `direction-02.md`, the build spec for Needle Drop, and died after sections
-   1 (corrections to the first spike) and 2 (the desk) with "Credit balance
-   is too low" when the owner switched Fable to an API key. The partial file
-   is committed. Relaunch the design agent to finish sections 3 to 10 from
-   the existing text (keep 1 and 2 unless they conflict); the original brief
-   asked for: shot list, transitions, the disc as menu, lettering, the model
-   disc with DRAFT ready questions, sleeve back and phones, the motion spike
-   scope, open points; at most 15,000 characters. Tell the owner the
-   estimated cost before launching any Fable agent; he pays per token now.
-2d. NEXT: engineer(s) build the motion spike on `/v4-scene?look=ink`; the
-   owner tries it live and approves or redirects before the full build.
+2c. DONE (9ff2929): `direction-02.md` is complete, sections 1 to 10,
+   14,980 characters, by `portfolio-design` (Fable 5.2, confirmed from the
+   session logs) over three runs. Nothing in it is approved. Its poses,
+   durations, hit areas and the jade disc's slot are hand-computed and not
+   checked against a render. Section 9 names new API: `setShot`,
+   `setBand`, `info().shot/busy/stylusR`, `anchors().objects.stylus`.
+2d. IN PROGRESS: the motion spike on `/v4-scene?look=ink`, `songofmaka`
+   only, in two rounds because one scene pass would be too large.
+   Round 1, in parallel: the scene engineer (`portfolio-engineer`) builds
+   the look and the still shots (§1, §2, §3, §5 band geometry, instant
+   `setShot`/`setBand`, `?shot=`); the stage engineer
+   (`portfolio-engineer-astra`) adds the types to `contract.ts` and
+   builds `stage/disc-menu.ts` and `stage/lettering.tsx`. Round 2: a
+   fresh scene engineer adds the §4 transitions and mounts the lettering
+   in the harness. The orchestrator runs lint and build once after each
+   round and looks at the shot frames before round 2. Then the owner tries
+   it live and approves or redirects before the full build. Tell the owner
+   the estimated cost before launching any Fable agent.
 3. Owner approves, redirects or rejects. If approved: `portfolio-design`
    writes the full direction (`direction-02.md`: project page as liner
    notes, chrome, model object behaviour, recruiter version, placeholders)
@@ -70,7 +77,12 @@ whole history. Update this file at every round boundary and commit it.
    canonical values for five resume disagreements (attendee counts, ARPDAU
    wording, studio status, "building" or "shipped", Tencent title), which
    the model's source leaves out until he settles them; the information for
-   the new records.
+   the new records. From the spec (`direction-02.md` §7, §10): the draft
+   ready questions; the five track names (working labels); whether the
+   resume's education lines may be shown publicly; a spending cap for the
+   model; the 768 px phone breakpoint; which English label stands beside
+   each Chinese item (`CHONGQING` beside 渝 could read as a location
+   claim next to the profile's "based in New York City").
 5. Build with engineers on disjoint files; prototype and show the owner the
    risky parts before rollout. The capture script needs E11, E12, L5 and
    both themes.
@@ -100,7 +112,7 @@ whole history. Update this file at every round boundary and commit it.
 | Area | Agent |
 |---|---|
 | `components/feed/scene/**`, `app/v4-scene/**` | scene engineer (`portfolio-engineer`) |
-| `components/feed/stage/**`, `components/feed/contract.ts`, `app/page.tsx` | stage engineer (`portfolio-engineer`) |
+| `components/feed/stage/**`, `components/feed/contract.ts`, `app/page.tsx` | stage engineer (`portfolio-engineer-astra` for the motion spike) |
 | `components/print/**`, `app/globals.css`, `app/layout.tsx`, document routes, `public/v4/**`, `spikes/make-plate.cjs` | print engineer (`portfolio-engineer-astra`) |
 | `docs/redesign-v4/capture-v4*` | capture engineer (`portfolio-engineer`) |
 | design documents | `portfolio-design` |
@@ -132,6 +144,10 @@ shader; nobody changes it without the scene engineer changing the shader.
   direction is built out, and trace every device to his stated sources.
 - `npm run test:unit` fails to load ("reading 'config'") from a shell whose
   working directory has a lower-case drive letter; run it from `C:`.
+- A design agent asked to hand-compute camera poses spent 123k output
+  tokens on one section; told "decide, write, move on, list what is
+  unchecked" it wrote seven sections in 72k. Two sessions died on the Fable
+  usage limit: commit each saved section or file as it lands.
 - A permission denial stops that step; never work around it. Standing: node
   PID 15532 (a stalled early capture) is the owner's to end.
 - Local production builds need `NEXT_PUBLIC_SITE_URL`; CI sets it.
