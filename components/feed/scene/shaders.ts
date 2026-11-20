@@ -48,6 +48,7 @@ const vec3 C_BED = ${glsl(pal.bed)};
 const vec3 C_SHEET = ${glsl(pal.sheet)};
 const vec3 C_RULE = ${glsl(pal.rule)};
 const vec3 C_ROW = ${glsl(pal.row)};
+const vec3 C_TOP = ${glsl(pal.top)};
 ${head}
 void main() {
   vec3 n = normalize(vN);
@@ -266,19 +267,39 @@ float vnoise(vec2 p) {
   return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
 }`
 
-/** Steam ribbon (§4): cut into dry strokes by a noise threshold, hard edge. uP.x = baked phase, uP.y = ribbon seed. */
+/**
+ * Steam ribbon (direction-02.md §1: one stroke per ribbon): its edges are dry-brushed by a noise threshold, hard,
+ * and the stroke never breaks. vUv.x = 3 x ribbon + 0..1 across. uP.x = baked phase, uP.y = source seed.
+ */
 export const STEAM_BODY = /* glsl */ `
-  if (vnoise(vec2(vUv.x * 2.4 + uP.y * 5.3, vUv.y * 5.0 - uP.x * 0.6 + uP.y)) < 0.4 + 0.25 * vUv.y) discard;
+  float across = abs(fract(vUv.x / 3.0) * 3.0 - 0.5) * 2.0;
+  if (across > 0.3 + 0.7 * vnoise(vec2(floor(vUv.x / 3.0) * 7.1 + uP.y * 5.3, vUv.y * 4.0 - uP.x * 0.6))) discard;
 `
 
 export const GLASS_HEAD = /* glsl */ `
 uniform sampler2D tMap;
-uniform float uStripe;`
-/** The screen's face (§4 bamboo shadow): two drifting copies of the leaf mask (uP.xy, uP.zw in uv); light theme: one 12 mm paper stripe. */
+uniform vec2 uGlass;`
+/**
+ * The blade's front face (direction-02.md §1 bamboo glass): lit jade above uGlass.x (uv up the face), unlit jadeDeep
+ * below. The leaf mask's two layers sway against each other (uP.xy near, uP.zw far, in uv): near leaves are jadeDeep
+ * (0.30 x the glass's luminance), far ones 60% of the way there (0.52 x). uGlass.y = 1: the light theme's 12 mm paper stripe.
+ */
 export const GLASS_BODY = /* glsl */ `
-  float leaf = max(texture(tMap, vUv + uP.xy).r, texture(tMap, vUv * vec2(-1.0, 1.0) + vec2(1.0, 0.0) + uP.zw).r * 0.7);
-  col = mix(C_JADE, C_JADE_DEEP, 0.55 * leaf);
-  if (uStripe > 0.5 && abs(vUv.y - 0.9) < 0.02) col = C_SHEET;
+  vec2 g = vec2(vUv.x, (vUv.y - uGlass.x) / (1.0 - uGlass.x));
+  float leaf = max(texture(tMap, g + uP.xy).r, 0.6 * texture(tMap, g + uP.zw).g);
+  col = mix(C_JADE, C_JADE_DEEP, leaf);
+  if (uGlass.y > 0.5 && abs(vUv.y - 0.95) < 0.008) col = C_SHEET;
+  if (vUv.y < uGlass.x) { col = C_JADE_DEEP; fam = 2.0; }
+`
+/**
+ * A record's top in the ink look (direction-02.md §5): lead-in 151-146 mm and run-out 66-59 ink; five 16 mm bands
+ * between, wash2, parted by 1 mm ink grooves; band uP.x (0 outermost, -1 none) flat jade. vUv is the cap's (rim at 0.5).
+ */
+export const RECORD_BODY = /* glsl */ `
+  float r = length(vUv - 0.5) * 302.0;
+  float k = (146.0 - r) / 16.0;
+  if (k > 0.0 && k < 5.0) col = abs(floor(k) - uP.x) < 0.5 ? C_JADE : C_TOP;
+  if (k > -0.04 && k < 5.04 && abs(fract(k + 0.5) - 0.5) * 16.0 < 0.5) col = C_INK;
 `
 /** The lantern's shade in the light theme: one 12 mm paper stripe down a meridian (uP.x on, uP.y where around). */
 export const SHADE_BODY = /* glsl */ `
@@ -349,15 +370,15 @@ void decode(float a, out float fam, out float wt, out float rim) {
   wt = floor(code / 8.0);
   fam = code - wt * 8.0;
 }
+vec3 darker(vec3 c) { return distance(c, W1) < 0.01 ? W2 : distance(c, W2) < 0.01 ? W3 : INK; }
 // the flat tone of a surface: sh = cast shadow on a top, g = floor shadow on the field
 vec3 tone(vec4 cc, float fam, float wt, float sh, float g) {
   if (fam < 0.5) return mix(FIELD, mix(W3, INK, uDark), g);
   if (fam < 1.5) return wt < 0.5 ? W1 : wt < 1.5 ? W2 : wt < 2.5 ? W3 : INK;
-  if (fam > 2.5 && fam < 3.5) return mix(W2, W3, sh);
+  if (fam > 2.5 && fam < 3.5) return mix(cc.rgb, darker(cc.rgb), sh); // a top is its own wash (wash2, or the slab's wash3)
   return cc.rgb;
 }
 bool isWash(vec3 c) { return min(distance(c, W1), min(distance(c, W2), distance(c, W3))) < 0.01; }
-vec3 darker(vec3 c) { return distance(c, W1) < 0.01 ? W2 : distance(c, W2) < 0.01 ? W3 : INK; }
 
 // one tap; q = this pixel in u from the frame's top centre
 vec3 tap(vec2 uv, vec2 q, float sh, float g, vec3 gk, vec2 fk) {
@@ -412,18 +433,20 @@ vec3 tap(vec2 uv, vec2 q, float sh, float g, vec3 gk, vec2 fk) {
     }
   }
   if (sil || crease) {
-    if (jade) return JADE;
-    if (uDark < 0.5) return INK;
-    // dark: between two faces of wash3 or darker the line is a rim, in the nearer part's rim colour
     vec4 oc = textureLod(tCol, sil ? ouv : cuv, 0.0);
     float of; float ow; float orim;
     decode(oc.a, of, ow, orim);
+    // rim 3 (the glass blade): the nearer part's lines are jade whatever stands behind
+    bool mine = !sil || abs(other.w) < 0.5 || other.z > nd.z;
+    if (jade || (rim > 2.5 && mine) || (orim > 2.5 && !mine)) return JADE;
+    if (uDark < 0.5) return INK;
+    // dark: between two faces of wash3 or darker the line is a rim, in the nearer part's rim colour
     float lim = lum(W3) + 0.004;
     if (lum(c) > lim || lum(tone(oc, of, ow, sh, g)) > lim) return INK;
     float r = sil && (abs(nd.w) < 0.5 || (abs(other.w) > 0.5 && other.z < nd.z)) ? orim : rim;
     return r < 0.5 ? W1 : r < 1.5 ? WARM : JADE;
   }
-  if (pool) c = mix(c, top ? mix(W3, INK, sh) : darker(c), 0.35);
+  if (pool) c = mix(c, top ? mix(darker(cc.rgb), INK, sh) : darker(c), 0.35);
   // the glaze: field and washes only, so ink, paper and the lit faces keep hard silhouettes
   if (fam < 0.5 || wash) {
     if (fam < 0.5) {
@@ -463,7 +486,7 @@ void main() {
     g += textureLod(tGround, c0 + d * 5.0 * uU, 0.0).a + textureLod(tGround, c0 + d * 2.5 * uU, 0.0).a;
   }
   sh = smoothstep(0.15, 0.85, sh / 9.0) * uLamp;
-  g = smoothstep(0.15, 0.85, g / 17.0) * uLamp;
+  g = 0.0; // direction-02.md §2: the floor is the foot's contact shadow and the warm wash, no cast shadow
   // glaze weights: screen distance to each lit part's projected box; the floor point for the floor glazes
   vec3 gk;
   for (int i = 0; i < 3; i++) {
@@ -474,7 +497,9 @@ void main() {
   vec3 dir = uRay0 + uRayX * gl_FragCoord.x + uRayY * gl_FragCoord.y;
   if (dir.y < -1e-4) {
     vec2 f = uCam.xz - dir.xz * (uCam.y / dir.y);
-    fk = vec2(1.0 - smoothstep(0.0, 1.0, length((f - uFloor[0].xy) / uFloor[0].zw)), 1.0 - smoothstep(0.0, 1.0, length((f - uFloor[1].xy) / uFloor[1].zw)));
+    // the warm wash under the desk: two flat steps, the edge displaced by the line noise
+    float e = length((f - uFloor[0].xy) / uFloor[0].zw) + (vnoise(q / 36.0 + 5.0) - 0.5) * 0.14;
+    fk.x = e < 0.7 ? 1.0 : e < 1.0 ? 0.5 : 0.0;
   }
   // the sample point wobbles +-0.6 px, period 40u
   vec2 pw = p + (vec2(vnoise(q / 40.0 + 11.0), vnoise(q / 40.0 + 47.0)) - 0.5) * 1.2 * uPx;

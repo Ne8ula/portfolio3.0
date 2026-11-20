@@ -10,21 +10,23 @@ import * as THREE from 'three'
 
 import type { Anchors, FeedScene, FeedSceneOptions, FeedState, SceneTarget } from '@/components/feed/contract'
 
-import { FOV_DEG, FRAME_U, PITCH_DEG, SHEET_U, SHEET_W, YAW_DEG, add, solveDeskPose, solvePose } from './camera'
+import { FOV_DEG, FRAME_U, PITCH_DEG, SHEET_U, SHEET_W, YAW_DEG, add, solvePose } from './camera'
 import type { V3 } from './camera'
 import { buildCrate, REST, SLEEVE, face } from './crate'
 import type { SleevePose } from './crate'
-import { buildDeck, PLATTER, RECORD } from './deck'
-import { buildDesk, CARRIAGE, TOP_Y } from './desk'
+import { BANDS, armYaw, buildDeck, PLATTER, RECORD } from './deck'
+import { buildDesk, CARRIAGE, FLOOR_Y, TOP_Y } from './desk'
 import { INK_DARK, INK_LIGHT, RIM } from './inks'
 import { createKit } from './kit'
 import { buildLamp } from './lamp'
-import { LANTERN, buildLantern } from './lantern'
+import { buildLantern } from './lantern'
 import { createTimeline } from './motion'
 import { createPasses } from './passes'
 import { pickSleeve } from './pick'
 import { buildScreen } from './screen'
 import { SS } from './shaders'
+import { BLOCK, isShot, shotPose } from './shots'
+import type { ShotName } from './shots'
 import { buildSheetStrip } from './sheet-strip'
 import { buildTea } from './tea'
 import { FAN, LIFT, createVinyl } from './vinyl'
@@ -33,21 +35,12 @@ import { FAN, LIFT, createVinyl } from './vinyl'
 export type FeedSceneDebug = { yawDeg?: number; pitchDeg?: number; fovDeg?: number; foldYU?: number }
 export type FeedSceneWithInfo = FeedScene & { info(): Record<string, unknown>; mask?(on: boolean): void }
 
-/**
- * Direction 02 spike (direction-02-spike.md §2), ink look only. The camera is solved from the desk: the
- * slab-top centre lands at block (1003u, 340u) of a 1776u block centred in the frame, and the desk (slab,
- * supports, rails) is 1000u wide. Nothing may stand higher than 48u from the frame's top.
- */
-const BLOCK = { w: 1776, at: { x: 1003, y: 340 }, deskU: 1000, topU: 48, shift: { x: 30, z: 120 } }
-const DESK_SPAN: V3[] = [-1, 1].flatMap((sx) =>
-  [-1, 1].flatMap((sz): V3[] => [
-    [sx * 900, TOP_Y, sz * 310],
-    [sx * 900, TOP_Y - 44, sz * 310],
-    [sx * 925, 0, sz * 350],
-    [sx * 925, 36, sz * 350],
-    [sx * 795, 0, sz * 350],
-  ]),
-)
+/** Direction 02 §2, ink look only: where the deck and the crate stand on the tea table, mm from where the print look builds them. */
+const PLACE = { deck: [30, 120] as const, crate: [55, -120, 110] as const }
+/** Ink look: the lens's planes, mm. The 壹 shot stands 50 mm over the record. */
+const LENS = { near: 30, far: 9000 }
+/** Direction 02 §5: the pointer keeps its band until it is this far past the band's edge, mm. */
+const BAND_HYSTERESIS = 2
 
 const NEAR = 1500
 const FAR = 12000
@@ -88,30 +81,35 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
   const reduced = options.reducedMotion
 
   // direction 02 spike: the ink look. Off (no `options.look`), everything below is the print look as it was.
-  const look = options.look?.name === 'ink' ? { theme: options.look.theme, pal: options.look.theme === 'light' ? INK_LIGHT : INK_DARK, han: options.look.hanFont, grain: options.look.grain } : undefined
-  const deskPose = look
-    ? solveDeskPose({ yawDeg, pitchDeg, fovDeg, target: [0, TOP_Y, 0], atU: { x: BLOCK.at.x - BLOCK.w / 2, y: BLOCK.at.y }, widthU: BLOCK.deskU, span: DESK_SPAN })
-    : null
-  // §2, §3: the lantern's post is as tall as written, or as the frame's top limit allows
-  let post = LANTERN.post
-  const postTop = (h: number) => Math.min(...LANTERN.postX.flatMap((x) => LANTERN.postZ.map((z) => deskPose!.project([x, TOP_Y + LANTERN.base + h, z]).y)))
-  while (deskPose && post > 120 && postTop(post) < BLOCK.topU) post -= 2
+  const look =
+    options.look?.name === 'ink'
+      ? {
+          theme: options.look.theme,
+          pal: options.look.theme === 'light' ? INK_LIGHT : INK_DARK,
+          han: options.look.hanFont,
+          // the Latin face of the record labels, as the page sets it
+          sans: getComputedStyle(canvas).getPropertyValue('--font-sans').trim() || 'sans-serif',
+          grain: options.look.grain,
+        }
+      : undefined
 
+  // direction 02 §1 warm light: what stands under the lantern (deck, tea set, crate) carries a warm rim line
   const kit = createKit(look)
   const desk = buildDesk(kit)
   kit.rim.value = look ? RIM.warm : 0
-  const lantern = look ? buildLantern(kit, post) : null
+  const lantern = look ? buildLantern(kit) : null
   const lamp = lantern ?? buildLamp(kit, desk.slabId)
-  const tea = look ? buildTea(kit, yawDeg) : null
+  // the steam ribbons face the MAIN lens (about 30 degrees to the left of the desk's front)
+  const tea = look ? buildTea(kit, -30) : null
   kit.rim.value = 0
   const screen = look ? buildScreen(kit) : null
   const deckIds: [number, number] = [kit.peekId(), 0]
-  kit.rim.value = look ? RIM.jade : 0
-  const deck = buildDeck(kit, look ? BLOCK.shift.x : 0, look ? BLOCK.shift.z : 0)
-  kit.rim.value = 0
+  kit.rim.value = look ? RIM.warm : 0
+  const deck = look ? buildDeck(kit, ...PLACE.deck) : buildDeck(kit)
   deckIds[1] = kit.peekId() - 1
   const crateIds: [number, number] = [kit.peekId(), 0]
-  const crate = buildCrate(kit, renderer.capabilities.getMaxAnisotropy())
+  const crate = look ? buildCrate(kit, renderer.capabilities.getMaxAnisotropy(), ...PLACE.crate) : buildCrate(kit, renderer.capabilities.getMaxAnisotropy())
+  kit.rim.value = 0
   crateIds[1] = kit.peekId() - 1
   const strip = buildSheetStrip(kit, yawDeg, pitchDeg)
 
@@ -171,6 +169,9 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
   let hover: { target: SceneTarget; index?: number } = { target: null }
   let pointer: { target: SceneTarget; index?: number } = { target: null }
   let state: FeedState = { view: 'desk', record: null }
+  // ink look (direction 02 §3, §5): the shot the lens stands in, and the band under the stylus
+  let shot: ShotName = 'MAIN'
+  let band: number | null = null
   let platterRect: { x: number; y: number; w: number; h: number } | null = null
 
   const v = new THREE.Vector3()
@@ -178,10 +179,11 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     v.set(x, y, z).project(camera)
     return { x: ((v.x + 1) / 2) * size.w, y: ((1 - v.y) / 2) * size.h }
   }
-  /** CSS-px box of a world box's eight corners. */
-  const boxCss = (min: V3, max: V3) => {
-    const b = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity }
-    for (const x of [min[0], max[0]]) for (const y of [min[1], max[1]]) for (const z of [min[2], max[2]]) {
+  /** CSS-px box of world points; `cut` when one of them stands behind the lens (the box then means nothing). */
+  const boxOf = (points: V3[]) => {
+    const b = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity, cut: false }
+    for (const [x, y, z] of points) {
+      if (v.set(x, y, z).applyMatrix4(camera.matrixWorldInverse).z > -camera.near) b.cut = true
       const p = toCss(x, y, z)
       b.left = Math.min(b.left, p.x)
       b.right = Math.max(b.right, p.x)
@@ -190,6 +192,8 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     }
     return b
   }
+  /** CSS-px box of a world box's eight corners. */
+  const boxCss = (min: V3, max: V3) => boxOf([min[0], max[0]].flatMap((x) => [min[1], max[1]].flatMap((y) => [min[2], max[2]].map((z): V3 => [x, y, z]))))
 
   /** A sleeve's top face in `pose`, CSS px: front edge left and right, back edge left and right. */
   const sleeveTop = (k: number, pose: SleevePose) => {
@@ -221,7 +225,17 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     now: () => performance.now(),
     onBusy: (busy) => options.onEvent({ type: 'busy', busy }),
     invalidate,
+    needle: !!look,
   })
+  /** The stylus tip, in the world, where the arm stands now. */
+  const stylusAt = () => deck.arm.localToWorld(new THREE.Vector3(...deck.stylus))
+  /** Ink look: the arm over the band (or parked) and that band lit, at once. */
+  const applyBand = () => {
+    if (!look) return
+    deck.arm.rotation.y = band === null ? 0 : armYaw(BANDS[band])
+    deck.arm.updateMatrixWorld(true)
+    deck.setBand(band)
+  }
 
   /** Fit the drawing buffer and the camera to the canvas and to the DOM sheet. */
   const layout = () => {
@@ -240,18 +254,27 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     const width = sheet.width > 0 ? sheet.width : SHEET_U * u
     const left = sheet.left >= 0 ? sheet.left : (w - width) / 2
     fold = { y: snap(foldYU * u), left, right: left + width }
-    // ink look: the pose is the desk's (the same mm at every viewport) and the lens is not shifted
-    pose = deskPose ?? solvePose({ yawDeg, pitchDeg, fovDeg, join: strip.join, foldYU: fold.y / u, sheetU: width / u })
+    // ink look: the pose is the shot's (the same mm at every viewport) and the lens is not shifted
+    const cut = look ? shotPose(shot) : null
+    pose = cut
+      ? { pos: cut.c, d: Math.hypot(cut.t[0] - cut.c[0], cut.t[1] - cut.c[1], cut.t[2] - cut.c[2]), f: FRAME_U / 2 / Math.tan((cut.fov * Math.PI) / 360) }
+      : solvePose({ yawDeg, pitchDeg, fovDeg, join: strip.join, foldYU: fold.y / u, sheetU: width / u })
 
     // FOV over a 1080u frame whose principal point is (50% x, 540u); a taller canvas only adds rows below.
     // The lens shifts sideways by whatever the DOM sheet's centre is off the canvas centre (sub-pixel as a rule).
     camera.aspect = w / (FRAME_U * u)
-    camera.setViewOffset(w, FRAME_U * u, deskPose ? 0 : w / 2 - (left + width / 2), 0, w, h)
+    camera.setViewOffset(w, FRAME_U * u, cut ? 0 : w / 2 - (left + width / 2), 0, w, h)
     camera.position.set(...pose.pos)
-    camera.rotation.set((-pitchDeg * Math.PI) / 180, (yawDeg * Math.PI) / 180, 0)
+    if (cut) {
+      camera.fov = cut.fov
+      camera.near = LENS.near
+      camera.far = LENS.far
+      camera.up.set(...(cut.up ?? [0, 1, 0]))
+      camera.lookAt(...cut.t)
+    } else camera.rotation.set((-pitchDeg * Math.PI) / 180, (yawDeg * Math.PI) / 180, 0)
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld(true)
-    kit.uD0.value = pose.d - 1000
+    kit.uD0.value = cut ? 0 : pose.d - 1000
 
     strip.uniforms.uP.set(width / SHEET_W, SHEET_W / 2, u, dpr)
     strip.uniforms.uE.set(
@@ -269,15 +292,17 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     const clear = (k: number, pose: SleevePose, y: number) => sleeveTop(k, pose).every((p) => p.y >= y)
     const back = SLEEVE.count - 1
     let rise = FAN.rise
-    while (rise > FAN.floor && !clear(back, { lift: rise * back, x: FAN.slide * back }, FAN_CLEAR_PX)) rise = Math.max(FAN.floor, rise - 0.5)
-    vinyl.setFit(
-      rise,
-      crate.sleeves.map((_, k) => {
-        let mm = LIFT.max
-        while (mm > LIFT.min && !clear(k, { lift: mm, x: 0 }, LIFT_CLEAR_U * u)) mm -= 2
-        return mm
-      }),
-    )
+    while (!look && rise > FAN.floor && !clear(back, { lift: rise * back, x: FAN.slide * back }, FAN_CLEAR_PX)) rise = Math.max(FAN.floor, rise - 0.5)
+    // ink look: no bail to clear and the shots are fixed, so the fan and the lift are as written
+    if (!look)
+      vinyl.setFit(
+        rise,
+        crate.sleeves.map((_, k) => {
+          let mm = LIFT.max
+          while (mm > LIFT.min && !clear(k, { lift: mm, x: 0 }, LIFT_CLEAR_U * u)) mm -= 2
+          return mm
+        }),
+      )
     // the covers are painted at the size the front sleeve is drawn at in the supersampled buffer
     const [l, r] = sleeveTop(0, REST)
     crate.repaint(Math.hypot(r.x - l.x, r.y - l.y) * dpr * SS)
@@ -288,21 +313,24 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     const y0 = Math.max(0, Math.floor((b.top - 4) * dpr))
     const x1 = Math.min(canvas.width, Math.ceil((b.right + 4) * dpr))
     const y1 = Math.min(canvas.height, Math.ceil((b.bottom + 4) * dpr))
-    platterRect = x1 > x0 && y1 > y0 ? { x: x0, y: canvas.height - y1, w: x1 - x0, h: y1 - y0 } : null
-    if (deskPose && lantern && screen) {
-      // the glazes: each lit part's projected box, and the ray through a pixel for the floor glazes (device px from the bottom-left)
+    // a close shot may stand the platter's box across the lens: the whole plate is re-printed then
+    platterRect = b.cut ? { x: 0, y: 0, w: canvas.width, h: canvas.height } : x1 > x0 && y1 > y0 ? { x: x0, y: canvas.height - y1, w: x1 - x0, h: y1 - y0 } : null
+    if (look && lantern && screen) {
+      // the glazes: each lit part's projected box, and the ray through a pixel for the floor wash (device px from the bottom-left)
       const k = u * dpr
       const [cx, cy] = [canvas.width / 2, canvas.height - (FRAME_U / 2) * k]
-      const { fwd, right, up } = deskPose
+      const e = camera.matrixWorld.elements
+      const [right, up, fwd]: V3[] = [[e[0], e[1], e[2]], [e[4], e[5], e[6]], [-e[8], -e[9], -e[10]]]
       const lit = [lantern.glow, screen.glow, { min: [at.x - PLATTER.r, PLATTER.top, at.z - PLATTER.r] as V3, max: [at.x + PLATTER.r, PLATTER.top, at.z + PLATTER.r] as V3 }]
       passes.setInk({
         u: k,
         glow: lit.map((part, i) => {
           const c = boxCss(part.min, part.max)
-          return { x: ((c.left + c.right) / 2) * dpr, y: canvas.height - ((c.top + c.bottom) / 2) * dpr, hx: ((c.right - c.left) / 2) * dpr, hy: ((c.bottom - c.top) / 2) * dpr, on: i < 2 || state.record !== null ? 1 : 0 }
+          return { x: ((c.left + c.right) / 2) * dpr, y: canvas.height - ((c.top + c.bottom) / 2) * dpr, hx: ((c.right - c.left) / 2) * dpr, hy: ((c.bottom - c.top) / 2) * dpr, on: !c.cut && (i < 2 || state.record !== null) ? 1 : 0 }
         }),
-        cam: deskPose.pos,
-        ray0: add(add(add([0, 0, 0], fwd, deskPose.f * k), right, -cx), up, -cy),
+        // the floor wash is found on the plane y = 0 of this point: the lens, measured from the floor
+        cam: [pose.pos[0], pose.pos[1] - FLOOR_Y, pose.pos[2]],
+        ray0: add(add(add([0, 0, 0], fwd, pose.f * k), right, -cx), up, -cy),
         rayX: right,
         rayY: up,
       })
@@ -359,6 +387,18 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     raycaster.setFromCamera(ndc, camera)
     const hits = raycaster.intersectObjects(pickable, false).filter((h) => h.object.parent?.visible)
     const named = (h?: THREE.Intersection) => h?.object.userData.object as string | undefined
+    // ink look, any shot past the crate, a record on the platter (direction 02 §5): the pointer's distance from P
+    // picks the band; it keeps the band it has until it is 2 mm past that band's edge
+    if (look && shot !== 'MAIN' && shot !== 'CRATE' && vinyl.loaded !== null && named(hits[0]) === 'deck') {
+      const { origin, direction } = raycaster.ray
+      const top = PLATTER.top + RECORD.h
+      const t = (top - origin.y) / direction.y
+      const r = Math.hypot(origin.x + direction.x * t - deck.platter.position.x, origin.z + direction.z * t - deck.platter.position.z)
+      const k = (BANDS[0] + 8 - r) / 16 // 0..5 across the five bands, outermost first
+      const held = pointer.target === 'band' && pointer.index !== undefined ? pointer.index : null
+      if (held !== null && k > held - BAND_HYSTERESIS / 16 && k < held + 1 + BAND_HYSTERESIS / 16) return { target: 'band', index: held }
+      if (t > 0 && k >= 0 && k < BANDS.length) return { target: 'band', index: Math.floor(k) }
+    }
     if (!vinyl.fan) {
       // the fan is down: the crate and its sleeves are one target
       const name = named(hits[0])
@@ -444,6 +484,12 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
       // the middle of the carriage's top face (its head stands 46 high on the bridge), where it is now
       carriage: toCss(desk.carriage.position.x, desk.carriage.position.y + 46, desk.carriage.position.z),
     }
+    if (look) {
+      // direction 02 §5, §6: the stylus tip (the leader's foot) and P, the platter's centre on the record's top
+      const tip = stylusAt()
+      objects.stylus = toCss(tip.x, tip.y, tip.z)
+      objects.platter = toCss(deck.platter.position.x, PLATTER.top + RECORD.h, deck.platter.position.z)
+    }
     // each object's projected box as two more points (top-left, bottom-right), for the stage's DOM targets
     for (const [name, b] of [['lamp', lamp.box], ['crate', crate.box], ['deck', deck.box]] as const) {
       const css = boxCss(b.min, b.max)
@@ -471,6 +517,64 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     const { lip, floor } = strip.marks
     const head = { tl: toCss(...edge(lip, -1)), tr: toCss(...edge(lip, 1)), bl: toCss(...edge(floor, -1)), br: toCss(...edge(floor, 1)) }
     return { foldY: fold.y, sheetLeft: fold.left, sheetRight: fold.right, objects, plate, rows: { ...strip.rows }, head }
+  }
+
+  /** Ink look: what `info()` adds. Boxes are each object's projected box in CSS px and in block points (u). */
+  const inkInfo = (lit: NonNullable<typeof lantern>, set: NonNullable<typeof tea>, glass: NonNullable<typeof screen>) => {
+    const { w, u } = size
+    const left = w / 2 - (BLOCK.w / 2) * u // the block's left edge, CSS px
+    const block = (p: { x: number; y: number }) => ({ x: (p.x - left) / u, y: p.y / u })
+    const report = (b: ReturnType<typeof boxOf>) => ({
+      px: { left: b.left, top: b.top, right: b.right, bottom: b.bottom },
+      u: { left: (b.left - left) / u, top: b.top / u, right: (b.right - left) / u, bottom: b.bottom / u },
+      cut: b.cut,
+    })
+    const box = (b: { min: V3; max: V3 }) => report(boxCss(b.min, b.max))
+    const at = deck.platter.position
+    const top = PLATTER.top + RECORD.h
+    /** a circle of radius `r` about P on the record's top */
+    const ring = (r: number) => Array.from({ length: 48 }, (_, i): V3 => [at.x + r * Math.cos((i * Math.PI) / 24), top, at.z + r * Math.sin((i * Math.PI) / 24)])
+    const tip = stylusAt()
+    const cut = shotPose(shot)
+    const f = face(crate.sleeves[0].base, crate.sleeves[0].pose)
+    const cover = [0, SLEEVE.size].flatMap((y) => [-1, 1].map((x): V3 => add(add(f.o, f.up, y), [1, 0, 0], (x * SLEEVE.size) / 2)))
+    return {
+      shot,
+      /** round 1: every change of shot is a cut */
+      busy: false,
+      band,
+      /** the stylus tip's distance from P, mm */
+      stylusR: Math.hypot(tip.x - at.x, tip.z - at.z),
+      look: {
+        theme: look!.theme,
+        shot,
+        /** the pose the frame is drawn from, mm and degrees (贰, 肆, 伍 report 壹's this round) */
+        pose: { c: cut.c, t: cut.t, up: cut.up ?? [0, 1, 0], fovDeg: cut.fov, focalU: pose?.f },
+        rect: cut.rect,
+        blockLeftPx: left,
+        uPx: u,
+        boxes: {
+          deck: box(deck.box),
+          plinth: box({ min: [deck.box.min[0], TOP_Y, deck.box.min[2]], max: [deck.box.max[0], PLATTER.top - PLATTER.h, deck.box.max[2]] }),
+          crate: box(crate.box),
+          glass: box(glass.glow),
+          blade: box(glass.all),
+          lantern: box(lit.all),
+          shade: box(lit.glow),
+          teapot: box(set.pot),
+          cup: box(set.cup),
+          record: report(boxOf(ring(RECORD.r))),
+          label: report(boxOf(ring(RECORD.label))),
+          bands: BANDS.map((r) => report(boxOf(ring(r)))),
+          // the front sleeve's cover as it stands (lifted when highlighted)
+          cover0: report(boxOf(cover)),
+        },
+        points: { stylus: block(toCss(tip.x, tip.y, tip.z)), platter: block(toCss(at.x, top, at.z)) },
+        tea: set.built,
+        printUniforms: passes.uniformNames(),
+        probes: { platter: toCss(at.x - 120, PLATTER.top, at.z + 30), screen: toCss(...glass.probe), tea: toCss(...set.tea) },
+      },
+    }
   }
 
   /** Solved numbers for the harness and the capture script; u = CSS px / u unless named otherwise. */
@@ -540,22 +644,8 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
         return b
       }),
       state: { ...state, fan: vinyl.fan, highlight: vinyl.highlight, lamp: lampOn, busy: timeline.active('move'), carriageX: desk.carriage.position.x },
-      // direction 02 spike, for capture-d02-spike.cjs (§8): what the look is and where its things stand, CSS px unless named
-      look: look &&
-        lantern &&
-        tea &&
-        screen && {
-          theme: look.theme,
-          poseMm: pose,
-          deskWidthU: (Math.max(...DESK_SPAN.map((p) => toCss(...p).x)) - Math.min(...DESK_SPAN.map((p) => toCss(...p).x))) / u,
-          slabCentreBlockU: { x: (toCss(0, TOP_Y, 0).x - w / 2) / u + BLOCK.w / 2, y: toCss(0, TOP_Y, 0).y / u },
-          lowestFootU: Math.max(...DESK_SPAN.map((p) => toCss(...p).y)) / u,
-          lantern: lantern.built,
-          boxes: { crate: boxCss(crate.box.min, crate.box.max), deck: boxCss(deck.box.min, deck.box.max), screen: boxCss(screen.all.min, screen.all.max), lantern: boxCss(lantern.all.min, lantern.all.max), teapot: boxCss(tea.pot.min, tea.pot.max), shade: boxCss(lantern.glow.min, lantern.glow.max) },
-          printUniforms: passes.uniformNames(),
-          hidden: { sheet: !strip.mesh.visible, bridge: !desk.carriage.visible },
-          probes: { platter: toCss(deck.platter.position.x - 120, PLATTER.top, deck.platter.position.z + 30), screen: toCss(...screen.probe), tea: toCss(...tea.tea) },
-        },
+      // direction 02 (direction-02.md §3, §5), ink look: the shot, and where its things stand
+      ...(look && lantern && tea && screen ? inkInfo(lantern, tea, screen) : {}),
       anchors: a,
       // CSS px of flat, unshadowed spots, for the capture script's hex check
       probes: {
@@ -584,6 +674,21 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
       state = next
       passes.setGlow(2, next.record !== null) // ink look: the platter glazes the plinth while a record plays
       vinyl.setRecord(next.record, !!opts?.instant || !ready)
+    },
+    /** Direction 02 §3, ink look: cut the lens to a shot. Round 1: always at once (the transitions of §4 are round 2). */
+    setShot(next) {
+      if (!look || !isShot(next) || next === shot) return
+      shot = next
+      if (layout()) print() // synchronous, as `resize` is: the next frame read is the new shot
+      point()
+    },
+    /** Direction 02 §5, ink look: 0..4 stands the arm over that band and lights it flat jade; null parks the arm. */
+    setBand(next) {
+      const to = next !== null && next >= 0 && next < BANDS.length ? Math.floor(next) : null
+      if (!look || to === band) return
+      band = to
+      applyBand()
+      invalidate(true)
     },
     setHover(target, index) {
       hover = { target, index }
@@ -664,6 +769,7 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
       canvas.style.cursor = ''
       passes.dispose()
       crate.dispose()
+      deck.dispose()
       screen?.dispose()
       printed?.dispose()
       kit.scene.traverse((o) => {

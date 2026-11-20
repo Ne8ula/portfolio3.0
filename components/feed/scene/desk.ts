@@ -15,6 +15,7 @@
 // any more: the screens left are on undersides, backs and the ends turned from the lens.
 import * as THREE from 'three'
 
+import { RIM } from './inks'
 import type { Ink } from './inks'
 import type { Kit } from './kit'
 import { FALL_Z, TOP_Y } from './path'
@@ -30,7 +31,45 @@ export const GANTRY = { x: 760, y0: TOP_Y, y1: TOP_Y + 70, z0: FALL_Z - 117, z1:
  */
 export const CARRIAGE = { left: -705, right: 705, width: 100 }
 
+/** Direction 02 §2, ink look only: the floor under the tea table. `TOP_Y` stays 570, so deck, crate and flight maths are untouched. */
+export const FLOOR_Y = 270
+
+/**
+ * Direction 02 §2: the ink look's desk, a tea table. One lit glass blade (screen.ts) and two cantilevers stepping
+ * down from it: the slab on two fins, and the crate shelf hung from the slab's end. The lantern rod is lantern.ts.
+ */
+function buildTeaTable(kit: Kit) {
+  const { span, decal, mesh, quads, scene } = kit
+  const { INK, TOP_FLAT, TOP3, GROUND } = kit.ink
+  type P = [number, number, number]
+  kit.rim.value = RIM.jade
+  // slab 890 x 16 x 540, its back edge let into the blade: ink edges (jade rim line), wash3 top
+  const slab = span([-330, 560], [TOP_Y - 16, TOP_Y], [-230, 310], { py: TOP3, rest: INK })
+  // the lacquer's one flat reflection of the glass, wash2
+  decal(560, 170, [-10, TOP_Y + 0.4, -145], TOP_FLAT, slab.userData.id as number)
+  kit.rim.value = RIM.wash
+  // brackets: triangular fins 12 thick, 280 along Z from the blade's face, 120 deep at the blade
+  const [y1, y0, z0, z1] = [TOP_Y - 16, TOP_Y - 136, -230, 50]
+  for (const x of [-200, 180]) {
+    const [a, b] = [x - 6, x + 6]
+    const tri = (x: number, flip: boolean): [P, P, P, P] => (flip ? [[x, y1, z0], [x, y1, z1], [x, y0, z0], [x, y0, z0]] : [[x, y1, z0], [x, y0, z0], [x, y1, z1], [x, y1, z1]])
+    quads([{ p: tri(a, false), ink: INK }, { p: tri(b, true), ink: INK }, { p: [[a, y0, z0], [b, y0, z0], [b, y1, z1], [a, y1, z1]], ink: INK }])
+  }
+  // foot 700 x 20 x 420 and its contact shadow, let out 22 all round (no outline, no cast)
+  span([-360, 340], [FLOOR_Y, FLOOR_Y + 20], [-330, 90], INK)
+  mesh(new THREE.PlaneGeometry(744, 464).rotateX(-Math.PI / 2), GROUND, [-10, FLOOR_Y + 0.3, -120], { id: -kit.newId(), cast: false })
+  // crate shelf 470 x 12 x 360, tucked 20 under the slab's end, on two hangers 20 x 104 x 20
+  span([-780, -310], [438, 450], [-190, 170], { py: TOP3, rest: INK })
+  for (const z of [-150, 130]) span([-330, -310], [450, TOP_Y - 16], [z - 10, z + 10], INK)
+  // no print bridge in this look; the scene's API still names the carriage
+  const carriage = new THREE.Group()
+  carriage.visible = false
+  scene.add(carriage)
+  return { slabId: slab.userData.id as number, carriage }
+}
+
 export function buildDesk(kit: Kit) {
+  if (kit.look) return buildTeaTable(kit)
   const { span, box, decal, mesh, scene } = kit
   // END: a lit end (bare paper in the print look, wash1 in the ink look); GROUND: a contact shadow on the floor
   const { INK, RULE, SHEET, TOP, TOP_FLAT, TOP_SHADE, END, GROUND } = kit.ink
@@ -67,7 +106,7 @@ export function buildDesk(kit: Kit) {
 
   // print bridge 1520 x 70 x 120 with a 1440 x 10 rail groove printed on its top
   const gantry = span([-GANTRY.x, GANTRY.x], [GANTRY.y0, GANTRY.y1], [GANTRY.z0, GANTRY.z1], { py: TOP_SHADE, rest: INK })
-  const groove = decal(1440, 10, [0, GANTRY.y1 + 1, (GANTRY.z0 + GANTRY.z1) / 2], INK, gantry.userData.id)
+  decal(1440, 10, [0, GANTRY.y1 + 1, (GANTRY.z0 + GANTRY.z1) / 2], INK, gantry.userData.id)
 
   // carriage 100 x 46 x 96 riding the bridge's top only (round 2: it overhung the front by 15 mm and joined the
   // bridge's ink front into one mass over the print), one 60 x 12 sheet stripe on top
@@ -76,8 +115,6 @@ export function buildDesk(kit: Kit) {
   scene.add(carriage)
   const head = box(CARRIAGE.width, 46, GANTRY.z1 - GANTRY.z0 - 24, [0, 23, 0], INK, { parent: carriage })
   decal(60, 12, [0, 47, 0], SHEET, head.userData.id, carriage)
-  // direction 02 spike: no print bridge in the ink look (hidden, not unbuilt: the scene's API still names the carriage)
-  if (kit.look) gantry.visible = groove.visible = carriage.visible = false
 
   return { slabId: slab.userData.id as number, carriage }
 }

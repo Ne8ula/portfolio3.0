@@ -88,15 +88,15 @@ export const INK_LIGHT: Palette = {
 export type InkTheme = 'dark' | 'light'
 export const FAM_LIT = 5 // ink look: a lit glass face, its token flat, never glazed
 
-/** Rim-line colour of a part in the dark ink look (§4): wash1, warm (near the lantern), jade (deck, screen rails). */
-export const RIM = { wash: 0, warm: 1, jade: 2 } as const
+/** Rim-line colour of a part in the dark ink look (§4): wash1, warm (under the lantern), jade (the slab); `line`: every line of the part is jade, in both themes (the glass blade). */
+export const RIM = { wash: 0, warm: 1, jade: 2, line: 3 } as const
 
 /**
  * The inks the builders use, by role. Without a theme: the print look's own constants, unchanged.
  * `END` is a lit end face, `GROUND` a contact shadow on the floor, `JADE_LIT` and `WARM` glass with light in it.
  */
 export function inkSet(theme?: InkTheme) {
-  if (!theme) return { INK, JADE, JADE_DEEP, SHEET, TOP_SHADE, TOP_FLAT, ROW, RULE, TOP, LIGHT, END: SHEET, GROUND: TOP_SHADE, JADE_LIT: JADE, WARM: RULE }
+  if (!theme) return { INK, JADE, JADE_DEEP, SHEET, TOP_SHADE, TOP_FLAT, ROW, RULE, TOP, TOP3: TOP, LIGHT, END: SHEET, GROUND: TOP_SHADE, JADE_LIT: JADE, WARM: RULE }
   const pal = theme === 'dark' ? INK_DARK : INK_LIGHT
   const lit = (hex: string): Ink => ({ fam: FAM_LIT, weight: 0, col: rgb(hex) })
   const ink = flat(pal.ink)
@@ -111,6 +111,8 @@ export function inkSet(theme?: InkTheme) {
     ROW: flat(pal.row),
     RULE: wash3,
     TOP: { fam: FAM_TOP, weight: 0, col: rgb(pal.top) } as Ink,
+    /** direction 02 §2: a wash3 top that takes cast shadows (the slab, the crate shelf) */
+    TOP3: { fam: FAM_TOP, weight: 0, col: rgb(pal.topShade) } as Ink,
     LIGHT: flat(pal.top), // no knock-out in this look
     END: flat(pal.row),
     GROUND: theme === 'dark' ? ink : wash3,

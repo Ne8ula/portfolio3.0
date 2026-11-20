@@ -54,7 +54,10 @@ const SHUT = 20
 /** Direction 02 (owner-confirmed): the record numbers, formal numerals 1 to 6, on each sleeve and its spine. */
 const NUMERALS = ['壹', '贰', '叁', '肆', '伍', '陆']
 
-export function buildCrate(kit: Kit, anisotropy: number) {
+/** `dx`, `dy`, `dz`: the whole crate moved (direction-02.md §2: onto the shelf, +55, -120, +110), as `buildDeck` has. */
+export function buildCrate(kit: Kit, anisotropy: number, dx = 0, dy = 0, dz = 0) {
+  const [x0, x1, z0, z1, topY] = [X0 + dx, X1 + dx, Z0 + dz, Z1 + dz, TOP_Y + dy]
+  const [baseTop, backTop, frontTop, lipTop] = [BASE_TOP + dy, BACK_TOP + dy, FRONT_TOP + dy, LIP_TOP + dy]
   const { span, quads, mesh, mat, scene } = kit
   const { INK, RULE, SHEET, TOP_SHADE, END } = kit.ink
   const hex = kit.look?.pal ?? HEX
@@ -87,25 +90,25 @@ export function buildCrate(kit: Kit, anisotropy: number) {
   const id = kit.newId() // the tray is one part: creases inside, one outline around
   const textures: (THREE.Texture | null)[] = []
 
-  span([X0, X1], [TOP_Y, BASE_TOP], [Z0, Z1], INK, { id, object }) // 16 base
+  span([x0, x1], [topY, baseTop], [z0, z1], INK, { id, object }) // 16 base
   // front wall: one tint down outside, the top's shade inside, ink rim
-  span([X0, X1], [BASE_TOP, FRONT_TOP], [Z1 - WALL, Z1], { pz: RULE, nz: TOP_SHADE, nx: END, py: INK, rest: INK }, { id, object })
+  span([x0, x1], [baseTop, frontTop], [z1 - WALL, z1], { pz: RULE, nz: TOP_SHADE, nx: END, py: INK, rest: INK }, { id, object })
   // back wall
-  span([X0, X1], [BASE_TOP, BACK_TOP], [Z0, Z0 + WALL], { pz: TOP_SHADE, nx: END, py: INK, rest: INK }, { id, object })
+  span([x0, x1], [baseTop, backTop], [z0, z0 + WALL], { pz: TOP_SHADE, nx: END, py: INK, rest: INK }, { id, object })
   // lit-end wall: its top slopes from the back wall down to the front wall
-  const zb = Z0 + WALL
-  const zf = Z1 - WALL
+  const zb = z0 + WALL
+  const zf = z1 - WALL
   const p = (x: number, y: number, z: number): V3 => [x, y, z]
   quads(
     [
-      { p: [p(X0, BASE_TOP, zf), p(X0, FRONT_TOP, zf), p(X0, BACK_TOP, zb), p(X0, BASE_TOP, zb)], ink: END },
-      { p: [p(X0 + WALL, BASE_TOP, zb), p(X0 + WALL, BACK_TOP, zb), p(X0 + WALL, FRONT_TOP, zf), p(X0 + WALL, BASE_TOP, zf)], ink: TOP_SHADE },
-      { p: [p(X0, BACK_TOP, zb), p(X0, FRONT_TOP, zf), p(X0 + WALL, FRONT_TOP, zf), p(X0 + WALL, BACK_TOP, zb)], ink: INK }, // sloping rim
+      { p: [p(x0, baseTop, zf), p(x0, frontTop, zf), p(x0, backTop, zb), p(x0, baseTop, zb)], ink: END },
+      { p: [p(x0 + WALL, baseTop, zb), p(x0 + WALL, backTop, zb), p(x0 + WALL, frontTop, zf), p(x0 + WALL, baseTop, zf)], ink: TOP_SHADE },
+      { p: [p(x0, backTop, zb), p(x0, frontTop, zf), p(x0 + WALL, frontTop, zf), p(x0 + WALL, backTop, zb)], ink: INK }, // sloping rim
     ],
     { id, object },
   )
   // deck-side lip
-  span([X1 - WALL, X1], [BASE_TOP, LIP_TOP], [zb, zf], { nx: TOP_SHADE, rest: INK }, { id, object })
+  span([x1 - WALL, x1], [baseTop, lipTop], [zb, zf], { nx: TOP_SHADE, rest: INK }, { id, object })
 
   let coverPx = COVER_PX
   /** The cover as a texture, bytes as painted (no colour management); null if the painter is not ready. */
@@ -126,7 +129,7 @@ export function buildCrate(kit: Kit, anisotropy: number) {
 
   // sleeves 315 x 315 x 5: cover faces +Z, back is sheet, side edges are outline only
   const sleeves = Array.from({ length: SLEEVE.count }, (_, i) => {
-    const base: V3 = [(X0 + X1) / 2, BASE_TOP, Z1 - WALL - 6 - i * PITCH]
+    const base: V3 = [(x0 + x1) / 2, baseTop, z1 - WALL - 6 - i * PITCH]
     const group = new THREE.Group()
     group.position.set(...base)
     group.rotation.x = -LEAN
@@ -207,10 +210,10 @@ export function buildCrate(kit: Kit, anisotropy: number) {
     /** each cover as painted, catalogue order: the deck uses them as record labels */
     textures,
     /** the callout's dot: middle of the tray's outer left wall */
-    anchor: [X0, TOP_Y + 110, (Z0 + Z1) / 2 + 40] as V3,
-    box: { min: [X0, TOP_Y, Z0] as V3, max: [X1, BASE_TOP + SLEEVE.size, Z1] as V3 },
+    anchor: [x0, topY + 110, (z0 + z1) / 2 + 40] as V3,
+    box: { min: [x0, topY, z0] as V3, max: [x1, baseTop + SLEEVE.size, z1] as V3 },
     /** world X of the deck-side lip's outer face */
-    lipX: X1,
+    lipX: x1,
     dispose: () => textures.forEach((t) => t?.dispose()),
   }
 }

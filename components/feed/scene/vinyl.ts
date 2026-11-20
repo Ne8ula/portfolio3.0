@@ -42,9 +42,18 @@ type Deps = {
   onBusy: (busy: boolean) => void
   /** something changed outside the clip list: print a frame (and bake the shadows) */
   invalidate: (cast: boolean) => void
+  /**
+   * Ink look (direction-02.md §4, §5): the arm is the cursor and only `setBand` moves it, and the
+   * highlighted sleeve of an open crate lifts in place (`LIFT`) where the print look draws it out sideways.
+   */
+  needle?: boolean
 }
 
-export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, invalidate }: Deps) {
+export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, invalidate, needle }: Deps) {
+  /** the arm, k = 0 parked to 1 playing; in the ink look it is not this file's to move */
+  const swing = (k: number) => {
+    if (!needle) deck.arm.rotation.y = ARM_IN * k
+  }
   const { sleeves } = crate
   const tilt = Math.PI / 2 - (SLEEVE.lean * Math.PI) / 180
   let loaded: number | null = null
@@ -91,8 +100,8 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
 
   const show = (slot: number, i: number) => {
     const record = deck.records[slot]
-    record.tMap.value = crate.textures[i]
-    record.label.visible = !!crate.textures[i]
+    record.tMap.value = deck.label(i) ?? crate.textures[i]
+    record.label.visible = !!record.tMap.value
     record.group.visible = true
   }
   const land = (on: boolean, slot: number) => {
@@ -112,7 +121,7 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
     hold = null
     deck.records.forEach((r) => (r.group.visible = false))
     empty(loaded, true)
-    deck.arm.rotation.y = loaded === null ? 0 : ARM_IN
+    swing(loaded === null ? 0 : 1)
     if (loaded === null) return land(false, -1)
     show(0, loaded)
     land(true, 0)
@@ -139,7 +148,7 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
       const slot = cur
       const { armOut, back } = PLAY
       clips.push(
-        move(0, armOut, (k) => (deck.arm.rotation.y = ARM_IN * (1 - k)), easeInOut),
+        move(0, armOut, (k) => swing(1 - k), easeInOut),
         move(armOut, back * 0.16, (k) => (land(false, -1), place(slot, prev, 3 - k)), easeOut),
         move(armOut + back * 0.16, back * 0.56, (k) => place(slot, prev, 2 - k), easeInOut),
         move(armOut + back * 0.72, back * 0.28, (k) => {
@@ -172,7 +181,7 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
           if (k === 1) land(true, slot)
           place(slot, next, 2 + k)
         }, easeIn),
-        move(t0 + slide + over + drop, arm, (k) => (deck.arm.rotation.y = ARM_IN * k), easeInOut),
+        move(t0 + slide + over + drop, arm, swing, easeInOut),
       )
       end = t0 + slide + over + drop + arm
     }
@@ -191,7 +200,7 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
   const target = (k: number): SleevePose => {
     const s = seat(k)
     if (highlight !== k) return s
-    return fan ? { lift: s.lift, x: s.x + FAN.draw } : { lift: Math.max(s.lift, caps[k]), x: 0 }
+    return fan && !needle ? { lift: s.lift, x: s.x + FAN.draw } : { lift: Math.max(s.lift, caps[k]), x: s.x }
   }
 
   /** Send every sleeve to where the fan, the highlight and the record that is out want it. */

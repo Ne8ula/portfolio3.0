@@ -9,6 +9,8 @@
 // the events it sent and `panel(record)` to repaint the tape, for capture scripts.
 // Direction 02 spike: ?look=ink switches the scene to the ink look (default off); with it ?theme=light
 // (dark is the default) and ?grain=0 (paper grain off, for the token count).
+// Direction 02 motion spike (direction-02.md §3, §5), ink look: ?shot=MAIN|CRATE|DECK|T1..T5|ASK and ?band=0..4 set
+// the opening shot and band; ?labels=0 hides the DOM labels. Capture scripts drive `__feedScene.scene.setShot / setBand`.
 import { useEffect, useRef, useState } from 'react'
 
 import type { SceneEvent } from '@/components/feed/contract'
@@ -24,13 +26,13 @@ type View = { foldY: number; left: number; right: number; text: string }
 type Look = { theme: 'dark' | 'light'; record: number | null; reduced: boolean }
 
 /** Every Chinese character the ink look draws (owner-confirmed set); the face is loaded for these before the scene is built. */
-const HAN = '渝山城壹贰叁肆伍陆问'
+const HAN = '壹贰叁肆伍陆柒捌玖问答渝熊浩辰'
 
 /** `className` carries the `--font-han` variable (app/v4-scene/page.tsx) for the ink look's Chinese characters. */
 export function SceneHarness({ className }: { className?: string }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [view, setView] = useState<View | null>(null)
-  const [flags, setFlags] = useState({ debug: false, lip: false })
+  const [flags, setFlags] = useState({ debug: false, lip: false, labels: true })
   const [look, setLook] = useState<Look | null>(null)
 
   useEffect(() => {
@@ -38,7 +40,7 @@ export function SceneHarness({ className }: { className?: string }) {
     if (!canvas) return
     const q = new URLSearchParams(window.location.search)
     const num = (k: string) => (q.has(k) ? Number(q.get(k)) : undefined)
-    setFlags({ debug: q.get('debug') === '1', lip: q.get('lip') === '1' })
+    setFlags({ debug: q.get('debug') === '1', lip: q.get('lip') === '1', labels: q.get('labels') !== '0' })
     const ink = q.get('look') === 'ink'
     const theme = q.get('theme') === 'light' ? 'light' : 'dark'
     const hanFont = getComputedStyle(canvas).getPropertyValue('--font-han').trim()
@@ -93,6 +95,8 @@ export function SceneHarness({ className }: { className?: string }) {
         const record = blank ? null : (num('record') ?? null)
         panel(blank ? undefined : record)
         live.setState({ view: 'desk', record }, { instant: true })
+        if (ink && q.has('shot')) live.setShot?.(q.get('shot') as Parameters<NonNullable<typeof live.setShot>>[0], { instant: true })
+        if (ink && q.has('band')) live.setBand?.(Number(q.get('band')))
         hook.__feedScene = { scene: live, events, panel, info: () => live.info(), ready: true }
         fit()
       })
@@ -108,7 +112,7 @@ export function SceneHarness({ className }: { className?: string }) {
   return (
     <main className={className} style={{ position: 'fixed', inset: 0, background: look ? (look.theme === 'light' ? INK_LIGHT : INK_DARK).bed : HEX.bed, overflow: 'hidden' }}>
       <canvas ref={canvasRef} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block' }} />
-      {look && <SpikeLabels pal={look.theme === 'light' ? INK_LIGHT : INK_DARK} dark={look.theme === 'dark'} record={look.record} reduced={look.reduced} />}
+      {look && flags.labels && <SpikeLabels pal={look.theme === 'light' ? INK_LIGHT : INK_DARK} dark={look.theme === 'dark'} record={look.record} reduced={look.reduced} />}
       {view && flags.lip && (
         <div
           style={{

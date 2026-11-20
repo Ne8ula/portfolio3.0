@@ -2,8 +2,8 @@
 
 // Redesign v4, direction 02 spike (direction-02-spike.md §2, §6): the harness's DOM labels for the
 // ink look, drawn in block coordinates (1776u x 1080u, centred). Name and role from profile.ts, the
-// loop's title from catalog.ts, unmodified; 山城 is the owner-confirmed text beside the name.
-// Spike only: the site's own header and lip are not built from this.
+// loop's title from catalog.ts, unmodified; 熊浩辰 is the owner-confirmed text beside the name (direction-02.md §1, §6).
+// Spike only: round 2 of the motion spike replaces this with the stage's lettering.
 import { useEffect, useRef, useState } from 'react'
 
 import { PROFILE } from '@/lib/portfolio/profile'
@@ -50,7 +50,7 @@ export function SpikeLabels({ pal, dark, record, reduced }: { pal: Palette; dark
 
   const text = dark ? pal.sheet : pal.ink
   const mono = { fontFamily: 'var(--font-mono)', fontWeight: 500, fill: text } as const
-  const han = { fontFamily: 'var(--font-han)', fontWeight: 900, fontSize: 48, fill: text } as const
+  const han = { fontFamily: 'var(--font-han)', fontWeight: 900, fontSize: 40, fill: text } as const
   const nameX = 20 + (playing?.title.length ?? 0) * ADVANCE + LOOP.gap
   const cycle = nameX + PROFILE.name.length * ADVANCE + LOOP.tail
 
@@ -68,11 +68,10 @@ export function SpikeLabels({ pal, dark, record, reduced }: { pal: Palette; dark
       >
         {PROFILE.name}
       </text>
-      {/* T3, owner-confirmed: small beside the name, set as a column from the cap line to the baseline */}
+      {/* direction-02.md §6, owner-confirmed: 40u beside the name */}
       {metrics.name > 0 && (
         <g lang="zh-Hans" data-spike-han>
-          <text x={metrics.name + 32} y={NAME.base - 52} style={han}>山</text>
-          <text x={metrics.name + 32} y={NAME.base - 3} style={han}>城</text>
+          <text x={metrics.name + 32} y={NAME.base - 3} style={han}>熊浩辰</text>
         </g>
       )}
       <text x={0} y={ROLE.base} style={{ ...mono, fontSize: ROLE.size, textTransform: 'uppercase', letterSpacing: '.08em' }}>

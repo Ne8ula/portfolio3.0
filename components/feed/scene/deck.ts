@@ -4,9 +4,13 @@
 // in the air). A record's label is its cover, so the deck says which project plays.
 import * as THREE from 'three'
 
+import { PROFILE } from '@/lib/portfolio/profile'
+import { PROJECTS } from '@/lib/projects/catalog'
+
+import type { Palette } from './inks'
 import type { Kit, V3 } from './kit'
 import { TOP_Y } from './path'
-import { COVER_BODY, COVER_HEAD } from './shaders'
+import { COVER_BODY, COVER_HEAD, RECORD_BODY } from './shaders'
 
 const PLINTH_TOP = TOP_Y + 8 + 54
 export const PLATTER = { x: -70, z: -90, r: 158, h: 14, top: PLINTH_TOP + 14 }
@@ -21,6 +25,58 @@ const PIVOT = { x: -241, z: -200, r: 13, h: 24 }
 const ARM_LEN = 200
 /** The arm plays 24 degrees inward of its park (toward +X, onto the record). */
 export const ARM_IN = (24 * Math.PI) / 180
+/** Ink look: the stylus tip, in the arm's own axes (the underside of the warm head at the arm's end). */
+const STYLUS: V3 = [0, -4.5, ARM_LEN + 25]
+/** Direction-02.md §5: the five bands' mid radii, mm from the platter's centre, outermost first. */
+export const BANDS = [138, 122, 106, 90, 74]
+/**
+ * The arm's yaw that stands the stylus tip `r` mm from the platter's centre, on the park's side of it: the
+ * triangle pivot, platter centre, tip. One yaw per band (§5): 20.0, 24.5, 29.0, 33.5 and 38.1 degrees.
+ */
+export const armYaw = (r: number) => {
+  const [x, z] = [PLATTER.x - PIVOT.x, PLATTER.z - PIVOT.z]
+  const [d, l] = [Math.hypot(x, z), STYLUS[2]]
+  return Math.atan2(x, z) - Math.acos((l * l + d * d - r * r) / (2 * l * d))
+}
+
+/**
+ * Direction-02.md §6 Loop, ink look: a record's label, the title on its upper arc and the name on its lower,
+ * both as the catalogue and the profile give them, set in capitals. Paper and ink only.
+ */
+function labelTexture(pal: Palette, font: string, upper: string, lower: string) {
+  const px = 512
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = px
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return null
+  ctx.fillStyle = pal.sheet
+  ctx.fillRect(0, 0, px, px)
+  ctx.fillStyle = pal.ink
+  ctx.font = `800 ${px * 0.12}px ${font}`
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  const r = px * 0.35
+  /** letters on a circle about the centre, centred on its top (or its foot), reading left to right */
+  const arc = (text: string, top: boolean) => {
+    const widths = [...text].map((ch) => ctx.measureText(ch).width + px * 0.014)
+    let a = -widths.reduce((sum, w) => sum + w, 0) / 2 / r
+    widths.forEach((w, i) => {
+      const mid = a + w / 2 / r
+      ctx.save()
+      ctx.translate(px / 2, px / 2)
+      ctx.rotate(top ? mid : -mid)
+      ctx.fillText(text[i], 0, top ? -r : r)
+      ctx.restore()
+      a += w / r
+    })
+  }
+  arc(upper.toUpperCase(), true)
+  arc(lower.toUpperCase(), false)
+  ctx.beginPath()
+  ctx.arc(px / 2, px / 2, px * 0.07, 0, Math.PI * 2)
+  ctx.fill()
+  return new THREE.CanvasTexture(canvas)
+}
 
 /** `dx`, `dz`: the whole deck moved on the desk top (direction 02 spike Â§2: +30, +120); the platter's place is `platter.position`. */
 export function buildDeck(kit: Kit, dx = 0, dz = 0) {
@@ -67,7 +123,10 @@ export function buildDeck(kit: Kit, dx = 0, dz = 0) {
     group.visible = false
     scene.add(group)
     const id = kit.newId()
-    mesh(new THREE.CylinderGeometry(RECORD.r, RECORD.r, RECORD.h, 96), INK, [0, RECORD.h / 2, 0], { parent: group, object, id })
+    const disc = mesh(new THREE.CylinderGeometry(RECORD.r, RECORD.r, RECORD.h, 96), INK, [0, RECORD.h / 2, 0], { parent: group, object, id })
+    // ink look: the top is the menu (§5), five bands; x = the lit band, -1 none
+    const band = new THREE.Vector4(-1)
+    if (kit.look) disc.material = [disc.material as THREE.ShaderMaterial, mat(INK, id, THREE.FrontSide, RECORD_BODY, band), disc.material as THREE.ShaderMaterial]
     mesh(new THREE.CircleGeometry(RECORD.label, 48).rotateX(-Math.PI / 2), kit.ink.JADE, [0, RECORD.h + 0.3, 0], { parent: group, object, id, cast: false })
     const label = mesh(new THREE.CircleGeometry(RECORD.label - 7, 48).rotateX(-Math.PI / 2), SHEET, [0, RECORD.h + 0.6, 0], {
       parent: group,
@@ -77,8 +136,9 @@ export function buildDeck(kit: Kit, dx = 0, dz = 0) {
     })
     const tMap = { value: null as THREE.Texture | null }
     label.material = mat(SHEET, id, THREE.FrontSide, COVER_BODY, undefined, COVER_HEAD, { tMap })
-    return { group, tMap, label }
+    return { group, tMap, label, band }
   })
+  const labels = new Map<number, THREE.Texture | null>()
 
   return {
     platter,
@@ -86,6 +146,19 @@ export function buildDeck(kit: Kit, dx = 0, dz = 0) {
     notch,
     arm,
     records,
+    /** ink look: the stylus tip, in the arm's axes */
+    stylus: STYLUS,
+    /** ink look: light band 0..4 on the records (flat jade), or none (null) */
+    setBand(band: number | null) {
+      for (const r of records) r.band.x = band ?? -1
+    },
+    /** ink look: record `i`'s label (§6 Loop), painted once; null without a look */
+    label(i: number) {
+      if (!kit.look || !PROJECTS[i]) return null
+      if (!labels.has(i)) labels.set(i, labelTexture(kit.look.pal, kit.look.sans ?? 'sans-serif', PROJECTS[i].title, PROFILE.name))
+      return labels.get(i) ?? null
+    },
+    dispose: () => labels.forEach((t) => t?.dispose()),
     anchor: [PLATTER.x + dx, PLATTER.top, PLATTER.z + dz] as V3,
     box: { min: [dx - 255, TOP_Y, dz - 270] as V3, max: [dx + 195, PLINTH_TOP + 60, dz + 90] as V3 },
   }

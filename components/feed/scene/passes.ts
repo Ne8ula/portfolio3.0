@@ -4,6 +4,7 @@
 // the two masks made from it are baked only when a caster or the camera moved.
 import * as THREE from 'three'
 
+import { FLOOR_Y } from './desk'
 import type { InkTheme, Palette } from './inks'
 import { rgb } from './inks'
 import { PRINT_FRAG, PRINT_VERT, SS, inkPrintFrag } from './shaders'
@@ -48,6 +49,7 @@ export function createPasses(
     new THREE.ShadowMaterial({ opacity: 1, transparent: false, blending: THREE.NoBlending }),
   )
   ground.receiveShadow = true
+  if (look) ground.position.y = FLOOR_Y // direction 02 §2: the tea table's floor
   ground.layers.set(1)
   scene.add(ground)
 
@@ -91,9 +93,9 @@ export function createPasses(
         uRay0: { value: new THREE.Vector3() },
         uRayX: { value: new THREE.Vector3() },
         uRayY: { value: new THREE.Vector3() },
-        // lantern: the warm light around the scene, centred under the shade; screen: behind the desk
-        uFloor: { value: [new THREE.Vector4(580, -235, 2700, 1800), new THREE.Vector4(10, -640, 1300, 700)] },
-        uFloorCol: { value: [new THREE.Vector4(...rgb(look.pal.warm), dark ? 0.14 : 0), new THREE.Vector4(...rgb(look.pal.jade), dark ? 0.1 : 0)] },
+        // direction 02 §2: the warm wash on the floor under the desk (centre xz, radii xz, mm): about 1500u x 420u on MAIN
+        uFloor: { value: [new THREE.Vector4(-10, -40, 780, 470), new THREE.Vector4()] },
+        uFloorCol: { value: [new THREE.Vector4(...rgb(look.pal.warm), dark ? 0.14 : 0), new THREE.Vector4()] },
       })
     : fsMat(PRINT_FRAG, { ...shared, uPeriod: { value: 4 } })
   const quad = new THREE.Mesh(tri, printMat)
