@@ -4,7 +4,7 @@ Read this, AGENTS.md "Active task override — Redesign v4", and
 `docs/redesign-v4/scores.md`. That is enough to continue; do not re-read the
 whole history. Update this file at every round boundary and commit it.
 
-## State (2026-11-20, Needle Drop spec complete; motion spike round 1 in progress)
+## State (2026-11-20, motion spike: round 1 done, round 2 in progress)
 
 - Branch `redesign/v4`. Never push, deploy, touch
   `content/portfolio-approvals.json`, the 8A trees, or use Kimi.
@@ -57,17 +57,37 @@ whole history. Update this file at every round boundary and commit it.
    checked against a render. Section 9 names new API: `setShot`,
    `setBand`, `info().shot/busy/stylusR`, `anchors().objects.stylus`.
 2d. IN PROGRESS: the motion spike on `/v4-scene?look=ink`, `songofmaka`
-   only, in two rounds because one scene pass would be too large.
-   Round 1, in parallel: the scene engineer (`portfolio-engineer`) builds
-   the look and the still shots (§1, §2, §3, §5 band geometry, instant
-   `setShot`/`setBand`, `?shot=`); the stage engineer
-   (`portfolio-engineer-astra`) adds the types to `contract.ts` and
-   builds `stage/disc-menu.ts` and `stage/lettering.tsx`. Round 2: a
-   fresh scene engineer adds the §4 transitions and mounts the lettering
-   in the harness. The orchestrator runs lint and build once after each
-   round and looks at the shot frames before round 2. Then the owner tries
-   it live and approves or redirects before the full build. Tell the owner
-   the estimated cost before launching any Fable agent.
+   only, in two rounds.
+   Round 1 DONE (scene 64adf2c + 2c2d4e6, stage b5d65c6 + 2631f23; models
+   confirmed from the logs; lint and build pass): the tea-table desk, nine
+   shots cut instantly (`?shot=`, `?band=`, `?labels=0`), bands and the
+   arm as cursor, glow mask; the disc-menu state machine, the DOM lettering
+   and `SpikeStage`, shown alone on `/v4-lettering`. Evidence:
+   `captures/d02-motion-r1/` and `captures/d02-lettering-r1/`, each with
+   `checks.json`; re-run with `spikes/capture-d02-motion.cjs` and
+   `spikes/capture-d02-lettering.cjs`.
+   Measured fails kept as fails: line taper at free ends not built;
+   "largest lit thing" on MAIN and CRATE (the glass is larger than the
+   deck); text rects not 99% field before the wash; the jade disc is not
+   built. Seen by the orchestrator in the frames: sleeve covers blurred in
+   T1, stair-stepped shadow edges in T3 and DECK, lead-in and run-out
+   rings the same jade as the lit band.
+   Round 2 IN PROGRESS: one `portfolio-engineer` owns scene and the
+   spike's stage files together: the §4 iris, whip and wash, every
+   transition with skip and reduced motion, `SpikeStage` mounted over the
+   scene, then the defects above. Evidence goes to
+   `captures/d02-motion-r2/`. After it: lint, build, a fresh
+   `portfolio-reviewer` spot check on the stills and strips, then the owner
+   tries it live at `http://localhost:3000/v4-scene?look=ink` and approves
+   or redirects before the full build. Tell the owner the estimated cost
+   before launching any Fable agent.
+   Spec points for `portfolio-design` to rule on when the full direction
+   is written (step 3): the 1776u block does not fit 4:3 (text edges are
+   clamped to the viewport for now); §6 says all text is inside the shot's
+   rect but places the chrome and the way back outside it; "largest lit
+   thing" contradicts "lit glass 7% or more" on MAIN and CRATE; "nothing
+   clipped" cannot hold on the overhead shots; `SLEEVE BACK · F` is not in
+   the spike.
 3. Owner approves, redirects or rejects. If approved: `portfolio-design`
    writes the full direction (`direction-02.md`: project page as liner
    notes, chrome, model object behaviour, recruiter version, placeholders)
