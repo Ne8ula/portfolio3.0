@@ -40,4 +40,22 @@ On it: the deck where the first spike put it (plinth x −225..225, z −150..21
 
 Freestanding: every shot's pose is in mm and the same at every viewport, so 21:9 and 32:9 add field only. No floor or backdrop geometry: the floor is contact shadow plus the warm wash, an ellipse 1500u × 420u ending inside the block.
 
+## 3. Shot list
+
+One shot per state. C = camera, T = target, mm; FOV vertical, f = 540u / tan(FOV/2). Poses are computed by hand from §2 and `deck.ts`, not rendered: the scene engineer may move C or T up to 80 mm to pass the frame test and records the result in `shots.ts`. Rect = the text rect in block points; under it every pixel is the field token (the wash of §4 covers what the shot does not leave empty).
+
+| Shot · state | C | T | FOV | Frame test (V16) | Rect |
+|---|---|---|---|---|---|
+| MAIN · `/` | −929, 1344, 1528 | −48, 632, 2 | 30 | §1 deck row; the whole desk inside the block | 48,110–520,470 |
+| CRATE · `?view=crate` | −796, 985, 1303 | −796, 660, 0 | 30 | crate box 600–660u wide, left edge at block x 900 or more; raised cover 440u or more; the deck's left end at the right edge | 48,110–860,970 |
+| DECK · `?record=` | −40, 1450, 206 | −40, 649, 206, up −X | 30 | disc a circle 760 ± 10u, centre block (1330, 540); parked arm along the top, pointing left at the text | 48,110–600,970 |
+| 壹 GROOVE | 230, 700, 60 | −40, 655, 170 | 40 | label an ellipse 420u or wider on the far rim, right of 55% x; sleeves on the horizon | 48,110–700,930 |
+| 贰 GLASS | 40, 668, 300 | −150, 800, −248 | 40 | lit glass 45% of the frame or more; arm an ink silhouette on its left edge | 980,150–1728,800: ink text on the glass, no wash, leaves held clear |
+| 叁 OVERHEAD | −129, 1149, 182 | −129, 649, 182, up −X | 30 | quarter disc, P at block (1500, 900); band arcs 64u wide; stylus in frame | 48,110–780,970 |
+| 肆 LANTERN | −300, 690, 360 | 110, 790, 30 | 40 | shade 300u or taller in the right third; its warm rim line on the record | 48,110–700,930 |
+| 伍 TEA | 640, 700, 330 | 150, 650, 120 | 40 | pot and steam in the right foreground, disc beyond | 48,110–700,930 |
+| ASK | −40, 1348, 173 | −40, 649, 173, up −X | 30 | jade disc 870 ± 10u, centre block (1300, 540) | 48,110–560,970 |
+
+Tests, per shot, lettering hidden: `info()` reports the shot name, pose and object boxes; the pose is equal in mm at V16, V21 and V32, and nothing trips H2's "a clipped object or chrome"; the frame test holds; 99% or more of the rect is the field token (GLASS: 97% jade); the record or the deck is the largest lit thing. With lettering: body text 7:1 or more on its ground (GLASS in light: 4.5:1).
+
 <!-- next -->
