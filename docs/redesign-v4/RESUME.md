@@ -4,7 +4,7 @@ Read this, AGENTS.md "Active task override — Redesign v4", and
 `docs/redesign-v4/scores.md`. That is enough to continue; do not re-read the
 whole history. Update this file at every round boundary and commit it.
 
-## State (2026-11-20, motion spike: round 1 done, round 2 in progress)
+## State (2026-11-20, motion spike built and spot-checked; waiting for the owner to try it)
 
 - Branch `redesign/v4`. Never push, deploy, touch
   `content/portfolio-approvals.json`, the 8A trees, or use Kimi.
@@ -72,22 +72,40 @@ whole history. Update this file at every round boundary and commit it.
    built. Seen by the orchestrator in the frames: sleeve covers blurred in
    T1, stair-stepped shadow edges in T3 and DECK, lead-in and run-out
    rings the same jade as the lit band.
-   Round 2 IN PROGRESS: one `portfolio-engineer` owns scene and the
-   spike's stage files together: the §4 iris, whip and wash, every
-   transition with skip and reduced motion, `SpikeStage` mounted over the
-   scene, then the defects above. Evidence goes to
-   `captures/d02-motion-r2/`. After it: lint, build, a fresh
-   `portfolio-reviewer` spot check on the stills and strips, then the owner
-   tries it live at `http://localhost:3000/v4-scene?look=ink` and approves
-   or redirects before the full build. Tell the owner the estimated cost
-   before launching any Fable agent.
+   Round 2 DONE (97b3f37; Fable 5.2 confirmed; lint, build and 179 unit
+   tests pass): the §4 iris, whip and wash, every transition with skip
+   and reduced motion, `SpikeStage` mounted over the scene, the scene
+   leading one clock. Evidence: `captures/d02-motion-r2/` (nine stills,
+   five strips, `checks.json`). One measured fail kept: the whip holds
+   the disc 382 to 442u from centre against a 200u rule the two poses
+   make impossible. Not built: the jade disc (Ask is an iris to its shot),
+   line taper, own shots for 贰 肆 伍; T1's blurred covers and the
+   stair-stepped shadow edge are not fixed; the light theme is untuned.
+   Spot check DONE (`reviews/09-motion-spike-spot-check.md`, GPT-6.1 Sol
+   confirmed, not a scoring round): the owner's rejected description no
+   longer fits; provisional 7, 8, 7, 7 on axes 1, 4, 6, 7. Top findings:
+   the wash reads as damage to the objects it crosses; four of five
+   changes use the same iris and read as a generic page transition; the
+   navigation collides with the arm in DECK and ASK; the glass outweighs
+   the player on MAIN.
+   NEXT: the owner tries it live at
+   `http://localhost:3000/v4-scene?look=ink` and approves, redirects or
+   rejects. If he wants the spike improved first, round 3 is:
+   `portfolio-design` revises §3, §4 and §6 (camera fields that are
+   really empty in place of the wash; a different physical transition per
+   change; chrome clear of the hardware; the glass subordinate on MAIN)
+   and rules on the spec points below, then one engineer builds it. Tell
+   the owner the estimated cost before launching any Fable agent.
    Spec points for `portfolio-design` to rule on when the full direction
    is written (step 3): the 1776u block does not fit 4:3 (text edges are
    clamped to the viewport for now); §6 says all text is inside the shot's
    rect but places the chrome and the way back outside it; "largest lit
    thing" contradicts "lit glass 7% or more" on MAIN and CRATE; "nothing
-   clipped" cannot hold on the overhead shots; `SLEEVE BACK · F` is not in
-   the spike.
+   clipped" cannot hold on the overhead shots; the whip's 200u rule
+   cannot hold between CRATE and DECK as posed; the block centred at V21
+   moves the chrome inward, against axis 7's "the chrome keeps its V16
+   margins"; a press during Arrive or the arm cursor lands it and then
+   plays its own change (the engineer's reading of "skip").
 3. Owner approves, redirects or rejects. If approved: `portfolio-design`
    writes the full direction (`direction-02.md`: project page as liner
    notes, chrome, model object behaviour, recruiter version, placeholders)
