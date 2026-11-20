@@ -97,18 +97,32 @@ whole history. Update this file at every round boundary and commit it.
    the player on MAIN.
    Owner verdict DONE (`owner-direction-03.md`): direction approved,
    improve the spike first.
-   Round 3 IN PROGRESS: `portfolio-design` is writing
-   `direction-02-amendment-01.md` (sections A1 to A9: glass wall, shots
-   without the wash, one physical transition per change, faces and three
-   header variants on `?head=a|b|c`, weather and awning, look rules, the
-   split, tests, rulings on the spec points below). When it lands: read
-   it, commit it, tell the owner its questions, then launch the scene
-   engineer (`portfolio-engineer`) and the stage engineer
-   (`portfolio-engineer-astra`) on disjoint files, capture, and get a
-   fresh reviewer spot check before showing the owner. Cost told to the
-   owner: design 150 to 200k Fable tokens, build 600 to 800k across both.
-   Five questions are with the owner (weather trigger, rain colour, more
-   Chinese text, font licences, what "header" means); defaults apply.
+   Round 3 IN PROGRESS. Spec: `direction-02-amendment-01.md` (deecd94,
+   Fable 5.2 confirmed, sections A1 to A9, unapproved). The owner then
+   answered five questions (`owner-direction-03.md`, last section): the
+   weather cycles on its own with one hold control; the rain is NOT
+   red-orange; only the confirmed Chinese set ships; Adobe Fonts count as
+   well as open-licence faces (an Adobe face needs his kit ID); both the
+   name block and the top navigation line are boring, the navigation most.
+   Running now, in parallel:
+   - `portfolio-design` corrects A3, A4, A5, A9 in place for those
+     answers (rain colour, a real top line per header variant, faces that
+     differ from today's Archivo, IBM Plex Mono and Noto Serif SC 900,
+     bolder transition effects with a measurable floor).
+   - `portfolio-engineer` builds round 3a: A1 (glass wall) and A2
+     (re-posed shots, wash and iris deleted, plain camera travel), the
+     contract's new optional members, `info()` additions. It owns
+     `contract.ts` for this round. Evidence goes to
+     `captures/d02-motion-r3a/`.
+   Then: commit each; launch `portfolio-engineer-astra` on the stage
+   (A4: fonts, three headers on `?head=a|b|c`, fusion, silk, new interface
+   elements) once the corrected A4 is in; launch round 3b on the scene (A3
+   devices and particles, A5 weather and awning, variant c's name on the
+   wall) once 3a is in; orchestrator runs the build once; capture; fresh
+   reviewer spot check; show the owner. Cost told to the owner: design
+   150 to 200k plus about 50k for the correction; build 600 to 800k.
+   The spec's eight questions for the owner (A9) are to be relayed with
+   the spike, since most are answered by trying it.
    Spec points for `portfolio-design` to rule on when the full direction
    is written (step 3): the 1776u block does not fit 4:3 (text edges are
    clamped to the viewport for now); §6 says all text is inside the shot's
