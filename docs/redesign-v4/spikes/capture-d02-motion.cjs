@@ -925,8 +925,307 @@ const round1 = async () => {
   console.log(`wrote ${checks.files.length} frames and checks.json to ${OUT}`);
 };
 
-// Round 2 (the default): node docs/redesign-v4/spikes/capture-d02-motion.cjs      round 1's stills: ... capture-d02-motion.cjs r1
-(process.argv[2] === 'r1' ? round1 : round2)().catch((e) => {
+// -- round 3a: the glass wall and the re-posed shots (direction-02-amendment-01.md §A1, §A2; §A8 tests 1-6) -------
+//   node docs/redesign-v4/spikes/capture-d02-motion.cjs r3a
+// Writes the stills, two strips and checks.json into docs/redesign-v4/captures/d02-motion-r3a/. The stills and the
+// measurements set the scene through its API (?labels=0); the two lettering stills go through the mounted stage.
+async function round3a() {
+  const OUT3 = path.join(__dirname, '..', 'captures', 'd02-motion-r3a');
+  fs.mkdirSync(OUT3, { recursive: true });
+  const VIEWS = { V16, V21: [3440, 1440], V32: [5120, 1440] };
+  const browser = await chromium.launch({ channel: 'chromium', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
+  const checks = { round: '3a', spec: 'direction-02-amendment-01.md A8 tests 1-6', renderer: null, viewports: VIEWS, files: [], errors: [], poses: {}, tests: {} };
+  const JADE = lum(...C.jade);
+  const rel = (d, i) => lum(d[i], d[i + 1], d[i + 2]) / JADE; // luminance as a fraction of the jade token's
+  const median = (list) => { const s = Float64Array.from(list).sort(); return s.length ? s[Math.floor(s.length / 2)] : 0; };
+  const test = (n, name, parts) => { checks.tests[n] = { test: n, name, result: verdict(parts.every((p) => p.result === 'pass')), parts }; };
+  const part = (what, value, target, ok, reason) => ({ what, value, target, result: verdict(ok), ...(ok || !reason ? {} : { reason }) });
+
+  const open = async (size, query, fake = false) => {
+    const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: 1 });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('console', (m) => m.type() === 'error' && errors.push(m.text().slice(0, 300)));
+    await page.goto(`${BASE}/v4-scene${query}`, { waitUntil: 'load', timeout: 120000 });
+    await page.waitForFunction(() => window.__feedScene && window.__feedScene.ready, null, { timeout: 60000 });
+    await page.evaluate(() => document.fonts.ready);
+    if (fake) {
+      await page.waitForTimeout(3200); // real timers set before the clock is installed run out first
+      await page.clock.install();
+      await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 50);
+    } else await page.waitForTimeout(900);
+    const wait = (ms) => (fake ? page.clock.runFor(ms) : page.waitForTimeout(ms));
+    const info = () => page.evaluate(() => window.__feedScene.info());
+    const run = (js) => page.evaluate(`{ const s = window.__feedScene.scene; ${js} }`);
+    const set = async (name) => { await run(STATES[name]); await wait(450); return info(); };
+    const png = async (file) => { const b = await page.screenshot({ type: 'png', style: HIDE, ...(file ? { path: path.join(OUT3, file) } : {}) }); if (file) checks.files.push(file); return b; };
+    const first = await info();
+    if (SOFTWARE.test(first.renderer)) throw new Error(`software or absent WebGL renderer: ${first.renderer}`);
+    checks.renderer = first.renderer;
+    return { ctx, page, errors, wait, info, run, set, png, close: async () => { checks.errors.push(...errors); await ctx.close(); } };
+  };
+  /** an object's box against a zone, block u */
+  const enters = (b, z) => !b.cut && b.u.left < z[2] && b.u.right > z[0] && b.u.top < z[3] && b.u.bottom > z[1];
+  /** the share of a zone's pixels within 0.04 lum of the zone's median, from a frame (the same sum `info().zone` makes) */
+  const zoneFromPixels = (frame, info, z) => {
+    const { blockLeftPx: left, uPx: u } = info.look;
+    const [x0, x1] = [z[0], z[2]].map((x) => Math.min(frame.w, Math.max(0, Math.round(left + x * u))));
+    const [y0, y1] = [z[1], z[3]].map((y) => Math.min(frame.h, Math.max(0, Math.round(y * u))));
+    const all = [];
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) all.push(rel(frame.data, (y * frame.w + x) * 3));
+    const m = median(all);
+    return { share: round(all.filter((v) => Math.abs(v - m) <= 0.04).length / Math.max(1, all.length), 4), median: round(m, 3) };
+  };
+  /** what may not stand in a text zone; the slab is the ground of the overhead shots */
+  const OBJECTS = ['deck', 'plinth', 'arm', 'counterweight', 'crate', 'sleeveTops', 'shelf', 'foot', 'contact', 'teaTray', 'teapot', 'cup', 'lantern', 'blade', 'slab'];
+  const GROUND = { DECK: ['slab'], ASK: ['slab'], T3: ['slab'] };
+  const SHOTS3 = { MAIN: 'MAIN', CRATE: 'CRATE', DECK: 'DECK', ASK: 'ASK', T1: 'T1', T3: 'T3' };
+  const still = { MAIN: 'MAIN', CRATE: 'CRATE', DECK: 'DECK', 'DECK-band3': 'DECK-band2', ASK: 'ASK', T1: 'T1', T3: 'T3' };
+
+  // ---- A. V16: the seven stills (grain on, as the visitor sees them), one frame each ---------------------------
+  {
+    const v = await open(V16, '?look=ink&labels=0&rm=1');
+    for (const [name, state] of Object.entries(still)) { await v.set(state); await v.png(`${name}-V16.png`); }
+    await v.close();
+  }
+
+  // ---- B. three viewports: MAIN and DECK stills, the wall mask (test 1), the boxes (tests 4, 5) ------------------
+  const at = {}; // info per viewport and shot
+  const t1 = [];
+  for (const [key, size] of Object.entries(VIEWS)) {
+    const v = await open(size, '?look=ink&labels=0&rm=1&grain=0');
+    at[key] = {};
+    for (const name of Object.keys(SHOTS3)) {
+      const info = (at[key][name] = await v.set(name));
+      if (key !== 'V16' && (name === 'MAIN' || name === 'DECK')) await v.png(`${name}-${key}.png`);
+      if (name !== 'MAIN' && name !== 'CRATE') continue;
+      // test 1: the frame's left and right columns down to the base line, and its top row. Two readings, both kept:
+      // as written (every such pixel is wall), and A1's sentence (the wall passes every frame edge it meets: no such
+      // pixel is bare field; a desk object may stand on the edge before the wall)
+      await v.run(`s.mask('wall')`);
+      const m = await raw(await v.png(null));
+      await v.run(`s.mask('field')`);
+      const fieldMask = await raw(await v.png(null));
+      await v.run(`s.mask(false)`);
+      const white = (x, y) => m.data[(y * m.w + x) * 3] > 127;
+      const bare = (x, y) => fieldMask.data[(y * m.w + x) * 3] > 127;
+      const column = (x) => { let y = 0; while (y < m.h && white(x, y)) y++; return y; };
+      const { points, uPx: u, blockLeftPx: left } = info.look;
+      // where the base line (the wall's, or the panel's before it) meets a column, px from the top
+      const baseAt = (px) => { const hit = [...points.panelBase, ...points.wallBase].map((p) => ({ x: left + p.x * u, y: p.y * u })).filter((p) => Math.abs(p.x - px) < 1.5); return hit.length ? Math.min(...hit.map((p) => p.y)) : null; };
+      let top = 0;
+      for (let x = 0; x < m.w; x++) if (!white(x, 0)) top++;
+      const [l, r, bl, br] = [column(0), column(m.w - 1), baseAt(0), baseAt(m.w)];
+      const ok = top === 0 && bl !== null && br !== null && l >= bl - 2 && r >= br - 2;
+      let field = 0;
+      for (let x = 0; x < m.w; x++) if (bare(x, 0)) field++;
+      for (let y = 0; y < Math.floor(bl ?? 0) - 2; y++) if (bare(0, y)) field++;
+      for (let y = 0; y < Math.floor(br ?? 0) - 2; y++) if (bare(m.w - 1, y)) field++;
+      const where = `${name} ${key} (${size.join('x')})`;
+      t1.push(part(`${where}, as written`, { topRowPixelsNotWall: top, leftColumnWallRowsPx: l, leftBaseLinePx: round(bl, 1), rightColumnWallRowsPx: r, rightBaseLinePx: round(br, 1) }, 'top row all wall; each side column wall down to the base line (2 px allowed for the line itself)', ok, 'an edge pixel above the base line is not wall: a desk object stands on that edge before the wall (see the next row for bare field)'));
+      t1.push(part(`${where}, bare field on those edges`, field, '0: the wall does not end inside the frame', field === 0 && bl !== null && br !== null));
+    }
+    await v.close();
+  }
+  test(1, 'Wall extent', t1);
+  for (const [name, info] of Object.entries(at.V16)) checks.poses[name] = { c: info.look.pose.c, t: info.look.pose.t, up: info.look.pose.up, fovDeg: info.look.pose.fovDeg, pitchDeg: round(info.look.pitchDeg, 2), yawDeg: round(info.look.yawDeg, 2), zone: info.look.zone };
+
+  // ---- C. V16, grain off: the pixel tests -------------------------------------------------------------------------
+  const flat = await open(V16, '?look=ink&labels=0&rm=1&grain=0');
+  const frames = {};
+  const infos = {};
+  for (const name of Object.keys(SHOTS3)) { infos[name] = await flat.set(name); frames[name] = await raw(await flat.png(null)); }
+  const main = await flat.set('MAIN');
+  const withLeaves = frames.MAIN;
+  await flat.run(`s.leaves(false)`);
+  const bare = await raw(await flat.png(null));
+  await flat.run(`s.leaves(true)`);
+  await flat.close();
+  const { boxes, points, uPx: u, blockLeftPx: left } = main.look;
+  const W = withLeaves.w;
+
+  // test 2: wall light
+  {
+    const p = boxes.platter.px;
+    const [cx, cy, rx, ry] = [(p.left + p.right) / 2, (p.top + p.bottom) / 2, (p.right - p.left) / 2, (p.bottom - p.top) / 2];
+    const disc = [];
+    for (let y = Math.ceil(p.top); y < p.bottom; y++) for (let x = Math.ceil(p.left); x < p.right; x++) if (((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 < 0.9) disc.push(rel(withLeaves.data, (y * W + x) * 3));
+    const record = median(disc);
+    // every other area over 1% of the frame, by token (grain off: a flat token is one colour), and the wall's zones
+    const n = Object.fromEntries(Object.keys(C).map((k) => [k, 0]));
+    for (let i = 0; i < withLeaves.data.length; i += 3) for (const k of Object.keys(C)) if (near(withLeaves.data, i, C[k])) { n[k]++; break; }
+    const px = W * withLeaves.h;
+    const areas = Object.entries(n).map(([token, count]) => ({ area: `token ${token}`, share: round(count / px, 4), lum: round(lum(...C[token]) / JADE, 3) }));
+    areas.push({ area: 'wall core', share: round(main.wall.core, 4), lum: round(main.wall.coreLum, 3) });
+    const over = areas.filter((a) => a.share > 0.01 && a.area !== 'token jade');
+    const brighter = over.filter((a) => a.lum > record + 0.005);
+    test(2, 'Wall light', [
+      part('core share of the frame', round(main.wall.core, 4), '0.07 or more', main.wall.core >= 0.07),
+      part('core plus mid share', round(main.wall.core + main.wall.mid, 4), '0.24 or less', main.wall.core + main.wall.mid <= 0.24),
+      part('core luminance (fraction of jade)', round(main.wall.coreLum, 3), '0.70 or less (A1: 0.60-0.70)', main.wall.coreLum <= 0.7),
+      part('record on the platter: median luminance against every area over 1% of the frame', { recordMedian: round(record, 3), platterShareOfFrame: round(disc.length / 0.9 / px, 4), areasOver1pct: over }, 'the record (in MAIN: the platter, no record is on it) is the highest', brighter.length === 0, `brighter than the record: ${brighter.map((a) => `${a.area} (lum ${a.lum}, ${round(a.share * 100, 1)}% of the frame: the sleeves' paper covers)`).join('; ')}`),
+    ]);
+  }
+
+  // test 3: bamboo, counted on the difference between the frame and the same frame without leaves, at 320 px wide
+  {
+    const K = W / 320;
+    const [w3, h3] = [320, Math.floor(withLeaves.h / K)];
+    const cover = new Float32Array(w3 * h3);
+    let lighter = 0;
+    let leafPx = 0;
+    for (let y = 0; y < h3 * K; y++) for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 3;
+      const [a, b] = [rel(withLeaves.data, i), rel(bare.data, i)];
+      if (a > b + 0.004) lighter++;
+      // a leaf pixel: the wall is 8% or more darker with the leaves on (far leaves are 15% darker, their stalks under 6%)
+      if (a < b * 0.92 && b > 0.02) { leafPx++; cover[Math.floor(y / K) * w3 + Math.floor(x / K)] += 1 / (K * K); }
+    }
+    const mask = Uint8Array.from(cover, (v) => (v >= 0.5 ? 1 : 0));
+    const groups = components(mask, w3, h3, 8).filter((g) => g.n >= 2);
+    // core plus mid: the fall's polygon in the frame (info points, block u), scaled to the 320 px frame
+    const poly = points.fall.map((p) => [(left + p.x * u) / K, (p.y * u) / K]);
+    const inside = (x, y) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) if ((poly[i][1] > y) !== (poly[j][1] > y) && x < ((poly[j][0] - poly[i][0]) * (y - poly[i][1])) / (poly[j][1] - poly[i][1]) + poly[i][0]) c = !c; return c; };
+    const lit = groups.filter((g) => inside((g.x0 + g.x1 + 1) / 2, (g.y0 + g.y1 + 1) / 2));
+    test(3, 'Bamboo', [
+      part('clusters at 320 px wide', { count: groups.length, pixelsEach: groups.map((g) => g.n), leafPixelsAtFullSize: leafPx }, '9-14', groups.length >= 9 && groups.length <= 14),
+      part('clusters inside core plus mid (by their centres)', lit.length, '4-6', lit.length >= 4 && lit.length <= 6),
+      part('pixels lighter with the leaves than without', lighter, '0', lighter === 0),
+    ]);
+  }
+
+  // test 4: DECK and ASK framing, three viewports
+  {
+    const parts4 = [];
+    for (const key of Object.keys(VIEWS)) for (const name of ['DECK', 'ASK']) {
+      const b = at[key][name].look.boxes;
+      const y = Object.fromEntries(['plinth', 'arm', 'counterweight'].map((k) => [k, [round(b[k].u.top, 1), round(b[k].u.bottom, 1)]]));
+      const disc = round(wide(b.record), 1);
+      const inside = ['plinth', 'arm', 'counterweight'].every((k) => !b[k].cut && b[k].u.top >= 100 && b[k].u.bottom <= 1040);
+      parts4.push(part(`${name} ${key}`, { blockY: y, discU: disc, discCentre: [round((b.record.u.left + b.record.u.right) / 2, 1), round((b.record.u.top + b.record.u.bottom) / 2, 1)], lanternShown: at[key][name].look.lanternShown, teaTrayTopY: round(b.teaTray.u.top, 1) }, 'plinth, arm, counterweight inside block y 100-1040; disc 630 +-10u', inside && disc >= 620 && disc <= 640));
+    }
+    test(4, 'DECK, ASK framing', parts4);
+  }
+
+  // test 5: MAIN framing, A2's table
+  {
+    const b = boxes;
+    const share = wide(b.deck) / (W / u);
+    const centre = ((b.deck.u.left + b.deck.u.right) / 2 + (W / u - 1776) / 2) / (W / u);
+    const ell = tall(b.platter) / wide(b.platter);
+    const xs = (list) => [round(Math.min(...list.map((p) => p.x)), 1), round(Math.max(...list.map((p) => p.x)), 1)];
+    const core = xs(points.core);
+    // the panel's edge: where it crosses the frame's top, and where it meets the sleeve tops that hide the rest
+    const [e0, e1] = [points.panelEdge[0], points.panelEdge[1]];
+    const edgeAt = (y) => e0.x + ((e1.x - e0.x) * (y - e0.y)) / (e1.y - e0.y);
+    const edge = [round(edgeAt(0), 1), round(edgeAt(b.sleeveTops.u.top), 1)];
+    // the base line beside the desk: 10u left of the shelf (the panel's foot there) and 10u right of the slab and the teapot
+    const line = [...points.panelBase, ...points.wallBase].sort((p, q) => p.x - q.x);
+    const baseY = (x) => { for (let i = 1; i < line.length; i++) if (line[i].x >= x && line[i - 1].x <= x && line[i].x > line[i - 1].x) return line[i - 1].y + ((line[i].y - line[i - 1].y) * (x - line[i - 1].x)) / (line[i].x - line[i - 1].x); return null; };
+    const sides = [round(baseY(b.shelf.u.left - 10), 1), round(baseY(Math.max(b.slab.u.right, b.teapot.u.right) + 10), 1)];
+    const Z = main.look.zones;
+    const z1 = OBJECTS.filter((k) => enters(b[k], Z.z1));
+    const z2 = OBJECTS.filter((k) => enters(b[k], Z.z2));
+    // Z1: the fall's left edge inside the zone's rows; Z2: every pixel the field token
+    const fl = points.fall.filter((p) => p.x < 888).sort((p, q) => p.y - q.y);
+    const fallAt = (y) => fl[0].x + ((fl[fl.length - 1].x - fl[0].x) * (y - fl[0].y)) / (fl[fl.length - 1].y - fl[0].y);
+    const fallLeft = round(Math.min(fallAt(Z.z1[1]), fallAt(Z.z1[3])), 1);
+    let off = 0;
+    let all = 0;
+    for (let y = Math.round(Z.z2[1] * u); y < Math.round(Z.z2[3] * u); y++) for (let x = Math.round(left + Z.z2[0] * u); x < Math.round(left + Z.z2[2] * u); x++) { all++; if (!near(withLeaves.data, (y * W + x) * 3, C.field)) off++; }
+    const same = (key) => { const p = at[key].MAIN.look; const q = main.look; const drift = Math.max(...['deck', 'crate', 'platter', 'slab'].flatMap((k) => ['left', 'top', 'right', 'bottom'].map((s) => Math.abs(p.boxes[k].u[s] - q.boxes[k].u[s])))); return { poseEqual: JSON.stringify(p.pose) === JSON.stringify(q.pose), maxBoxDriftU: round(drift, 3) }; };
+    const [s21, s32] = [same('V21'), same('V32')];
+    test(5, 'MAIN framing', [
+      part('pitch, yaw, FOV', [round(main.look.pitchDeg, 2), round(main.look.yawDeg, 2), main.look.pose.fovDeg], '20-26 down, -20 to -30, 30', main.look.pitchDeg >= 20 && main.look.pitchDeg <= 26 && main.look.yawDeg <= -20 && main.look.yawDeg >= -30 && main.look.pose.fovDeg === 30),
+      part('deck box: share of frame width, centre x', [round(share, 4), round(centre, 4)], '0.30-0.33, 0.48-0.58', share >= 0.3 && share <= 0.33 && centre >= 0.48 && centre <= 0.58),
+      part('platter ellipse, minor / major', round(ell, 3), '0.36 or more', ell >= 0.36),
+      part('core zone, block x', core, 'wholly inside 660-1320', core[0] >= 660 && core[1] <= 1320),
+      part("ribbed panel's right edge, block x at the frame's top and where the sleeve tops hide it", edge, 'between 300 and 420', edge.every((x) => x >= 300 && x <= 420)),
+      part('wall base line beside the desk, block y (left of the shelf, right of the slab and teapot)', sides, 'visible on both sides, between 540 and 680', sides.every((y) => y !== null && y >= 540 && y <= 680), 'at yaw -24 the base line climbs 0.19u per u: it cannot lie inside a 140u band on both sides of a desk 1470u wide'),
+      part('zone Z1 (48-600, 96-430): desk objects in it; left end of the fall (core and mid) in its rows', { objects: z1, fallLeftX: fallLeft, sleeveTopsFromY: round(b.sleeveTops.u.top, 1) }, 'no desk object; no core or mid pixel (fall at x 600 or more)', z1.length === 0 && fallLeft >= 600, 'the sleeve tops stand in the zone below y 356: MAIN is posed for Z2 (see the Z2 row), and the two zones cannot both hold at this deck share'),
+      part('zone Z2 (48-1320, from y 940: moved from 900, as A2 allows): desk objects, pixels that are not the field token', { objects: z2, startY: Z.z2[1], pixelsNotField: off, of: all, lowestDeskY: round(Math.max(b.contact.u.bottom, b.shelf.u.bottom, b.foot.u.bottom), 1) }, 'no desk object, contact shadow or warm wash', z2.length === 0 && off === 0),
+      part('pose at V21 and V32', { V21: s21, V32: s32 }, 'equal in mm; boxes equal in u', s21.poseEqual && s32.poseEqual && s21.maxBoxDriftU < 0.5 && s32.maxBoxDriftU < 0.5),
+    ]);
+  }
+
+  // test 6: zones, per shot
+  {
+    const parts6 = [];
+    const one = (name, label, z, shareInfo) => {
+      const info = infos[name];
+      const hit = OBJECTS.filter((k) => !(GROUND[name] || []).includes(k) && (k !== 'lantern' || info.look.lanternShown) && enters(info.look.boxes[k], z));
+      const px = zoneFromPixels(frames[name], info, z);
+      parts6.push(part(`${label} zone ${JSON.stringify(z)}`, { infoZone: round(shareInfo, 4), fromPixels: px.share, medianLum: px.median, objectBoxesInZone: hit }, '0.97 or more within 0.04 lum of the median; no object box in the zone', shareInfo >= 0.97 && px.share >= 0.97 && hit.length === 0, hit.length ? `in the zone: ${hit.join(', ')}` : 'under 97%'));
+    };
+    one('MAIN', 'MAIN Z1 (the text zone the scene reports)', infos.MAIN.look.zones.z1, infos.MAIN.zones.z1.share);
+    one('MAIN', 'MAIN Z2', infos.MAIN.look.zones.z2, infos.MAIN.zones.z2.share);
+    for (const name of ['CRATE', 'DECK', 'ASK', 'T1', 'T3']) one(name, name, infos[name].look.zone, infos[name].zone);
+    test(6, 'Zones', parts6);
+  }
+  checks.frameMs = { note: 'info().frameMs at rest under ?rm=1 (few frames); see the strips for frames in a change', MAIN: main.frameMs };
+
+  // ---- D. lettering on, through the mounted stage: MAIN and DECK at V16 -------------------------------------------
+  try {
+    const v = await open(V16, '?look=ink');
+    await v.page.waitForSelector('[data-needle-drop]', { timeout: 30000 });
+    await v.wait(2600); // the opening
+    await v.png('MAIN-V16-lettering.png');
+    const click = async (name) => { const p = await v.page.evaluate((n) => { const o = window.__feedScene.scene.anchors().objects; return n === 'crate' ? { x: (o.crateMin.x + o.crateMax.x) / 2, y: (o.crateMin.y + o.crateMax.y) / 2 } : o[n]; }, name); await v.page.mouse.move(p.x, p.y); await v.wait(80); await v.page.mouse.click(p.x, p.y); };
+    await click('crate');
+    await v.wait(1500);
+    await click('sleeve-0');
+    await v.wait(2500);
+    await v.page.mouse.move(6, 6);
+    await v.wait(400);
+    const shot = (await v.info()).shot;
+    await v.png('DECK-V16-lettering.png');
+    checks.lettering = { note: 'the round 2 lettering standing in the new zones; it is rebuilt in round 3b', shotAfterCrateAndSleeveClicks: shot, result: verdict(shot === 'DECK') };
+    await v.close();
+  } catch (e) {
+    checks.lettering = { result: 'FAIL', reason: String(e).slice(0, 300) };
+  }
+
+  // ---- E. two strips, eight frames each, on the page's clock ------------------------------------------------------
+  {
+    const f = await open(V16, '?look=ink&labels=0', true);
+    checks.strips = {};
+    const strip = async (file, ms, before, fire) => {
+      await f.run(before);
+      await f.wait(900);
+      await f.run(fire);
+      const tiles = [];
+      for (let i = 0; i < 8; i++) {
+        await f.wait(i ? ms / 8 : ms / 16);
+        const s = await f.page.evaluate(() => { const i = window.__feedScene.info(); return { busy: i.busy, shot: i.shot, c: i.look.pose.c.map((v) => Math.round(v)), frameMs: i.frameMs }; });
+        tiles.push({ input: await sharp(await f.png(null)).resize(960, 540).toBuffer(), left: (i % 4) * 960, top: Math.floor(i / 4) * 540, ...s });
+      }
+      await sharp({ create: { width: 3840, height: 1080, channels: 3, background: T.field } }).composite(tiles.map(({ input, left, top }) => ({ input, left, top }))).png().toFile(path.join(OUT3, file));
+      checks.files.push(file);
+      await f.wait(ms);
+      const end = await f.page.evaluate(() => { const i = window.__feedScene.info(); return { busy: i.busy, shot: i.shot }; });
+      checks.strips[file] = { ms, device: 'camera travel (round 3a: no transition device yet)', frameAtMs: tiles.map((_, i) => round(((i + 0.5) * ms) / 8, 1)), busy: tiles.map((t) => t.busy), lensC: tiles.map((t) => t.c), afterIt: end, frameMsAtLastFrame: tiles[7].frameMs };
+    };
+    await strip('strip-crate-open.png', 400, STATES.MAIN.replace(`s.setShot('MAIN')`, `s.setShot('MAIN',{instant:true})`), `s.setFan(true); s.setHighlight(0); s.setShot('CRATE')`);
+    await strip('strip-needle-drop.png', 400, `s.setFan(false); s.setHighlight(null); s.setState({view:'desk',record:0},{instant:true}); s.setBand(0); s.setShot('DECK',{instant:true})`, `s.setShot('T1')`);
+    await f.close();
+  }
+
+  await browser.close();
+  fs.writeFileSync(path.join(OUT3, 'checks.json'), JSON.stringify(checks, null, 2));
+  console.log(`renderer: ${checks.renderer}`);
+  for (const t of Object.values(checks.tests)) {
+    console.log(`${t.result.padEnd(5)} test ${t.test} ${t.name}`);
+    for (const p of t.parts) console.log(`  ${p.result.padEnd(5)} ${p.what}: ${JSON.stringify(p.value)}${p.reason ? `  [${p.reason}]` : ''}`);
+  }
+  console.log(`lettering stills: ${JSON.stringify(checks.lettering)}`);
+  console.log(`strips: ${JSON.stringify(Object.fromEntries(Object.entries(checks.strips).map(([k, s]) => [k, { busy: s.busy, afterIt: s.afterIt }])))}`);
+  console.log(`page errors: ${checks.errors.length}${checks.errors.length ? `\n${checks.errors.slice(0, 5).join('\n')}` : ''}`);
+  console.log(`wrote ${checks.files.length} frames and checks.json to ${OUT3}`);
+}
+
+// Round 2 (the default): node docs/redesign-v4/spikes/capture-d02-motion.cjs      round 1's stills: ... r1      round 3a: ... r3a
+(process.argv[2] === 'r1' ? round1 : process.argv[2] === 'r3a' ? round3a : round2)().catch((e) => {
   console.error(e);
   process.exit(1);
 });

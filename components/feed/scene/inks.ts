@@ -130,3 +130,26 @@ export type InkSet = ReturnType<typeof inkSet>
  */
 const line = (weight: number): Ink => ({ fam: FAM_SCR, weight, col: rgb(HEX.sheet) })
 export const FACE = { nx: line(0), pz: line(1), px: line(2), nz: line(2), ny: line(3) } as const
+
+// -- direction 02, amendment 01 §A1: the glass wall ---------------------------------------------------
+
+export const FAM_WALL = 6 // ink look: the glass wall and its ribbed panel; its own tone, never glazed, not in the glow mask
+
+const lin = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+const srgb = (v: number) => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055)
+/** Relative luminance of an sRGB colour (0..1 per channel). */
+export const lumOf = (c: Rgb) => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2])
+/**
+ * §A1, §A6: the wall's one hue at luminance `k`, a fraction of the jade token's. From jadeDeep (0.30 in dark) up it
+ * is a mix of the two tokens in linear light; under it, jadeDeep itself dimmed. No second hue.
+ */
+export function wallTone(pal: Palette, k: number): Rgb {
+  const [deep, jade] = [rgb(pal.jadeDeep).map(lin), rgb(pal.jade).map(lin)]
+  const [ld, lj] = [lumOf(rgb(pal.jadeDeep)), lumOf(rgb(pal.jade))]
+  const [lo, hi] = [Math.min(ld, lj), Math.max(ld, lj)]
+  const want = Math.min(hi, Math.max(0, k * lj))
+  const t = (want - ld) / (lj - ld)
+  // inside the tokens' span: on the line between them; outside it (the dark flank): the darker token, dimmed
+  const out = want >= lo ? deep.map((d, i) => d + (jade[i] - d) * t) : (ld < lj ? deep : jade).map((d) => (d * want) / lo)
+  return [srgb(out[0]), srgb(out[1]), srgb(out[2])]
+}

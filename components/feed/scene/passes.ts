@@ -6,13 +6,19 @@ import * as THREE from 'three'
 
 import { FLOOR_Y } from './desk'
 import type { InkTheme, Palette } from './inks'
-import { rgb } from './inks'
-import { GLOW_FRAG, PRINT_FRAG, PRINT_VERT, SS, inkPrintFrag } from './shaders'
+import { lumOf, rgb } from './inks'
+import { GLOW_FRAG, PRINT_FRAG, PRINT_VERT, SS, WALL_MEASURE_FRAG, inkPrintFrag } from './shaders'
 
 /** Toward the key light (§5): upper left front. Shadows fall to +X and -Z. */
 export const KEY = new THREE.Vector3(-0.55, 0.75, 0.37).normalize()
 /** Ink look, dark (direction-02-spike.md §5): the shadow light stands on the lantern's side; shadows fall toward the viewer's left. */
 const KEY_LANTERN = new THREE.Vector3(0.45, 0.8, -0.4).normalize()
+
+/**
+ * Ink look, direction 02 §2: the warm wash on the floor under the desk: centre x, z and radii across and along MAIN's
+ * line of sight, mm.
+ */
+export const FLOOR_WASH = [-25, -185, 720, 340] as const
 
 /** What the ink look's glazes need from the camera and the lit parts (set at every layout). */
 export type InkView = {
@@ -40,6 +46,8 @@ export function createPasses(
   // ink look, direction-02.md §1 glow: the one small mask the glazes are read from
   const GLOW = { w: 480, h: 270 }
   const rtGlow = look ? new THREE.WebGLRenderTarget(GLOW.w, GLOW.h, { ...linear, depthBuffer: false }) : null
+  // amendment 01 §A7 `info().wall`: the wall's zones, read on demand into a target of the glow mask's size
+  const rtMeasure = look ? new THREE.WebGLRenderTarget(GLOW.w, GLOW.h, { ...nearest, depthBuffer: false }) : null
 
   // every mesh prints only its cast-shadow mask (alpha) in the lit pass
   const litMat = new THREE.ShadowMaterial({ opacity: 1, transparent: false, blending: THREE.NoBlending, side: THREE.DoubleSide })
@@ -95,16 +103,17 @@ export function createPasses(
         uRayX: { value: new THREE.Vector3() },
         uRayY: { value: new THREE.Vector3() },
         // direction 02 §2: the warm wash on the floor under the desk: centre xz and radii, mm, then its axes (across and
-        // along MAIN's line of sight). On MAIN it prints 1500u x 420u, block x 80..1606, y 637..1064: inside the block.
-        uFloor: { value: [new THREE.Vector4(-25, -130, 786, 433), new THREE.Vector4(0.866, 0.5, 0.5, -0.866)] },
+        // along MAIN's line of sight, yaw -25). Amendment 01 §A2 keeps it out of zone Z2: on MAIN its near end stands
+        // at block y 899, above the zone's top (940).
+        uFloor: { value: [new THREE.Vector4(...FLOOR_WASH), new THREE.Vector4(0.906, 0.423, 0.423, -0.906)] },
         uFloorCol: { value: [new THREE.Vector4(...rgb(look.pal.warm), dark ? 0.14 : 0), new THREE.Vector4()] },
-        // direction-02.md §4: the iris, its held frame, the wash
-        tHold: { value: null as THREE.Texture | null },
-        uIris: { value: new THREE.Vector4(0, 0, 0, 0) }, // a default Vector4's w is 1: that is mode "opening"
-        uWash: { value: new THREE.Vector4(0, 0, 0, 0) },
+        uFlat: { value: new THREE.Vector2(-1, -1) },
       })
     : fsMat(PRINT_FRAG, { ...shared, uPeriod: { value: 4 } })
   const glowMat = look ? fsMat(GLOW_FRAG, { tCol: shared.tCol, uRes: { value: new THREE.Vector2(GLOW.w, GLOW.h) }, uTap: { value: new THREE.Vector2() } }) : null
+  const measureMat = look
+    ? fsMat(WALL_MEASURE_FRAG, { tCol: shared.tCol, uRes: { value: new THREE.Vector2(GLOW.w, GLOW.h) }, uJadeLum: { value: lumOf(rgb(look.pal.jade)) } })
+    : null
   const quad = new THREE.Mesh(tri, printMat)
   quad.frustumCulled = false
   const fsScene = new THREE.Scene()
@@ -193,47 +202,51 @@ export function createPasses(
     u.uRayX.value.set(...view.rayX)
     u.uRayY.value.set(...view.rayY)
   }
-  /** Ink look only, measurement: print the desk-top mask instead of the picture. */
-  const setOnly = (on: boolean) => {
-    if (printMat.uniforms.uOnly) printMat.uniforms.uOnly.value = on ? 1 : 0
+  /** Ink look only, measurement: print the desk-top mask, the glass wall's or the bare field's instead of the picture. */
+  const setOnly = (on: boolean | 'wall' | 'field') => {
+    if (printMat.uniforms.uOnly) printMat.uniforms.uOnly.value = on === 'field' ? 3 : on === 'wall' ? 2 : on ? 1 : 0
   }
   /** The print program's uniform names (the capture script checks that the line screen is gone from the ink look). */
   const uniformNames = () => Object.keys(printMat.uniforms)
 
-  // Ink look, direction-02.md §4 iris: the one full-size target, alive for the length of a cut only. The frame that
-  // leaves is printed into it once more from the buffers of the last frame (no scene pass), so it is that frame
-  // whatever the scene has been told since.
-  let held: THREE.WebGLRenderTarget | null = null
-  const release = () => {
-    held?.dispose()
-    held = null
-    if (printMat.uniforms.tHold) printMat.uniforms.tHold.value = null
+  /** Ink look: the part ids (a range) that never outline themselves: the glass wall and its ribbed panel. */
+  const setFlat = (from: number, to: number) => {
+    printMat.uniforms.uFlat?.value.set(from, to)
   }
-  const hold = (W: number, H: number) => {
-    release()
-    held = new THREE.WebGLRenderTarget(W, H, { ...nearest, depthBuffer: false })
-    fullscreen(printMat, held)
+  /**
+   * Amendment 01 §A7, ink look, on demand: the wall's zones in the frame last drawn. Shares are of the frame's
+   * pixels (what stands before the wall is not counted); `coreLum` is the core's median luminance, a fraction of jade's.
+   */
+  const measureWall = () => {
+    if (!measureMat || !rtMeasure) return null
+    fullscreen(measureMat, rtMeasure)
+    const px = new Uint8Array(GLOW.w * GLOW.h * 4)
+    renderer.readRenderTargetPixels(rtMeasure, 0, 0, GLOW.w, GLOW.h, px)
     renderer.setRenderTarget(null)
-    printMat.uniforms.tHold.value = held.texture
-  }
-  /** Centre and radius in device px from the bottom-left; mode 0 off, 1 opening, 2 closing, 3 the contact dot alone. */
-  const setIris = (x: number, y: number, r: number, mode: 0 | 1 | 2 | 3) => {
-    printMat.uniforms.uIris?.value.set(x, y, r, mode)
-  }
-  /** §4 wash: the rect's right and bottom edges let out (block u), and how far it is brushed in, 0..1. */
-  const setWash = (x: number, y: number, k: number) => {
-    printMat.uniforms.uWash?.value.set(x, y, k, 0)
+    const hist = new Uint32Array(256)
+    let [core, mid] = [0, 0]
+    for (let i = 0; i < px.length; i += 4) {
+      if (px[i] > 127) {
+        hist[px[i + 2]]++
+        core++
+      } else if (px[i + 1] > 127) mid++
+    }
+    let [seen, median] = [0, 0]
+    while (median < 255 && (seen += hist[median]) < core / 2) median++
+    const n = GLOW.w * GLOW.h
+    return { core: core / n, coreLum: core ? median / 255 : 0, mid: mid / n }
   }
 
   const dispose = () => {
-    release()
     for (const rt of [rtLit, rtAux, rtGround]) rt.dispose()
     rtGlow?.dispose()
+    rtMeasure?.dispose()
     glowMat?.dispose()
+    measureMat?.dispose()
     for (const m of [litMat, printMat, ground.material]) m.dispose()
     tri.dispose()
     ground.geometry.dispose()
   }
 
-  return { render, setLamp, setHot, setInk, setOnly, hold, release, setIris, setWash, uniformNames, dispose }
+  return { render, setLamp, setHot, setInk, setOnly, setFlat, measureWall, uniformNames, dispose }
 }

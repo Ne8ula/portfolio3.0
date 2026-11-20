@@ -16,7 +16,16 @@ export type SceneTarget = 'crate' | 'sleeve' | 'deck' | 'lamp' | 'sheet' | 'band
 export type SceneEvent =
   | { type: 'ready' }
   | { type: 'busy'; busy: boolean }
-  | { type: 'hover' | 'pick'; target: SceneTarget; index?: number };
+  | { type: 'hover' | 'pick'; target: SceneTarget; index?: number }
+  /** Direction 02 amendment 01 §A5, §A7: the weather's state and whether it is held, on every change. */
+  | { type: 'weather'; state: WeatherState; held: boolean };
+
+/** Direction 02 amendment 01 §A5: `auto` is the cycle; a named state holds. */
+export type WeatherState = 'auto' | 'clear' | 'fog' | 'rain';
+/** Direction 02 amendment 01 §A4: the header variant; only `c` draws the name on the wall. */
+export type HeadVariant = 'a' | 'b' | 'c';
+/** A box in CSS px relative to the canvas element's top-left corner. */
+export type AnchorBox = { left: number; top: number; right: number; bottom: number };
 
 /**
  * Projected geometry, CSS px relative to the canvas element's top-left corner.
@@ -51,6 +60,17 @@ export type Anchors = {
    * while the scene lands it.
    */
   head?: { tl: { x: number; y: number }; tr: { x: number; y: number }; bl: { x: number; y: number }; br: { x: number; y: number } };
+  /**
+   * Direction 02 amendment 01 §A7, ink look: the ribbed panel's visible face as four-point polygons, CSS px
+   * (clockwise from the top left). Empty when the panel is not in the frame. The lettering's silk line (§A4d)
+   * follows its right edge.
+   */
+  silk?: { x: number; y: number }[][];
+  /**
+   * Direction 02 amendment 01 §A7, ink look: `z1` (MAIN's glass flank) and `z2` (MAIN's floor), `core` (the
+   * wall's lit core as it stands in the frame, null when it is out of it) and `text` (the present shot's text zone).
+   */
+  zones?: { z1: AnchorBox; z2: AnchorBox; core: AnchorBox | null; text: AnchorBox };
 };
 
 /**
@@ -100,6 +120,10 @@ export type FeedScene = {
   busy?(): boolean;
   /** Direction-02.md §5: sleeve `index` shakes ±8 mm three times in 240 ms (a record not yet pressed). */
   shake?(index: number): void;
+  /** Direction 02 amendment 01 §A5: `auto` runs the cycle; a named state holds; `instant` cuts. Not built before round 3b. */
+  setWeather?(state: WeatherState, options?: { instant?: boolean }): void;
+  /** Direction 02 amendment 01 §A4: the header variant; only `c` draws the name on the wall. Not built before round 3b. */
+  setHead?(variant: HeadVariant): void;
   /** Record on the platter, arm, platter speed (§A3 objects). The tape is not the scene's business. */
   setState(state: FeedState, options?: { instant?: boolean }): void;
   setHover(target: SceneTarget, index?: number): void;

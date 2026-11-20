@@ -276,20 +276,62 @@ export const STEAM_BODY = /* glsl */ `
   if (across > 0.3 + 0.7 * vnoise(vec2(floor(vUv.x / 3.0) * 7.1 + uP.y * 5.3, vUv.y * 4.0 - uP.x * 0.6))) discard;
 `
 
-export const GLASS_HEAD = /* glsl */ `
-uniform sampler2D tMap;
-uniform vec2 uGlass;`
+/** Direction 02 amendment 01 §A1, §A6: the glass wall's one hue at a luminance (a fraction of the jade token's). */
+export const WALL_TONE = /* glsl */ `
+uniform vec3 uDeep;  // jadeDeep, linear
+uniform vec3 uJade;  // jade, linear
+uniform vec2 uTok;   // their luminances
+vec3 wallTone(float k) {
+  float want = min(k, 1.0) * uTok.y;
+  vec3 c = want >= uTok.x ? mix(uDeep, uJade, (want - uTok.x) / (uTok.y - uTok.x)) : uDeep * (want / uTok.x);
+  return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c));
+}`
+export const WALL_HEAD = /* glsl */ `
+uniform sampler2D tMap; // the leaf shadows: r near, g mid, b far (screen.ts)
+uniform vec4 uCore;     // the core: x0, x1, y0 (mm)
+uniform vec3 uFall;     // the width of the fall around it, mm: to the left, to the right, below
+uniform vec3 uLum;      // luminance of the flank and of the core (fractions of jade); z = 1: the leaves are drawn
+uniform vec4 uTile;     // the leaf tile on the wall: x0, y0, width, height (mm)
+uniform vec3 uSize;     // the wall: width, height, y0 (mm)
+${WALL_TONE}`
 /**
- * The blade's front face (direction-02.md §1 bamboo glass): lit jade above uGlass.x (uv up the face), unlit jadeDeep
- * below. The leaf mask's two layers sway against each other (uP.xy near, uP.zw far, in uv): near leaves are jadeDeep
- * (0.54 x the glass's luma), far ones 90% of the way there (0.59 x): both under §1's 0.65. uGlass.y = 1: the light theme's 12 mm paper stripe.
+ * The glass wall (amendment 01 §A1): a luminance-only fall from the core (behind the deck) through the mid ring to the
+ * flank, and three layers of bamboo shadow that multiply it (near 0.55, mid 0.70, far 0.85 x the local wall; never
+ * lighter). uP.xyz: each layer's sway, mm. The zone is written for the measure pass: core family 5 weight 2 (a lit
+ * part, it feeds the glow mask), mid family 6 weight 1, flank family 6 weight 0.
  */
-export const GLASS_BODY = /* glsl */ `
-  vec2 g = vec2(vUv.x, (vUv.y - uGlass.x) / (1.0 - uGlass.x));
-  float leaf = max(texture(tMap, g + uP.xy).r, 0.9 * texture(tMap, g + uP.zw).g);
-  col = mix(C_JADE, C_JADE_DEEP, leaf);
-  if (uGlass.y > 0.5 && abs(vUv.y - 0.95) < 0.008) col = C_SHEET;
-  if (vUv.y < uGlass.x) { col = C_JADE_DEEP; fam = 2.0; }
+export const WALL_BODY = /* glsl */ `
+  vec2 w = vec2((vUv.x - 0.5) * uSize.x, uSize.z + vUv.y * uSize.y);
+  float d = length(max(vec2(max((uCore.x - w.x) / uFall.x, (w.x - uCore.y) / uFall.y), (uCore.z - w.y) / uFall.z), 0.0));
+  float k = uLum.x + (uLum.y - uLum.x) * (1.0 - smoothstep(0.0, 1.0, d));
+  vec2 tuv = (w - uTile.xy) / uTile.zw;
+  float leaf = 1.0;
+  if (uLum.z > 0.5) {
+    leaf = min(leaf, 1.0 - 0.45 * texture(tMap, tuv + vec2(uP.x / uTile.z, 0.0)).r);
+    leaf = min(leaf, 1.0 - 0.30 * texture(tMap, tuv + vec2(uP.y / uTile.z, 0.0)).g);
+    leaf = min(leaf, 1.0 - 0.15 * texture(tMap, tuv + vec2(uP.z / uTile.z, 0.0)).b);
+  }
+  col = wallTone(k * leaf);
+  if (d <= 0.0) { fam = 5.0; wt = 2.0; } else { fam = 6.0; wt = d < 1.0 ? 1.0 : 0.0; }
+`
+export const PANEL_HEAD = /* glsl */ `
+uniform vec3 uRib;`
+/**
+ * The ribbed panel (§A1): flank glass, one brush line per rib at 40 mm pitch, 1.0 to 3.2 px wide, its weight
+ * swelling along the rib. uP: x0, width, height (mm).
+ */
+export const PANEL_BODY = /* glsl */ `
+  vec2 w = vec2(uP.x + vUv.x * uP.y, vUv.y * uP.z);
+  float rib = floor(w.x / 40.0 + 0.5);
+  float px = 1.0 + 2.2 * smoothstep(0.2, 0.8, vnoise(vec2(rib * 3.7, w.y / 300.0)));
+  if (abs(w.x - rib * 40.0) < 0.5 * px * fwidth(w.x) * float(${SS})) col = uRib;
+`
+/** The wall's reflection on the floor (§A1): one flat band broken by four dry horizontal gaps, their edges torn by the noise. */
+export const REFLECT_BODY = /* glsl */ `
+  for (int i = 0; i < 4; i++) {
+    float at = (float(i) + 0.9) / 4.6;
+    if (abs(vUv.y - at) < 0.02 + 0.035 * (vnoise(vec2(vUv.x * 14.0, float(i) * 9.1)) - 0.35)) discard;
+  }
 `
 /**
  * A record's top in the ink look (direction-02.md §5): lead-in 151-146 mm and run-out 66-59 ink; five 16 mm bands
@@ -329,7 +371,7 @@ uniform float uU;       // device px per u
 uniform float uLamp;    // 1: the lantern is on (its glaze, the cast shadows)
 uniform float uDark;    // 1 dark theme, 0 light
 uniform float uGrain;
-uniform float uOnly;    // 1: print the desk-top mask instead (measurement only)
+uniform float uOnly;    // measurement only: 1 prints the desk-top mask instead, 2 the glass wall's (wall and ribbed panel), 3 the bare field's
 uniform vec4 uHot;
 uniform sampler2D tGlow;  // 480 x 270 glow mask (GLOW_FRAG): r warm lit parts, g jade lit parts, blurred
 uniform float uGlowK;     // glaze strength (1 dark, 0.4 light)
@@ -339,10 +381,7 @@ uniform vec3 uRayX;
 uniform vec3 uRayY;
 uniform vec4 uFloor[2];    // the warm floor wash: [0] centre xz and radii, mm; [1] its two axes on the floor (xz each)
 uniform vec4 uFloorCol[2]; // [0] rgb, kmax
-// direction-02.md §4, transitions: flat, hard-edged, stepped by the scene's clock
-uniform sampler2D tHold;   // the frame that leaves, held for the length of an iris only
-uniform vec4 uIris;        // centre (device px from the bottom-left), radius, mode: 0 off, 1 opening (the held frame outside), 2 closing (inside), 3 the stylus's contact dot alone
-uniform vec4 uWash;        // the text rect's right and bottom edges let out, block u; z = how far it is brushed in from the frame's left edge, 0..1
+uniform vec2 uFlat;        // part ids (a range) that never outline themselves: the glass wall, seen edge-on from overhead
 
 const vec3 FIELD = ${glsl(pal.bed)};
 const vec3 W1 = ${glsl(pal.row)};
@@ -361,7 +400,7 @@ bool differ(vec4 a, vec4 b) {
   float ia = abs(a.w);
   float ib = abs(b.w);
   if (abs(ia - ib) > 0.5) return a.w > -0.5 && b.w > -0.5;
-  return ia > 0.5 && abs(a.z - b.z) > 0.04;
+  return ia > 0.5 && (ia < uFlat.x || ia > uFlat.y) && abs(a.z - b.z) > 0.04;
 }
 bool hot(float id) {
   float a = abs(id);
@@ -442,7 +481,7 @@ vec3 tap(vec2 uv, vec2 q, float sh, float g, vec2 gk, vec2 fk) {
     vec4 oc = textureLod(tCol, sil ? ouv : cuv, 0.0);
     float of; float ow; float orim;
     decode(oc.a, of, ow, orim);
-    // rim 3 (the glass blade): the nearer part's lines are jade whatever stands behind
+    // rim 3: the nearer part's lines are jade whatever stands behind
     bool mine = !sil || abs(other.w) < 0.5 || other.z > nd.z;
     if (jade || (rim > 2.5 && mine) || (orim > 2.5 && !mine)) return JADE;
     if (uDark < 0.5) return INK;
@@ -467,26 +506,17 @@ void main() {
   vec2 p = floor(gl_FragCoord.xy);
   vec2 q = (p - vec2(0.5 * uRes.x, uRes.y)) / uU;
   vec2 c0 = (p + 0.5) / uRes;
-  // §4 iris: the next shot through a circle. Its edge is a 10u jade line trailed, on the new picture's side, by
-  // three 2u grooves at 14u pitch; the frame that leaves is read from the hold on the other side.
-  if (uIris.w > 0.5) {
-    float e = (uIris.z - length(gl_FragCoord.xy - uIris.xy)) / uU;
-    float t = abs(uIris.w - 2.0) < 0.5 ? -e : e; // u into the new picture
-    if (t < 0.0) {
-      if (uIris.w < 2.5) { gl_FragColor = textureLod(tHold, c0, 0.0); return; }
-    } else if (t < 10.0 || (t < 52.0 && mod(t - 10.0, 14.0) > 12.0)) {
-      gl_FragColor = vec4(JADE, 1.0);
-      return;
-    }
-  }
   if (uOnly > 0.5) {
-    float all = 1.0;
+    // the family asked for: 3 a desk top, 6 the wall (flank, panel and mid; its core is family 5, code 21), 0 the bare field
+    float want = uOnly < 1.5 ? 3.0 : uOnly < 2.5 ? 6.0 : 0.0;
+    float miss = 0.0;
     for (int i = 0; i < SS * SS; i++) {
       vec2 o = (vec2(float(i % SS), float(i / SS)) + 0.5) / float(SS);
       float code = floor(textureLod(tCol, (p + o) / uRes, 0.0).a * 255.0 + 0.5);
-      if (abs(mod(code, 8.0) - 3.0) > 0.5) all = 0.0;
+      float core = want > 5.5 && abs(code - 21.0) < 0.5 ? 1.0 : 0.0;
+      if (abs(mod(code, 8.0) - want) > 0.5 && core < 0.5) miss = 1.0;
     }
-    gl_FragColor = vec4(vec3(all), 1.0);
+    gl_FragColor = vec4(vec3(1.0 - miss), 1.0);
     return;
   }
   // cast shadow on tops bled over 6 px, floor shadow over 10u: smoothstep on the filtered masks
@@ -513,23 +543,14 @@ void main() {
     float e = length(vec2(dot(df, uFloor[1].xy), dot(df, uFloor[1].zw)) / uFloor[0].zw) + (vnoise(q / 36.0 + 5.0) - 0.5) * 0.05;
     fk.x = e < 0.7 ? 1.0 : e < 1.0 ? 0.5 : 0.0;
   }
-  // §4 wash: the field token over the text rect, drawn last: from the frame's left and top edges to the rect's right
-  // and bottom edges let out, those two (the scene's side) displaced +-14u by noise. No alpha: a pixel is in or out.
-  vec2 b = vec2(q.x + 888.0, -q.y);
-  bool washed = uWash.z > 0.0
-    && b.x < mix(888.0 - 0.5 * uRes.x / uU, uWash.x + (vnoise(vec2(b.y / 46.0, 3.7)) - 0.5) * 28.0, uWash.z)
-    && b.y < uWash.y + (vnoise(vec2(b.x / 46.0, 9.1)) - 0.5) * 28.0;
-  vec3 col = FIELD;
-  if (!washed) {
-    vec3 acc = vec3(0.0);
-    for (int jy = 0; jy < SS; jy++) {
-      for (int ix = 0; ix < SS; ix++) {
-        vec2 o = (vec2(float(ix), float(jy)) + 0.5) / float(SS);
-        acc += tap((p + o) / uRes, q, sh, g, gk, fk); // no wobble (direction-02.md §1 line): a straight edge prints straight
-      }
+  vec3 acc = vec3(0.0);
+  for (int jy = 0; jy < SS; jy++) {
+    for (int ix = 0; ix < SS; ix++) {
+      vec2 o = (vec2(float(ix), float(jy)) + 0.5) / float(SS);
+      acc += tap((p + o) / uRes, q, sh, g, gk, fk); // no wobble (direction-02.md §1 line): a straight edge prints straight
     }
-    col = acc / float(SS * SS);
   }
+  vec3 col = acc / float(SS * SS);
   // paper grain: static, screen-anchored, +-3% luminance
   col *= 1.0 + uGrain * 0.03 * (mix(hash(p), vnoise(p / 2.5), 0.5) * 2.0 - 1.0);
   // dark: the grain may not lift the warm token (240) past the §8.6 ceiling
@@ -563,4 +584,21 @@ void main() {
     }
   }
   gl_FragColor = vec4(acc / sum, 0.0, 1.0);
+}`
+
+/**
+ * Amendment 01 §A7 `info().wall`: the wall's zones as the aux pass wrote them, read into one 480 x 270 target on demand
+ * (never per frame). r: core, g: mid, b: the pixel's luminance as a fraction of jade's.
+ */
+export const WALL_MEASURE_FRAG = /* glsl */ `
+precision highp float;
+uniform sampler2D tCol;
+uniform vec2 uRes;
+uniform float uJadeLum;
+float lin(float v) { return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4); }
+void main() {
+  vec4 c = textureLod(tCol, gl_FragCoord.xy / uRes, 0.0);
+  float code = floor(c.a * 255.0 + 0.5);
+  float l = (0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b)) / uJadeLum;
+  gl_FragColor = vec4(abs(code - 21.0) < 0.5 ? 1.0 : 0.0, abs(code - 14.0) < 0.5 ? 1.0 : 0.0, min(l, 1.0), 1.0);
 }`

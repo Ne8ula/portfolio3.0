@@ -114,7 +114,7 @@ export function buildDeck(kit: Kit, dx = 0, dz = 0) {
   box(12, 8, 48, [0, 4, -24], INK, { parent: arm, object, id: armId }) // stub the counterweight rides on
   // direction 02 spike Â§3: the stylus head 12 x 8 x 10, warm, at the arm's tip
   if (kit.look) box(12, 8, 10, [0, -0.5, ARM_LEN + 25], WARM, { parent: arm, object })
-  mesh(new THREE.CylinderGeometry(19, 19, 36, 24).rotateX(Math.PI / 2), INK, [0, 4, -48], { parent: arm, object })
+  const weight = mesh(new THREE.CylinderGeometry(19, 19, 36, 24).rotateX(Math.PI / 2), INK, [0, 4, -48], { parent: arm, object })
 
   // records dia 302 x 3: ink disc, a jade ring, and inside it the project's cover as the label.
   // The group's origin is the centre of the disc's underside; its local Y is the disc's axis.
@@ -147,6 +147,8 @@ export function buildDeck(kit: Kit, dx = 0, dz = 0) {
     /** the mat's notch: hidden under a record */
     notch,
     arm,
+    /** the arm's counterweight (amendment 01 §A8 test 4 reports its box) */
+    weight,
     records,
     /** ink look: the stylus tip, in the arm's axes */
     stylus: STYLUS,

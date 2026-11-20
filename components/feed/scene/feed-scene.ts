@@ -8,7 +8,7 @@
 // shadows are baked only when a caster moved.
 import * as THREE from 'three'
 
-import type { Anchors, FeedScene, FeedSceneOptions, FeedState, SceneTarget } from '@/components/feed/contract'
+import type { AnchorBox, Anchors, FeedScene, FeedSceneOptions, FeedState, SceneTarget } from '@/components/feed/contract'
 
 import { FOV_DEG, FRAME_U, PITCH_DEG, SHEET_U, SHEET_W, YAW_DEG, add, solvePose } from './camera'
 import type { V3 } from './camera'
@@ -16,7 +16,7 @@ import { buildCrate, REST, SLEEVE, face } from './crate'
 import type { SleevePose } from './crate'
 import { BANDS, armYaw, buildDeck, PLATTER, RECORD } from './deck'
 import { buildDesk, CARRIAGE, FLOOR_Y, TOP_Y } from './desk'
-import { INK_DARK, INK_LIGHT, RIM } from './inks'
+import { INK_DARK, INK_LIGHT, RIM, lumOf, rgb } from './inks'
 import { createKit } from './kit'
 import { buildLamp } from './lamp'
 import { buildLantern } from './lantern'
@@ -24,33 +24,45 @@ import { createTimeline, easeOut } from './motion'
 import type { Clip } from './motion'
 import { createPasses } from './passes'
 import { pickSleeve } from './pick'
-import { buildScreen } from './screen'
+import { WALL, buildScreen } from './screen'
 import { SS } from './shaders'
-import { BLOCK, WASH_OUT, cutFor, isShot, shotPose } from './shots'
-import type { Cut, Shot, ShotName } from './shots'
+import { BLOCK, ZONES, cutFor, isShot, shotPose } from './shots'
+import type { Shot, ShotName, Zone } from './shots'
 import { buildSheetStrip } from './sheet-strip'
 import { buildTea } from './tea'
 import { FAN, LIFT, createVinyl } from './vinyl'
 
 /** Internal knobs (harness and comparisons only); the product uses the defaults. */
 export type FeedSceneDebug = { yawDeg?: number; pitchDeg?: number; fovDeg?: number; foldYU?: number }
-export type FeedSceneWithInfo = FeedScene & { info(): Record<string, unknown>; mask?(on: boolean): void; tryPose?(c: V3, t: V3): void }
+export type FeedSceneWithInfo = FeedScene & {
+  info(): Record<string, unknown>
+  mask?(on: boolean | 'wall' | 'field'): void
+  tryPose?(c: V3, t: V3, fov?: number, up?: V3): void
+  leaves?(on: boolean): void
+}
 
 /** Direction 02 §2, ink look only: where the deck and the crate stand on the tea table, mm from where the print look builds them. */
 const PLACE = { deck: [30, 120] as const, crate: [55, -120, 110] as const }
-/** Ink look: the lens's planes, mm. The 壹 shot stands 50 mm over the record. */
-const LENS = { near: 30, far: 9000 }
+/** Ink look: the lens's planes, mm. The 壹 shot stands close over the record; the glass wall runs to x +-9000. */
+const LENS = { near: 30, far: 30000 }
+/**
+ * Amendment 01 §A2: a lens looking down more steeply than this (the sine of its pitch) stands above the lantern,
+ * which hangs over the deck and would cover the plinth it has to show whole: the lantern is left out (DECK, ASK, 叁).
+ */
+const STEEP = 0.9
 /** Direction 02 §5: the pointer keeps its band until it is this far past the band's edge, mm. */
 const BAND_HYSTERESIS = 2
 /** Direction 02 §4 arm cursor: three steps in 0.12 s. §5 bars: a band's 14 mm between its grooves. */
 const ARM = { ms: 120, band: 14 }
 /** The stylus tip stands 2.5 mm over the record; in a track it rests on it (the arm tips this far, rad). */
 const DIP = Math.asin(2.5 / 225)
-/** §4: the iris opens in 6 steps and the wash is brushed in in 4 over 160 ms, ending with the change. */
-const IRIS = { steps: 6, tail: 100, dot: 10 }
-const WASH = { steps: 4, ms: 160 }
-/** §4 Arrive: MAIN's opening, ms. */
+/** §4 Arrive: MAIN's opening, ms; opened on another shot (the harness), the scene is busy this long. */
 const ARRIVE_MS = 2000
+const ARRIVE_SHORT = 160
+/** `info().frameMs`: how many frames back it looks. */
+const FRAMES = 120
+/** sRGB byte to linear light */
+const LIN = Float32Array.from({ length: 256 }, (_, i) => (i <= 10 ? i / 3294.6 : ((i / 255 + 0.055) / 1.055) ** 2.4))
 /** §5: a sleeve not yet pressed shakes +-8 mm three times in 240 ms. */
 const SHAKE = { mm: 8, ms: 240 }
 const isTrack = (s: ShotName) => /^T\d$/.test(s)
@@ -162,6 +174,7 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
   const camera = new THREE.PerspectiveCamera(fovDeg, 1, NEAR, FAR)
   camera.rotation.order = 'YXZ'
   const passes = createPasses(renderer, kit.scene, camera, look)
+  if (screen) passes.setFlat(...screen.ids)
   const timeline = createTimeline()
 
   let sheet = { width: 0, left: -1 }
@@ -196,11 +209,12 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
   let landing = false
   /** the pointer is asked again once the change has landed and `busy` has been reported */
   let repoint = false
-  /** the pose a whip stands in between two shots */
+  /** the pose the lens stands in between two shots (every change is camera travel, amendment 01 §A3) */
   let whip: Shot | null = null
   /** §5 bars: the bar the stylus stands on, of how many */
   let bar: [number, number] = [0, 1]
-  let washK = 1
+  /** `info().frameMs`: the last frames' cost (this tick's script and GL calls) and the time since the frame before, ms */
+  const frames = { cost: [] as number[], gap: [] as number[] }
   const poseNow = () => trial ?? whip ?? shotPose(shot)
   let platterRect: { x: number; y: number; w: number; h: number } | null = null
 
@@ -277,12 +291,6 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     busy = on
     options.onEvent({ type: 'busy', busy })
   }
-  /** §4 wash: the current shot's text rect let out, brushed in `k` of the way. */
-  const applyWash = (k: number) => {
-    washK = k
-    const { rect, out = [WASH_OUT, WASH_OUT] } = shotPose(shot)
-    passes.setWash(rect[2] + out[0], rect[3] + out[1], k)
-  }
   /** §4 arm cursor: the arm goes where it is due in three steps; on the third the band lights (`relight`: it went out on the first). */
   const stepArm = (relight: boolean) => {
     if (reduced || !ready || landing) {
@@ -312,7 +320,7 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     const dpr = window.devicePixelRatio || 1
     const snap = (px: number) => Math.round(px * dpr) / dpr
     size = { w, h, u, dpr }
-    // a whip lays the lens out every frame: the buffer is not reallocated (and cleared) while its size stands
+    // travel lays the lens out every frame: the buffer is not reallocated (and cleared) while its size stands
     if (!moving || canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
       renderer.setPixelRatio(1)
       renderer.setSize(Math.round(w * dpr), Math.round(h * dpr), false)
@@ -343,6 +351,7 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld(true)
     kit.uD0.value = cut ? 0 : pose.d - 1000
+    if (cut && lantern) lantern.show((cut.c[1] - cut.t[1]) / pose.d < STEEP)
 
     strip.uniforms.uP.set(width / SHEET_W, SHEET_W / 2, u, dpr)
     strip.uniforms.uE.set(
@@ -374,7 +383,7 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     // the covers are painted at the size the front sleeve is drawn at in the supersampled buffer
     const [l, r] = sleeveTop(0, REST)
     // ink look: one size for every shot (the raised cover in CRATE needs it). Painting six covers takes about
-    // 250 ms: done per shot it froze the first frame of every change of shot and the frame a whip landed on.
+    // 250 ms: done per shot it froze the first frame of every change of shot and the frame a change landed on.
     if (!moving) crate.repaint(look ? 1024 : Math.hypot(r.x - l.x, r.y - l.y) * dpr * SS)
     // the platter's own box, device px from the bottom-left: all that is re-printed while only it turns
     const at = deck.platter.position
@@ -415,7 +424,9 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
   function tick(now: number) {
     frame = 0
     if (disposed || !size.w) return
+    const began = performance.now()
     const dt = last ? Math.min(now - last, 250) : 0
+    if (last) frames.gap.push(now - last)
     last = now
     const { moved, cast } = timeline.tick(now)
     if (moved) {
@@ -445,6 +456,8 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     if (turned) spun = 0
     if (dirty) print()
     else if (turned && platterRect) passes.render(canvas.width, canvas.height, size.dpr, false, platterRect)
+    frames.cost.push(performance.now() - began)
+    for (const list of [frames.cost, frames.gap]) if (list.length > FRAMES) list.splice(0, list.length - FRAMES)
     if (timeline.active() || (!reduced && visible)) schedule()
     else last = 0
   }
@@ -457,7 +470,7 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     const r = canvas.getBoundingClientRect()
     ndc.set(((clientX - r.left) / r.width) * 2 - 1, 1 - ((clientY - r.top) / r.height) * 2)
     raycaster.setFromCamera(ndc, camera)
-    const hits = raycaster.intersectObjects(pickable, false).filter((h) => h.object.parent?.visible)
+    const hits = raycaster.intersectObjects(pickable, false).filter((h) => h.object.visible && h.object.parent?.visible)
     const named = (h?: THREE.Intersection) => h?.object.userData.object as string | undefined
     // ink look, any shot past the crate, a record on the platter (direction 02 §5): the pointer's distance from P
     // picks the band; it keeps the band it has until it is 2 mm past that band's edge
@@ -548,6 +561,43 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     return [c[0] + (r[0] * side * SHEET_W) / 2, c[1], c[2] + (r[2] * side * SHEET_W) / 2]
   }
 
+  /** A flat face's part inside the frame, CSS px: its corners (in order) clipped to the lens's five near planes. */
+  const clipFace = (corners: V3[]) => {
+    let poly = corners.map(([x, y, z]) => new THREE.Vector4(x, y, z, 1).applyMatrix4(camera.matrixWorldInverse).applyMatrix4(camera.projectionMatrix))
+    const planes: ((p: THREE.Vector4) => number)[] = [(p) => p.w + p.z, (p) => p.w + p.x, (p) => p.w - p.x, (p) => p.w + p.y, (p) => p.w - p.y]
+    for (const side of planes) {
+      const next: THREE.Vector4[] = []
+      poly.forEach((a, i) => {
+        const b = poly[(i + 1) % poly.length]
+        const [da, db] = [side(a), side(b)]
+        if (da >= 0) next.push(a)
+        if (da >= 0 !== db >= 0) next.push(a.clone().lerp(b, da / (da - db)))
+      })
+      poly = next
+    }
+    return poly.map((p) => ({ x: ((p.x / p.w + 1) / 2) * size.w, y: ((1 - p.y / p.w) / 2) * size.h }))
+  }
+  /** A rectangle on a wall plane (z), its corners clockwise from the top left as the lens sees them. */
+  const wallFace = (x0: number, x1: number, y0: number, y1: number, z: number): V3[] => [[x0, y1, z], [x1, y1, z], [x1, y0, z], [x0, y0, z]]
+  /** Block points to CSS px. */
+  const zoneCss = ([x0, y0, x1, y1]: Zone): AnchorBox => {
+    const left = size.w / 2 - (BLOCK.w / 2) * size.u
+    return { left: left + x0 * size.u, top: y0 * size.u, right: left + x1 * size.u, bottom: y1 * size.u }
+  }
+  /** Amendment 01 §A7: the ribbed panel's visible face (four points) and the named zones, CSS px. */
+  const wallAnchors = (glass: NonNullable<typeof screen>): Pick<Anchors, 'silk' | 'zones'> => {
+    const face = clipFace(wallFace(glass.panel.min[0], glass.panel.max[0], glass.panel.min[1], glass.panel.max[1], glass.panel.max[2]))
+    // a face cut by the frame's corner has five or six points: the bluntest is dropped until four are left
+    const area = (i: number) => {
+      const [a, b, c] = [face[(i + face.length - 1) % face.length], face[i], face[(i + 1) % face.length]]
+      return Math.abs((b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y))
+    }
+    while (face.length > 4) face.splice(face.reduce((least, _, i) => (area(i) < area(least) ? i : least), 0), 1)
+    const core = clipFace(wallFace(glass.core.min[0], glass.core.max[0], glass.core.min[1], glass.core.max[1], glass.core.max[2]))
+    const box = core.length < 3 ? null : { left: Math.min(...core.map((p) => p.x)), top: Math.min(...core.map((p) => p.y)), right: Math.max(...core.map((p) => p.x)), bottom: Math.max(...core.map((p) => p.y)) }
+    return { silk: face.length === 4 ? [face] : [], zones: { z1: zoneCss(ZONES.z1), z2: zoneCss(ZONES.z2), core: box, text: zoneCss(poseNow().zone) } }
+  }
+
   const anchors = (): Anchors => {
     const mid = (b: { min: V3; max: V3 }) => toCss((b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2)
     const objects: Anchors['objects'] = {
@@ -590,7 +640,36 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     // the head panel on the straight fall: both cut edges at the bridge lip (tape row 0) and the landing perforation (row H)
     const { lip, floor } = strip.marks
     const head = { tl: toCss(...edge(lip, -1)), tr: toCss(...edge(lip, 1)), bl: toCss(...edge(floor, -1)), br: toCss(...edge(floor, 1)) }
-    return { foldY: fold.y, sheetLeft: fold.left, sheetRight: fold.right, objects, plate, rows: { ...strip.rows }, head }
+    return { foldY: fold.y, sheetLeft: fold.left, sheetRight: fold.right, objects, plate, rows: { ...strip.rows }, head, ...(screen ? wallAnchors(screen) : {}) }
+  }
+
+  /**
+   * Amendment 01 §A2 zone test, on the printed frame: the share of a zone's pixels within 0.04 of the zone's median
+   * luminance (as fractions of the jade token's), and that median.
+   */
+  const zoneShare = (zone: Zone) => {
+    if (dirty && size.w) print()
+    const css = zoneCss(zone)
+    const [x0, x1] = [css.left, css.right].map((x) => Math.min(canvas.width, Math.max(0, Math.round(x * size.dpr))))
+    const [y0, y1] = [css.top, css.bottom].map((y) => Math.min(canvas.height, Math.max(0, Math.round(y * size.dpr))))
+    const [w, h] = [x1 - x0, y1 - y0]
+    if (w <= 0 || h <= 0) return { share: 0, median: 0 }
+    const px = new Uint8Array(w * h * 4)
+    renderer.setRenderTarget(null)
+    gl.readPixels(x0, canvas.height - y1, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px)
+    const jade = lumOf(rgb(look!.pal.jade))
+    const lum = new Float32Array(w * h)
+    const hist = new Uint32Array(1001) // 0.002 a bin, to twice the jade token
+    for (let i = 0; i < lum.length; i++) {
+      lum[i] = (0.2126 * LIN[px[i * 4]] + 0.7152 * LIN[px[i * 4 + 1]] + 0.0722 * LIN[px[i * 4 + 2]]) / jade
+      hist[Math.min(1000, Math.floor(lum[i] * 500))]++
+    }
+    let [seen, bin] = [0, 0]
+    while (bin < 1000 && (seen += hist[bin]) < lum.length / 2) bin++
+    const median = (bin + 0.5) / 500
+    let inside = 0
+    for (let i = 0; i < lum.length; i++) if (Math.abs(lum[i] - median) <= 0.04) inside++
+    return { share: inside / lum.length, median }
   }
 
   /** Ink look: what `info()` adds. Boxes are each object's projected box in CSS px and in block points (u). */
@@ -622,13 +701,37 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
         })
     const f = face(crate.sleeves[0].base, crate.sleeves[0].pose)
     const cover = [0, SLEEVE.size].flatMap((y) => [-1, 1].map((x): V3 => add(add(f.o, f.up, y), [1, 0, 0], (x * SLEEVE.size) / 2)))
+    /** a mesh's own box corners, in the world */
+    const cornersOf = (m: THREE.Object3D) => {
+      const mesh = m as THREE.Mesh
+      if (!mesh.isMesh) return []
+      mesh.updateWorldMatrix(true, false)
+      if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox()
+      const { min, max } = mesh.geometry.boundingBox!
+      return [min.x, max.x].flatMap((x) => [min.y, max.y].flatMap((y) => [min.z, max.z].map((z): V3 => new THREE.Vector3(x, y, z).applyMatrix4(mesh.matrixWorld).toArray())))
+    }
+    const stats = (list: number[]) => {
+      const sorted = [...list].sort((a, b) => a - b)
+      return { mean: sorted.length ? sorted.reduce((sum, v) => sum + v, 0) / sorted.length : 0, p95: sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] ?? 0 }
+    }
+    const zones = { text: zoneShare(cut.zone), z1: zoneShare(ZONES.z1), z2: zoneShare(ZONES.z2) }
+    const d = Math.hypot(cut.c[0] - cut.t[0], cut.c[1] - cut.t[1], cut.c[2] - cut.t[2])
+    /** the wall's base line (and the panel's) where it stands in the frame, block points left to right */
+    const base = (z: number, x0: number, x1: number) => clipFace([[x0, WALL.y[0], z], [x1, WALL.y[0], z]]).map(block)
     return {
       shot,
       /** direction-02.md §4: a change (of shot, of band, the opening) is in flight */
       busy,
       band,
       bar,
-      wash: washK,
+      /** amendment 01 §A7: the wall's zones as shares of the frame (what stands before the wall is not counted) and the core's median luminance (a fraction of jade's) */
+      wall: passes.measureWall(),
+      /** amendment 01 §A7: the share of the present text zone's pixels within 0.04 lum of its median */
+      zone: zones.text.share,
+      /** the same for MAIN's two zones, with each median (lum as a fraction of jade's) */
+      zones,
+      /** amendment 01 §A7: the last frames, ms: what a frame cost this thread (script and GL calls), and the time between frames */
+      frameMs: { ...stats(frames.cost), interval: stats(frames.gap), frames: frames.cost.length },
       /** the stylus tip's distance from P, mm */
       stylusR: Math.hypot(tip.x - at.x, tip.z - at.z),
       look: {
@@ -636,13 +739,28 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
         shot,
         /** the pose the frame is drawn from, mm and degrees (贰, 肆, 伍 report 壹's this round) */
         pose: { c: cut.c, t: cut.t, up: cut.up ?? [0, 1, 0], fovDeg: cut.fov, focalU: pose?.f },
+        /** the lens: degrees down, and degrees about Y (negative: it stands to the left and looks right) */
+        pitchDeg: (Math.asin((cut.c[1] - cut.t[1]) / d) * 180) / Math.PI,
+        yawDeg: (-Math.atan2(cut.t[0] - cut.c[0], cut.c[2] - cut.t[2]) * 180) / Math.PI,
         rect: cut.rect,
+        zone: cut.zone,
+        zones: ZONES,
+        lanternShown: lit.chain.visible,
         blockLeftPx: left,
         uPx: u,
         boxes: {
           // §1 deck share: plinth, platter and arm (and the record on it)
           deck: report(boxOf(parts((name) => name === 'deck'))),
           plinth: box({ min: [deck.box.min[0], TOP_Y, deck.box.min[2]], max: [deck.box.max[0], PLATTER.top - PLATTER.h, deck.box.max[2]] }),
+          // amendment 01 §A8 test 4: the arm (tube, headshell, stub, stylus head, counterweight) and the counterweight alone
+          arm: report(boxOf(deck.arm.children.flatMap(cornersOf))),
+          counterweight: report(boxOf(cornersOf(deck.weight))),
+          platter: report(boxOf(ring(PLATTER.r).map(([x, , z]): V3 => [x, PLATTER.top, z]))),
+          // the tea table's parts and the tea tray, for the zone tests
+          ...(desk.boxes ? Object.fromEntries(Object.entries(desk.boxes).map(([name, b]) => [name, box(b as { min: V3; max: V3 })])) : {}),
+          teaTray: box(set.tray),
+          // the six sleeves' top edges as they stand
+          sleeveTops: report(boxOf(crate.sleeves.flatMap((sl) => { const sf = face(sl.base, sl.pose); return [-1, 1].map((x): V3 => add(add(sf.o, sf.up, SLEEVE.size), [1, 0, 0], (x * SLEEVE.size) / 2)) }))),
           // tray and sleeves as they stand (fanned, lifted)
           crate: report(boxOf(parts((name) => name === 'crate' || name.startsWith('sleeve-')))),
           tray: report(boxOf(parts((name) => name === 'crate'))),
@@ -663,6 +781,13 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
           platter: block(toCss(at.x, top, at.z)),
           // the lit face's four corners (top left, top right, bottom right, bottom left), for the area and cluster counts
           glassQuad: ([[0, 1], [1, 1], [1, 0], [0, 0]] as const).map(([i, j]) => block(toCss(i ? glass.glow.max[0] : glass.glow.min[0], j ? glass.glow.max[1] : glass.glow.min[1], glass.glow.max[2]))),
+          // amendment 01 §A2: the core as it stands in the frame (clipped to it), the ribbed panel's right edge from
+          // the frame's top to its foot, and the base line of the wall and of the panel
+          core: clipFace(wallFace(glass.core.min[0], glass.core.max[0], glass.core.min[1], glass.core.max[1], glass.core.max[2])).map(block),
+          fall: clipFace(wallFace(glass.fall.min[0], glass.fall.max[0], glass.fall.min[1], glass.fall.max[1], glass.fall.max[2])).map(block),
+          panelEdge: clipFace([[glass.panel.max[0], glass.panel.max[1], glass.panel.max[2]], [glass.panel.max[0], glass.panel.min[1], glass.panel.max[2]]]).map(block),
+          wallBase: base(WALL.z, glass.panel.max[0], WALL.x[1]),
+          panelBase: base(glass.panel.max[2], WALL.x[0], glass.panel.max[0]),
           // a long straight silhouette for the line test: the slab's front bottom edge, clear of the shelf
           slabEdge: [block(toCss(-280, TOP_Y - 16, 310)), block(toCss(540, TOP_Y - 16, 310))],
         },
@@ -764,19 +889,10 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     invalidate(true)
   }
 
-  /** §4: where an iris grows from (or closes onto), in the world. */
-  const irisPoint = (name: Cut['from']): V3 => {
-    if (name === 'crate') return [(crate.box.min[0] + crate.box.max[0]) / 2, (crate.box.min[1] + crate.box.max[1]) / 2, (crate.box.min[2] + crate.box.max[2]) / 2]
-    if (name === 'stylus') return stylusAt().toArray()
-    return [deck.platter.position.x, PLATTER.top + RECORD.h, deck.platter.position.z]
-  }
-  /** The change has landed: no iris, no held frame, the lens in its shot, the wash whole. */
+  /** The change has landed: the lens in its shot. */
   const endCut = () => {
     cutting = false
     whip = null
-    passes.setIris(0, 0, 0, 0)
-    passes.release()
-    applyWash(1)
     repoint = true
   }
   /** Jump whatever is in flight to its end (a skip, an instant cut). */
@@ -787,75 +903,48 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     if (hit || cutting) endCut()
     return hit
   }
-  /** §4: leave `shot` for `to` by the device its row names. Every clip is in the 'cut' group; `busy` is their span. */
+  /**
+   * Leave `shot` for `to` (amendment 01 §A3, round 3a: plain camera travel until the new devices are designed). C, T
+   * and up go from where the lens stands to the new shot's in mm on easeOut. Every clip is in the 'cut' group;
+   * `busy` is their span.
+   */
   const startCut = (to: ShotName) => {
     const plan = cutFor(shot, to)
+    const [a, b] = [poseNow(), shotPose(to)]
+    const mix = (p: V3, q: V3, k: number): V3 => [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k, p[2] + (q[2] - p[2]) * k]
+    const end: V3 = [deck.platter.position.x, PLATTER.top + RECORD.h, deck.platter.position.z]
     const clips: Clip[] = []
-    const clip = (at: number, dur: number, run: Clip['run'], more: Partial<Clip> = {}) => clips.push({ at, dur, run, group: 'cut', ...more })
+    let first: V3 | null = null
     cutting = true
-    if (plan.kind === 'whip') {
-      // C and T travel in mm on easeOut. T rides the flying disc: its offset from the disc goes from what it is
-      // in the shot that leaves to what it is in the one that comes, so the disc lands as the lens does.
-      const [a, b] = [shotPose(shot), shotPose(to)]
-      const end = irisPoint('platter')
-      const mix = (p: V3, q: V3, k: number): V3 => [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k, p[2] + (q[2] - p[2]) * k]
-      let first: V3 | null = null
-      shot = to
-      trial = null
-      applyBand()
-      applyWash(0)
-      clip(0, plan.ms, (k) => {
+    shot = to
+    trial = null
+    // needle drop: the stylus dips onto the record over the change's first 100 ms; any other change stands the arm at once
+    if (plan.pre) {
+      clips.push({ at: 0, dur: plan.pre, group: 'cut', cast: true, run: (k) => {
+        deck.arm.rotation.x = DIP * k
+        deck.arm.updateMatrixWorld(true)
+      } })
+    } else applyBand()
+    clips.push({ at: 0, dur: plan.ms, group: 'cut', cast: true, run: (k) => {
+      const e = easeOut(k)
+      let t = mix(a.t, b.t, e)
+      if (plan.kind === 'flight') {
+        // Choose: T rides the flying disc: its offset from the disc goes from what it is in the shot that leaves to
+        // what it is in the one that comes, so the disc lands as the lens does
         const disc = deck.records.find((r) => r.group.visible)?.group.position.toArray() ?? end
         first ??= disc
-        const e = easeOut(k)
-        const off = mix([a.t[0] - first[0], a.t[1] - first[1], a.t[2] - first[2]], [b.t[0] - end[0], b.t[1] - end[1], b.t[2] - end[2]], e)
-        const up = mix(a.up ?? [0, 1, 0], b.up ?? [0, 1, 0], e)
-        whip = k < 1 ? { ...b, c: mix(a.c, b.c, e), t: add(disc, off, 1), up, fov: a.fov + (b.fov - a.fov) * e } : null
-        layout(k < 1)
-      }, { cast: true })
-    } else {
-      let centre = { x: 0, y: 0, far: 0 }
-      if (plan.pre) {
-        // needle drop: the arm stands on its band in the frame that leaves; the stylus dips onto the record and a
-        // jade dot marks the contact for 100 ms
-        const tip = toCss(...irisPoint('stylus'))
-        const set = (k: number) => {
-          deck.arm.rotation.x = DIP * k
-          deck.arm.updateMatrixWorld(true)
-          passes.setIris(tip.x * size.dpr, canvas.height - tip.y * size.dpr, IRIS.dot * size.u * size.dpr, 3)
-        }
-        set(0)
-        invalidate(true)
-        clip(0, plan.pre, set, { cast: true })
+        t = add(disc, mix([a.t[0] - first[0], a.t[1] - first[1], a.t[2] - first[2]], [b.t[0] - end[0], b.t[1] - end[1], b.t[2] - end[2]], e), 1)
       }
-      clip(plan.pre, 0, () => {
-        // opening, the circle grows from where the point stands in the frame that leaves; closing, onto where it stands
-        // in the one that comes (`far`: the other frame of the two)
-        const from = toCss(...irisPoint(plan.from))
-        if (!landing) passes.hold(canvas.width, canvas.height)
-        shot = to
-        trial = null
-        applyBand()
-        layout()
-        applyWash(0)
-        const c = plan.closing !== !!plan.far ? toCss(...irisPoint(plan.from)) : from
-        const [x, y] = [c.x * size.dpr, canvas.height - c.y * size.dpr]
-        centre = { x, y, far: Math.hypot(Math.max(x, canvas.width - x), Math.max(y, canvas.height - y)) }
-      })
-      clip(plan.pre, plan.ms - plan.pre - IRIS.tail, (k) => {
-        if (k >= 1) return passes.setIris(0, 0, 0, 0)
-        passes.setIris(centre.x, centre.y, centre.far * (plan.closing ? (1 - k) ** 0.8 : k ** 1.3), plan.closing ? 2 : 1)
-      }, { steps: IRIS.steps })
-    }
-    clip(plan.ms - WASH.ms, WASH.ms, applyWash, { steps: WASH.steps })
-    clip(plan.ms, 0, endCut)
+      whip = k < 1 ? { ...b, c: mix(a.c, b.c, e), t, up: mix(a.up ?? [0, 1, 0], b.up ?? [0, 1, 0], e), fov: a.fov + (b.fov - a.fov) * e } : null
+      layout(k < 1)
+    } })
+    clips.push({ at: plan.ms, dur: 0, group: 'cut', run: endCut })
     timeline.add(performance.now(), clips)
     syncBusy()
     schedule()
   }
 
   layout()
-  applyWash(1)
   schedule()
 
   return {
@@ -864,7 +953,7 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
       vinyl.setRecord(next.record, !!opts?.instant || !ready)
     },
     /**
-     * Direction 02 §3, §4, ink look: take the lens to a shot by the transition its row names (`cutFor`). `instant`
+     * Direction 02 §3, amendment 01 §A3, ink look: take the lens to a shot by camera travel (`cutFor`). `instant`
      * (a skip), reduced motion, or a scene not yet printed: whatever is in flight lands and the shot is cut to at once.
      */
     setShot(next, opts) {
@@ -875,7 +964,6 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
           shot = next
           trial = null
           applyBand()
-          applyWash(1)
           if (layout()) print() // synchronous, as `resize` is: the next frame read is the new shot
         }
         syncBusy()
@@ -909,14 +997,10 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
       syncBusy()
       invalidate(true)
     },
-    /** Direction 02 §4 Arrive, ink look: the wash is brushed in and the scene is `busy` for the opening's length (2.0 s on MAIN). */
+    /** Direction 02 §4 Arrive, ink look: the scene is `busy` for the opening's length (2.0 s on MAIN); its device comes with amendment 01 §A3. */
     arrive() {
       if (!look || reduced || timeline.active('cut')) return
-      applyWash(0)
-      timeline.add(performance.now(), [
-        { at: 0, dur: WASH.ms, steps: WASH.steps, group: 'cut', run: applyWash },
-        { at: shot === 'MAIN' ? ARRIVE_MS : WASH.ms, dur: 0, group: 'cut', run: () => {} },
-      ])
+      timeline.add(performance.now(), [{ at: shot === 'MAIN' ? ARRIVE_MS : ARRIVE_SHORT, dur: 0, group: 'cut', run: () => {} }])
       syncBusy()
       schedule()
     },
@@ -993,14 +1077,19 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     },
     anchors,
     info,
-    /** Ink look, measurement only: stand the lens at another C and T (mm) in the current shot, until the next `setShot`. */
-    tryPose(c, t) {
+    /** Ink look, measurement only: stand the lens at another C and T (mm; and FOV, and up) in the current shot, until the next `setShot`. */
+    tryPose(c, t, fov, up) {
       if (!look) return
       land('cut')
-      trial = { ...shotPose(shot), c, t }
+      trial = { ...shotPose(shot), c, t, ...(fov ? { fov } : {}), ...(up ? { up } : {}) }
       if (layout()) print()
     },
-    /** Ink look, measurement only: print the desk-top mask (white) instead of the picture, at once. */
+    /** Ink look, measurement only: the wall with or without its leaf shadows, at once. */
+    leaves(on) {
+      screen?.leaves(on)
+      print()
+    },
+    /** Ink look, measurement only: print the desk-top mask (white), the glass wall's ('wall') or the bare field's ('field') instead of the picture, at once. */
     mask(on) {
       passes.setOnly(on)
       print()

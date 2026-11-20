@@ -65,7 +65,14 @@ function buildTeaTable(kit: Kit) {
   const carriage = new THREE.Group()
   carriage.visible = false
   scene.add(carriage)
-  return { slabId: slab.userData.id as number, carriage }
+  // amendment 01 §A2: what may not stand in a text zone (mm boxes: x, y, z spans)
+  const boxes = {
+    slab: { min: [-330, TOP_Y - 16, -230], max: [560, TOP_Y, 310] },
+    shelf: { min: [-780, 438, -190], max: [-310, 450, 170] },
+    foot: { min: [-360, FLOOR_Y, -330], max: [340, FLOOR_Y + 20, 90] },
+    contact: { min: [-382, FLOOR_Y, -352], max: [362, FLOOR_Y, 112] },
+  } satisfies Record<string, { min: [number, number, number]; max: [number, number, number] }>
+  return { slabId: slab.userData.id as number, carriage, boxes }
 }
 
 export function buildDesk(kit: Kit) {
@@ -116,5 +123,5 @@ export function buildDesk(kit: Kit) {
   const head = box(CARRIAGE.width, 46, GANTRY.z1 - GANTRY.z0 - 24, [0, 23, 0], INK, { parent: carriage })
   decal(60, 12, [0, 47, 0], SHEET, head.userData.id, carriage)
 
-  return { slabId: slab.userData.id as number, carriage }
+  return { slabId: slab.userData.id as number, carriage, boxes: null }
 }
