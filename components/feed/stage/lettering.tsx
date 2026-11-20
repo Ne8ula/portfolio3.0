@@ -5,10 +5,12 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { PROFILE } from '@/lib/portfolio/profile'
 import { PROJECTS, type Project } from '@/lib/projects/catalog'
 
-import type { Anchors } from '../contract'
-// no three.js in shots.ts: the lettering and the scene's wash read the same §3 rects
+// Plain shot data is the fallback until the scene publishes projected zones.
 import { shotPose } from '../scene/shots'
 import { isTrack, NUMERALS, SONG, TRACK_NAMES, type DiscMenuState, type MenuInput } from './disc-menu'
+import { Han, type GetAnchors } from './han'
+import { Masthead, NameBlock } from './headers'
+import { BACK_LABELS, LABELS, controlCounter, type HeadVariant, type WeatherEvent } from './labels'
 import './spike-stage.css'
 
 export type LetteringPalette = { bed: string; sheet: string; ink: string; top: string; jade: string; warm: string }
@@ -58,7 +60,7 @@ function TrackBody({ project, track, bar, onInput }: { project: Project; track: 
       if (!context) return
       context.font = `${css.fontWeight} ${css.fontSize} ${css.fontFamily}`
       const lineHeight = parseFloat(css.lineHeight)
-      const unit = Math.min(innerHeight / 1080, innerWidth / 1500)
+      const unit = innerHeight / 1080
       const label = Math.max(11, 14 * unit) * 1.5 + 6 * unit
       const gap = 10 * unit
       const width = node.clientWidth - 2
@@ -121,124 +123,154 @@ export type LetteringProps = {
   palette: LetteringPalette
   theme: LetteringTheme
   reducedMotion: boolean
-  anchors: () => Anchors | null
+  anchors: GetAnchors
   onInput: (input: MenuInput) => void
+  head: HeadVariant
+  weather: WeatherEvent
+  weatherAvailable: boolean
+  onWeather: () => void
 }
 
-export function Lettering({ state, palette, theme, reducedMotion, anchors, onInput }: LetteringProps) {
-  const project = PROJECTS[state.record ?? SONG]
-  const highlighted = PROJECTS[state.highlight]
-  const track = state.track ?? 0
+export function Lettering({ state, palette, theme, reducedMotion, anchors, onInput, head, weather, weatherAvailable, onWeather }: LetteringProps) {
+  const project = PROJECTS[state.record ?? SONG], highlighted = PROJECTS[state.highlight], track = state.track ?? 0
   const rect = shotPose(state.shot).rect
-  // the scene's clock leads (§4): out while the change flies, arriving once it has landed
-  const motion = reducedMotion ? 'rest' : ({ flight: 'out', settle: 'arrive', opening: 'opening', bar: 'bar', rest: 'rest' } as const)[state.phase]
-  const title = useRef<HTMLSpanElement>(null)
-  const root = useRef<HTMLDivElement>(null)
-  const priorTrack = useRef<{ track: number; content: HTMLElement; rect: typeof rect } | null>(null)
-  const outgoing = useRef<HTMLDivElement>(null)
+  const root = useRef<HTMLDivElement>(null), title = useRef<HTMLSpanElement>(null), textRect = useRef<HTMLElement>(null)
+  const outgoing = useRef<HTMLDivElement>(null), previous = useRef<{ shot: string; node: HTMLElement; css: string } | null>(null)
+  const cue = useRef<HTMLButtonElement>(null), tapped = useRef(false)
   const [leader, setLeader] = useState<{ x1: number; y1: number; x2: number; y2: number } | null>(null)
-  const tapped = useRef(false)
+  const [cueLeader, setCueLeader] = useState<{ x1: number; y1: number; x2: number; y2: number } | null>(null)
 
   useLayoutEffect(() => {
-    const previous = priorTrack.current
-    const host = outgoing.current
-    if (!host || !previous || !isTrack(state.shot) || previous.track === track || state.instant || reducedMotion) return
-    const [left, top, right, bottom] = previous.rect
-    host.style.cssText = `left:max(${left} * var(--nd-u), var(--nd-safe-inset));top:calc(${top} * var(--nd-u));right:max(${1776 - right} * var(--nd-u), var(--nd-safe-inset));height:calc(${bottom - top} * var(--nd-u))`
-    const copy = previous.content.cloneNode(true) as HTMLElement
-    copy.inert = true
-    host.replaceChildren(copy)
-    const timer = setTimeout(() => host.replaceChildren(), 60)
-    return () => { clearTimeout(timer); host.replaceChildren() }
-  }, [state.shot, state.instant, track, reducedMotion])
+    let live = true
+    const measure = () => {
+      if (!live || !root.current) return
+      const display = root.current.querySelector<HTMLElement>('.nd-display')
+      const ctx = document.createElement('canvas').getContext('2d')
+      if (display && ctx) {
+        const css = getComputedStyle(display)
+        ctx.font = `${css.fontWeight} 100px ${css.fontFamily}`
+        root.current.style.setProperty('--nd-cap-ratio', String(ctx.measureText('H').actualBoundingBoxAscent / 100 || .7))
+      }
+    }
+    measure(); void document.fonts.ready.then(measure)
+    return () => { live = false }
+  }, [head, state.shot])
+
+  useLayoutEffect(() => {
+    const old = previous.current, host = outgoing.current
+    if (host && old && old.shot !== state.shot && !state.instant && !reducedMotion) {
+      host.style.cssText = old.css
+      const copy = old.node.cloneNode(true) as HTMLElement
+      copy.inert = true
+      // The old han is not a third silk group during the two strike-out steps.
+      copy.querySelectorAll('.nd-han').forEach(node => node.remove())
+      host.replaceChildren(copy)
+      const timer = setTimeout(() => host.replaceChildren(), 84)
+      return () => { clearTimeout(timer); host.replaceChildren() }
+    }
+  }, [state.arrival, state.shot, state.instant, reducedMotion])
 
   useEffect(() => {
-    if (!isTrack(state.shot)) { priorTrack.current = null; return }
-    if (state.busy) return
-    const frame = requestAnimationFrame(() => {
-      const content = root.current?.querySelector<HTMLElement>('.nd-rect > .nd-content')
-      if (content) priorTrack.current = { track, content: content.cloneNode(true) as HTMLElement, rect }
-    })
-    return () => cancelAnimationFrame(frame)
-  }, [state, track, rect])
+    if (state.busy || !textRect.current) return
+    const content = textRect.current.querySelector<HTMLElement>('.nd-content')
+    if (content) previous.current = { shot: state.shot, node: content.cloneNode(true) as HTMLElement, css: textRect.current.style.cssText }
+  }, [state])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     let frame = 0
     const update = () => {
-      const tip = anchors()?.objects.stylus
-      const heading = title.current?.getBoundingClientRect()
-      const bounds = root.current?.getBoundingClientRect()
-      const next = tip && heading && bounds && isTrack(state.shot) && state.phase !== 'flight'
-        ? { x1: tip.x, y1: tip.y, x2: heading.right - bounds.left, y2: heading.bottom - bounds.top }
-        : null
-      setLeader((old) => JSON.stringify(old) === JSON.stringify(next) ? old : next)
+      const scene = anchors(), u = innerHeight / 1080
+      const block = root.current?.querySelector('.nd-block')?.getBoundingClientRect()
+      if (!block) return
+      const zone = scene?.zones?.text
+      if (textRect.current) {
+        const xScale = Math.min(1, block.width / (1776 * u))
+        textRect.current.style.cssText = zone
+          ? `left:${zone.left - block.left}px;top:${zone.top}px;width:${zone.right - zone.left}px;height:${zone.bottom - zone.top}px`
+          : `left:${rect[0] * u * xScale}px;top:${rect[1] * u}px;width:${(rect[2] - rect[0]) * u * xScale}px;height:${(rect[3] - rect[1]) * u}px`
+      }
+      const tip = scene?.objects.stylus, heading = title.current?.getBoundingClientRect()
+      const next = tip && heading && isTrack(state.shot) ? { x1: tip.x, y1: tip.y, x2: heading.right, y2: heading.bottom } : null
+      setLeader(old => JSON.stringify(old) === JSON.stringify(next) ? old : next)
+      const crate = scene?.objects.crateMin ?? scene?.objects.crate
+      if (cue.current && crate) {
+        cue.current.style.left = `${Math.max(48 * u, crate.x - block.left - 180 * u)}px`
+        cue.current.style.top = `${Math.max(120 * u, crate.y - 60 * u)}px`
+        const b = cue.current.getBoundingClientRect()
+        const line = { x1: b.right, y1: b.bottom - 2 * u, x2: crate.x, y2: crate.y }
+        setCueLeader(old => JSON.stringify(old) === JSON.stringify(line) ? old : line)
+      }
       if (!reducedMotion && state.busy) frame = requestAnimationFrame(update)
     }
-    update()
-    window.addEventListener('resize', update)
+    update(); window.addEventListener('resize', update)
     return () => { cancelAnimationFrame(frame); window.removeEventListener('resize', update) }
-  }, [anchors, reducedMotion, state.shot, state.busy, state.phase, state.bar, state.bars])
+  }, [anchors, reducedMotion, state.shot, state.busy, state.bar, state.bars, rect])
 
-  const backName = state.shot === 'ASK' ? (state.returnTo?.shot ?? 'DECK') : isTrack(state.shot) ? 'DECK' : state.shot === 'DECK' ? 'CRATE' : 'DESK'
+  const back = state.shot === 'ASK' ? state.returnTo?.shot ?? 'DECK' : isTrack(state.shot) ? 'DECK' : state.shot === 'DECK' ? 'CRATE' : 'MAIN'
   const inputKey = (key: string) => onInput({ type: 'key', key })
+  const goingBack = state.shot === 'MAIN' || state.from === 'ASK' || (state.shot === 'DECK' && isTrack(state.from)) || (state.shot === 'CRATE' && state.from === 'DECK')
+  const duration = state.duration
+  const numeralAt = goingBack ? 0 : state.shot === 'CRATE' || isTrack(state.shot) ? duration * .6 : duration
+  const titleAt = goingBack ? 0 : state.shot === 'DECK' ? duration * .7 : duration
   const styles = {
     '--nd-field': palette.bed, '--nd-text': theme === 'dark' ? palette.sheet : palette.ink,
     '--nd-wash': palette.top, '--nd-jade': palette.jade, '--nd-warm': palette.warm, '--nd-ink': palette.ink,
+    '--nd-numeral-at': `${numeralAt}ms`, '--nd-title-at': `${titleAt}ms`, '--nd-seal-at': `${duration}ms`,
+    '--nd-lines-at': `${titleAt}ms`,
   } as CSSProperties
-
-  return <div ref={root} className="nd-stage" style={styles} data-needle-drop data-shot={state.shot} data-busy={state.busy} data-arrival={state.arrival} data-motion={motion} data-theme={theme}>
-    {leader && <svg className="nd-leader" aria-hidden="true"><line {...leader} /></svg>}
+  const band = state.lit
+  return <div ref={root} className="nd-stage" style={styles} data-needle-drop data-head={head} data-shot={state.shot} data-busy={state.busy} data-arrival={state.arrival} data-motion={state.phase} data-instant={state.instant || reducedMotion} data-theme={theme}>
+    <svg className="nd-leader" aria-hidden="true">{leader && <line {...leader} />}{state.shot === 'MAIN' && cueLeader && <line {...cueLeader} />}</svg>
+    <Masthead state={state} head={head} onInput={onInput} />
+    {state.shot !== 'MAIN' && <>
+      <button className="nd-back nd-label" data-chrome onClick={() => inputKey('Escape')}>{BACK_LABELS[back]}</button>
+      <div className="nd-key-legend nd-label" data-chrome>{state.shot === 'CRATE' ? LABELS.crateKeys : state.shot === 'DECK' ? LABELS.deckKeys : state.shot === 'ASK' ? LABELS.askKeys : LABELS.trackKeys}</div>
+    </>}
+    <button className="nd-weather nd-label" data-chrome onClick={onWeather} aria-pressed={weatherAvailable && weather.held}>
+      <span>{LABELS.weather}</span><span>{weatherAvailable ? weather.state : 'CLEAR'}</span><span>{reducedMotion && weatherAvailable ? LABELS.steps : weather.held && weatherAvailable ? LABELS.releases : LABELS.holds}</span>
+    </button>
     <div className="nd-block">
-      <nav className="nd-chrome nd-label" aria-label="Needle Drop">
-        <button onClick={() => onInput({ type: 'scene', event: { type: 'pick', target: 'crate' } })}>RECORDS</button>
-        <a href={PROFILE.links.find((link) => link.kind === 'email')?.href}>CONTACT</a>
-        <button onClick={() => inputKey('f')} aria-label="Theme is not included in this spike">{theme === 'dark' ? 'LIGHT' : 'DARK'}</button>
-      </nav>
-      {state.shot !== 'MAIN' && <button className="nd-back nd-label" onClick={() => inputKey('Escape')}>BACK TO THE {backName} · ESC</button>}
-      <section className="nd-rect" data-text-rect style={{ left: `max(${rect[0]} * var(--nd-u), var(--nd-safe-inset))`, top: `calc(${rect[1]} * var(--nd-u))`, right: `max(${1776 - rect[2]} * var(--nd-u), var(--nd-safe-inset))`, height: `calc(${rect[3] - rect[1]} * var(--nd-u))` }}>
+      {state.shot === 'MAIN' && <div key={`main-${state.arrival}`} className="nd-main-arrival">
+        <NameBlock head={head} anchors={anchors} />
+        <button ref={cue} className="nd-label nd-cue" onClick={() => onInput({ type: 'scene', event: { type: 'pick', target: 'crate' } })}>{LABELS.cue}</button>
+      </div>}
+      {state.shot !== 'MAIN' && <section ref={textRect} className="nd-rect" data-text-rect>
         <div className="nd-content" key={state.arrival}>
-          {state.shot === 'MAIN' && <>
-            <div className="nd-name-lockup">
-              <h1 className="nd-display nd-name" data-profile="name">{PROFILE.name}</h1>
-              <span className="nd-han nd-name-han" lang="zh-Hans">熊浩辰</span>
-            </div>
-            <p className="nd-body nd-role" data-profile="targetRole">{PROFILE.targetRole}</p>
-            <button className="nd-label nd-cue" onClick={() => onInput({ type: 'scene', event: { type: 'pick', target: 'crate' } })}>PICK A RECORD</button>
-          </>}
           {state.shot === 'CRATE' && <>
-            <div className="nd-numeral nd-han" lang="zh-Hans">{NUMERALS[state.highlight]}</div>
-            <h1 className="nd-display nd-crate-title" data-fact={highlighted ? 'title' : undefined} data-record={highlighted?.slug}>{highlighted?.title ?? 'NOT YET PRESSED'}</h1>
-            <div className="nd-crate-index" aria-label="Records">{NUMERALS.map((numeral, index) => <button className="nd-label" key={numeral} aria-pressed={index === state.highlight}
+            <Han anchors={anchors} className="nd-numeral">{NUMERALS[state.highlight]}</Han>
+            <h1 className="nd-display nd-crate-title" data-fact={highlighted ? 'title' : undefined} data-record={highlighted?.slug}>{highlighted?.title ?? LABELS.blank}</h1>
+            <div className="nd-crate-index" aria-label={LABELS.records}>{NUMERALS.map((numeral, index) => PROJECTS[index] ? <button className="nd-label" key={numeral} aria-pressed={index === state.highlight}
               onFocus={() => onInput({ type: 'scene', event: { type: 'hover', target: 'sleeve', index } })}
               onPointerEnter={() => onInput({ type: 'scene', event: { type: 'hover', target: 'sleeve', index } })}
-              onClick={() => onInput({ type: 'scene', event: { type: 'pick', target: 'sleeve', index } })}><span className="nd-han" lang="zh-Hans">{numeral}</span><span>{index + 1}</span></button>)}</div>
+              onClick={() => onInput({ type: 'scene', event: { type: 'pick', target: 'sleeve', index } })}><Han anchors={anchors} silk={false}>{numeral}</Han></button>
+              : <span className="nd-label" key={numeral}><Han anchors={anchors} silk={false}>{numeral}</Han></span>)}</div>
           </>}
           {state.shot === 'DECK' && <>
-            <div className="nd-deck-title"><h1 className="nd-display" data-fact="title">{project.title}</h1><span className="nd-seal nd-han" lang="zh-Hans">渝</span></div>
-            <div className="nd-track-list" aria-label="Tracks">{TRACK_NAMES.map((name, index) => <button key={name} className="nd-track nd-label" aria-pressed={state.band === index} data-lit={state.band === index && state.lit === index}
+            <div className="nd-deck-title"><h1 className="nd-display" data-fact="title">{project.title}</h1><Han anchors={anchors} silk={false} className="nd-seal">渝</Han></div>
+            <div className="nd-meta nd-label"><span className="nd-bracket" data-fact="category">{project.category}</span><span className="nd-bracket" data-fact="status">{project.status}</span><span data-fact="date">{project.date}</span></div>
+            <div className="nd-readout" data-readout>{band !== null && <><div className="nd-track-pair" key={band}><Han anchors={anchors} className="nd-numeral">{NUMERALS[band]}</Han><span className="nd-display nd-track-title">{TRACK_NAMES[band]}</span></div><span className="nd-label" data-control-counter>{controlCounter(band, 5)}</span></>}</div>
+            <div className="nd-track-strip" aria-label="Tracks">{TRACK_NAMES.map((name, index) => <button key={name} className="nd-track" aria-label={name} aria-pressed={state.band === index} data-lit={state.lit === index}
               onPointerDown={() => { tapped.current = state.band === index }}
               onFocus={() => onInput({ type: 'focus-band', index })}
-              onClick={(event) => onInput({ type: event.detail === 0 || tapped.current ? 'drop-band' : 'focus-band', index })}>
-              <span className="nd-han" lang="zh-Hans">{NUMERALS[index]}</span><span>{name}</span>
+              onClick={event => onInput({ type: event.detail === 0 || tapped.current ? 'drop-band' : 'focus-band', index })}>
+              <Han anchors={anchors} silk={false}>{NUMERALS[index]}</Han>
             </button>)}</div>
             <Loop project={project} reducedMotion={reducedMotion} />
           </>}
           {isTrack(state.shot) && <>
-            <div className="nd-numeral nd-han" lang="zh-Hans">{NUMERALS[track]}</div>
-            <h1 className="nd-display nd-track-title">{TRACK_NAMES[track]}<span ref={title} className="nd-baseline" aria-hidden="true" /></h1>
+            <div className="nd-track-pair"><Han anchors={anchors} className="nd-numeral">{NUMERALS[track]}</Han><h1 className="nd-display nd-track-title">{TRACK_NAMES[track]}<span ref={title} className="nd-baseline" aria-hidden="true" /></h1></div>
             <Loop project={project} reducedMotion={reducedMotion} />
             <TrackBody project={project} track={track} bar={state.bar} onInput={onInput} />
-            <div className="nd-bar-controls nd-label"><button onClick={() => inputKey('ArrowUp')} aria-label="Previous bar">↑</button><span data-bar-counter>{state.bar + 1}/{state.bars}</span><button onClick={() => inputKey('ArrowDown')} aria-label="Next bar">↓</button></div>
+            <div className="nd-bar-controls nd-label"><button onClick={() => inputKey('ArrowUp')} aria-label="Previous bar">{LABELS.previous}</button><span data-bar-counter data-control-counter>{controlCounter(state.bar, state.bars)}</span><button onClick={() => inputKey('ArrowDown')} aria-label="Next bar">{LABELS.next}</button></div>
           </>}
           {state.shot === 'ASK' && <>
-            <div className="nd-numeral nd-han" lang="zh-Hans">问</div>
-            <h1 className="nd-display">ASK</h1>
-            <div className="nd-label nd-pressed">PRESSED · WORD FOR WORD</div>
-            <div className="nd-answer-label"><span className="nd-han" lang="zh-Hans">答</span><span className="nd-label">ANSWER</span></div>
+            <div className="nd-track-pair"><Han anchors={anchors} className="nd-numeral">问</Han><h1 className="nd-display nd-track-title">{LABELS.ask}</h1></div>
+            <div className="nd-label nd-pressed">{LABELS.pressed}</div>
+            <div className="nd-answer-label"><Han anchors={anchors} silk={false}>答</Han><span className="nd-label">{LABELS.answer}</span></div>
             <p className="nd-body nd-answer" data-fact="tagline">{project.tagline}</p>
           </>}
         </div>
-      </section>
+      </section>}
       <div ref={outgoing} className="nd-outgoing" aria-hidden="true" />
     </div>
   </div>

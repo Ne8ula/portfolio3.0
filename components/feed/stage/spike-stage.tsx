@@ -5,6 +5,14 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import type { FeedScene } from '../contract'
 import { bindDiscMenu, openingMenu, type DiscMenuState, type MenuInput } from './disc-menu'
 import { Lettering, type LetteringPalette, type LetteringTheme } from './lettering'
+import { spikeFonts } from './fonts'
+import { headFrom, weatherFrom, WEATHER_STATES, type HeadVariant, type WeatherChoice, type WeatherEvent } from './labels'
+import type { SpikeAnchors } from './han'
+
+type WeatherScene = FeedScene & {
+  setHead?: (variant: HeadVariant) => void
+  setWeather?: (state: WeatherChoice, options?: { instant?: boolean }) => void
+}
 
 export type SpikeStageProps = {
   scene: FeedScene | null
@@ -22,7 +30,40 @@ export function SpikeStage({ scene, palette, theme, reducedMotion }: SpikeStageP
   const host = useRef<HTMLDivElement>(null)
   const shakeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const onInput = useCallback((input: MenuInput) => binder.current?.dispatch(input), [])
-  const anchors = useCallback(() => scene?.anchors() ?? null, [scene])
+  const anchors = useCallback(() => (scene?.anchors() as SpikeAnchors | undefined) ?? null, [scene])
+  const [head, setHead] = useState<HeadVariant>('a')
+  const [weather, setWeather] = useState<WeatherEvent>({ type: 'weather', state: 'CLEAR', held: false })
+  const weatherRef = useRef(weather)
+  const weatherInput = useCallback(() => {
+    const live = scene as WeatherScene | null
+    if (!live?.setWeather) return
+    onInput({ type: 'press' })
+    const current = weatherRef.current
+    const choice = reduced ? (current.state === 'CLEAR' ? 'fog' : current.state === 'FOG' ? 'rain' : 'clear')
+      : current.held ? 'auto' : current.state.includes('RAIN') ? 'rain' : current.state === 'FOG' ? 'fog' : 'clear'
+    live.setWeather(choice, { instant: reduced })
+  }, [scene, reduced, onInput])
+
+  useLayoutEffect(() => {
+    const query = new URLSearchParams(location.search), variant = headFrom(query.get('head'))
+    setHead(variant)
+    const live = scene as WeatherScene | null
+    const receive = (event: Event) => {
+      const value = (event as CustomEvent<WeatherEvent>).detail
+      if (value.type !== 'weather' || !WEATHER_STATES.includes(value.state.toUpperCase() as typeof WEATHER_STATES[number])) return
+      const next = { ...value, state: value.state.toUpperCase() }
+      weatherRef.current = next; setWeather(next)
+    }
+    const keyboard = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() !== 'w' || event.altKey || event.ctrlKey || event.metaKey || (event.target instanceof HTMLElement && (event.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName)))) return
+      event.preventDefault(); weatherInput()
+    }
+    window.addEventListener('needle-drop:scene', receive)
+    window.addEventListener('keydown', keyboard)
+    live?.setHead?.(variant)
+    live?.setWeather?.(weatherFrom(query.get('weather')), { instant: reduced })
+    return () => { window.removeEventListener('needle-drop:scene', receive); window.removeEventListener('keydown', keyboard) }
+  }, [scene, reduced, weatherInput])
 
   useLayoutEffect(() => {
     const preference = window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -54,7 +95,7 @@ export function SpikeStage({ scene, palette, theme, reducedMotion }: SpikeStageP
     }
   }, [scene, reducedMotion, reduced])
 
-  return <div ref={host} data-spike-stage data-track={state.track ?? ''} data-band={state.band ?? ''} data-bar={state.bar} data-bars={state.bars} style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
-    <Lettering state={state} palette={palette} theme={theme} reducedMotion={reduced} anchors={anchors} onInput={onInput} />
+  return <div ref={host} className={spikeFonts} data-spike-stage data-track={state.track ?? ''} data-band={state.band ?? ''} data-bar={state.bar} data-bars={state.bars} style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
+    <Lettering state={state} palette={palette} theme={theme} reducedMotion={reduced} anchors={anchors} onInput={onInput} head={head} weather={weather} onWeather={weatherInput} weatherAvailable={!!(scene as WeatherScene | null)?.setWeather} />
   </div>
 }

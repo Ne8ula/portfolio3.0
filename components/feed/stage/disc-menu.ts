@@ -4,8 +4,8 @@ import type { FeedScene, FeedState, SceneEvent, ShotName } from '../contract'
 // no three.js in shots.ts: the §3 rects and the §4 times have one source, shared with the scene
 import { cutFor } from '../scene/shots'
 
-export const TRACK_NAMES = ['WHAT IT IS', 'THE PROBLEM', 'THE WORK', 'OUTCOMES', 'MADE WITH'] as const
-export const NUMERALS = ['壹', '贰', '叁', '肆', '伍', '陆', '柒', '捌', '玖'] as const
+import type { WeatherEvent } from './labels'
+export { TRACK_NAMES, NUMERALS } from './labels'
 export const SONG = PROJECTS.findIndex((project) => project.slug === 'songofmaka')
 export const SHOTS: readonly ShotName[] = ['MAIN', 'CRATE', 'DECK', 'T1', 'T2', 'T3', 'T4', 'T5', 'ASK']
 
@@ -18,11 +18,7 @@ export type MenuPosition = {
   bars: number
   highlight: number
 }
-/**
- * Where a change stands (direction-02.md §4). The scene's clock leads: `flight` lasts until the scene reports
- * `busy: false` (the lettering is out), then the lettering arrives during `settle`. `opening` is Arrive, which the
- * lettering plays through; `bar` is a change of bar (only the body's lines arrive). `busy` is every phase but `rest`.
- */
+/** A3: display arrives inside flight; body lines may finish after busy ends. */
 export type MenuPhase = 'flight' | 'settle' | 'opening' | 'bar' | 'rest'
 export type DiscMenuState = MenuPosition & {
   returnTo: MenuPosition | null
@@ -33,6 +29,7 @@ export type DiscMenuState = MenuPosition & {
   instant: boolean
   arrival: number
   duration: number
+  from: ShotName
 }
 export type MenuInput =
   | { type: 'key'; key: string }
@@ -71,7 +68,7 @@ export function openingMenu(query = new URLSearchParams(), reduced = false): Dis
     bar: track === null ? 0 : bar, bars: track === null ? 1 : bar + 1, highlight: SONG,
     returnTo: null, busy: !reduced, instant: reduced, arrival: 0,
     phase: reduced ? 'rest' : shot === 'MAIN' ? 'opening' : 'flight',
-    duration: shot === 'MAIN' ? 2000 : 160,
+    duration: shot === 'MAIN' ? 2000 : cutFor('MAIN', shot).ms, from: 'MAIN',
   }
 }
 const atRest = (state: DiscMenuState): DiscMenuState => ({ ...state, busy: false, instant: true, phase: 'rest', lit: state.band })
@@ -93,22 +90,20 @@ export function transitionMenu(current: DiscMenuState, input: MenuInput, reduced
   const effects: MenuEffect[] = []
   const pressed = input.type === 'key' || input.type === 'press' || input.type === 'drop-band' || (input.type === 'scene' && input.event.type === 'pick')
   const skipped = pressed && current.busy
-  // A press while a change of shot is in flight lands it, and the press's own change is a cut too (§4 Skip).
-  // A press while only the lettering is arriving (settle, bar, the opening) lands that; its own change then plays.
-  const instant = reduced || (pressed && current.phase === 'flight')
+  // A3 Skip: land the old change; the new input's change plays in full.
+  const instant = reduced
   if (skipped) {
     state = atRest(state)
     effects.push({ type: 'setShot', shot: state.shot, instant: true })
   }
   const go = (position: Partial<MenuPosition>) => {
     const duration = cutFor(state.shot, position.shot ?? state.shot).ms
-    state = { ...state, ...position, arrival: state.arrival + 1, duration, busy: !instant, instant, phase: instant ? 'rest' : 'flight' }
+    state = { ...state, ...position, from: state.shot, arrival: state.arrival + 1, duration, busy: !instant, instant, phase: instant ? 'rest' : 'flight' }
     state.lit = state.band
     effects.push(...sceneEffects(state))
   }
   const land = () => {
-    if (state.phase === 'flight') state = { ...state, phase: 'settle', lit: state.band }
-    else if (state.phase === 'opening') state = atRest(state)
+    if (state.phase === 'flight' || state.phase === 'opening') state = { ...state, busy: false, phase: 'rest', lit: state.band }
     else if (state.lit !== state.band) state = { ...state, lit: state.band }
   }
   const shake = (index?: number) => effects.push({ type: 'shake', index })
@@ -205,8 +200,6 @@ export function transitionMenu(current: DiscMenuState, input: MenuInput, reduced
       }
     }
   }
-  // a skip's own effect is at rest in the same frame (§4 Skip): whatever it set moving in the scene lands too
-  if (skipped && current.phase === 'flight' && effects.length > 1 && effects.at(-1)?.type !== 'setShot') effects.push({ type: 'setShot', shot: state.shot, instant: true })
   return { state, effects }
 }
 
@@ -228,7 +221,7 @@ export function applyMenuEffects(scene: FeedScene | null, effects: MenuEffect[],
 }
 
 /** The harness forwards its existing createFeedScene.onEvent here; no second scene subscription. */
-export function forwardSpikeSceneEvent(event: SceneEvent) {
+export function forwardSpikeSceneEvent(event: SceneEvent | WeatherEvent) {
   window.dispatchEvent(new CustomEvent('needle-drop:scene', { detail: event }))
 }
 
@@ -241,9 +234,7 @@ export function bindDiscMenu({ scene, initial, reducedMotion, change, shake }: {
 }) {
   let state = initial
   let timer: ReturnType<typeof setTimeout> | undefined
-  let pointerSkipped = false
   let pendingBack = false
-  let pointerTimer: ReturnType<typeof setTimeout> | undefined
   const key = 'needleDrop'
   const level = (s: DiscMenuState): number => s.shot === 'ASK' ? level({ ...s, ...(s.returnTo ?? { shot: 'DECK' }) }) + 1 : s.shot === 'MAIN' ? 0 : s.shot === 'CRATE' ? 1 : s.shot === 'DECK' ? 2 : 3
   const save = (push = false) => window.history[push ? 'pushState' : 'replaceState']({ ...window.history.state, [key]: state }, '', window.location.href)
@@ -259,7 +250,7 @@ export function bindDiscMenu({ scene, initial, reducedMotion, change, shake }: {
   }
   const dispatch = (input: MenuInput, history = true) => {
     const before = state
-    const result = transitionMenu(state, input, reducedMotion || pointerSkipped)
+    const result = transitionMenu(state, input, reducedMotion)
     state = result.state
     applyMenuEffects(scene, result.effects, shake)
     if (state === before) return
@@ -273,6 +264,7 @@ export function bindDiscMenu({ scene, initial, reducedMotion, change, shake }: {
     schedule()
   }
   const keyboard = (event: KeyboardEvent) => {
+    if (event.key.toLowerCase() === 'w') return // Weather owns this key; no scene means no visible effect.
     if (event.altKey || event.ctrlKey || event.metaKey || (event.target instanceof HTMLElement && (event.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName)))) return
     if ((event.key === 'Enter' || event.key === ' ') && event.target instanceof HTMLElement && event.target.closest('a, button') && !event.target.closest('.nd-track')) {
       press()
@@ -282,15 +274,10 @@ export function bindDiscMenu({ scene, initial, reducedMotion, change, shake }: {
     if (handled) event.preventDefault()
     dispatch({ type: 'key', key: event.key })
   }
-  const press = () => {
-    pointerSkipped = state.phase === 'flight'
-    dispatch({ type: 'press' })
-    clearTimeout(pointerTimer)
-    // Keep skip through the focus/click sequence of a touch or mouse press.
-    pointerTimer = setTimeout(() => { pointerSkipped = false }, 500)
-  }
+  const press = () => dispatch({ type: 'press' })
   const sceneEvent = (event: Event) => {
-    const detail = (event as CustomEvent<SceneEvent>).detail
+    const detail = (event as CustomEvent<SceneEvent | WeatherEvent>).detail
+    if (detail.type === 'weather') return
     dispatch({ type: 'scene', event: detail }, detail.type !== 'busy' && detail.type !== 'ready')
   }
   const pop = (event: PopStateEvent) => {
@@ -331,7 +318,6 @@ export function bindDiscMenu({ scene, initial, reducedMotion, change, shake }: {
     dispatch,
     dispose() {
       clearTimeout(timer)
-      clearTimeout(pointerTimer)
       window.removeEventListener('keydown', keyboard)
       window.removeEventListener('pointerdown', press, true)
       window.removeEventListener('needle-drop:scene', sceneEvent)

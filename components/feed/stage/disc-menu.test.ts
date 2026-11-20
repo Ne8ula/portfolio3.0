@@ -48,12 +48,14 @@ assert.equal(state.shot, 'T3')
 state = { ...state, busy: true, instant: false, phase: 'flight' }
 const skipped = key(state, 'ArrowRight', false)
 assert.equal(skipped.state.shot, 'T4')
-assert.equal(skipped.state.busy, false)
+assert.equal(skipped.state.busy, true)
+assert.equal(skipped.state.instant, false)
+assert.equal(skipped.state.from, 'T3')
 assert.deepEqual(skipped.effects[0], { type: 'setShot', shot: 'T3', instant: true })
 assert.equal(key(state, 'a', false).state.busy, false)
-// the scene's clock leads: its `busy: false` lands the flight, the lettering then settles and rests
+// A3: the display lands inside the change; body arrival does not extend busy.
 const landed = transitionMenu(state, { type: 'scene', event: { type: 'busy', busy: false } }, false).state
-assert.equal(landed.phase, 'settle')
+assert.equal(landed.phase, 'rest')
 assert.equal(transitionMenu(landed, { type: 'rest' }, false).state.busy, false)
 // a press while only the lettering settles lands it, and the press's own change still plays
 const next = key(landed, 'ArrowRight', false)
@@ -76,4 +78,24 @@ assert.equal(opening.state.phase, 'flight')
 assert.equal(openingMenu(new URLSearchParams('shot=bad&band=90&bar=-4'), true).shot, 'MAIN')
 assert.equal(openingMenu(new URLSearchParams('shot=T3&track=4&bar=2'), true).shot, 'T5')
 assert.doesNotThrow(() => applyMenuEffects(null, skipped.effects, () => {}))
-console.log('disc-menu: 46 assertions passed')
+import { splitSilk } from './silk'
+import { headFrom, weatherFrom } from './labels'
+
+assert.equal(headFrom('b'), 'b')
+assert.equal(headFrom('invalid'), 'a')
+assert.equal(weatherFrom('rain'), 'rain')
+assert.equal(weatherFrom('RAIN'), 'auto')
+const fallback = splitSilk(300, 150)
+assert.equal(fallback.sharp, .62)
+assert.equal(fallback.line[0].y, 93)
+const crossing = splitSilk(300, 150, [[{ x: 180, y: -10 }, { x: 180, y: 170 }]])
+assert.equal(crossing.source, 'edge')
+assert.equal(crossing.sharp, .6)
+assert.equal(splitSilk(300, 150, [[{ x: 150, y: -10 }, { x: 150, y: 170 }]]).source, '62%')
+assert.equal(splitSilk(300, 150, [[{ x: -10, y: -10 }, { x: -10, y: 170 }]]).source, '62%')
+// Pointer motion never lands a change, and press + click preserves the new flight.
+assert.equal(transitionMenu(state, { type: 'scene', event: { type: 'hover', target: 'band', index: 2 } }, false).state.busy, true)
+const pressed = transitionMenu(state, { type: 'press' }, false).state
+assert.equal(pressed.busy, false)
+assert.equal(key(pressed, 'ArrowRight', false).state.busy, true)
+console.log('disc-menu: menu, A3 skip, query validation and silk geometry assertions passed')
