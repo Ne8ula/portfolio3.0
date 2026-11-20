@@ -104,25 +104,40 @@ whole history. Update this file at every round boundary and commit it.
    red-orange; only the confirmed Chinese set ships; Adobe Fonts count as
    well as open-licence faces (an Adobe face needs his kit ID); both the
    name block and the top navigation line are boring, the navigation most.
-   Running now, in parallel:
-   - `portfolio-design` corrects A3, A4, A5, A9 in place for those
-     answers (rain colour, a real top line per header variant, faces that
-     differ from today's Archivo, IBM Plex Mono and Noto Serif SC 900,
-     bolder transition effects with a measurable floor).
-   - `portfolio-engineer` builds round 3a: A1 (glass wall) and A2
-     (re-posed shots, wash and iris deleted, plain camera travel), the
-     contract's new optional members, `info()` additions. It owns
-     `contract.ts` for this round. Evidence goes to
-     `captures/d02-motion-r3a/`.
-   Then: commit each; launch `portfolio-engineer-astra` on the stage
-   (A4: fonts, three headers on `?head=a|b|c`, fusion, silk, new interface
-   elements) once the corrected A4 is in; launch round 3b on the scene (A3
-   devices and particles, A5 weather and awning, variant c's name on the
-   wall) once 3a is in; orchestrator runs the build once; capture; fresh
-   reviewer spot check; show the owner. Cost told to the owner: design
-   150 to 200k plus about 50k for the correction; build 600 to 800k.
-   The spec's eight questions for the owner (A9) are to be relayed with
-   the spike, since most are answered by trying it.
+   Design correction DONE (c0a432b, Fable 5.2 confirmed): rain has its own
+   pale jade token; a top line per header variant; faces per variant
+   (a Bricolage Grotesque + Noto Serif SC thin, b Instrument Serif + ZCOOL
+   XiaoWei, c Archivo wide + Ma Shan Zheng; all in Next's Google list);
+   transition marks 6u or more, 256 live, a Reach floor per change.
+   Scene 3a DONE (ee2d71a, Fable 5.2 confirmed, about 400k tokens; lint,
+   tsc, build, 179 tests pass): wall, ribbed panel, leaf layers, spine,
+   rail at rest; MAIN, CRATE, DECK, ASK, T1, T3 re-posed; wash and iris
+   deleted, plain camera travel; `anchors().silk` and `.zones`; evidence
+   `captures/d02-motion-r3a/`. Fails kept (A8 tests 1, 2, 5, 6): MAIN
+   holds Z2 (floor, from y 940) but Z1 has the crate and sleeve tops in
+   it from y 356; the base line is outside y 540 to 680; the sleeve
+   covers are brighter than the platter; T1 shows the record as a sliver;
+   the lantern is hidden in overhead shots and pops during travel; the
+   counterweight rises above y 100 on a band; leaf blur over 22u outside
+   MAIN. Orchestrator's view of the frames: the wall is far better than
+   the blade but reads as a flat green wall with a spotlight and a few
+   faint leaves, short of the owner's reference 2.
+   Running now:
+   - `portfolio-engineer-astra` on the stage (A4 whole: `fonts.ts`,
+     `headers.tsx`, `han.tsx`, `silk.ts`, `labels.ts`, the weather tag
+     and `W`); evidence to `captures/d02-lettering-r3/`. Uncommitted
+     stage files in the tree are its work in flight.
+   - `portfolio-engineer` on scene 3b: every A3 device and the marks
+     system, `?fx=0`, and four fixes (arm clear of y 100 on every band;
+     the wall moved toward reference 2 at the orchestrator's instruction,
+     which may exceed A1's cluster count; the lantern pop; blur ceiling
+     in every shot). Evidence to `captures/d02-motion-r3b/`. Neither
+     engineer runs `next build`; the orchestrator builds once.
+   Then: scene 3c (A5 weather, fog, rain, awning, `setWeather`; variant
+   c's name on the wall, `setHead`); build; capture; fresh reviewer spot
+   check against the owner's references; show the owner with A9's
+   questions. Cost told to the owner: design about 300k spent; build now
+   estimated 1.4 to 1.5M in total (first quoted 600 to 800k).
    Spec points for `portfolio-design` to rule on when the full direction
    is written (step 3): the 1776u block does not fit 4:3 (text edges are
    clamped to the viewport for now); §6 says all text is inside the shot's
