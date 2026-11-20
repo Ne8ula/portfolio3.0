@@ -16,15 +16,18 @@ import { buildCrate, REST, SLEEVE, face } from './crate'
 import type { SleevePose } from './crate'
 import { BANDS, armYaw, buildDeck, PLATTER, RECORD } from './deck'
 import { buildDesk, CARRIAGE, FLOOR_Y, TOP_Y } from './desk'
+import { createDevices } from './devices'
 import { INK_DARK, INK_LIGHT, RIM, lumOf, rgb } from './inks'
 import { createKit } from './kit'
 import { buildLamp } from './lamp'
 import { buildLantern } from './lantern'
+import { STEP_MS, createMarks } from './marks'
+import type { Fx, P2 } from './marks'
 import { createTimeline, easeOut } from './motion'
 import type { Clip } from './motion'
 import { createPasses } from './passes'
 import { pickSleeve } from './pick'
-import { WALL, buildScreen } from './screen'
+import { BAR, BLUR, CORE, PANEL, WALL, buildScreen } from './screen'
 import { SS } from './shaders'
 import { BLOCK, ZONES, cutFor, isShot, shotPose } from './shots'
 import type { Shot, ShotName, Zone } from './shots'
@@ -39,6 +42,8 @@ export type FeedSceneWithInfo = FeedScene & {
   mask?(on: boolean | 'wall' | 'field'): void
   tryPose?(c: V3, t: V3, fov?: number, up?: V3): void
   leaves?(on: boolean): void
+  /** Ink look, the harness's `?fx=0` and the Reach measure: draw the marks of the devices (true) or not, at once. */
+  fx?(on: boolean): void
 }
 
 /** Direction 02 §2, ink look only: where the deck and the crate stand on the tea table, mm from where the print look builds them. */
@@ -47,9 +52,14 @@ const PLACE = { deck: [30, 120] as const, crate: [55, -120, 110] as const }
 const LENS = { near: 30, far: 30000 }
 /**
  * Amendment 01 §A2: a lens looking down more steeply than this (the sine of its pitch) stands above the lantern,
- * which hangs over the deck and would cover the plinth it has to show whole: the lantern is left out (DECK, ASK, 叁).
+ * which hangs over the deck and would cover the plinth it has to show whole. Round 3b, fix 3: the lantern's rod swings
+ * a quarter turn clear of the deck for such a shot (DECK, ASK, 叁), in four steps at the start of the travel.
  */
 const STEEP = 0.9
+/** §A3 sleeve riffle: a sleeve tips this far forward, rad (33 mm at its top: short of the sleeve before it). */
+const TIP = (6 * Math.PI) / 180
+/** §A3 Arrive: the wall comes on in three flat steps, at these times; the bar of light crosses from 0.6 s in ten steps of 80 ms. */
+const LIGHT_UP = { steps: [150, 300, 450], bar: 600, barStep: 80 }
 /** Direction 02 §5: the pointer keeps its band until it is this far past the band's edge, mm. */
 const BAND_HYSTERESIS = 2
 /** Direction 02 §4 arm cursor: three steps in 0.12 s. §5 bars: a band's 14 mm between its grooves. */
@@ -94,6 +104,7 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFShadowMap
   renderer.shadowMap.autoUpdate = false
+  renderer.info.autoReset = false // reset once per printed frame (`print`), so `info().calls` counts every pass
 
   const gl = renderer.getContext()
   const ext = gl.getExtension('WEBGL_debug_renderer_info')
@@ -182,6 +193,12 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
   let pose: { pos: V3; d: number; f: number } | null = null
   let steamStep = -1
   let driftStep = -1
+  /** §A3 Arrive: the platter has not started yet */
+  let still = false
+  /** full frames printed, for `info()`'s read-backs */
+  let prints = 0
+  /** the device last played, for `info().fx` */
+  let device = { kind: 'none', back: false }
   let fold = { y: 0, left: 0, right: 0 }
   let frame = 0
   let last = 0
@@ -214,7 +231,7 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
   /** §5 bars: the bar the stylus stands on, of how many */
   let bar: [number, number] = [0, 1]
   /** `info().frameMs`: the last frames' cost (this tick's script and GL calls) and the time since the frame before, ms */
-  const frames = { cost: [] as number[], gap: [] as number[] }
+  const frames = { cost: [] as number[], gap: [] as number[], change: { cost: [] as number[], gap: [] as number[] } }
   const poseNow = () => trial ?? whip ?? shotPose(shot)
   let platterRect: { x: number; y: number; w: number; h: number } | null = null
 
@@ -274,6 +291,51 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
   })
   /** The stylus tip, in the world, where the arm stands now. */
   const stylusAt = () => deck.arm.localToWorld(new THREE.Vector3(...deck.stylus))
+  // amendment 01 §A3: the transition devices' marks (ink look only): two draw calls in the aux pass
+  const marks = look ? createMarks(kit.scene) : null
+  const centreOf = (b: { min: V3; max: V3 }): V3 => [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2]
+  const devices =
+    look && lantern && tea
+      ? createDevices({
+          pal: look.pal,
+          crate,
+          P: () => [deck.platter.position.x, PLATTER.top + RECORD.h, deck.platter.position.z],
+          tip: () => stylusAt().toArray(),
+          pivot: () => deck.arm.position.toArray(),
+          disc: () => vinyl.disc,
+          shade: () => centreOf(lantern.glow),
+          steam: tea.sources,
+        })
+      : null
+  /** the frame's edges and a point of the world, in block points: what the marks are drawn in */
+  const frameU = () => ({ x0: BLOCK.w / 2 - size.w / size.u / 2, x1: BLOCK.w / 2 + size.w / size.u / 2, h: size.h / size.u })
+  const projU = (p: V3): P2 => {
+    const c = toCss(p[0], p[1], p[2])
+    return [(c.x - size.w / 2) / size.u + BLOCK.w / 2, c.y / size.u]
+  }
+  /** a change begins: the marks of the one before leave the frame, and `info().frameMs.change` starts again */
+  const begin = (kind: string, back = false) => {
+    marks?.clear()
+    device = { kind, back }
+    frames.change = { cost: [], gap: [] }
+  }
+  /** a shot's lens looks down steeply enough to stand over the lantern */
+  const over = (name: ShotName) => {
+    const p = shotPose(name)
+    return (p.c[1] - p.t[1]) / Math.hypot(p.t[0] - p.c[0], p.t[1] - p.c[1], p.t[2] - p.c[2]) >= STEEP
+  }
+  /** The wall's light (screen.ts `light`): how far it has come on (3: as it stands), and whether its core is at mid (ASK). */
+  const lightWall = (level: number, ask = false) => {
+    screen?.light(level, ask)
+    passes.setWall(level >= 3)
+  }
+  /** What a shot asks of the desk at rest, at once: the lantern swung clear of an overhead lens, the wall's core at mid in ASK. */
+  const applyShot = () => {
+    lantern?.swing(over(shot) ? 1 : 0)
+    lightWall(3, shot === 'ASK')
+    screen?.bar(0, 0)
+    still = false
+  }
   /** The arm's yaw now due: parked, over the band's middle, or (§5 bars) 14/n mm further in per bar of n. */
   const yawDue = () => (band === null ? 0 : armYaw(BANDS[band] + (bar[1] > 1 ? ARM.band / 2 - ((bar[0] + 0.5) * ARM.band) / bar[1] : 0)))
   /** Ink look: the arm over the band (or parked) and that band lit, at once. In a track the stylus rests on the record. */
@@ -291,7 +353,11 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     busy = on
     options.onEvent({ type: 'busy', busy })
   }
-  /** §4 arm cursor: the arm goes where it is due in three steps; on the third the band lights (`relight`: it went out on the first). */
+  /**
+   * §4, amendment 01 §A3 arm cursor: the arm goes where it is due in three steps of 40 ms; the band lights when the
+   * change ends (`relight`: it went out on the first step). The band sweep is the device: a mark that lights the band
+   * from the stylus point round the ring on the same three steps (60, 180, 360 degrees), then narrows into the lit band.
+   */
   const stepArm = (relight: boolean) => {
     if (reduced || !ready || landing) {
       applyBand()
@@ -300,12 +366,17 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     const [from, to, lit] = [deck.arm.rotation.y, yawDue(), band]
     if (relight) deck.setBand(null)
     const run = (k: number) => {
-      const step = k >= 1 ? 1 : k >= 0.5 ? 2 / 3 : 1 / 3
-      deck.arm.rotation.y = from + (to - from) * step
+      deck.arm.rotation.y = from + ((to - from) * (k >= 1 ? 3 : Math.floor(k * 3) + 1)) / 3
       deck.arm.updateMatrixWorld(true)
-      if (step === 1) deck.setBand(lit)
+      if (k >= 1) deck.setBand(lit)
     }
-    timeline.add(performance.now(), [{ at: 0, dur: ARM.ms, key: 'arm', group: 'cut', cast: true, run }])
+    const t0 = performance.now()
+    timeline.add(t0, [{ at: 0, dur: ARM.ms, key: 'arm', group: 'cut', cast: true, run }])
+    if (relight) begin(lit === null ? 'park' : 'sweep')
+    if (relight && lit !== null && devices) {
+      const at = deck.arm.position
+      marks?.add(devices.sweep(t0, BANDS[lit], [at.x + Math.sin(to) * deck.stylus[2], at.y + deck.stylus[1], at.z + Math.cos(to) * deck.stylus[2]]))
+    }
     syncBusy()
     schedule()
   }
@@ -351,7 +422,6 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld(true)
     kit.uD0.value = cut ? 0 : pose.d - 1000
-    if (cut && lantern) lantern.show((cut.c[1] - cut.t[1]) / pose.d < STEEP)
 
     strip.uniforms.uP.set(width / SHEET_W, SHEET_W / 2, u, dpr)
     strip.uniforms.uE.set(
@@ -397,6 +467,7 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     if (look && lantern && screen) {
       // the ray through a pixel, for the floor wash (device px from the bottom-left); the glazes read the glow mask
       const k = u * dpr
+      screen.setScale(k * SS)
       const [cx, cy] = [canvas.width / 2, canvas.height - (FRAME_U / 2) * k]
       const e = camera.matrixWorld.elements
       const [right, up, fwd]: V3[] = [[e[0], e[1], e[2]], [e[4], e[5], e[6]], [-e[8], -e[9], -e[10]]]
@@ -414,7 +485,9 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
   }
 
   const print = () => {
+    renderer.info.reset() // `info().calls` is the whole frame's draw calls, not the last pass's
     passes.render(canvas.width, canvas.height, size.dpr, bake)
+    prints++
     dirty = bake = false
     if (ready) return
     ready = true
@@ -440,6 +513,9 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
         point()
       }
     }
+    // §A3: the marks step 24 times a second, after the lens has moved
+    const marked = !!marks?.live
+    if (marks?.step(now, frameU(), projU)) dirty = true
     // ink look: steam at six steps a second, the leaf shadow at four; both are flat shapes and cast nothing
     if (tea && !reduced && Math.floor(now / (1000 / 6)) !== steamStep) {
       steamStep = Math.floor(now / (1000 / 6))
@@ -451,12 +527,20 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
       screen.drift(driftStep % 24)
       dirty = true
     }
-    spun += dt
-    const turned = (dirty || spun >= SPIN_MS) && vinyl.spin(spun)
+    spun = still ? 0 : spun + dt
+    const turned = !still && (dirty || spun >= SPIN_MS) && vinyl.spin(spun)
     if (turned) spun = 0
     if (dirty) print()
-    else if (turned && platterRect) passes.render(canvas.width, canvas.height, size.dpr, false, platterRect)
+    else if (turned && platterRect) {
+      renderer.info.reset()
+      passes.render(canvas.width, canvas.height, size.dpr, false, platterRect)
+    }
     frames.cost.push(performance.now() - began)
+    // the frames of the change in flight and of its marks, apart: `info().frameMs.change`
+    if (busy || marked) {
+      frames.change.cost.push(frames.cost[frames.cost.length - 1])
+      if (frames.gap.length) frames.change.gap.push(frames.gap[frames.gap.length - 1])
+    }
     for (const list of [frames.cost, frames.gap]) if (list.length > FRAMES) list.splice(0, list.length - FRAMES)
     if (timeline.active() || (!reduced && visible)) schedule()
     else last = 0
@@ -672,6 +756,59 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     return { share: inside / lum.length, median }
   }
 
+  /**
+   * `info().wall` and the zones are read back from the frame. Round 3b: never while a change or its marks are in
+   * flight (the last reading stands), and once per printed frame, so `info()` can be asked every frame of a change.
+   */
+  type Measured = { at: number; wall: ReturnType<typeof passes.measureWall>; zones: Record<'text' | 'z1' | 'z2', { share: number; median: number }> }
+  let measured: Measured | null = null
+  const measure = (): Measured => {
+    if (measured && (timeline.active('cut') || marks?.live || measured.at === prints)) return measured
+    const zones = { text: zoneShare(poseNow().zone), z1: zoneShare(ZONES.z1), z2: zoneShare(ZONES.z2) }
+    measured = { at: prints, wall: passes.measureWall(), zones }
+    return measured
+  }
+  /**
+   * Amendment 01 §A6, fix 4: each leaf layer's edge (10-90%) in u where the wall stands nearest in the frame, by the
+   * rule the wall's fragment follows (WALL_BODY); null when the lens does not see the wall. Computed, not read back.
+   */
+  const wallBlur = () => {
+    let best = 0
+    for (const gx of [-1, -0.5, 0, 0.5, 1]) for (const gy of [-1, 0, 1]) {
+      raycaster.setFromCamera(ndc.set(gx, gy), camera)
+      const { origin: o, direction: dir } = raycaster.ray
+      const t = (WALL.z - o.z) / dir.z
+      if (!(t > 0) || !Number.isFinite(t)) continue
+      const hit: V3 = [o.x + dir.x * t, o.y + dir.y * t, WALL.z]
+      if (hit[1] < WALL.y[0] || hit[1] > WALL.y[1]) continue
+      const [a, b, c] = [projU(hit), projU([hit[0] + 10, hit[1], hit[2]]), projU([hit[0], hit[1] + 10, hit[2]])]
+      best = Math.max(best, Math.hypot(b[0] - a[0], b[1] - a[1]) / 10, Math.hypot(c[0] - a[0], c[1] - a[1]) / 10)
+    }
+    if (!best) return null
+    const [soft, sharp] = [BLUR.far * 2.56, BLUR.sharp * 2.56]
+    const share = Math.min(1, Math.max(0, (1.6 * (soft - 22 / best)) / (soft - sharp)))
+    // the 10-90% width of the two bakes mixed: where the mixed edge reaches 0.9, by bisection (mm from its middle)
+    const phi = (z: number) => 0.5 * (1 + Math.sign(z) * Math.sqrt(1 - Math.exp((-2 * z * z) / Math.PI))) // within 0.3% of the normal distribution
+    /** the 10-90% width, mm, of an edge that is `share` of sigma `b` in sigma `a`, steepened `gain` times about its middle */
+    const width = (a: number, b: number, share: number, gain: number) => {
+      let [lo, hi] = [0, 3 * a]
+      for (let i = 0; i < 40; i++) {
+        const x = (lo + hi) / 2
+        if (0.5 + gain * ((1 - share) * phi(x / a) + share * phi(x / b) - 0.5) < 0.9) lo = x
+        else hi = x
+      }
+      return 2 * hi
+    }
+    const gain = (sigma: number) => Math.max(1, sigma * 2.56 * best / 22)
+    return {
+      uPerMm: best,
+      near: BLUR.near * 2.56 * best,
+      mid: width(BLUR.mid, BLUR.mid, 0, gain(BLUR.mid)) * best,
+      far: width(BLUR.far, BLUR.sharp, share, gain(BLUR.sharp)) * best,
+      farSharpShare: share,
+    }
+  }
+
   /** Ink look: what `info()` adds. Boxes are each object's projected box in CSS px and in block points (u). */
   const inkInfo = (lit: NonNullable<typeof lantern>, set: NonNullable<typeof tea>, glass: NonNullable<typeof screen>) => {
     const { w, u } = size
@@ -714,7 +851,7 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
       const sorted = [...list].sort((a, b) => a - b)
       return { mean: sorted.length ? sorted.reduce((sum, v) => sum + v, 0) / sorted.length : 0, p95: sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] ?? 0 }
     }
-    const zones = { text: zoneShare(cut.zone), z1: zoneShare(ZONES.z1), z2: zoneShare(ZONES.z2) }
+    const { wall, zones } = measure()
     const d = Math.hypot(cut.c[0] - cut.t[0], cut.c[1] - cut.t[1], cut.c[2] - cut.t[2])
     /** the wall's base line (and the panel's) where it stands in the frame, block points left to right */
     const base = (z: number, x0: number, x1: number) => clipFace([[x0, WALL.y[0], z], [x1, WALL.y[0], z]]).map(block)
@@ -725,13 +862,22 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
       band,
       bar,
       /** amendment 01 §A7: the wall's zones as shares of the frame (what stands before the wall is not counted) and the core's median luminance (a fraction of jade's) */
-      wall: passes.measureWall(),
+      wall,
+      /** amendment 01 §A7: loose marks on the frame now (256 at most) */
+      particles: marks?.dots ?? 0,
+      /** amendment 01 §A3: the device last played and its marks as they stand; `calls`: the draw calls they cost in this frame (2 at most) */
+      fx: { ...device, shown: marks?.shown ?? false, live: !!marks?.live, quads: marks?.quads ?? 0, calls: marks?.calls ?? 0, least: marks?.least ?? null },
+      /** draw calls of the last whole frame printed */
+      calls: renderer.info.render.calls,
+      /** amendment 01 §A6: the leaf shadows' edges in this shot, u (ceiling 22) */
+      blur: wallBlur(),
       /** amendment 01 §A7: the share of the present text zone's pixels within 0.04 lum of its median */
       zone: zones.text.share,
       /** the same for MAIN's two zones, with each median (lum as a fraction of jade's) */
       zones,
       /** amendment 01 §A7: the last frames, ms: what a frame cost this thread (script and GL calls), and the time between frames */
-      frameMs: { ...stats(frames.cost), interval: stats(frames.gap), frames: frames.cost.length },
+      // `change`: the frames of the change last played and of its marks alone
+      frameMs: { ...stats(frames.cost), interval: stats(frames.gap), frames: frames.cost.length, change: { ...stats(frames.change.cost), interval: stats(frames.change.gap), frames: frames.change.cost.length } },
       /** the stylus tip's distance from P, mm */
       stylusR: Math.hypot(tip.x - at.x, tip.z - at.z),
       look: {
@@ -745,7 +891,9 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
         rect: cut.rect,
         zone: cut.zone,
         zones: ZONES,
-        lanternShown: lit.chain.visible,
+        // fix 3: the lantern is never hidden; over an overhead lens it is swung clear (1)
+        lanternShown: lit.swung === 0,
+        lanternSwing: lit.swung,
         blockLeftPx: left,
         uPx: u,
         boxes: {
@@ -900,16 +1048,22 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     landing = true
     const hit = timeline.finish(group)
     landing = false
+    if (marks?.clear()) dirty = true
     if (hit || cutting) endCut()
     return hit
   }
   /**
-   * Leave `shot` for `to` (amendment 01 §A3, round 3a: plain camera travel until the new devices are designed). C, T
-   * and up go from where the lens stands to the new shot's in mm on easeOut. Every clip is in the 'cut' group;
-   * `busy` is their span.
+   * Leave `shot` for `to` (amendment 01 §A3). C, T and up go from where the lens stands to the new shot's in mm on
+   * easeOut, and the change's device plays on top: the parts it moves are clips here, its marks are devices.ts's.
+   * Every clip is in the 'cut' group; `busy` is their span. `yawWas`: the arm's yaw before this change's band was set.
    */
-  const startCut = (to: ShotName) => {
+  const startCut = (to: ShotName, yawWas: number) => {
     const plan = cutFor(shot, to)
+    const t0 = performance.now()
+    begin(plan.kind, plan.back)
+    lightWall(3, to === 'ASK') // Ask: the wall's core drops to mid; any other shot: the wall as it stands
+    screen?.bar(0, 0)
+    still = false
     const [a, b] = [poseNow(), shotPose(to)]
     const mix = (p: V3, q: V3, k: number): V3 => [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k, p[2] + (q[2] - p[2]) * k]
     const end: V3 = [deck.platter.position.x, PLATTER.top + RECORD.h, deck.platter.position.z]
@@ -928,7 +1082,7 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     clips.push({ at: 0, dur: plan.ms, group: 'cut', cast: true, run: (k) => {
       const e = easeOut(k)
       let t = mix(a.t, b.t, e)
-      if (plan.kind === 'flight') {
+      if (plan.kind === 'flight' && !plan.back) {
         // Choose: T rides the flying disc: its offset from the disc goes from what it is in the shot that leaves to
         // what it is in the one that comes, so the disc lands as the lens does
         const disc = deck.records.find((r) => r.group.visible)?.group.position.toArray() ?? end
@@ -938,8 +1092,40 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
       whip = k < 1 ? { ...b, c: mix(a.c, b.c, e), t, up: mix(a.up ?? [0, 1, 0], b.up ?? [0, 1, 0], e), fov: a.fov + (b.fov - a.fov) * e } : null
       layout(k < 1)
     } })
+    // fix 3: the lantern swings clear of an overhead lens (and back) on the travel's first four steps
+    const swung = over(to) ? 1 : 0
+    if (lantern && lantern.swung !== swung) {
+      const was = lantern.swung
+      clips.push({ at: 0, dur: Math.min(plan.ms, 4 * STEP_MS), steps: 4, group: 'cut', cast: true, run: (k) => void lantern.swing(was + (swung - was) * k) })
+    }
+    const fx: Fx[] = []
+    if (plan.kind === 'slip') {
+      // groove slip: the stylus hops (up over the old band, over the new one, down on it) and the record turns once in five steps
+      const [y0, y1] = [yawWas, yawDue()]
+      clips.push({ at: 0, dur: 3 * STEP_MS, group: 'cut', cast: true, run: (k) => {
+        const step = k >= 1 ? 2 : Math.floor(k * 3)
+        deck.arm.rotation.y = step < 1 ? y0 : y1
+        deck.arm.rotation.x = step < 2 ? -3 * DIP : DIP
+        deck.arm.updateMatrixWorld(true)
+      } })
+      clips.push({ at: 96, dur: 5 * STEP_MS, steps: 5, group: 'cut', run: (k) => vinyl.turn(k >= 1 ? 0 : k * Math.PI * 2) })
+      if (devices) fx.push(...devices.slip(t0, y1 > y0))
+    }
+    if (plan.kind === 'riffle') {
+      // sleeve riffle: the six sleeves tip forward one a step (front first; back first on the way back), two steps each
+      crate.sleeves.forEach((sleeve, k) => {
+        const run = (v: number) => void (sleeve.group.rotation.x = (-SLEEVE.lean * Math.PI) / 180 + (v < 1 ? TIP : 0))
+        clips.push({ at: (plan.back ? SLEEVE.count - 1 - k : k) * STEP_MS, dur: 2 * STEP_MS, group: 'cut', cast: true, run })
+      })
+      if (devices) fx.push(...devices.riffle(t0, plan.back))
+    }
+    if (devices && plan.kind === 'drop') fx.push(...devices.drop(t0, plan.back))
+    // the disc is in the air from 200 to 600 ms of Choose (vinyl.ts: out 200, over 400); on the way back it is home by 250 ms
+    if (devices && plan.kind === 'flight') fx.push(...devices.flight(t0, plan.ms, plan.back ? 250 : 400, plan.back))
+    if (devices && plan.kind === 'leaf') fx.push(...devices.leaf(t0, plan.ms, plan.back))
+    marks?.add(fx)
     clips.push({ at: plan.ms, dur: 0, group: 'cut', run: endCut })
-    timeline.add(performance.now(), clips)
+    timeline.add(t0, clips)
     syncBusy()
     schedule()
   }
@@ -964,6 +1150,7 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
           shot = next
           trial = null
           applyBand()
+          applyShot()
           if (layout()) print() // synchronous, as `resize` is: the next frame read is the new shot
         }
         syncBusy()
@@ -972,8 +1159,9 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
         return
       }
       if (next === shot && !trial) return
+      const yawWas = deck.arm.rotation.y // a band set just before this (the stage does) has not moved the arm yet
       land('cut') // `busy` is not reported between the two: the arm's step and the cut it leads into are one span
-      startCut(next)
+      startCut(next, yawWas)
     },
     /** Direction 02 §5, ink look: 0..4 stands the arm over that band (in three steps, §4) and lights it flat jade; null parks the arm. */
     setBand(next) {
@@ -997,11 +1185,50 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
       syncBusy()
       invalidate(true)
     },
-    /** Direction 02 §4 Arrive, ink look: the scene is `busy` for the opening's length (2.0 s on MAIN); its device comes with amendment 01 §A3. */
+    /**
+     * Direction 02 §4, amendment 01 §A3 Arrive, ink look: the light up. The scene is `busy` for the opening's length
+     * (2.0 s on MAIN). Only the lantern is lit; the wall comes on in three flat steps (the core, then its fall and the
+     * leaf shadows as the platter starts, then the flank, the ribs and the reflection); from 0.6 s a bar of light
+     * crosses the flank from the frame's left edge to the core in ten steps. Motes and steam ribbons: devices.ts.
+     */
     arrive() {
       if (!look || reduced || timeline.active('cut')) return
-      timeline.add(performance.now(), [{ at: shot === 'MAIN' ? ARRIVE_MS : ARRIVE_SHORT, dur: 0, group: 'cut', run: () => {} }])
+      const t0 = performance.now()
+      if (shot !== 'MAIN' || !screen) {
+        timeline.add(t0, [{ at: ARRIVE_SHORT, dur: 0, group: 'cut', run: () => {} }])
+        syncBusy()
+        return schedule()
+      }
+      begin('light')
+      // where the frame's left edge meets the glass, and the fall's left edge: the bar's first and last place, mm
+      raycaster.setFromCamera(ndc.set(-1, 0.2), camera)
+      const { origin, direction } = raycaster.ray
+      const x0 = origin.x + (direction.x * (PANEL.z - origin.z)) / direction.z - BAR.half // it comes in from beyond the edge
+      const x1 = CORE.x[0] - CORE.fall[0] - BAR.half
+      let level = -1
+      const run = (k: number) => {
+        const t = k * ARRIVE_MS
+        const next = k >= 1 ? 3 : LIGHT_UP.steps.filter((at) => t >= at).length
+        if (next !== level) {
+          level = next
+          lightWall(level)
+          still = level < 2
+          bake = true // the glaze follows the lit core
+        }
+        const j = Math.floor((t - LIGHT_UP.bar) / LIGHT_UP.barStep)
+        // the bar narrows to nothing over its last two steps, as every mark does
+        screen.bar(x0 + ((x1 - x0) * j) / 9, k < 1 && j >= 0 && j < 10 && marks?.shown ? BAR.half * (j >= 9 ? 1 / 3 : j >= 8 ? 2 / 3 : 1) : 0)
+      }
+      run(0)
+      timeline.add(t0, [{ at: 0, dur: ARRIVE_MS, group: 'cut', run }])
+      if (devices) marks?.add(devices.arrive(t0))
       syncBusy()
+      schedule()
+    },
+    /** Amendment 01 §A3 Choose ("10 at the 渝 stamp"), ink look: `count` paper specks thrown from a point of the canvas (CSS px). */
+    burst(at, count = 10) {
+      if (!devices || reduced || !size.w) return
+      marks?.add(devices.burst(performance.now(), [(at.x - size.w / 2) / size.u + BLOCK.w / 2, at.y / size.u], Math.max(0, Math.floor(count))))
       schedule()
     },
     busy: () => busy,
@@ -1083,6 +1310,12 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
       land('cut')
       trial = { ...shotPose(shot), c, t, ...(fov ? { fov } : {}), ...(up ? { up } : {}) }
       if (layout()) print()
+    },
+    /** Ink look, the harness's `?fx=0`: the devices play without their marks (lens and parts move as they do). At once. */
+    fx(on) {
+      marks?.setShown(on)
+      if (!on) screen?.bar(0, 0)
+      if (size.w) print()
     },
     /** Ink look, measurement only: the wall with or without its leaf shadows, at once. */
     leaves(on) {

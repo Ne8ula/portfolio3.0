@@ -10,7 +10,8 @@
 // Direction 02 spike: ?look=ink switches the scene to the ink look (default off); with it ?theme=light
 // (dark is the default) and ?grain=0 (paper grain off, for the token count).
 // Direction 02 motion spike (direction-02.md §3, §5), ink look: ?shot=MAIN|CRATE|DECK|T1..T5|ASK and ?band=0..4 set
-// the opening shot and band; ?labels=0 hides the DOM lettering. With the lettering on, the stage (stage/spike-stage.tsx)
+// the opening shot and band; ?labels=0 hides the DOM lettering; ?fx=0 plays every change without its marks (amendment 01
+// §A3: lens and parts move; what the Reach measure compares against). With the lettering on, the stage (stage/spike-stage.tsx)
 // owns shot, band, track and bar and drives the scene; the scene's events are forwarded to it, not subscribed to twice.
 import { useEffect, useRef, useState } from 'react'
 
@@ -102,6 +103,7 @@ export function SceneHarness({ className }: { className?: string }) {
         live.setState({ view: 'desk', record }, { instant: true })
         if (ink && !labels && q.has('shot')) live.setShot?.(q.get('shot') as Parameters<NonNullable<typeof live.setShot>>[0], { instant: true })
         if (ink && !labels && q.has('band')) live.setBand?.(Number(q.get('band')))
+        if (ink && q.get('fx') === '0') live.fx?.(false)
         hook.__feedScene = { scene: live, events, panel, info: () => live.info(), ready: true }
         fit()
         if (ink && labels) setLive(live)

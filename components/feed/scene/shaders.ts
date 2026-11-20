@@ -286,8 +286,15 @@ vec3 wallTone(float k) {
   vec3 c = want >= uTok.x ? mix(uDeep, uJade, (want - uTok.x) / (uTok.y - uTok.x)) : uDeep * (want / uTok.x);
   return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c));
 }`
+/** §A3 Arrive: the bar of light, behind the glass: x at the wall's foot, half its width (mm; 0: none), its lean (mm per mm of height), its luminance. */
+const BAR = /* glsl */ `
+uniform vec4 uBar;
+bool inBar(float x, float up) { return abs(x - uBar.x - up * uBar.z) < uBar.y; }`
 export const WALL_HEAD = /* glsl */ `
-uniform sampler2D tMap; // the leaf shadows: r near, g mid, b far (screen.ts)
+uniform sampler2D tMap; // the leaf shadows: r near, g mid, b far, a far at the sharper bake (screen.ts)
+uniform vec3 uBlur;     // the edges as baked, mm: far soft, far sharp, mid
+uniform float uAuxU;    // this buffer's px per u
+${BAR}
 uniform vec4 uCore;     // the core: x0, x1, y0 (mm)
 uniform vec3 uFall;     // the width of the fall around it, mm: to the left, to the right, below
 uniform vec3 uLum;      // luminance of the flank and of the core (fractions of jade); z = 1: the leaves are drawn
@@ -304,18 +311,32 @@ export const WALL_BODY = /* glsl */ `
   vec2 w = vec2((vUv.x - 0.5) * uSize.x, uSize.z + vUv.y * uSize.y);
   float d = length(max(vec2(max((uCore.x - w.x) / uFall.x, (w.x - uCore.y) / uFall.y), (uCore.z - w.y) / uFall.z), 0.0));
   float k = uLum.x + (uLum.y - uLum.x) * (1.0 - smoothstep(0.0, 1.0, d));
+  // the bar of light crosses the flank only, so the core and the mid ring keep their shares (§A3)
+  if (d >= 1.0 && inBar(w.x, w.y - uSize.z)) k = max(k, uBar.w);
   vec2 tuv = (w - uTile.xy) / uTile.zw;
   float leaf = 1.0;
   if (uLum.z > 0.5) {
     leaf = min(leaf, 1.0 - 0.45 * texture(tMap, tuv + vec2(uP.x / uTile.z, 0.0)).r);
-    leaf = min(leaf, 1.0 - 0.30 * texture(tMap, tuv + vec2(uP.y / uTile.z, 0.0)).g);
-    leaf = min(leaf, 1.0 - 0.15 * texture(tMap, tuv + vec2(uP.z / uTile.z, 0.0)).b);
+    // §A6: no shadow's edge is wider than 22u in any shot: room is 22u here, in mm. An edge baked wider than
+    // that is steepened about its middle by as much (its 10-90% width then falls a little faster than the gain).
+    float room = 22.0 * min(length(dFdx(w)), length(dFdy(w))) * uAuxU;
+    float mid = texture(tMap, tuv + vec2(uP.y / uTile.z, 0.0)).g;
+    leaf = min(leaf, 1.0 - 0.30 * clamp(0.5 + (mid - 0.5) * max(1.0, uBlur.z / room), 0.0, 1.0));
+    // The far layer is baked for MAIN; where the wall stands nearer than that (mm per u falls) its sharper bake
+    // takes over, 1.6 times as fast as the widths ask (a mix of two edges is wider than the mean of them), and past
+    // that the sharper bake is steepened as mid is.
+    vec4 far = texture(tMap, tuv + vec2(uP.z / uTile.z, 0.0));
+    float deep = mix(far.b, far.a, clamp(1.6 * (uBlur.x - room) / (uBlur.x - uBlur.y), 0.0, 1.0));
+    leaf = min(leaf, 1.0 - 0.15 * clamp(0.5 + (deep - 0.5) * max(1.0, uBlur.y / room), 0.0, 1.0));
   }
   col = wallTone(k * leaf);
-  if (d <= 0.0) { fam = 5.0; wt = 2.0; } else { fam = 6.0; wt = d < 1.0 ? 1.0 : 0.0; }
+  // a core that is not lit (before the wall comes on, or dropped to mid in ASK) is no lit part
+  if (d <= 0.0 && uLum.y > 0.5) { fam = 5.0; wt = 2.0; } else { fam = 6.0; wt = d < 1.0 ? 1.0 : 0.0; }
 `
 export const PANEL_HEAD = /* glsl */ `
-uniform vec3 uRib;`
+uniform vec3 uRib;
+${WALL_TONE}
+${BAR}`
 /**
  * The ribbed panel (§A1): flank glass, one brush line per rib at 40 mm pitch, 1.0 to 3.2 px wide, its weight
  * swelling along the rib. uP: x0, width, height (mm).
@@ -324,7 +345,9 @@ export const PANEL_BODY = /* glsl */ `
   vec2 w = vec2(uP.x + vUv.x * uP.y, vUv.y * uP.z);
   float rib = floor(w.x / 40.0 + 0.5);
   float px = 1.0 + 2.2 * smoothstep(0.2, 0.8, vnoise(vec2(rib * 3.7, w.y / 300.0)));
-  if (abs(w.x - rib * 40.0) < 0.5 * px * fwidth(w.x) * float(${SS})) col = uRib;
+  bool lit = inBar(w.x, w.y);
+  if (lit) col = wallTone(uBar.w);
+  if (abs(w.x - rib * 40.0) < 0.5 * px * fwidth(w.x) * float(${SS})) col = lit ? wallTone(uBar.w * 0.6) : uRib;
 `
 /** The wall's reflection on the floor (§A1): one flat band broken by four dry horizontal gaps, their edges torn by the noise. */
 export const REFLECT_BODY = /* glsl */ `
@@ -382,6 +405,7 @@ uniform vec3 uRayY;
 uniform vec4 uFloor[2];    // the warm floor wash: [0] centre xz and radii, mm; [1] its two axes on the floor (xz each)
 uniform vec4 uFloorCol[2]; // [0] rgb, kmax
 uniform vec2 uFlat;        // part ids (a range) that never outline themselves: the glass wall, seen edge-on from overhead
+uniform float uWall;       // 1: the glass wall is on (0 only before it comes on, §A3 Arrive)
 
 const vec3 FIELD = ${glsl(pal.bed)};
 const vec3 W1 = ${glsl(pal.row)};
@@ -390,6 +414,7 @@ const vec3 W3 = ${glsl(pal.topShade)};
 const vec3 INK = ${glsl(pal.ink)};
 const vec3 JADE = ${glsl(pal.jade)};
 const vec3 WARM = ${glsl(pal.warm)};
+const float MARK = -4000.0; // a part id under this is a mark (marks.ts MARK_ID)
 ${NOISE}
 
 vec3 nrm(vec4 nd) { return vec3(nd.xy, sqrt(max(0.0, 1.0 - dot(nd.xy, nd.xy)))); }
@@ -429,6 +454,8 @@ vec3 tap(vec2 uv, vec2 q, float sh, float g, vec2 gk, vec2 fk) {
   vec4 cc = textureLod(tCol, uv, 0.0);
   float fam; float wt; float rim;
   decode(cc.a, fam, wt, rim);
+  // amendment 01 §A3: a mark (marks.ts) prints its token flat: no line, no pool, no glaze
+  if (nd.w < MARK) return cc.rgb;
   vec3 c = tone(cc, fam, wt, sh, g);
   bool top = fam > 2.5 && fam < 3.5;
   bool wash = top || (fam > 0.5 && fam < 1.5 && wt < 2.5) || (fam > 1.5 && fam < 2.5 && isWash(cc.rgb));
@@ -458,7 +485,7 @@ vec3 tap(vec2 uv, vec2 q, float sh, float g, vec2 gk, vec2 fk) {
       if (hot(s.w)) jade = true;
     }
     vec4 k = textureLod(tND, uv + d * w * 0.5, 0.0);
-    if (abs(nd.w) > 0.5 && !differ(nd, k)) {
+    if (abs(nd.w) > 0.5 && k.w > MARK && !differ(nd, k)) {
       vec3 Nk = nrm(k);
       if (dot(N0, Nk) < 0.866) { crease = true; N1 = Nk; cuv = uv + d * w * 0.5; }
     }
@@ -485,6 +512,9 @@ vec3 tap(vec2 uv, vec2 q, float sh, float g, vec2 gk, vec2 fk) {
     bool mine = !sil || abs(other.w) < 0.5 || other.z > nd.z;
     if (jade || (rim > 2.5 && mine) || (orim > 2.5 && !mine)) return JADE;
     if (uDark < 0.5) return INK;
+    // the lit wall is never a dark face: a leaf's shadow on the flank is as dark as wash3, and without this a line
+    // against it turned from ink to a rim line wherever a shadow crossed it
+    if (uWall > 0.5 && (fam > 5.5 || of > 5.5)) return INK;
     // dark: between two faces of wash3 or darker the line is a rim, in the nearer part's rim colour
     float lim = lum(W3) + 0.004;
     if (lum(c) > lim || lum(tone(oc, of, ow, sh, g)) > lim) return INK;

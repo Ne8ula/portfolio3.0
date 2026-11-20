@@ -44,7 +44,7 @@ export const ZONES: Record<'z1' | 'z2', Zone> = { z1: [48, 96, 600, 430], z2: [4
  * writes them to checks.json). 贰, 肆 and 伍 reuse 壹's pose in this spike; their §3 poses looked at the blade and are void.
  */
 const GROOVE = shot([-25, 675, 375], [-88, 770, -112], 34, [48, 110, 700, 930])
-const OVER = shot([-22.5, 1630.6, 225.8], [-22.5, 649, 225.8], 30, [48, 110, 600, 970], DOWN)
+const OVER = shot([-42.1, 1712.8, 242.2], [-42.1, 649, 242.2], 30, [48, 110, 600, 970], DOWN)
 export const SHOTS: Record<ShotName, Shot> = {
   // Lens 23.0 down, yaw -24.0. Deck box 693..1275 (30.3% of the frame's width, centre at 55.0% x), platter ellipse
   // 0.366. Core 676..1312, its fall ends at 600..638 on the left; ribbed panel's edge 316..394. Z2 holds from 940
@@ -55,10 +55,12 @@ export const SHOTS: Record<ShotName, Shot> = {
   // Level and frontal, 2.6 down: the ribbed panel is the whole zone (its foot at y 1010). Crate box 941..1594
   // (653u), raised cover 464u tall, shelf from x 871. The awning rail stands in the frame's top 70u right of the panel.
   CRATE: shot([-770, 760, 1340], [-770, 699, 0], 30, [48, 110, 860, 970]),
-  // Overhead, -X up. Disc 620u (980..1600), P at (1290, 504), not §A2's (1290, 570): the plinth is 450 mm in X
-  // about x 0 and the platter stands at x -40, so with the plinth (131..1039.5) and the counterweight (from 100.6)
-  // inside y 100..1040 the disc can only be 620u and 66u high of centre. The lantern is left out (STEEP in
-  // feed-scene.ts); the tea tray's edge shows in the frame's last 22u.
+  // Overhead, -X up. Round 3b, fix 1: disc 572u (1004..1576), P at (1290, 544), not §A2's 630 +-10u at (1290, 570).
+  // The arm swings its counterweight up the frame as it goes in: over band 5 the counterweight's box stands 56 mm
+  // past the plinth's edge. Plinth (to y 1038) and counterweight (from y 102 over band 5; 173.6 parked) are inside
+  // y 100..1040 for the parked arm and all five bands only at 1.894u per mm, which is this disc. Round 3a's 620u held
+  // the parked arm alone (band 5 stood at y 23, in the top strip). The lantern is swung clear (STEEP in
+  // feed-scene.ts); the tea tray's edge shows in the frame's last 25u.
   DECK: OVER,
   // Low over the record (26 mm), looking 11 up at the wall: flank left, core right. Zone 98.2% flank; the arm
   // and the counterweight (top at y 866) stand in its foot: with them under y 930 the label leaves the frame.
@@ -82,21 +84,27 @@ export const shotPose = (name: ShotName): Shot => SHOTS[STUB[name] ?? name]
 export const isShot = (name: unknown): name is ShotName => typeof name === 'string' && name in SHOTS
 
 /**
- * How one shot gives way to the next, and for how long. Round 3a: the wash and the iris are deleted and the new
- * devices (amendment 01 §A3) are not designed yet, so every change is plain camera travel: C, T and up interpolated
- * in mm on `easeOut`. `flight`: the lens follows the flying disc (Choose). `pre`: the stylus's dip, inside a needle
- * drop's time. One table for the scene's clock and the stage's stand-in for it.
+ * How one shot gives way to the next, and for how long (amendment 01 §A3). The lens always travels in mm (C, T and up
+ * on `easeOut`); `kind` names the device the change plays on top of that, one per row of §A3's table:
+ * `riffle` Crate open, `flight` Choose, `drop` Needle drop, `slip` Track to track, `leaf` Ask. `back`: the same
+ * device run backward with its marks halved (§A3 Back). `travel`: a change that is no row of the table (the harness
+ * may ask for any), the lens alone. `pre`: the stylus's dip, inside a needle drop's time. `ms` is the row's Time:
+ * the scene is `busy` that long, and the display line has landed when it ends; marks may outlive it by 700 ms.
+ * One table for the scene's clock and the stage's stand-in for it.
  */
-export type Cut = { kind: 'travel' | 'flight'; ms: number; pre: number }
+export type Device = 'riffle' | 'flight' | 'drop' | 'slip' | 'leaf' | 'travel'
+export type Cut = { kind: Device; back: boolean; ms: number; pre: number }
+/** §A3's two rows that are not a change of shot, by the same names: Arrive (`arrive()`) and Arm cursor (`setBand`). */
+export const DEVICES = { arrive: 'light', arm: 'sweep' } as const
 const rank = (s: ShotName) => (s === 'MAIN' ? 0 : s === 'CRATE' ? 1 : s === 'DECK' ? 2 : s === 'ASK' ? 4 : 3)
 export function cutFor(from: ShotName, to: ShotName): Cut {
   const [a, b] = [rank(from), rank(to)]
-  const travel = (ms: number, pre = 0): Cut => ({ kind: 'travel', ms, pre })
-  if (a === 1 && b === 2) return { kind: 'flight', ms: 700, pre: 0 } // Choose
-  if (b === 4) return travel(600) // Ask
-  if (a === 4) return travel(400) // Back: ASK to the shot it left
-  if (b === 3) return a === 2 ? travel(400, 100) : travel(400) // Needle drop; track to track
-  if (b === 2) return a === 3 ? travel(300) : travel(400) // Back: track to DECK
-  if (b === 1) return a === 0 ? travel(400) : travel(500) // Crate open; Back: DECK to CRATE
-  return travel(300) // Back: CRATE to MAIN
+  const cut = (kind: Device, ms: number, back = false, pre = 0): Cut => ({ kind, back, ms, pre })
+  if (a === 1 && b === 2) return cut('flight', 700) // Choose
+  if (b === 4) return cut('leaf', 600) // Ask
+  if (a === 4) return cut('leaf', 400, true) // Back: ASK to the shot it left
+  if (b === 3) return a === 3 ? cut('slip', 400) : cut('drop', 400, false, a === 2 ? 100 : 0) // track to track; Needle drop
+  if (b === 2) return a === 3 ? cut('drop', 300, true) : cut('travel', 400) // Back: track to DECK
+  if (b === 1) return a === 0 ? cut('riffle', 400) : a === 2 ? cut('flight', 500, true) : cut('travel', 500) // Crate open; Back: DECK to CRATE
+  return a === 1 ? cut('riffle', 300, true) : cut('travel', 300) // Back: CRATE to MAIN
 }

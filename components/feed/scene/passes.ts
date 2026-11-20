@@ -108,6 +108,7 @@ export function createPasses(
         uFloor: { value: [new THREE.Vector4(...FLOOR_WASH), new THREE.Vector4(0.906, 0.423, 0.423, -0.906)] },
         uFloorCol: { value: [new THREE.Vector4(...rgb(look.pal.warm), dark ? 0.14 : 0), new THREE.Vector4()] },
         uFlat: { value: new THREE.Vector2(-1, -1) },
+        uWall: { value: 1 },
       })
     : fsMat(PRINT_FRAG, { ...shared, uPeriod: { value: 4 } })
   const glowMat = look ? fsMat(GLOW_FRAG, { tCol: shared.tCol, uRes: { value: new THREE.Vector2(GLOW.w, GLOW.h) }, uTap: { value: new THREE.Vector2() } }) : null
@@ -213,6 +214,10 @@ export function createPasses(
   const setFlat = (from: number, to: number) => {
     printMat.uniforms.uFlat?.value.set(from, to)
   }
+  /** Ink look: the glass wall is on (false only before it comes on in the opening): a line against it is ink, never a rim. */
+  const setWall = (on: boolean) => {
+    if (printMat.uniforms.uWall) printMat.uniforms.uWall.value = on ? 1 : 0
+  }
   /**
    * Amendment 01 §A7, ink look, on demand: the wall's zones in the frame last drawn. Shares are of the frame's
    * pixels (what stands before the wall is not counted); `coreLum` is the core's median luminance, a fraction of jade's.
@@ -248,5 +253,5 @@ export function createPasses(
     ground.geometry.dispose()
   }
 
-  return { render, setLamp, setHot, setInk, setOnly, setFlat, measureWall, uniformNames, dispose }
+  return { render, setLamp, setHot, setInk, setOnly, setFlat, setWall, measureWall, uniformNames, dispose }
 }

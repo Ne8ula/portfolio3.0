@@ -69,6 +69,8 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
   let fan = false
   let highlight: number | null = null
   let angle = 0
+  /** amendment 01 §A3 groove slip: the record's turn on top of the platter's, rad */
+  let extra = 0
   /** the fan's rise per sleeve, and each sleeve's highlight lift while the fan is down: both fitted to the viewport (setFit) */
   let rise = FAN.rise
   const caps = sleeves.map(() => LIFT.max)
@@ -256,8 +258,17 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
       if (reduced) return false
       angle = (angle + (ms / (landed ? TURN.loaded : TURN.empty)) * Math.PI * 2) % (Math.PI * 2)
       deck.platter.rotation.y = -angle
-      if (landed && cur >= 0) deck.records[cur].group.rotation.y = -angle
+      if (landed && cur >= 0) deck.records[cur].group.rotation.y = -angle - extra
       return true
+    },
+    /** §A3 groove slip: turn the record on the platter `a` rad further than the platter (0: with it again). */
+    turn(a: number) {
+      extra = a
+      if (landed && cur >= 0) deck.records[cur].group.rotation.y = -angle - extra
+    },
+    /** the record in the air or on the platter, if any */
+    get disc() {
+      return deck.records.find((r) => r.group.visible)?.group ?? null
     },
     seat,
     target,

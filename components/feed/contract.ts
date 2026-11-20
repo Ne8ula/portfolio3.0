@@ -120,6 +120,12 @@ export type FeedScene = {
   busy?(): boolean;
   /** Direction-02.md §5: sleeve `index` shakes ±8 mm three times in 240 ms (a record not yet pressed). */
   shake?(index: number): void;
+  /**
+   * Direction 02 amendment 01 §A3 Choose ("10 at the 渝 stamp"): throw `count` paper specks (10 by default) from a
+   * point of the canvas, CSS px from its top-left corner. The stage calls it where and when its stamp lands. No
+   * marks under reduced motion.
+   */
+  burst?(at: { x: number; y: number }, count?: number): void;
   /** Direction 02 amendment 01 §A5: `auto` runs the cycle; a named state holds; `instant` cuts. Not built before round 3b. */
   setWeather?(state: WeatherState, options?: { instant?: boolean }): void;
   /** Direction 02 amendment 01 §A4: the header variant; only `c` draws the name on the wall. Not built before round 3b. */

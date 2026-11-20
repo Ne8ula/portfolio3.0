@@ -101,6 +101,8 @@ export function buildTea(kit: Kit, yawDeg: number) {
     },
     /** what was built, mm: for the box report and the stroke count */
     built: { potR: 62.5 * S, potH: 80 * S, cupR: 30 * S, cupH: 36.25 * S, strokes: STEAM.ribbons[0] + STEAM.ribbons[1], steamRise: STEAM.tall * 0.95 },
+    /** §A3 Arrive: where the three steam ribbons rise from: the spout twice, the cup */
+    sources: [tip, tip, [CUP.x, y0 + 30 * S, CUP.z] as V3],
     /** the tray */
     tray: { min: [TRAY.x[0], TOP_Y, TRAY.z[0]] as V3, max: [TRAY.x[1], y0, TRAY.z[1]] as V3 },
     /** the teapot's body, lid and knob (spout, bail and tray excluded) */

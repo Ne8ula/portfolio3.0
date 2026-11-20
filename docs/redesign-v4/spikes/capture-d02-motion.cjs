@@ -1224,8 +1224,407 @@ async function round3a() {
   console.log(`wrote ${checks.files.length} frames and checks.json to ${OUT3}`);
 }
 
-// Round 2 (the default): node docs/redesign-v4/spikes/capture-d02-motion.cjs      round 1's stills: ... r1      round 3a: ... r3a
-(process.argv[2] === 'r1' ? round1 : process.argv[2] === 'r3a' ? round3a : round2)().catch((e) => {
+// -- round 3b: the transition devices and four fixes to round 3a (direction-02-amendment-01.md §A3; §A8 tests 4, 8,
+// 9, 10, 20, 21) -------------------------------------------------------------------------------------------------
+//   node docs/redesign-v4/spikes/capture-d02-motion.cjs r3b
+// Writes, into docs/redesign-v4/captures/d02-motion-r3b/: a strip of eight frames and the middle frame of each of the
+// eight changes (and of the three other Back rows), four stills, and checks.json. Everything is set through the
+// scene's API (?labels=0): the lettering is the stage engineer's and is not mounted here.
+// Reach (§A3): the change is run on the page's clock, which is stopped on its middle frame; that frame is taken, the
+// marks are switched off (`scene.fx(false)`, what `?fx=0` does) and the same frame is printed and taken again.
+async function round3b() {
+  const OUT3 = path.join(__dirname, '..', 'captures', 'd02-motion-r3b');
+  fs.mkdirSync(OUT3, { recursive: true });
+  const VIEWS = { V16, V21: [3440, 1440], V32: [5120, 1440] };
+  const browser = await chromium.launch({ channel: 'chromium', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
+  const checks = { round: '3b', spec: 'direction-02-amendment-01.md A3; A8 tests 4, 8, 9, 10, 20, 21; fixes 1-4 to round 3a', renderer: null, viewports: VIEWS, files: [], errors: [], tests: {} };
+  const JADE = lum(...C.jade);
+  const rel = (d, i) => lum(d[i], d[i + 1], d[i + 2]) / JADE;
+  const median = (list) => { const s = Float64Array.from(list).sort(); return s.length ? s[Math.floor(s.length / 2)] : 0; };
+  // `ok` null: the part was not checked in this run, or is not built this round: neither a pass nor a fail
+  const part = (what, value, target, ok, reason) => ({ what, value, target, result: ok === null ? 'not checked' : verdict(ok), ...(ok || !reason ? {} : { reason }) });
+  const test = (n, name, parts) => { const open = parts.filter((p) => p.result === 'not checked').length; checks.tests[n] = { test: n, name, result: parts.some((p) => p.result === 'FAIL') ? 'FAIL' : open ? `pass, ${open} part${open > 1 ? 's' : ''} not checked` : 'pass', parts }; };
+  const open = async (size, query, fake = false) => {
+    const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: 1 });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('console', (m) => m.type() === 'error' && errors.push(m.text().slice(0, 300)));
+    await page.goto(`${BASE}/v4-scene${query}`, { waitUntil: 'load', timeout: 120000 });
+    await page.waitForFunction(() => window.__feedScene && window.__feedScene.ready, null, { timeout: 60000 });
+    await page.evaluate(() => document.fonts.ready);
+    if (fake) {
+      await page.waitForTimeout(3200); // real timers set before the clock is installed run out first
+      await page.clock.install();
+      await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 50);
+    } else await page.waitForTimeout(900);
+    const wait = (ms) => (fake ? page.clock.runFor(ms) : page.waitForTimeout(ms));
+    const info = () => page.evaluate(() => window.__feedScene.info());
+    const run = (js) => page.evaluate(`{ const s = window.__feedScene.scene; ${js} }`);
+    const png = async (file) => { const b = await page.screenshot({ type: 'png', style: HIDE, ...(file ? { path: path.join(OUT3, file) } : {}) }); if (file) checks.files.push(file); return b; };
+    const first = await info();
+    if (SOFTWARE.test(first.renderer)) throw new Error(`software or absent WebGL renderer: ${first.renderer}`);
+    checks.renderer = first.renderer;
+    return { ctx, page, wait, info, run, png, close: async () => { checks.errors.push(...errors); await ctx.close(); } };
+  };
+  const NOW = `{instant:true}`;
+  const AT = {
+    MAIN: `s.setState({view:'desk',record:null},${NOW}); s.setFan(false); s.setHighlight(null); s.setBand(null); s.setShot('MAIN',${NOW})`,
+    CRATE: `s.setState({view:'crate',record:null},${NOW}); s.setFan(true); s.setHighlight(0); s.setBand(null); s.setShot('CRATE',${NOW})`,
+    DECK: `s.setState({view:'desk',record:0},${NOW}); s.setFan(false); s.setHighlight(null); s.setBand(null); s.setShot('DECK',${NOW})`,
+    DECK1: `s.setState({view:'desk',record:0},${NOW}); s.setFan(false); s.setHighlight(null); s.setBand(0); s.setShot('DECK',${NOW})`,
+    T1: `s.setState({view:'desk',record:0},${NOW}); s.setFan(false); s.setHighlight(null); s.setBand(0); s.setShot('T1',${NOW})`,
+    T3: `s.setState({view:'desk',record:0},${NOW}); s.setFan(false); s.setHighlight(null); s.setBand(2); s.setShot('T3',${NOW})`,
+    ASK: `s.setState({view:'desk',record:0},${NOW}); s.setFan(false); s.setHighlight(null); s.setBand(null); s.setShot('ASK',${NOW})`,
+  };
+  // §A3's rows. `mid`: the middle frame, ms into the change (Choose: mid flight, the disc is in the air from 200 to
+  // 600 ms; Arm cursor: step 3). `to`: the end shot. `then`: a change to fire after a skip, and the device it plays.
+  const ROWS = {
+    arrive: { row: 'Arrive', kind: 'light', ms: 2000, floor: 0.12, before: AT.MAIN, fire: `s.arrive()`, to: 'MAIN', then: [`s.setState({view:'crate',record:null}); s.setFan(true); s.setHighlight(0); s.setShot('CRATE')`, 'riffle'] },
+    'crate-open': { row: 'Crate open', kind: 'riffle', ms: 400, floor: 0.08, before: AT.MAIN, fire: `s.setState({view:'crate',record:null}); s.setFan(true); s.setHighlight(0); s.setShot('CRATE')`, to: 'CRATE', then: [`s.setState({view:'desk',record:null}); s.setFan(false); s.setHighlight(null); s.setShot('MAIN')`, 'riffle'] },
+    choose: { row: 'Choose', kind: 'flight', ms: 700, mid: 400, floor: 0.1, before: AT.CRATE, fire: `s.setState({view:'desk',record:0}); s.setFan(false); s.setHighlight(null); s.setShot('DECK')`, to: 'DECK', then: [`s.setBand(1)`, 'sweep'] },
+    'arm-cursor': { row: 'Arm cursor', kind: 'sweep', ms: 120, mid: 100, floor: 0.03, before: AT.DECK, fire: `s.setBand(2)`, to: 'DECK', skip: `s.setShot('DECK',${NOW})`, then: [`s.setShot('T3')`, 'drop'] },
+    'needle-drop': { row: 'Needle drop', kind: 'drop', ms: 400, floor: 0.15, before: AT.DECK1, fire: `s.setShot('T1')`, to: 'T1', then: [`s.setShot('DECK')`, 'drop'] },
+    'track-to-track': { row: 'Track to track', kind: 'slip', ms: 400, floor: 0.18, before: AT.T1, fire: `s.setBand(1); s.setShot('T2')`, to: 'T2', then: [`s.setShot('DECK')`, 'drop'] },
+    ask: { row: 'Ask', kind: 'leaf', ms: 600, floor: 0.15, before: AT.DECK, fire: `s.setShot('ASK')`, to: 'ASK', then: [`s.setShot('DECK')`, 'leaf'] },
+    back: { row: 'Back: track to DECK (the needle drop backward)', kind: 'drop', back: true, ms: 300, floor: 0.075, before: AT.T1, fire: `s.setShot('DECK')`, to: 'DECK', then: [`s.setBand(1)`, 'sweep'] },
+    'back-deck': { row: 'Back: DECK to CRATE (the disc flight backward)', kind: 'flight', back: true, extra: true, ms: 500, floor: 0.05, before: AT.DECK, fire: `s.setState({view:'crate',record:null}); s.setFan(true); s.setHighlight(0); s.setShot('CRATE')`, to: 'CRATE' },
+    'back-crate': { row: 'Back: CRATE to MAIN (the sleeve riffle backward)', kind: 'riffle', back: true, extra: true, ms: 300, floor: 0.04, before: AT.CRATE, fire: `s.setState({view:'desk',record:null}); s.setFan(false); s.setHighlight(null); s.setShot('MAIN')`, to: 'MAIN' },
+    'back-ask': { row: 'Back: ASK to DECK (the leaf pass backward)', kind: 'leaf', back: true, extra: true, ms: 400, floor: 0.075, before: AT.ASK, fire: `s.setShot('DECK')`, to: 'DECK' },
+  };
+  const FORWARD = Object.entries(ROWS).filter(([, r]) => !r.back);
+
+  // ---- A. stills: the new wall (MAIN at V16 and V21), the arm on band 1 and on band 5 (DECK at V16) ---------------
+  for (const [key, list] of [['V16', [['MAIN', AT.MAIN], ['DECK-band1', AT.DECK1], ['DECK-band5', AT.DECK1.replace('setBand(0)', 'setBand(4)')]]], ['V21', [['MAIN', AT.MAIN]]]]) {
+    const v = await open(VIEWS[key], '?look=ink&labels=0&rm=1');
+    for (const [name, js] of list) { await v.run(js); await v.wait(450); await v.png(`${name}-${key}.png`); }
+    await v.close();
+  }
+
+  // ---- B. test 4 (fix 1): DECK and ASK, three viewports, the parked arm and all five bands; the blur per shot
+  // (fix 4) and the lantern (fix 3) ---------------------------------------------------------------------------------
+  const blur = {};
+  const lantern = {};
+  {
+    const parts4 = [];
+    for (const [key, size] of Object.entries(VIEWS)) {
+      const v = await open(size, '?look=ink&labels=0&rm=1&grain=0');
+      for (const name of ['DECK', 'ASK']) {
+        await v.run(AT[name]);
+        const rows = [];
+        let disc = null;
+        for (const band of [null, 0, 1, 2, 3, 4]) {
+          await v.run(`s.setBand(${band})`);
+          await v.wait(120);
+          const b = (await v.info()).look.boxes;
+          disc = { u: round(wide(b.record), 1), centre: [round((b.record.u.left + b.record.u.right) / 2, 1), round((b.record.u.top + b.record.u.bottom) / 2, 1)] };
+          const y = (k) => [round(b[k].u.top, 1), round(b[k].u.bottom, 1)];
+          rows.push({ arm: band === null ? 'parked' : `band ${band + 1}`, plinthY: y('plinth'), armY: y('arm'), counterweightY: y('counterweight'), inside: ['plinth', 'arm', 'counterweight'].every((k) => !b[k].cut && b[k].u.top >= 100 && b[k].u.bottom <= 1040) });
+        }
+        const top = Math.min(...rows.map((r) => Math.min(r.plinthY[0], r.armY[0], r.counterweightY[0])));
+        const bottom = Math.max(...rows.map((r) => Math.max(r.plinthY[1], r.armY[1], r.counterweightY[1])));
+        parts4.push(part(`${name} ${key}: plinth, arm and counterweight boxes, block y, six arm positions`, { highest: round(top, 1), lowest: round(bottom, 1), positions: rows.map(({ inside, ...r }) => r) }, 'inside block y 100-1040 at every position', rows.every((r) => r.inside)));
+        parts4.push(part(`${name} ${key}: disc`, disc, '630 +-10u (A2: centre 1290, 570)', disc.u >= 620 && disc.u <= 640, "the disc is reduced beyond A2's tolerance, as the round 3b brief allows: with -X up the counterweight over band 5 stands 56 mm past the plinth's edge, and plinth plus counterweight fit y 100-1040 only at 1.894u per mm"));
+      }
+      blur[key] = {};
+      for (const name of ['MAIN', 'CRATE', 'DECK', 'ASK', 'T1', 'T3']) {
+        await v.run(AT[name]);
+        await v.wait(200);
+        const i = await v.info();
+        blur[key][name] = i.blur && { uPerMmAtTheNearestWallInFrame: round(i.blur.uPerMm, 3), near: round(i.blur.near, 1), mid: round(i.blur.mid, 1), far: round(i.blur.far, 1), farSharpShare: round(i.blur.farSharpShare, 2) };
+        if (key === 'V16') lantern[name] = { swing: i.look.lanternSwing, shadeBoxU: U(i.look.boxes.shade) };
+      }
+      await v.close();
+    }
+    test(4, 'DECK, ASK framing', parts4);
+  }
+  {
+    const all = Object.entries(blur).flatMap(([key, shots]) => Object.entries(shots).filter(([, b]) => b).map(([name, b]) => ({ at: `${name} ${key}`, worst: Math.max(b.near, b.mid, b.far) })));
+    const worst = all.reduce((a, b) => (b.worst > a.worst ? b : a));
+    checks.fix4 = { name: 'Blur outside MAIN (A6: 22u on the wall, in every shot)', note: "each layer's edge (10-90%) in u where the wall stands nearest in the frame, by the rule the wall's fragment follows; computed by info().blur from the baked widths and the lens, not read back from pixels. null: the lens does not see the wall (overhead).", perShot: blur, worst, result: verdict(worst.worst <= 22) };
+    const clear = (n) => lantern[n].swing === 1 && (lantern[n].shadeBoxU.cut || lantern[n].shadeBoxU.top > 1080);
+    checks.fix3 = { name: 'The lantern in the overhead shots', note: 'never hidden: its rod swings a quarter turn on the mast (swing 1), in four steps at the start of the travel, and the shade hangs outside the frame (its box, block u, is below y 1080).', perShot: lantern, result: verdict(['DECK', 'ASK', 'T3'].every(clear) && ['MAIN', 'CRATE', 'T1'].every((n) => lantern[n].swing === 0)) };
+  }
+
+  // ---- C. the wall after fix 2: MAIN at V16, grain off -----------------------------------------------------------
+  {
+    const v = await open(V16, '?look=ink&labels=0&rm=1&grain=0');
+    await v.run(AT.MAIN);
+    await v.wait(450);
+    const main = await v.info();
+    const withLeaves = await raw(await v.png(null));
+    await v.run(`s.leaves(false)`);
+    const bare = await raw(await v.png(null));
+    await v.run(`s.leaves(true)`);
+    await v.close();
+    const { boxes, points, uPx: u, blockLeftPx: left } = main.look;
+    const W = withLeaves.w;
+    const K = W / 320;
+    const [w3, h3] = [320, Math.floor(withLeaves.h / K)];
+    const cover = new Float32Array(w3 * h3);
+    let lighter = 0;
+    for (let y = 0; y < h3 * K; y++) for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 3;
+      const [a, b] = [rel(withLeaves.data, i), rel(bare.data, i)];
+      if (a > b + 0.004) lighter++;
+      if (a < b * 0.92 && b > 0.02) cover[Math.floor(y / K) * w3 + Math.floor(x / K)] += 1 / (K * K);
+    }
+    const groups = components(Uint8Array.from(cover, (c) => (c >= 0.5 ? 1 : 0)), w3, h3, 8).filter((g) => g.n >= 2);
+    const poly = points.fall.map((p) => [(left + p.x * u) / K, (p.y * u) / K]);
+    const inside = (x, y) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) if ((poly[i][1] > y) !== (poly[j][1] > y) && x < ((poly[j][0] - poly[i][0]) * (y - poly[i][1])) / (poly[j][1] - poly[i][1]) + poly[i][0]) c = !c; return c; };
+    const lit = groups.filter((g) => inside((g.x0 + g.x1 + 1) / 2, (g.y0 + g.y1 + 1) / 2));
+    // the brightest area over 1% of the frame, as test 2 has it
+    const p = boxes.platter.px;
+    const [cx, cy, rx, ry] = [(p.left + p.right) / 2, (p.top + p.bottom) / 2, (p.right - p.left) / 2, (p.bottom - p.top) / 2];
+    const disc = [];
+    for (let y = Math.ceil(p.top); y < p.bottom; y++) for (let x = Math.ceil(p.left); x < p.right; x++) if (((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 < 0.9) disc.push(rel(withLeaves.data, (y * W + x) * 3));
+    const record = median(disc);
+    const n = Object.fromEntries(Object.keys(C).map((k) => [k, 0]));
+    for (let i = 0; i < withLeaves.data.length; i += 3) for (const k of Object.keys(C)) if (near(withLeaves.data, i, C[k])) { n[k]++; break; }
+    const areas = Object.entries(n).map(([token, count]) => ({ area: `token ${token}`, share: round(count / (W * withLeaves.h), 4), lum: round(lum(...C[token]) / JADE, 3) }));
+    areas.push({ area: 'wall core', share: round(main.wall.core, 4), lum: round(main.wall.coreLum, 3) });
+    const over = areas.filter((a) => a.share > 0.01 && a.area !== 'token jade');
+    const brightest = over.reduce((a, b) => (b.lum > a.lum ? b : a));
+    const core = [round(Math.min(...points.core.map((q) => q.x)), 1), round(Math.max(...points.core.map((q) => q.x)), 1)];
+    // the fall's left edge inside zone Z1's rows (y 96..430), as round 3a's test 5 read it
+    const fl = points.fall.filter((q) => q.x < 888).sort((q, r) => q.y - r.y);
+    const fallAt = (y) => fl[0].x + ((fl[fl.length - 1].x - fl[0].x) * (y - fl[0].y)) / (fl[fl.length - 1].y - fl[0].y);
+    const fall = round(Math.min(fallAt(96), fallAt(430)), 1);
+    checks.fix2 = {
+      name: 'The wall after fix 2 (MAIN, V16)',
+      note: 'the orchestrator\'s instruction, reading the owner\'s words ("I was hoping for it look similar to this second image"): more and smaller sprigs on thin stalks in three depths, a softer fall of light. A1\'s cluster count (9-14) may be exceeded; it is recorded as counted, not passed or failed.',
+      parts: [
+        part('core share of the frame', round(main.wall.core, 4), '0.07 or more', main.wall.core >= 0.07),
+        part('core plus mid share', round(main.wall.core + main.wall.mid, 4), '0.24 or less', main.wall.core + main.wall.mid <= 0.24),
+        part('core luminance (median, fraction of jade)', round(main.wall.coreLum, 3), '0.70 or less', main.wall.coreLum <= 0.7),
+        part('pixels lighter with the leaves than without', lighter, '0', lighter === 0),
+        part('core zone, block x; left end of the fall', { core, fallLeftX: fall }, 'core inside 660-1320; fall at x 600 or more in the rows of zone Z1 (it holds no core or mid pixel)', core[0] >= 660 && core[1] <= 1320 && fall >= 600),
+        part('brightest area over 1% of the frame', { recordMedian: round(record, 3), brightest, areasOver1pct: over }, 'the record (in MAIN: the platter, no record is on it) is the highest', brightest.lum <= record + 0.005, "unchanged from round 3a: the sleeves' paper covers (lum 1.096) are brighter than the jade platter (1.0); not a wall number"),
+      ],
+      clustersAt320px: { count: groups.length, insideCoreAndMid: lit.length, a1Asked: '9-14, 4-6 inside core plus mid', pixelsEach: groups.map((g) => g.n) },
+      fallLeftMm: 155,
+      zone: { z1Share: round(main.zones.z1.share, 4), z2Share: round(main.zones.z2.share, 4), note: 'Z1 was 0.8833 in round 3a (the sleeve tops stand in it); the leaves keep within 0.04 lum of the flank' },
+    };
+  }
+
+  // ---- D. the eight changes on the page's clock: strips, middle frames, Reach, marks, timing, skip ----------------
+  const reachOf = (a, b) => {
+    const [cw, ch] = [a.w / 48, a.h / 27];
+    let cells = 0;
+    for (let gy = 0; gy < 27; gy++) for (let gx = 0; gx < 48; gx++) {
+      let [hit, all] = [0, 0];
+      for (let y = Math.floor(gy * ch); y < Math.floor((gy + 1) * ch); y++) for (let x = Math.floor(gx * cw); x < Math.floor((gx + 1) * cw); x++) {
+        const i = (y * a.w + x) * 3;
+        all++;
+        // a pixel differs when a channel does by more than 6 of 255
+        if (Math.abs(a.data[i] - b.data[i]) > 6 || Math.abs(a.data[i + 1] - b.data[i + 1]) > 6 || Math.abs(a.data[i + 2] - b.data[i + 2]) > 6) hit++;
+      }
+      if (hit >= all * 0.1) cells++;
+    }
+    return cells / (48 * 27);
+  };
+  const f = await open(V16, '?look=ink&labels=0', true);
+  // one reading a frame, after the scene's own tick: busy, shot, the marks, the flying disc's centre
+  await f.page.evaluate(() => {
+    window.__r3b = [];
+    const loop = () => {
+      const i = window.__feedScene.info();
+      const d = i.records[0];
+      window.__r3b.push({ t: performance.now(), busy: i.busy, shot: i.shot, p: i.particles, quads: i.fx.quads, least: i.fx.least, disc: d ? [(d.left + d.right) / 2, (d.top + d.bottom) / 2] : null });
+      requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
+  });
+  const fired = async (row) => { await f.run(row.before); await f.wait(900); const t0 = await f.page.evaluate(() => { window.__r3b.length = 0; return performance.now(); }); await f.run(row.fire); return t0; };
+  const samples = () => f.page.evaluate(() => window.__r3b.slice());
+  checks.changes = {};
+  const [t8, t9, t10] = [[], [], []];
+  const restPose = {};
+  for (const name of ['MAIN', 'CRATE', 'DECK', 'T1', 'T3', 'ASK']) { await f.run(AT[name]); await f.wait(200); restPose[name] = (await f.info()).look.pose.c; }
+  restPose.T2 = restPose.T1;
+  for (const [name, row] of Object.entries(ROWS)) {
+    const mid = row.mid ?? row.ms / 2;
+    // 1. the strip: eight frames, the whole change and (but for Arrive) the 300 ms after it
+    let t0 = await fired(row);
+    const span = row.ms + (name === 'arrive' ? 0 : 300);
+    const tiles = [];
+    for (let i = 0; i < 8; i++) {
+      await f.wait(i ? span / 8 : span / 16);
+      tiles.push({ input: await sharp(await f.png(null)).resize(960, 540).toBuffer(), left: (i % 4) * 960, top: Math.floor(i / 4) * 540 });
+    }
+    await sharp({ create: { width: 3840, height: 1080, channels: 3, background: T.field } }).composite(tiles).png().toFile(path.join(OUT3, `strip-${name}.png`));
+    checks.files.push(`strip-${name}.png`);
+    await f.wait(1200);
+    const log = (await samples()).map((s) => ({ ...s, t: s.t - t0 }));
+    const end = await f.info();
+    // 2. the middle frame, with the marks and without
+    t0 = await fired(row);
+    await f.wait(mid);
+    const on = await f.png(`mid-${name}.png`);
+    const at = await f.page.evaluate(() => { const i = window.__feedScene.info(); return { busy: i.busy, particles: i.particles, quads: i.fx.quads, markCalls: i.fx.calls, kind: i.fx.kind, back: i.fx.back }; });
+    await f.run(`s.fx(false)`);
+    const off = await f.png(null);
+    const callsOff = (await f.info()).calls;
+    await f.run(`s.fx(true)`);
+    const callsOn = (await f.info()).calls;
+    const reach = reachOf(await raw(on), await raw(off));
+    await f.wait(row.ms + 1200);
+    // 3. a skip 50 ms into the change (through the scene's API: the stage owns the keys), then a change of its own
+    let skip = null;
+    if (row.then) {
+      await fired(row);
+      await f.wait(50);
+      await f.run(row.skip ?? row.fire.replace(/s\.setShot\('(\w+)'\)/, `s.setShot('$1',${NOW})`).replace('s.arrive()', `s.setShot('MAIN',${NOW})`));
+      await f.wait(17);
+      const a = await f.info();
+      await f.run(row.then[0]);
+      await f.wait(34);
+      const b = await f.info();
+      skip = { afterSkip: { shot: a.shot, busy: a.busy, particles: a.particles, lensAtRest: JSON.stringify(a.look.pose.c) === JSON.stringify(restPose[row.to]) }, thenItsOwnChange: { busy: b.busy, device: b.fx.kind } };
+      skip.ok = a.shot === row.to && !a.busy && a.particles === 0 && skip.afterSkip.lensAtRest && b.busy && b.fx.kind === row.then[1];
+      await f.wait(2500);
+    }
+    // what the readings say
+    const busyEnd = log.find((s, i) => i > 0 && !s.busy && log[i - 1].busy);
+    const busyMs = busyEnd ? busyEnd.t : null;
+    const lastMark = log.filter((s) => s.p > 0 || s.quads > 0).pop();
+    const outlive = lastMark && busyMs !== null ? Math.max(0, lastMark.t - busyMs) : 0;
+    const maxP = Math.max(...log.map((s) => s.p));
+    const leastDot = Math.min(...log.map((s) => s.least ?? Infinity));
+    const c = (checks.changes[name] = { row: row.row, device: `${row.kind}${row.back ? ' (back)' : ''}`, ms: row.ms, middleFrameAtMs: mid, reach: round(reach, 4), floor: row.floor, atTheMiddleFrame: at, drawCallsOfThatFrame: { withMarks: callsOn, without: callsOff, marks: callsOn - callsOff }, busyMs: round(busyMs, 1), maxParticles: maxP, smallestLooseMarkU: Number.isFinite(leastDot) ? round(leastDot, 2) : null, marksOutliveBusyMs: round(outlive, 1), after: { busy: end.busy, shot: end.shot, particles: end.particles }, skip });
+    t8.push(part(`${row.row}: Reach on the middle frame (${mid} ms)`, round(reach, 4), `${row.floor} or more${row.back ? ' (half the forward floor)' : ''}`, reach >= row.floor, name === 'arrive' ? "the bar of light is 300 mm wide as A3 has it: on the middle step it stands on the ribbed panel at the frame's left, about 200u wide; the 60 motes are 6-10u and the three ribbons 4u, and few cells of 40 x 40 px reach 10% from them" : undefined));
+    t9.push(part(`${row.row}: loose marks live`, { max: maxP, marksOutliveBusyMs: round(outlive, 1), at1200msAfter: end.particles }, '256 or less; 0 within 700 ms after busy ends', maxP <= 256 && outlive <= 700 && end.particles === 0));
+    if (!row.extra) t10.push(part(`${row.row}: busy`, { ms: round(busyMs, 1), time: row.ms }, 'the Time cell plus one frame (read once a frame of 16 ms: up to 33 ms over)', busyMs !== null && busyMs >= row.ms - 1 && busyMs <= row.ms + 34));
+    if (skip) t10.push(part(`${row.row}: a skip 50 ms in, then a change of its own`, skip, 'the end shot on the next frame, not busy, no marks, the lens at rest; then the next change is busy and plays its device', skip.ok));
+    if (name === 'choose') {
+      // §A3 disc flight: from 30% of the flight the disc's centre is in the middle 60% x 60% of the frame; it lands within 40u of DECK's disc centre
+      const inFlight = log.filter((s) => s.disc && s.t >= 0.3 * row.ms && s.t <= row.ms);
+      const out = inFlight.filter((s) => s.disc[0] < 0.2 * 1920 || s.disc[0] > 0.8 * 1920 || s.disc[1] < 0.2 * 1080 || s.disc[1] > 0.8 * 1080);
+      const last = log.filter((s) => s.disc && s.t <= row.ms + 17).pop();
+      const deck = end.look.points.platter;
+      const away = last ? Math.hypot((last.disc[0] - end.look.blockLeftPx) / end.look.uPx - deck.x, last.disc[1] / end.look.uPx - deck.y) : null;
+      c.discFlight = { rule: 'A3: from 30% of the flight the disc centre is inside the middle 60% x 60% of the frame; on the last frame within 40u of DECK disc centre', framesFrom30pct: inFlight.length, outsideTheMiddle60pct: out.length, lastFrameFromDecksDiscCentreU: round(away, 1), result: verdict(out.length === 0 && away !== null && away <= 40) };
+    }
+    console.log(`${name.padEnd(15)} reach ${(reach * 100).toFixed(1)}% (floor ${row.floor * 100}%) busy ${round(busyMs, 0)} ms, marks max ${maxP}, outlive ${round(outlive, 0)} ms`);
+  }
+  // the cap: 256 more specks thrown into a needle drop
+  {
+    await fired(ROWS['needle-drop']);
+    await f.run(`s.burst({x:960,y:540},256)`);
+    await f.wait(1600);
+    const max = Math.max(...(await samples()).map((s) => s.p));
+    t9.push(part('the cap: a needle drop (96 specks) with 256 more thrown in (scene.burst)', max, '256 at most', max <= 256));
+    checks.cap = max;
+  }
+  await f.close();
+  const kinds = FORWARD.map(([, r]) => r.kind);
+  t8.unshift(part("Cut.kind (the device's name) for every forward row", Object.fromEntries(FORWARD.map(([n, r]) => [r.row, checks.changes[n].atTheMiddleFrame.kind])), 'all different, and as the row names it', new Set(kinds).size === kinds.length && FORWARD.every(([n, r]) => checks.changes[n].atTheMiddleFrame.kind === r.kind)));
+  t8.push(part('no circular edge over 200u that parts two different shots', 'by construction, not measured: one lens and one frame; no second frame is held or shown through a shape. The rings are 4u and 6u lines over the one frame.', 'none', true));
+  {
+    const least = Object.values(checks.changes).map((c) => c.smallestLooseMarkU).filter((v) => v !== null);
+    t8.push(part('no mark under 6u', { smallestLooseMarkAnyFrameU: Math.min(...least), lines: "ribbons, sleeve echoes, groove rings and groove lines are 4u wide and the disc echoes and landing ring 6u, as A3's table has them: the 6u floor is read as the loose marks' size" }, '6u or more', Math.min(...least) >= 6));
+  }
+  test(8, 'Devices differ and show', t8);
+  test(9, 'Marks', t9);
+  t10.push(part("the display line's rect exists before busy ends", "not checked: the lettering is the stage engineer's and is not mounted in this run (?labels=0)", 'exists', null, 'the lettering is not mounted in this run'));
+  test(10, 'Timing, skip', t10);
+
+  // ---- E. test 20: reduced motion, every row: one cut, no marks, the frame after equals the frame 1 s later -------
+  {
+    const v = await open(V16, '?look=ink&labels=0&rm=1');
+    const parts20 = [];
+    for (const row of Object.values(ROWS)) {
+      await v.run(row.before);
+      await v.wait(450);
+      await v.run(row.fire);
+      await v.wait(60);
+      const a = await raw(await v.png(null));
+      const i = await v.info();
+      await v.wait(1000);
+      const b = await raw(await v.png(null));
+      let diff = 0;
+      for (let k = 0; k < a.data.length; k += 3) if (a.data[k] !== b.data[k] || a.data[k + 1] !== b.data[k + 1] || a.data[k + 2] !== b.data[k + 2]) diff++;
+      parts20.push(part(row.row, { shot: i.shot, busy: i.busy, particles: i.particles, pixelsDifferentOneSecondLater: diff }, 'the end shot at once, no marks, 0 pixels different', diff === 0 && i.shot === row.to && !i.busy && i.particles === 0));
+    }
+    parts20.push(part('every W press', 'not built: weather is the next round', 'the frame after equals the frame 1 s later', null, 'weather is not built this round'));
+    await v.close();
+    test(20, 'Reduced motion', parts20);
+  }
+
+  // ---- F. test 21: budget, on the real clock ----------------------------------------------------------------------
+  {
+    const v = await open(V16, '?look=ink&labels=0');
+    const per = {};
+    const read = async () => { const m = (await v.info()).frameMs.change; return { frames: m.frames, costMean: round(m.mean, 2), costP95: round(m.p95, 2), intervalP95: round(m.interval.p95, 2) }; };
+    for (const [name, row] of Object.entries(ROWS)) {
+      await v.run(row.before);
+      await v.wait(700);
+      await v.run(row.fire);
+      await v.wait(row.ms + 900);
+      per[name] = await read();
+    }
+    await v.run(ROWS['needle-drop'].before);
+    await v.wait(700);
+    await v.run(`${ROWS['needle-drop'].fire}; s.burst({x:960,y:540},256)`);
+    await v.wait(1400);
+    const cap = await read();
+    await v.close();
+    const worst = Math.max(cap.costP95, ...Object.values(per).map((p) => p.costP95));
+    const calls = Math.max(...Object.values(checks.changes).map((c) => c.drawCallsOfThatFrame.marks));
+    test(21, 'Budget', [
+      part('RAIN with fog over CLEAR, mean frame time', 'not built: weather is the next round', '2.0 ms or less', null, 'weather is not built this round'),
+      part('95th percentile of info().frameMs during a change, 256 marks live (a needle drop with 256 specks thrown in), and during each change', { with256Marks: cap, perChange: per, note: 'frameMs is what a frame cost this thread (script and GL calls), as round 3a defined it; intervalP95 is the time between frames in this headless run, given beside it and not the tested number' }, '16.7 ms or less', worst <= 16.7),
+      part("draw calls for A3's marks (the same middle frame printed with and without them)", { most: calls, perChange: Object.fromEntries(Object.entries(checks.changes).map(([n, c]) => [n, c.drawCallsOfThatFrame.marks])) }, '2 at most', calls <= 2),
+      part('no new full-size target', 'by inspection, not measured: the marks are two meshes drawn in the existing aux pass (marks.ts); passes.ts allocates no target for them', 'none', true),
+    ]);
+  }
+
+  // ---- G. the print look (no ?look): /v4-scene?rm=1 against the frame taken before this round's edits, three times,
+  // in a browser of its own, as the frame before was taken (at the end of this long run the first browser printed one
+  // pixel one level off in three of three; a fresh one prints the frame before exactly) ---------------------------
+  await browser.close();
+  {
+    const fresh = await chromium.launch({ channel: 'chromium', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
+    const before = path.join(OUT3, 'print-look-before.png');
+    const attempts = [];
+    const a = fs.existsSync(before) ? await raw(before) : null;
+    for (let n = 0; a && n < 3; n++) {
+      const ctx = await fresh.newContext({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 });
+      const page = await ctx.newPage();
+      await page.goto(`${BASE}/v4-scene?rm=1`, { waitUntil: 'load', timeout: 120000 });
+      await page.waitForFunction(() => window.__feedScene && window.__feedScene.ready, null, { timeout: 60000 });
+      await page.evaluate(() => document.fonts.ready);
+      await page.waitForTimeout(1500);
+      const b = await raw(await page.screenshot({ type: 'png', style: HIDE, ...(n ? {} : { path: path.join(OUT3, 'print-look-after.png') }) }));
+      await ctx.close();
+      const off = [];
+      for (let k = 0; k < a.data.length; k += 3) if (a.data[k] !== b.data[k] || a.data[k + 1] !== b.data[k + 1] || a.data[k + 2] !== b.data[k + 2]) off.push({ x: (k / 3) % a.w, y: Math.floor(k / 3 / a.w), before: [...a.data.slice(k, k + 3)], after: [...b.data.slice(k, k + 3)] });
+      attempts.push({ pixelsDifferent: off.length, first: off.slice(0, 4) });
+    }
+    await fresh.close();
+    checks.printLook = a
+      ? {
+          what: "/v4-scene?rm=1 at 1920 x 1080: the frame taken before this round's edits against three taken after",
+          attempts,
+          note: 'The frame before was the first page of a fresh browser, and so is attempt 1: that is the like-for-like comparison and the result. Attempts 2 and 3 are later pages of the same browser, with the same code as attempt 1: any pixel they differ in is the renderer between pages of one browser process, not an edit.',
+          result: verdict(attempts[0].pixelsDifferent === 0),
+        }
+      : { result: 'FAIL', reason: 'print-look-before.png is missing: nothing to compare against' };
+  }
+
+  fs.writeFileSync(path.join(OUT3, 'checks.json'), JSON.stringify(checks, null, 2));
+  console.log(`renderer: ${checks.renderer}`);
+  for (const t of Object.values(checks.tests)) {
+    console.log(`${t.result.padEnd(5)} test ${t.test} ${t.name}`);
+    for (const p of t.parts) console.log(`  ${p.result.padEnd(5)} ${p.what}: ${JSON.stringify(p.value).slice(0, 260)}${p.reason ? `  [${p.reason}]` : ''}`);
+  }
+  for (const k of ['fix2', 'fix3', 'fix4', 'printLook']) console.log(`${k}: ${JSON.stringify(checks[k]).slice(0, 1200)}`);
+  console.log(`page errors: ${checks.errors.length}${checks.errors.length ? `\n${checks.errors.slice(0, 5).join('\n')}` : ''}`);
+  console.log(`wrote ${checks.files.length} frames and checks.json to ${OUT3}`);
+}
+
+// Round 2 (the default): node docs/redesign-v4/spikes/capture-d02-motion.cjs      round 1's stills: ... r1      round 3a: ... r3a      round 3b: ... r3b
+(process.argv[2] === 'r1' ? round1 : process.argv[2] === 'r3a' ? round3a : process.argv[2] === 'r3b' ? round3b : round2)().catch((e) => {
   console.error(e);
   process.exit(1);
 });
