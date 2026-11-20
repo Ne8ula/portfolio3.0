@@ -145,7 +145,7 @@ export function Lettering({ state, palette, theme, reducedMotion, anchors, onInp
     const host = outgoing.current
     if (!host || !previous || !isTrack(state.shot) || previous.track === track || state.instant || reducedMotion) return
     const [left, top, right, bottom] = previous.rect
-    host.style.cssText = `left:calc(${left} * var(--nd-u));top:calc(${top} * var(--nd-u));width:calc(${right - left} * var(--nd-u));height:calc(${bottom - top} * var(--nd-u))`
+    host.style.cssText = `left:max(${left} * var(--nd-u), var(--nd-safe-inset));top:calc(${top} * var(--nd-u));right:max(${1776 - right} * var(--nd-u), var(--nd-safe-inset));height:calc(${bottom - top} * var(--nd-u))`
     const copy = previous.content.cloneNode(true) as HTMLElement
     copy.inert = true
     host.replaceChildren(copy)
@@ -196,7 +196,7 @@ export function Lettering({ state, palette, theme, reducedMotion, anchors, onInp
         <button onClick={() => inputKey('f')} aria-label="Theme is not included in this spike">{theme === 'dark' ? 'LIGHT' : 'DARK'}</button>
       </nav>
       {state.shot !== 'MAIN' && <button className="nd-back nd-label" onClick={() => inputKey('Escape')}>BACK TO THE {backName} · ESC</button>}
-      <section className="nd-rect" data-text-rect style={{ left: `calc(${rect[0]} * var(--nd-u))`, top: `calc(${rect[1]} * var(--nd-u))`, width: `calc(${rect[2] - rect[0]} * var(--nd-u))`, height: `calc(${rect[3] - rect[1]} * var(--nd-u))` }}>
+      <section className="nd-rect" data-text-rect style={{ left: `max(${rect[0]} * var(--nd-u), var(--nd-safe-inset))`, top: `calc(${rect[1]} * var(--nd-u))`, right: `max(${1776 - rect[2]} * var(--nd-u), var(--nd-safe-inset))`, height: `calc(${rect[3] - rect[1]} * var(--nd-u))` }}>
         <div className="nd-content" key={state.arrival}>
           {state.shot === 'MAIN' && <>
             <div className="nd-name-lockup">
