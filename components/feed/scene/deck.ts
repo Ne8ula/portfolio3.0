@@ -127,7 +127,8 @@ export function buildDeck(kit: Kit, dx = 0, dz = 0) {
     // ink look: the top is the menu (§5), five bands; x = the lit band, -1 none
     const band = new THREE.Vector4(-1)
     if (kit.look) disc.material = [disc.material as THREE.ShaderMaterial, mat(INK, id, THREE.FrontSide, RECORD_BODY, band), disc.material as THREE.ShaderMaterial]
-    mesh(new THREE.CircleGeometry(RECORD.label, 48).rotateX(-Math.PI / 2), kit.ink.JADE, [0, RECORD.h + 0.3, 0], { parent: group, object, id, cast: false })
+    // ink look (direction-02.md §5): the ring round the label is ink, so the band under the stylus is the record's only jade
+    mesh(new THREE.CircleGeometry(RECORD.label, 48).rotateX(-Math.PI / 2), kit.look ? INK : kit.ink.JADE, [0, RECORD.h + 0.3, 0], { parent: group, object, id, cast: false })
     const label = mesh(new THREE.CircleGeometry(RECORD.label - 7, 48).rotateX(-Math.PI / 2), SHEET, [0, RECORD.h + 0.6, 0], {
       parent: group,
       object,

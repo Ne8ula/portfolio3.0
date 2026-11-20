@@ -45,13 +45,35 @@ assert.equal(input(state, { type: 'focus-band', index: 2 }).state.band, 2)
 assert.equal(input(state, { type: 'focus-band', index: 9 }).state.band, null)
 state = input(state, { type: 'scene', event: { type: 'pick', target: 'band', index: 2 } }).state
 assert.equal(state.shot, 'T3')
-state = { ...state, busy: true, instant: false }
+state = { ...state, busy: true, instant: false, phase: 'flight' }
 const skipped = key(state, 'ArrowRight', false)
 assert.equal(skipped.state.shot, 'T4')
 assert.equal(skipped.state.busy, false)
 assert.deepEqual(skipped.effects[0], { type: 'setShot', shot: 'T3', instant: true })
 assert.equal(key(state, 'a', false).state.busy, false)
+// the scene's clock leads: its `busy: false` lands the flight, the lettering then settles and rests
+const landed = transitionMenu(state, { type: 'scene', event: { type: 'busy', busy: false } }, false).state
+assert.equal(landed.phase, 'settle')
+assert.equal(transitionMenu(landed, { type: 'rest' }, false).state.busy, false)
+// a press while only the lettering settles lands it, and the press's own change still plays
+const next = key(landed, 'ArrowRight', false)
+assert.equal(next.state.phase, 'flight')
+assert.equal(next.state.shot, 'T4')
+// a bar is not a change of shot: the stylus steps and no arrival is counted
+const bars = transitionMenu(transitionMenu(landed, { type: 'bars', count: 3 }, false).state, { type: 'key', key: 'ArrowDown' }, false)
+assert.equal(bars.state.phase, 'bar')
+assert.equal(bars.state.arrival, landed.arrival)
+assert.deepEqual(bars.effects.at(-1), { type: 'setBar', bar: 1, bars: 3, instant: false })
+// the arm cursor: the band's name lights when the scene says the arm is there
+const deck = openingMenu(new URLSearchParams('shot=DECK'), true)
+const armed = transitionMenu({ ...deck }, { type: 'focus-band', index: 3 }, false).state
+assert.equal(armed.lit, null)
+assert.equal(transitionMenu(armed, { type: 'land' }, false).state.lit, 3)
+// the opening plays through: a press lands it and its change is not a bare cut
+const opening = key(openingMenu(undefined, false), 'Enter', false)
+assert.equal(opening.state.shot, 'CRATE')
+assert.equal(opening.state.phase, 'flight')
 assert.equal(openingMenu(new URLSearchParams('shot=bad&band=90&bar=-4'), true).shot, 'MAIN')
 assert.equal(openingMenu(new URLSearchParams('shot=T3&track=4&bar=2'), true).shot, 'T5')
 assert.doesNotThrow(() => applyMenuEffects(null, skipped.effects, () => {}))
-console.log('disc-menu: 34 assertions passed')
+console.log('disc-menu: 46 assertions passed')

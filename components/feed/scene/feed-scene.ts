@@ -20,13 +20,14 @@ import { INK_DARK, INK_LIGHT, RIM } from './inks'
 import { createKit } from './kit'
 import { buildLamp } from './lamp'
 import { buildLantern } from './lantern'
-import { createTimeline } from './motion'
+import { createTimeline, easeOut } from './motion'
+import type { Clip } from './motion'
 import { createPasses } from './passes'
 import { pickSleeve } from './pick'
 import { buildScreen } from './screen'
 import { SS } from './shaders'
-import { BLOCK, isShot, shotPose } from './shots'
-import type { Shot, ShotName } from './shots'
+import { BLOCK, WASH_OUT, cutFor, isShot, shotPose } from './shots'
+import type { Cut, Shot, ShotName } from './shots'
 import { buildSheetStrip } from './sheet-strip'
 import { buildTea } from './tea'
 import { FAN, LIFT, createVinyl } from './vinyl'
@@ -41,6 +42,18 @@ const PLACE = { deck: [30, 120] as const, crate: [55, -120, 110] as const }
 const LENS = { near: 30, far: 9000 }
 /** Direction 02 §5: the pointer keeps its band until it is this far past the band's edge, mm. */
 const BAND_HYSTERESIS = 2
+/** Direction 02 §4 arm cursor: three steps in 0.12 s. §5 bars: a band's 14 mm between its grooves. */
+const ARM = { ms: 120, band: 14 }
+/** The stylus tip stands 2.5 mm over the record; in a track it rests on it (the arm tips this far, rad). */
+const DIP = Math.asin(2.5 / 225)
+/** §4: the iris opens in 6 steps and the wash is brushed in in 4 over 160 ms, ending with the change. */
+const IRIS = { steps: 6, tail: 100, dot: 10 }
+const WASH = { steps: 4, ms: 160 }
+/** §4 Arrive: MAIN's opening, ms. */
+const ARRIVE_MS = 2000
+/** §5: a sleeve not yet pressed shakes +-8 mm three times in 240 ms. */
+const SHAKE = { mm: 8, ms: 240 }
+const isTrack = (s: ShotName) => /^T\d$/.test(s)
 
 const NEAR = 1500
 const FAR = 12000
@@ -174,7 +187,21 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
   let band: number | null = null
   /** measurement only (`tryPose`): a pose that stands in for the shot's until the next `setShot` */
   let trial: Shot | null = null
-  const poseNow = () => trial ?? shotPose(shot)
+  // direction 02 §4: the change in flight. The scene's clock leads: `busy` is true for exactly its length, and
+  // the stage's lettering follows the `busy` events.
+  let busy = false
+  /** a change of shot is in flight: the pointer means nothing until it lands */
+  let cutting = false
+  /** jumping the clips to their ends (a skip): nothing need be held */
+  let landing = false
+  /** the pointer is asked again once the change has landed and `busy` has been reported */
+  let repoint = false
+  /** the pose a whip stands in between two shots */
+  let whip: Shot | null = null
+  /** §5 bars: the bar the stylus stands on, of how many */
+  let bar: [number, number] = [0, 1]
+  let washK = 1
+  const poseNow = () => trial ?? whip ?? shotPose(shot)
   let platterRect: { x: number; y: number; w: number; h: number } | null = null
 
   const v = new THREE.Vector3()
@@ -226,22 +253,57 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     timeline,
     reduced,
     now: () => performance.now(),
-    onBusy: (busy) => options.onEvent({ type: 'busy', busy }),
+    // ink look: `busy` is the change of shot or band (below), not the record's flight alone
+    onBusy: (on) => !look && options.onEvent({ type: 'busy', busy: on }),
     invalidate,
     needle: !!look,
   })
   /** The stylus tip, in the world, where the arm stands now. */
   const stylusAt = () => deck.arm.localToWorld(new THREE.Vector3(...deck.stylus))
-  /** Ink look: the arm over the band (or parked) and that band lit, at once. */
+  /** The arm's yaw now due: parked, over the band's middle, or (§5 bars) 14/n mm further in per bar of n. */
+  const yawDue = () => (band === null ? 0 : armYaw(BANDS[band] + (bar[1] > 1 ? ARM.band / 2 - ((bar[0] + 0.5) * ARM.band) / bar[1] : 0)))
+  /** Ink look: the arm over the band (or parked) and that band lit, at once. In a track the stylus rests on the record. */
   const applyBand = () => {
     if (!look) return
-    deck.arm.rotation.y = band === null ? 0 : armYaw(BANDS[band])
+    deck.arm.rotation.order = 'YXZ'
+    deck.arm.rotation.y = yawDue()
+    deck.arm.rotation.x = band !== null && isTrack(shot) ? DIP : 0
     deck.arm.updateMatrixWorld(true)
     deck.setBand(band)
   }
+  const syncBusy = () => {
+    const on = timeline.active('cut')
+    if (on === busy) return
+    busy = on
+    options.onEvent({ type: 'busy', busy })
+  }
+  /** §4 wash: the current shot's text rect let out, brushed in `k` of the way. */
+  const applyWash = (k: number) => {
+    washK = k
+    const { rect, out = [WASH_OUT, WASH_OUT] } = shotPose(shot)
+    passes.setWash(rect[2] + out[0], rect[3] + out[1], k)
+  }
+  /** §4 arm cursor: the arm goes where it is due in three steps; on the third the band lights (`relight`: it went out on the first). */
+  const stepArm = (relight: boolean) => {
+    if (reduced || !ready || landing) {
+      applyBand()
+      return invalidate(true)
+    }
+    const [from, to, lit] = [deck.arm.rotation.y, yawDue(), band]
+    if (relight) deck.setBand(null)
+    const run = (k: number) => {
+      const step = k >= 1 ? 1 : k >= 0.5 ? 2 / 3 : 1 / 3
+      deck.arm.rotation.y = from + (to - from) * step
+      deck.arm.updateMatrixWorld(true)
+      if (step === 1) deck.setBand(lit)
+    }
+    timeline.add(performance.now(), [{ at: 0, dur: ARM.ms, key: 'arm', group: 'cut', cast: true, run }])
+    syncBusy()
+    schedule()
+  }
 
   /** Fit the drawing buffer and the camera to the canvas and to the DOM sheet. */
-  const layout = () => {
+  const layout = (moving = false) => {
     const w = canvas.clientWidth
     const h = canvas.clientHeight
     if (!w || !h) return false
@@ -250,8 +312,11 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     const dpr = window.devicePixelRatio || 1
     const snap = (px: number) => Math.round(px * dpr) / dpr
     size = { w, h, u, dpr }
-    renderer.setPixelRatio(1)
-    renderer.setSize(Math.round(w * dpr), Math.round(h * dpr), false)
+    // a whip lays the lens out every frame: the buffer is not reallocated (and cleared) while its size stands
+    if (!moving || canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      renderer.setPixelRatio(1)
+      renderer.setSize(Math.round(w * dpr), Math.round(h * dpr), false)
+    }
 
     // J on a whole device row; the sheet exactly as wide as the DOM sheet and where it is
     const width = sheet.width > 0 ? sheet.width : SHEET_U * u
@@ -308,7 +373,9 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
       )
     // the covers are painted at the size the front sleeve is drawn at in the supersampled buffer
     const [l, r] = sleeveTop(0, REST)
-    crate.repaint(Math.hypot(r.x - l.x, r.y - l.y) * dpr * SS)
+    // ink look: one size for every shot (the raised cover in CRATE needs it). Painting six covers takes about
+    // 250 ms: done per shot it froze the first frame of every change of shot and the frame a whip landed on.
+    if (!moving) crate.repaint(look ? 1024 : Math.hypot(r.x - l.x, r.y - l.y) * dpr * SS)
     // the platter's own box, device px from the bottom-left: all that is re-printed while only it turns
     const at = deck.platter.position
     const b = boxCss([at.x - PLATTER.r, PLATTER.top - PLATTER.h, at.z - PLATTER.r], [at.x + PLATTER.r, PLATTER.top + 6, at.z + PLATTER.r])
@@ -354,6 +421,13 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     if (moved) {
       dirty = true
       bake ||= cast
+    }
+    if (look) {
+      syncBusy()
+      if (repoint && !cutting) {
+        repoint = false
+        point()
+      }
     }
     // ink look: steam at six steps a second, the leaf shadow at four; both are flat shapes and cast nothing
     if (tea && !reduced && Math.floor(now / (1000 / 6)) !== steamStep) {
@@ -426,6 +500,7 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
   let at: { x: number; y: number } | null = null
   /** Report what the pointer is on, if that changed. Also run when the fan turns: the same point then means a sleeve, or the crate. */
   const point = () => {
+    if (cutting) return pointer
     const next = at ? under(at.x, at.y) : { target: null }
     if (next.target === pointer.target && next.index === pointer.index) return next
     pointer = next
@@ -440,6 +515,7 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     point()
   }
   const onClick = (e: MouseEvent) => {
+    if (cutting) return
     // A click's coordinates are whole px and a pointermove's are not: on a band's edge the same pointer named two
     // sleeves (hover 01 at y 191.6, pick 02 at y 191). The pick is asked at the pointer's own last position when
     // the click is that pointer; a touch has no hover and is asked where it landed. Either way the click reports
@@ -548,9 +624,11 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     const cover = [0, SLEEVE.size].flatMap((y) => [-1, 1].map((x): V3 => add(add(f.o, f.up, y), [1, 0, 0], (x * SLEEVE.size) / 2)))
     return {
       shot,
-      /** round 1: every change of shot is a cut */
-      busy: false,
+      /** direction-02.md §4: a change (of shot, of band, the opening) is in flight */
+      busy,
       band,
+      bar,
+      wash: washK,
       /** the stylus tip's distance from P, mm */
       stylusR: Math.hypot(tip.x - at.x, tip.z - at.z),
       look: {
@@ -686,7 +764,98 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     invalidate(true)
   }
 
+  /** §4: where an iris grows from (or closes onto), in the world. */
+  const irisPoint = (name: Cut['from']): V3 => {
+    if (name === 'crate') return [(crate.box.min[0] + crate.box.max[0]) / 2, (crate.box.min[1] + crate.box.max[1]) / 2, (crate.box.min[2] + crate.box.max[2]) / 2]
+    if (name === 'stylus') return stylusAt().toArray()
+    return [deck.platter.position.x, PLATTER.top + RECORD.h, deck.platter.position.z]
+  }
+  /** The change has landed: no iris, no held frame, the lens in its shot, the wash whole. */
+  const endCut = () => {
+    cutting = false
+    whip = null
+    passes.setIris(0, 0, 0, 0)
+    passes.release()
+    applyWash(1)
+    repoint = true
+  }
+  /** Jump whatever is in flight to its end (a skip, an instant cut). */
+  const land = (group?: Clip['group']) => {
+    landing = true
+    const hit = timeline.finish(group)
+    landing = false
+    if (hit || cutting) endCut()
+    return hit
+  }
+  /** §4: leave `shot` for `to` by the device its row names. Every clip is in the 'cut' group; `busy` is their span. */
+  const startCut = (to: ShotName) => {
+    const plan = cutFor(shot, to)
+    const clips: Clip[] = []
+    const clip = (at: number, dur: number, run: Clip['run'], more: Partial<Clip> = {}) => clips.push({ at, dur, run, group: 'cut', ...more })
+    cutting = true
+    if (plan.kind === 'whip') {
+      // C and T travel in mm on easeOut. T rides the flying disc: its offset from the disc goes from what it is
+      // in the shot that leaves to what it is in the one that comes, so the disc lands as the lens does.
+      const [a, b] = [shotPose(shot), shotPose(to)]
+      const end = irisPoint('platter')
+      const mix = (p: V3, q: V3, k: number): V3 => [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k, p[2] + (q[2] - p[2]) * k]
+      let first: V3 | null = null
+      shot = to
+      trial = null
+      applyBand()
+      applyWash(0)
+      clip(0, plan.ms, (k) => {
+        const disc = deck.records.find((r) => r.group.visible)?.group.position.toArray() ?? end
+        first ??= disc
+        const e = easeOut(k)
+        const off = mix([a.t[0] - first[0], a.t[1] - first[1], a.t[2] - first[2]], [b.t[0] - end[0], b.t[1] - end[1], b.t[2] - end[2]], e)
+        const up = mix(a.up ?? [0, 1, 0], b.up ?? [0, 1, 0], e)
+        whip = k < 1 ? { ...b, c: mix(a.c, b.c, e), t: add(disc, off, 1), up, fov: a.fov + (b.fov - a.fov) * e } : null
+        layout(k < 1)
+      }, { cast: true })
+    } else {
+      let centre = { x: 0, y: 0, far: 0 }
+      if (plan.pre) {
+        // needle drop: the arm stands on its band in the frame that leaves; the stylus dips onto the record and a
+        // jade dot marks the contact for 100 ms
+        const tip = toCss(...irisPoint('stylus'))
+        const set = (k: number) => {
+          deck.arm.rotation.x = DIP * k
+          deck.arm.updateMatrixWorld(true)
+          passes.setIris(tip.x * size.dpr, canvas.height - tip.y * size.dpr, IRIS.dot * size.u * size.dpr, 3)
+        }
+        set(0)
+        invalidate(true)
+        clip(0, plan.pre, set, { cast: true })
+      }
+      clip(plan.pre, 0, () => {
+        // opening, the circle grows from where the point stands in the frame that leaves; closing, onto where it stands
+        // in the one that comes (`far`: the other frame of the two)
+        const from = toCss(...irisPoint(plan.from))
+        if (!landing) passes.hold(canvas.width, canvas.height)
+        shot = to
+        trial = null
+        applyBand()
+        layout()
+        applyWash(0)
+        const c = plan.closing !== !!plan.far ? toCss(...irisPoint(plan.from)) : from
+        const [x, y] = [c.x * size.dpr, canvas.height - c.y * size.dpr]
+        centre = { x, y, far: Math.hypot(Math.max(x, canvas.width - x), Math.max(y, canvas.height - y)) }
+      })
+      clip(plan.pre, plan.ms - plan.pre - IRIS.tail, (k) => {
+        if (k >= 1) return passes.setIris(0, 0, 0, 0)
+        passes.setIris(centre.x, centre.y, centre.far * (plan.closing ? (1 - k) ** 0.8 : k ** 1.3), plan.closing ? 2 : 1)
+      }, { steps: IRIS.steps })
+    }
+    clip(plan.ms - WASH.ms, WASH.ms, applyWash, { steps: WASH.steps })
+    clip(plan.ms, 0, endCut)
+    timeline.add(performance.now(), clips)
+    syncBusy()
+    schedule()
+  }
+
   layout()
+  applyWash(1)
   schedule()
 
   return {
@@ -694,21 +863,72 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
       state = next
       vinyl.setRecord(next.record, !!opts?.instant || !ready)
     },
-    /** Direction 02 §3, ink look: cut the lens to a shot. Round 1: always at once (the transitions of §4 are round 2). */
-    setShot(next) {
-      if (!look || !isShot(next) || (next === shot && !trial)) return
-      shot = next
-      trial = null
-      if (layout()) print() // synchronous, as `resize` is: the next frame read is the new shot
-      point()
+    /**
+     * Direction 02 §3, §4, ink look: take the lens to a shot by the transition its row names (`cutFor`). `instant`
+     * (a skip), reduced motion, or a scene not yet printed: whatever is in flight lands and the shot is cut to at once.
+     */
+    setShot(next, opts) {
+      if (!look || !isShot(next)) return
+      if (opts?.instant || reduced || !ready) {
+        const landed = land()
+        if (next !== shot || trial || landed) {
+          shot = next
+          trial = null
+          applyBand()
+          applyWash(1)
+          if (layout()) print() // synchronous, as `resize` is: the next frame read is the new shot
+        }
+        syncBusy()
+        repoint = false
+        point()
+        return
+      }
+      if (next === shot && !trial) return
+      land('cut') // `busy` is not reported between the two: the arm's step and the cut it leads into are one span
+      startCut(next)
     },
-    /** Direction 02 §5, ink look: 0..4 stands the arm over that band and lights it flat jade; null parks the arm. */
+    /** Direction 02 §5, ink look: 0..4 stands the arm over that band (in three steps, §4) and lights it flat jade; null parks the arm. */
     setBand(next) {
       const to = next !== null && next >= 0 && next < BANDS.length ? Math.floor(next) : null
       if (!look || to === band) return
       band = to
+      bar = [0, 1]
+      stepArm(true)
+    },
+    /** Direction 02 §5 bars, ink look: per bar the stylus steps 14/n mm inward across its band. */
+    setBar(at, of, opts) {
+      const n = Math.max(1, Math.floor(of) || 1)
+      const k = Math.min(n - 1, Math.max(0, Math.floor(at) || 0))
+      if (!look || (k === bar[0] && n === bar[1])) return
+      bar = [k, n]
+      if (band === null) return
+      if (!opts?.instant) return stepArm(false)
+      // a correction (the lettering has counted its bars), not a move: the arm is stood there
+      timeline.drop('arm')
       applyBand()
+      syncBusy()
       invalidate(true)
+    },
+    /** Direction 02 §4 Arrive, ink look: the wash is brushed in and the scene is `busy` for the opening's length (2.0 s on MAIN). */
+    arrive() {
+      if (!look || reduced || timeline.active('cut')) return
+      applyWash(0)
+      timeline.add(performance.now(), [
+        { at: 0, dur: WASH.ms, steps: WASH.steps, group: 'cut', run: applyWash },
+        { at: shot === 'MAIN' ? ARRIVE_MS : WASH.ms, dur: 0, group: 'cut', run: () => {} },
+      ])
+      syncBusy()
+      schedule()
+    },
+    busy: () => busy,
+    /** Direction 02 §5, ink look: a sleeve not yet pressed shakes sideways, six half-swings in 240 ms. */
+    shake(index) {
+      const s = crate.sleeves[index]
+      if (!look || !s || reduced) return
+      const home = vinyl.target(index)
+      const run = (k: number) => s.setPose({ lift: home.lift, x: home.x + (k >= 1 ? 0 : SHAKE.mm * (Math.floor(k * 6) % 2 ? 1 : -1)) })
+      timeline.add(performance.now(), [{ at: 0, dur: SHAKE.ms, key: `lift-${index}`, group: 'fx', cast: true, run }])
+      schedule()
     },
     setHover(target, index) {
       hover = { target, index }
@@ -776,6 +996,7 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     /** Ink look, measurement only: stand the lens at another C and T (mm) in the current shot, until the next `setShot`. */
     tryPose(c, t) {
       if (!look) return
+      land('cut')
       trial = { ...shotPose(shot), c, t }
       if (layout()) print()
     },

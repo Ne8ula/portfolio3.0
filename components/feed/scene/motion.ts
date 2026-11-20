@@ -13,8 +13,8 @@ export type Clip = {
   steps?: number
   /** a later clip with the same key replaces this one without finishing it */
   key?: string
-  /** 'move' clips are the record's and the arm's: they set `busy` and are finished by a new state */
-  group?: 'move' | 'fx'
+  /** 'move' clips are the record's and the arm's: they set `busy` and are finished by a new state; 'cut' clips are a change of shot or of band in the ink look (direction-02.md §4) */
+  group?: 'move' | 'fx' | 'cut'
   /** the clip moves something that casts a shadow */
   cast?: boolean
 }
@@ -69,6 +69,10 @@ export function createTimeline() {
       clips = clips.filter((c) => group && c.group !== group)
       for (const clip of hit.sort((a, b) => a.start + a.dur - (b.start + b.dur))) clip.run(1)
       return hit.length > 0
+    },
+    /** Take a keyed clip off the list without finishing it. */
+    drop(key: string) {
+      clips = clips.filter((c) => c.key !== key)
     },
     active: (group?: Clip['group']) => clips.some((c) => !group || c.group === group),
   }

@@ -339,6 +339,10 @@ uniform vec3 uRayX;
 uniform vec3 uRayY;
 uniform vec4 uFloor[2];    // the warm floor wash: [0] centre xz and radii, mm; [1] its two axes on the floor (xz each)
 uniform vec4 uFloorCol[2]; // [0] rgb, kmax
+// direction-02.md §4, transitions: flat, hard-edged, stepped by the scene's clock
+uniform sampler2D tHold;   // the frame that leaves, held for the length of an iris only
+uniform vec4 uIris;        // centre (device px from the bottom-left), radius, mode: 0 off, 1 opening (the held frame outside), 2 closing (inside), 3 the stylus's contact dot alone
+uniform vec4 uWash;        // the text rect's right and bottom edges let out, block u; z = how far it is brushed in from the frame's left edge, 0..1
 
 const vec3 FIELD = ${glsl(pal.bed)};
 const vec3 W1 = ${glsl(pal.row)};
@@ -463,6 +467,18 @@ void main() {
   vec2 p = floor(gl_FragCoord.xy);
   vec2 q = (p - vec2(0.5 * uRes.x, uRes.y)) / uU;
   vec2 c0 = (p + 0.5) / uRes;
+  // §4 iris: the next shot through a circle. Its edge is a 10u jade line trailed, on the new picture's side, by
+  // three 2u grooves at 14u pitch; the frame that leaves is read from the hold on the other side.
+  if (uIris.w > 0.5) {
+    float e = (uIris.z - length(gl_FragCoord.xy - uIris.xy)) / uU;
+    float t = abs(uIris.w - 2.0) < 0.5 ? -e : e; // u into the new picture
+    if (t < 0.0) {
+      if (uIris.w < 2.5) { gl_FragColor = textureLod(tHold, c0, 0.0); return; }
+    } else if (t < 10.0 || (t < 52.0 && mod(t - 10.0, 14.0) > 12.0)) {
+      gl_FragColor = vec4(JADE, 1.0);
+      return;
+    }
+  }
   if (uOnly > 0.5) {
     float all = 1.0;
     for (int i = 0; i < SS * SS; i++) {
@@ -497,14 +513,23 @@ void main() {
     float e = length(vec2(dot(df, uFloor[1].xy), dot(df, uFloor[1].zw)) / uFloor[0].zw) + (vnoise(q / 36.0 + 5.0) - 0.5) * 0.05;
     fk.x = e < 0.7 ? 1.0 : e < 1.0 ? 0.5 : 0.0;
   }
-  vec3 acc = vec3(0.0);
-  for (int jy = 0; jy < SS; jy++) {
-    for (int ix = 0; ix < SS; ix++) {
-      vec2 o = (vec2(float(ix), float(jy)) + 0.5) / float(SS);
-      acc += tap((p + o) / uRes, q, sh, g, gk, fk); // no wobble (direction-02.md §1 line): a straight edge prints straight
+  // §4 wash: the field token over the text rect, drawn last: from the frame's left and top edges to the rect's right
+  // and bottom edges let out, those two (the scene's side) displaced +-14u by noise. No alpha: a pixel is in or out.
+  vec2 b = vec2(q.x + 888.0, -q.y);
+  bool washed = uWash.z > 0.0
+    && b.x < mix(888.0 - 0.5 * uRes.x / uU, uWash.x + (vnoise(vec2(b.y / 46.0, 3.7)) - 0.5) * 28.0, uWash.z)
+    && b.y < uWash.y + (vnoise(vec2(b.x / 46.0, 9.1)) - 0.5) * 28.0;
+  vec3 col = FIELD;
+  if (!washed) {
+    vec3 acc = vec3(0.0);
+    for (int jy = 0; jy < SS; jy++) {
+      for (int ix = 0; ix < SS; ix++) {
+        vec2 o = (vec2(float(ix), float(jy)) + 0.5) / float(SS);
+        acc += tap((p + o) / uRes, q, sh, g, gk, fk); // no wobble (direction-02.md §1 line): a straight edge prints straight
+      }
     }
+    col = acc / float(SS * SS);
   }
-  vec3 col = acc / float(SS * SS);
   // paper grain: static, screen-anchored, +-3% luminance
   col *= 1.0 + uGrain * 0.03 * (mix(hash(p), vnoise(p / 2.5), 0.5) * 2.0 - 1.0);
   // dark: the grain may not lift the warm token (240) past the §8.6 ceiling

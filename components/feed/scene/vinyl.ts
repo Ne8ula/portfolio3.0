@@ -55,6 +55,8 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
     if (!needle) deck.arm.rotation.y = ARM_IN * k
   }
   const { sleeves } = crate
+  // ink look (direction-02.md §4 Choose): the flight lasts the whip's 0.7 s and no arm follows it; the way home is the flight alone
+  const PLAY_NOW = needle ? { ...PLAY, over: 400, arm: 0, armOut: 0 } : PLAY
   const tilt = Math.PI / 2 - (SLEEVE.lean * Math.PI) / 180
   let loaded: number | null = null
   /** which of the two record objects is on the platter, or -1 */
@@ -146,7 +148,7 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
     let end = 0
     if (prev !== null) {
       const slot = cur
-      const { armOut, back } = PLAY
+      const { armOut, back } = PLAY_NOW
       clips.push(
         move(0, armOut, (k) => swing(1 - k), easeInOut),
         move(armOut, back * 0.16, (k) => (land(false, -1), place(slot, prev, 3 - k)), easeOut),
@@ -162,8 +164,8 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
     }
     if (next !== null) {
       const slot = prev !== null ? 1 - cur : 0
-      const t0 = prev !== null ? PLAY.swapAt : 0
-      const { out: slide, over, drop, arm } = PLAY
+      const t0 = prev !== null ? PLAY_NOW.swapAt : 0
+      const { out: slide, over, drop, arm } = PLAY_NOW
       // the sleeve stops wherever the fan or the highlight has it, and waits for its record to leave
       hold = next
       goal[next] = { ...sleeves[next].pose }

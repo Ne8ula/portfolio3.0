@@ -1,6 +1,7 @@
 // Redesign v4, direction 02 "Needle Drop" motion spike, round 1: the composed still shots and their checks
 // (direction-02.md §1 corrections, §3 shot list, §5 bands).
-//   node docs/redesign-v4/spikes/capture-d02-motion.cjs
+//   node docs/redesign-v4/spikes/capture-d02-motion.cjs r1
+// Round 2, the flow in motion (the default, no argument): see `round2` below; it writes to captures/d02-motion-r2/.
 // Reuses the dev server on http://localhost:3000 (never starts one); real GPU only (ANGLE d3d11).
 // Writes the frames and checks.json into docs/redesign-v4/captures/d02-motion-r1/ (git-ignored).
 // Stills are taken under ?rm=1 (one steam phase, no leaf sway, a still platter) with the DOM labels hidden
@@ -416,7 +417,364 @@ function frameTest(name, info) {
   return r;
 }
 
-(async () => {
+// -- round 2: the flow in motion (direction-02.md §4, the joins of §5 and §6, §9) -----------------------------
+// Driven with real mouse and keyboard input through the mounted stage; nothing here calls a scene method to change
+// state. Writes stills, one strip per transition and checks.json into docs/redesign-v4/captures/d02-motion-r2/.
+// Timing reads the scene's own `busy` events (forwarded on window as `needle-drop:scene`), stamped as they are sent.
+// The strips run the page on Playwright's clock (requestAnimationFrame and performance.now included), so the eight
+// frames stand at even fractions of the change; CSS (the lettering's arrival) is not on that clock and is hidden in flight.
+async function round2() {
+  const { execSync } = require('child_process');
+  const OUT2 = path.join(__dirname, '..', 'captures', 'd02-motion-r2');
+  fs.mkdirSync(OUT2, { recursive: true });
+  const browser = await chromium.launch({ channel: 'chromium', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
+  const checks = { round: 2, clock: 'the scene leads: the stage lands a change on the scene\'s busy:false event', files: [], errors: [], time: {}, skip: {}, reduced: {}, wash: {}, lettering: {}, joins: {} };
+  const BARE = HIDE + '[data-needle-drop],[data-needle-drop] *{visibility:hidden!important}';
+  const FRAME = 1000 / 60;
+
+  const open = async ([w, h], query, fake = false) => {
+    const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('console', (m) => m.type() === 'error' && errors.push(m.text().slice(0, 300)));
+    await page.addInitScript(() => {
+      window.__nd = [];
+      window.addEventListener('needle-drop:scene', (e) => window.__nd.push({ t: performance.now(), ...e.detail }));
+    });
+    await page.goto(`${BASE}/v4-scene${query}`, { waitUntil: 'load', timeout: 120000 });
+    await page.waitForFunction(() => window.__feedScene && window.__feedScene.ready, null, { timeout: 60000 });
+    if (/look=ink/.test(query) && !/labels=0/.test(query)) await page.waitForSelector('[data-needle-drop]', { timeout: 30000 });
+    if (fake) {
+      // every timer set before the clock is installed is a real one and could not be cleared afterwards: let the
+      // opening (2.0 s) and its timers run out in real time first
+      await page.waitForTimeout(3200);
+      await page.clock.install();
+      await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 50);
+    }
+    const wait = (ms) => (fake ? page.clock.runFor(ms) : page.waitForTimeout(ms));
+    const st = () => page.evaluate(() => {
+      const i = window.__feedScene.info();
+      const n = document.querySelector('[data-needle-drop]');
+      const h = document.querySelector('[data-spike-stage]');
+      return { shot: i.shot, busy: i.busy, band: i.band, bar: i.bar, stylusR: Math.round(i.stylusR * 100) / 100, highlight: i.state.highlight, record: i.state.record, dom: n && n.dataset.shot, motion: n && n.dataset.motion, track: h && h.dataset.track, bars: h && `${Number(h.dataset.bar) + 1}/${h.dataset.bars}` };
+    });
+    /** at rest: the scene not busy and the lettering arrived */
+    const rest = async () => {
+      if (fake) return wait(1600);
+      await page.waitForFunction(() => !window.__feedScene.scene.busy() && document.querySelector('[data-needle-drop]').dataset.motion === 'rest', null, { timeout: 8000 });
+      await page.waitForTimeout(80);
+    };
+    const frame = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r())));
+    const at = (name) => page.evaluate((n) => { const o = window.__feedScene.scene.anchors().objects; return n === 'crate' ? { x: (o.crateMin.x + o.crateMax.x) / 2, y: (o.crateMin.y + o.crateMax.y) / 2 } : o[n]; }, name);
+    const click = async (name) => { const p = await at(name); await page.mouse.move(p.x, p.y); await wait(60); await page.mouse.click(p.x, p.y); };
+    const park = () => page.mouse.move(6, 6);
+    const key = (k) => page.keyboard.press(k);
+    /** the first busy span the scene reports after `fire`, ms */
+    const span = async (fire) => {
+      const from = await page.evaluate(() => window.__nd.length);
+      await fire();
+      await page.waitForFunction((n) => { const e = window.__nd.slice(n).filter((x) => x.type === 'busy'); const i = e.findIndex((x) => x.busy); return i >= 0 && e.slice(i).some((x) => !x.busy); }, from, { timeout: 8000 });
+      return page.evaluate((n) => { const e = window.__nd.slice(n).filter((x) => x.type === 'busy'); const i = e.findIndex((x) => x.busy); return e.slice(i).find((x) => !x.busy).t - e[i].t; }, from);
+    };
+    const png = (file, style = HIDE) => page.screenshot({ type: 'png', style, ...(file ? { path: path.join(OUT2, file) } : {}) });
+    const info = () => page.evaluate(() => window.__feedScene.info());
+    return { ctx, page, errors, wait, st, rest, frame, at, click, park, key, span, png, info };
+  };
+  const timed = (name, ms, target) => { checks.time[name] = { busyMs: round(ms, 1), targetMs: target, allowance: `+${round(FRAME, 1)} ms (one frame)`, result: verdict(ms >= target - 1 && ms <= target + FRAME + 1) }; };
+
+  /** A still at rest: the frame, the wash's share of the rect, every lettering box inside the rect, body contrast on the pixels under it. */
+  const still = async (v, name, file) => {
+    await v.png(file);
+    checks.files.push(file);
+    const info = await v.info();
+    const bare = await raw(await v.png(null, BARE));
+    const dom = await v.page.evaluate(() => {
+      const box = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; };
+      const rect = box(document.querySelector('[data-text-rect]'));
+      const outside = [];
+      let n = 0;
+      for (const el of document.querySelectorAll('[data-text-rect] .nd-content *')) {
+        if (![...el.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim())) continue;
+        const r = box(el);
+        if (r.right - r.left < 1 || r.bottom - r.top < 1) continue;
+        n++;
+        if (r.left < rect.left - 0.5 || r.top < rect.top - 0.5 || r.right > rect.right + 0.5 || r.bottom > rect.bottom + 0.5) outside.push({ text: el.textContent.slice(0, 40), ...r });
+      }
+      const body = [...document.querySelectorAll('[data-text-rect] .nd-body:not(.nd-bars), [data-text-rect] .nd-lines')].map((el) => ({ ...box(el), color: getComputedStyle(el).color, text: el.textContent.slice(0, 30) }));
+      const han = [...new Set([...document.querySelector('[data-needle-drop]').textContent].filter((ch) => /\p{Script=Han}/u.test(ch)))].join('');
+      return { rect, n, outside, body, han };
+    });
+    const { rect, blockLeftPx: left, uPx: u } = info.look;
+    const want = { left: left + rect[0] * u, top: rect[1] * u, right: left + rect[2] * u, bottom: rect[3] * u };
+    const rectOff = Math.max(...['left', 'top', 'right', 'bottom'].map((k) => Math.abs(dom.rect[k] - want[k])));
+    let contrast = Infinity;
+    for (const b of dom.body) {
+      const [r, g, bl] = b.color.match(/[\d.]+/g).map(Number);
+      const text = lum(r, g, bl);
+      let ground = 0; // the lightest pixel under the box: the worst ground for light text
+      for (let y = Math.max(0, Math.floor(b.top)); y < Math.min(bare.h, Math.ceil(b.bottom)); y++) for (let x = Math.max(0, Math.floor(b.left)); x < Math.min(bare.w, Math.ceil(b.right)); x++) {
+        const i = (y * bare.w + x) * 3;
+        ground = Math.max(ground, lum(bare.data[i], bare.data[i + 1], bare.data[i + 2]));
+      }
+      contrast = Math.min(contrast, (Math.max(text, ground) + 0.05) / (Math.min(text, ground) + 0.05));
+    }
+    const share = fieldShare(bare, info);
+    checks.wash[name] = { fieldSharePct: share, target: '>= 99', result: verdict(share >= 99) };
+    checks.lettering[name] = {
+      boxes: dom.n, outsideRect: dom.outside, domRectOffSceneRectPx: round(rectOff, 2), bodyBoxes: dom.body.length,
+      bodyContrastMin: dom.body.length ? round(contrast, 2) : null, han: dom.han, hanInTheSet: [...dom.han].every((ch) => HAN.includes(ch)),
+      result: verdict(!dom.outside.length && rectOff <= 1 && (!dom.body.length || contrast >= 7) && [...dom.han].every((ch) => HAN.includes(ch))),
+    };
+    return info;
+  };
+
+  try {
+    // ---- A. the walk, in real time: stills at rest, each change's busy span, the joins -------------------------
+    const v = await open(V16, '?look=ink');
+    checks.renderer = (await v.info()).renderer;
+    if (SOFTWARE.test(checks.renderer)) throw new Error(`software or absent WebGL renderer: ${checks.renderer}`);
+    await v.rest();
+    checks.time.busyEventsDuringArrive = await v.page.evaluate(() => window.__nd.filter((x) => x.type === 'busy').length);
+    timed('arrive', await v.page.evaluate(() => { const e = window.__nd.filter((x) => x.type === 'busy'); return e.find((x) => !x.busy).t - e.find((x) => x.busy).t; }), 2000);
+    await still(v, 'MAIN', 'MAIN-1920.png');
+    timed('crate open (click the crate)', await v.span(() => v.click('crate')), 300);
+    await v.rest();
+    await still(v, 'CRATE', 'CRATE-sleeve1-1920.png');
+    timed('choose (click the sleeve)', await v.span(() => v.click('sleeve-0')), 700);
+    await v.rest();
+    await v.park();
+    await v.wait(300);
+    timed('back, DECK to CRATE (Esc)', await v.span(() => v.key('Escape')), 500);
+    await v.rest();
+    await v.key('Enter'); // the same choice by key, the pointer parked: DECK with no band under the arm
+    await v.rest();
+    await still(v, 'DECK', 'DECK-1920.png');
+    timed('arm cursor (key 3)', await v.span(() => v.key('3')), 120);
+    await v.rest();
+    const armed = await still(v, 'DECK band 3', 'DECK-band3-1920.png');
+    checks.joins.arm = { band: armed.band, stylusRmm: round(armed.stylusR, 2), bandMidMm: BANDS[2], litName: await v.page.evaluate(() => document.querySelector('.nd-track[data-lit="true"]')?.textContent), result: verdict(armed.band === 2 && Math.abs(armed.stylusR - BANDS[2]) <= 2) };
+    await v.key('1');
+    await v.rest();
+    timed('needle drop (Enter)', await v.span(() => v.key('Enter')), 400);
+    await v.rest();
+    const bar1 = await still(v, 'T1 bar 1', 'T1-bar1-1920.png');
+    const leader = () => v.page.evaluate(() => { const l = document.querySelector('.nd-leader line'); const s = window.__feedScene.scene.anchors().objects.stylus; const b = document.querySelector('.nd-baseline').getBoundingClientRect(); return l ? { tipOff: Math.hypot(l.x1.baseVal.value - s.x, l.y1.baseVal.value - s.y), baselineOff: Math.hypot(l.x2.baseVal.value - b.right, l.y2.baseVal.value - b.bottom) } : null; });
+    const lead1 = await leader();
+    await v.key('ArrowDown');
+    await v.wait(60);
+    const leadMid = await leader(); // the leader holds through the bar change
+    await v.rest();
+    const bar2 = await still(v, 'T1 bar 2', 'T1-bar2-1920.png');
+    const lead2 = await leader();
+    const n = bar2.bar[1];
+    checks.joins.bars = { bars: n, counter: (await v.st()).bars, stylusRmm: [round(bar1.stylusR, 2), round(bar2.stylusR, 2)], stepMm: round(bar1.stylusR - bar2.stylusR, 2), targetStepMm: round(14 / n, 2), result: verdict(n > 1 && bar2.bar[0] === 1 && Math.abs(bar1.stylusR - bar2.stylusR - 14 / n) < 0.1) };
+    checks.joins.leader = { atBar1: lead1, duringTheBarChange: leadMid, atBar2: lead2, result: verdict([lead1, leadMid, lead2].every((l) => l && l.tipOff <= 1.5 && l.baselineOff <= 1.5)) };
+    await v.key('ArrowUp');
+    await v.rest();
+    timed('track to track (ArrowRight)', await v.span(() => v.key('ArrowRight')), 400);
+    await v.rest();
+    await v.key('ArrowRight');
+    await v.rest();
+    await still(v, 'T3', 'T3-1920.png');
+    // Drop: browser back from a track equals Esc
+    const snap = async () => { const s = await v.st(); return JSON.stringify({ ...s, url: v.page.url(), back: await v.page.evaluate(() => document.querySelector('.nd-back')?.textContent) }); };
+    timed('back, track to DECK (Esc)', await v.span(() => v.key('Escape')), 300);
+    await v.rest();
+    const byEsc = await snap();
+    await v.key('Enter');
+    await v.rest();
+    const inTrack = await v.st();
+    await v.page.goBack();
+    await v.rest();
+    const byBack = await snap();
+    checks.joins.browserBack = { track: inTrack.shot, afterEsc: JSON.parse(byEsc), afterBrowserBack: JSON.parse(byBack), result: verdict(byEsc === byBack && /^T/.test(inTrack.shot)) };
+    timed('ask (Q)', await v.span(() => v.key('q')), 600);
+    await v.rest();
+    const ask = await still(v, 'ASK', 'ASK-1920.png');
+    checks.joins.ask = { answer: await v.page.evaluate(() => document.querySelector('.nd-answer')?.textContent), heading: await v.page.evaluate(() => document.querySelector('.nd-pressed')?.textContent), shot: ask.shot };
+    timed('back, ASK to the shot it left (Esc)', await v.span(() => v.key('Escape')), 400);
+    await v.rest();
+    await v.key('Escape');
+    await v.rest();
+    // the other sleeves shake: URL and shot hold
+    const before = await v.st();
+    await v.key('2');
+    await v.wait(400);
+    const after = await v.st();
+    checks.joins.otherSleeves = { key: '2', shot: [before.shot, after.shot], shakeIndex: await v.page.evaluate(() => document.querySelector('[data-needle-drop]').dataset.shakeIndex), result: verdict(before.shot === 'CRATE' && after.shot === 'CRATE') };
+    timed('back, CRATE to MAIN (Esc)', await v.span(() => v.key('Escape')), 300);
+    await v.rest();
+
+    // ---- B. skip: fire each change, press a key 50 ms later, read the next frame --------------------------------
+    const skip = async (name, fire, k, want, own) => {
+      await fire();
+      await v.wait(50);
+      await v.key(k);
+      await v.frame();
+      const s = await v.st();
+      const ok = Object.entries(want).every(([f, x]) => (f === 'stylusR' ? Math.abs(s[f] - x) <= 2 : s[f] === x));
+      checks.skip[name] = { key: k, nextFrame: { shot: s.shot, busy: s.busy, band: s.band, stylusR: s.stylusR, highlight: s.highlight, motion: s.motion }, want, ...(own ? { note: own } : {}), result: verdict(ok) };
+      await v.rest();
+    };
+    await skip('crate open', () => v.click('crate'), 'ArrowDown', { shot: 'CRATE', busy: false, highlight: 1 });
+    await v.key('ArrowUp');
+    await v.park();
+    await v.rest();
+    await skip('choose', () => v.key('Enter'), '3', { shot: 'DECK', busy: false, band: 2, stylusR: BANDS[2] });
+    await skip('arm cursor', () => v.key('ArrowDown'), 'Enter', { band: 3, stylusR: BANDS[3], busy: true }, 'a flourish, not a change of shot: the press lands the arm at once and its own change (the drop) then plays, so busy is true');
+    await v.key('Escape');
+    await v.rest();
+    await skip('needle drop', () => v.key('Enter'), 'ArrowRight', { shot: 'T5', busy: false });
+    await skip('track to track', () => v.key('ArrowLeft'), 'ArrowLeft', { shot: 'T3', busy: false });
+    await skip('back, track to DECK', () => v.key('Escape'), '5', { shot: 'DECK', busy: false, band: 4, stylusR: BANDS[4] });
+    await skip('ask', () => v.key('q'), 'Escape', { shot: 'DECK', busy: false });
+    await v.key('q');
+    await v.rest();
+    await skip('back, ASK to DECK', () => v.key('Escape'), '1', { shot: 'DECK', busy: false, band: 0, stylusR: BANDS[0] });
+    await skip('back, DECK to CRATE', () => v.key('Escape'), 'ArrowDown', { shot: 'CRATE', busy: false, highlight: 1 });
+    await skip('back, CRATE to MAIN', () => v.key('Escape'), 'Enter', { shot: 'CRATE', busy: false });
+    checks.errors.push(...v.errors);
+    await v.ctx.close();
+    {
+      const a = await open(V16, '?look=ink');
+      await a.wait(50);
+      await a.key('Enter');
+      await a.frame();
+      const s = await a.st();
+      await a.rest();
+      const end = await a.st();
+      checks.skip.arrive = { key: 'Enter', nextFrame: { shot: s.shot, busy: s.busy, dom: s.dom, motion: s.motion }, atRest: { shot: end.shot, motion: end.motion }, note: 'input is live from frame 1: the press lands the opening and its own change (crate open) plays, so busy is true', result: verdict(s.dom === 'CRATE' && end.shot === 'CRATE') };
+      checks.errors.push(...a.errors);
+      await a.ctx.close();
+    }
+    {
+      // the lettering route (no scene) still walks: its own timers stand in for the scene's clock
+      const ctx = await browser.newContext({ viewport: { width: V16[0], height: V16[1] }, deviceScaleFactor: 1 });
+      const page = await ctx.newPage();
+      const errors = [];
+      page.on('pageerror', (e) => errors.push(e.message));
+      page.on('console', (m) => m.type() === 'error' && errors.push(m.text().slice(0, 300)));
+      await page.goto(`${BASE}/v4-lettering`, { waitUntil: 'load', timeout: 120000 });
+      await page.waitForSelector('[data-needle-drop]', { timeout: 30000 });
+      const seen = [];
+      for (const k of [null, 'Enter', 'Enter', 'Enter', 'Escape']) {
+        if (k) await page.keyboard.press(k);
+        await page.waitForFunction(() => document.querySelector('[data-needle-drop]').dataset.motion === 'rest', null, { timeout: 8000 });
+        seen.push(await page.evaluate(() => document.querySelector('[data-needle-drop]').dataset.shot));
+      }
+      checks.joins.letteringRoute = { walked: seen, errors, result: verdict(seen.join() === 'MAIN,CRATE,DECK,T1,DECK' && !errors.length) };
+      await ctx.close();
+    }
+
+    // ---- C. reduced motion: every change is one cut; the next frame equals the frame 1 s later ------------------
+    {
+      const r = await open(V16, '?look=ink&rm=1');
+      await r.wait(600);
+      const cut = async (name, fire) => {
+        await fire();
+        const a = await raw(await r.png(null));
+        const s = await r.st();
+        await r.wait(1000);
+        const b = await raw(await r.png(null));
+        let diff = 0;
+        for (let i = 0; i < a.data.length; i += 3) if (a.data[i] !== b.data[i] || a.data[i + 1] !== b.data[i + 1] || a.data[i + 2] !== b.data[i + 2]) diff++;
+        checks.reduced[name] = { shot: s.shot, busy: s.busy, motion: s.motion, pixelsDifferingAfter1s: diff, result: verdict(diff === 0 && !s.busy) };
+      };
+      await cut('crate open', () => r.click('crate'));
+      await r.park();
+      await cut('choose', () => r.key('Enter'));
+      await cut('arm cursor', () => r.key('3'));
+      await cut('needle drop', () => r.key('Enter'));
+      await cut('track to track', () => r.key('ArrowLeft'));
+      await r.key('ArrowLeft');
+      await r.wait(300);
+      await cut('bar', () => r.key('ArrowDown'));
+      await cut('back, track to DECK', () => r.key('Escape'));
+      await cut('ask', () => r.key('q'));
+      await cut('back, ASK to DECK', () => r.key('Escape'));
+      await cut('back, DECK to CRATE', () => r.key('Escape'));
+      await cut('back, CRATE to MAIN', () => r.key('Escape'));
+      checks.errors.push(...r.errors);
+      await r.ctx.close();
+    }
+
+    // ---- D. one strip per transition: 8 frames spread evenly across it, on the page's clock ---------------------
+    {
+      const f = await open(V16, '?look=ink', true);
+      await f.wait(400);
+      const strip = async (file, ms, fire) => {
+        await fire();
+        const tiles = [];
+        for (let i = 0; i < 8; i++) {
+          await f.wait(i ? ms / 8 : ms / 16);
+          const s = await f.st();
+          // §4 whip: how far the record in the air (or on the platter) stands from the frame's centre, u
+          const disc = await f.page.evaluate(() => { const i = window.__feedScene.info(); const b = i.records[0]; return b ? Math.round(Math.hypot((b.left + b.right) / 2 - i.canvas.w / 2, (b.top + b.bottom) / 2 - i.canvas.h / 2) / i.canvas.u) : null; });
+          tiles.push({ input: await sharp(await f.png(null)).resize(960, 540).toBuffer(), left: (i % 4) * 960, top: Math.floor(i / 4) * 540, busy: s.busy, shot: s.shot, disc });
+        }
+        await sharp({ create: { width: 3840, height: 1080, channels: 3, background: T.field } }).composite(tiles.map(({ input, left, top }) => ({ input, left, top }))).png().toFile(path.join(OUT2, file));
+        checks.files.push(file);
+        checks.strips = { ...checks.strips, [file]: { ms, frameAtMs: tiles.map((_, i) => round(((i + 0.5) * ms) / 8, 1)), busy: tiles.map((t) => t.busy), shot: tiles.map((t) => t.shot), ...(file === 'strip-choose.png' ? { discFromFrameCentreU: tiles.map((t) => t.disc), whipTarget: '<= 200u while it flies; DECK itself rests the disc 442u from the centre (block 1330 against 888), so the last frames cannot hold it', result: verdict(Math.max(...tiles.map((t) => t.disc)) <= 200) } : {}) } };
+        await f.wait(1600);
+      };
+      await strip('strip-crate-open.png', 300, () => f.click('crate'));
+      await strip('strip-choose.png', 700, () => f.click('sleeve-0'));
+      await f.park();
+      await f.wait(400);
+      await f.key('1');
+      await f.wait(400);
+      await strip('strip-needle-drop.png', 400, () => f.key('Enter'));
+      await f.key('ArrowRight');
+      await f.wait(1600);
+      await strip('strip-track-to-track.png', 400, () => f.key('ArrowRight'));
+      await strip('strip-back-from-track.png', 300, () => f.key('Escape'));
+      checks.errors.push(...f.errors);
+      await f.ctx.close();
+    }
+
+    // ---- E. MAIN at 21:9, and the print look as it was --------------------------------------------------------
+    {
+      const w = await open([3440, 1440], '?look=ink');
+      await w.rest();
+      await still(w, 'MAIN 3440', 'MAIN-3440.png');
+      checks.errors.push(...w.errors);
+      await w.ctx.close();
+    }
+    checks.print = {};
+    for (const [file, query] of [['print-rest-1920.png', ''], ['print-record0-1920.png', '?record=0']]) {
+      const p = await open(V16, query);
+      await p.wait(900);
+      const now = await raw(await p.png(file));
+      checks.files.push(file);
+      await p.ctx.close();
+      // The platter (and a record on it) turns, so no two captures of the print look are equal pixel for pixel.
+      // A second fresh load of this build gives the capture's own noise; round 1's frame must differ by no more.
+      const again = await open(V16, query);
+      await again.wait(900);
+      const twin = await raw(await again.png(null));
+      await again.ctx.close();
+      const was = await raw(path.join(OUT, file));
+      const differ = (a, b) => { let n = 0; for (let i = 0; i < a.data.length; i += 3) if (a.data[i] !== b.data[i] || a.data[i + 1] !== b.data[i + 1] || a.data[i + 2] !== b.data[i + 2]) n++; return n; };
+      const [vsRound1, vsItself] = [differ(now, was), differ(now, twin)];
+      const limit = Math.max(3 * vsItself, Math.round(now.w * now.h * 0.0005));
+      checks.print[file] = { comparedWith: `d02-motion-r1/${file}`, pixelsDifferingFromRound1: vsRound1, pixelsDifferingBetweenTwoLoadsOfThisBuild: vsItself, limit, errors: [...p.errors, ...again.errors], result: verdict(vsRound1 <= limit && !p.errors.length && !again.errors.length) };
+    }
+  } finally {
+    await browser.close();
+  }
+  const run = (cmd) => { try { execSync(cmd, { cwd: root, stdio: 'pipe' }); return 'pass'; } catch (e) { return `FAIL: ${String(e.stdout || e.message).slice(0, 600)}`; } };
+  checks.lint = run('npx eslint components/feed app/v4-scene app/v4-lettering');
+  checks.unit = run('node --import tsx components/feed/stage/disc-menu.test.ts');
+  checks.pageErrors = { count: checks.errors.length, result: verdict(!checks.errors.length) };
+  fs.writeFileSync(path.join(OUT2, 'checks.json'), JSON.stringify(checks, null, 2));
+  const rows = [];
+  for (const group of ['time', 'skip', 'reduced', 'wash', 'lettering', 'joins', 'strips', 'print']) for (const [k, c] of Object.entries(checks[group])) if (c.result) rows.push(`${c.result.padEnd(5)} ${group}: ${k}`);
+  console.log(rows.join('\n'));
+  console.log(`lint ${checks.lint}\nunit ${checks.unit}\npage errors ${checks.errors.length}\nrenderer ${checks.renderer}\nwrote ${checks.files.length} frames and checks.json to ${OUT2}`);
+}
+
+const round1 = async () => {
   fs.mkdirSync(OUT, { recursive: true });
   const browser = await chromium.launch({ channel: 'chromium', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
   const checks = { when: new Date().toISOString(), route: '/v4-scene?look=ink', files: [], errors: [] };
@@ -565,7 +923,10 @@ function frameTest(name, info) {
   console.log(`labels hidden by ?labels=0: ${checks.labelsHidden}; page errors: ${checks.errors.length}`);
   if (checks.errors.length) console.log(checks.errors.slice(0, 5).join('\n'));
   console.log(`wrote ${checks.files.length} frames and checks.json to ${OUT}`);
-})().catch((e) => {
+};
+
+// Round 2 (the default): node docs/redesign-v4/spikes/capture-d02-motion.cjs      round 1's stills: ... capture-d02-motion.cjs r1
+(process.argv[2] === 'r1' ? round1 : round2)().catch((e) => {
   console.error(e);
   process.exit(1);
 });

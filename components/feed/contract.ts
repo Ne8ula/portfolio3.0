@@ -92,6 +92,14 @@ export type FeedScene = {
   setShot?(shot: ShotName, options?: { instant?: boolean }): void;
   /** 0–4 moves the arm and lights that band; null parks it. */
   setBand?(band: number | null): void;
+  /** Direction-02.md §5 Bars: in a track, bar `bar` of `bars` (zero-based): the stylus stands 14/bars mm further in per bar. */
+  setBar?(bar: number, bars: number, options?: { instant?: boolean }): void;
+  /** Direction-02.md §4 Arrive: the opening (2.0 s on MAIN). The scene is `busy` for its length. */
+  arrive?(): void;
+  /** Direction-02.md §4: a change is in flight. The scene's clock leads; it also sends `busy` events on every turn of this. */
+  busy?(): boolean;
+  /** Direction-02.md §5: sleeve `index` shakes ±8 mm three times in 240 ms (a record not yet pressed). */
+  shake?(index: number): void;
   /** Record on the platter, arm, platter speed (§A3 objects). The tape is not the scene's business. */
   setState(state: FeedState, options?: { instant?: boolean }): void;
   setHover(target: SceneTarget, index?: number): void;

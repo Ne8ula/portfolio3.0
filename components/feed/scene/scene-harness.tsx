@@ -10,20 +10,22 @@
 // Direction 02 spike: ?look=ink switches the scene to the ink look (default off); with it ?theme=light
 // (dark is the default) and ?grain=0 (paper grain off, for the token count).
 // Direction 02 motion spike (direction-02.md §3, §5), ink look: ?shot=MAIN|CRATE|DECK|T1..T5|ASK and ?band=0..4 set
-// the opening shot and band; ?labels=0 hides the DOM labels. Capture scripts drive `__feedScene.scene.setShot / setBand`.
+// the opening shot and band; ?labels=0 hides the DOM lettering. With the lettering on, the stage (stage/spike-stage.tsx)
+// owns shot, band, track and bar and drives the scene; the scene's events are forwarded to it, not subscribed to twice.
 import { useEffect, useRef, useState } from 'react'
 
 import type { SceneEvent } from '@/components/feed/contract'
+import { forwardSpikeSceneEvent } from '@/components/feed/stage/disc-menu'
+import { SpikeStage } from '@/components/feed/stage/spike-stage'
 import { createPrinted, DEFAULT_ROWS, paintRest, ROW_U, SCALE, setCoverPainter } from '@/components/feed/stage/tape'
 import { paintCover, prepareCovers } from '@/components/print/covers'
 
 import { createFeedScene } from './feed-scene'
 import type { FeedSceneWithInfo } from './feed-scene'
 import { HEX, INK_DARK, INK_LIGHT } from './inks'
-import { SpikeLabels } from './spike-labels'
 
 type View = { foldY: number; left: number; right: number; text: string }
-type Look = { theme: 'dark' | 'light'; record: number | null; reduced: boolean }
+type Look = { theme: 'dark' | 'light'; reduced: boolean }
 
 /** Every Chinese character the ink look draws (owner-confirmed set); the face is loaded for these before the scene is built. */
 const HAN = '壹贰叁肆伍陆柒捌玖问答渝熊浩辰'
@@ -34,17 +36,19 @@ export function SceneHarness({ className }: { className?: string }) {
   const [view, setView] = useState<View | null>(null)
   const [flags, setFlags] = useState({ debug: false, lip: false, labels: true })
   const [look, setLook] = useState<Look | null>(null)
+  const [live, setLive] = useState<FeedSceneWithInfo | null>(null)
 
   useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas) return
     const q = new URLSearchParams(window.location.search)
     const num = (k: string) => (q.has(k) ? Number(q.get(k)) : undefined)
-    setFlags({ debug: q.get('debug') === '1', lip: q.get('lip') === '1', labels: q.get('labels') !== '0' })
+    const labels = q.get('labels') !== '0'
+    setFlags({ debug: q.get('debug') === '1', lip: q.get('lip') === '1', labels })
     const ink = q.get('look') === 'ink'
     const theme = q.get('theme') === 'light' ? 'light' : 'dark'
     const hanFont = getComputedStyle(canvas).getPropertyValue('--font-han').trim()
-    if (ink) setLook({ theme, record: q.has('record') ? Number(q.get('record')) : null, reduced: q.get('rm') === '1' })
+    if (ink) setLook({ theme, reduced: q.get('rm') === '1' })
 
     const hook = window as unknown as { __feedScene?: unknown }
     const events: SceneEvent[] = []
@@ -79,6 +83,7 @@ export function SceneHarness({ className }: { className?: string }) {
             onEvent: (e) => {
               events.push(e)
               if (e.type === 'ready') publish()
+              if (ink && labels) forwardSpikeSceneEvent(e)
             },
           },
           { yawDeg: num('yaw'), pitchDeg: num('pitch'), fovDeg: num('fov'), foldYU: num('fold') },
@@ -95,16 +100,18 @@ export function SceneHarness({ className }: { className?: string }) {
         const record = blank ? null : (num('record') ?? null)
         panel(blank ? undefined : record)
         live.setState({ view: 'desk', record }, { instant: true })
-        if (ink && q.has('shot')) live.setShot?.(q.get('shot') as Parameters<NonNullable<typeof live.setShot>>[0], { instant: true })
-        if (ink && q.has('band')) live.setBand?.(Number(q.get('band')))
+        if (ink && !labels && q.has('shot')) live.setShot?.(q.get('shot') as Parameters<NonNullable<typeof live.setShot>>[0], { instant: true })
+        if (ink && !labels && q.has('band')) live.setBand?.(Number(q.get('band')))
         hook.__feedScene = { scene: live, events, panel, info: () => live.info(), ready: true }
         fit()
+        if (ink && labels) setLive(live)
       })
     window.addEventListener('resize', fit)
     return () => {
       disposed = true
       window.removeEventListener('resize', fit)
       delete hook.__feedScene
+      setLive(null)
       scene?.dispose()
     }
   }, [])
@@ -112,7 +119,7 @@ export function SceneHarness({ className }: { className?: string }) {
   return (
     <main className={className} style={{ position: 'fixed', inset: 0, background: look ? (look.theme === 'light' ? INK_LIGHT : INK_DARK).bed : HEX.bed, overflow: 'hidden' }}>
       <canvas ref={canvasRef} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block' }} />
-      {look && flags.labels && <SpikeLabels pal={look.theme === 'light' ? INK_LIGHT : INK_DARK} dark={look.theme === 'dark'} record={look.record} reduced={look.reduced} />}
+      {look && live && <SpikeStage scene={live} palette={look.theme === 'light' ? INK_LIGHT : INK_DARK} theme={look.theme} reducedMotion={look.reduced} />}
       {view && flags.lip && (
         <div
           style={{

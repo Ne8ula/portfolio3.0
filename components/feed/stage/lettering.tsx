@@ -5,17 +5,14 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { PROFILE } from '@/lib/portfolio/profile'
 import { PROJECTS, type Project } from '@/lib/projects/catalog'
 
-import type { Anchors, ShotName } from '../contract'
+import type { Anchors } from '../contract'
+// no three.js in shots.ts: the lettering and the scene's wash read the same §3 rects
+import { shotPose } from '../scene/shots'
 import { isTrack, NUMERALS, SONG, TRACK_NAMES, type DiscMenuState, type MenuInput } from './disc-menu'
 import './spike-stage.css'
 
 export type LetteringPalette = { bed: string; sheet: string; ink: string; top: string; jade: string; warm: string }
 export type LetteringTheme = 'dark' | 'light'
-export const TEXT_RECTS: Record<ShotName, readonly [number, number, number, number]> = {
-  MAIN: [48, 110, 520, 470], CRATE: [48, 110, 860, 970], DECK: [48, 110, 600, 970],
-  T1: [48, 110, 700, 930], T2: [980, 150, 1728, 800], T3: [48, 110, 780, 970],
-  T4: [48, 110, 700, 930], T5: [48, 110, 700, 930], ASK: [48, 110, 560, 970],
-}
 const FIELDS = [
   ['title', 'category', 'date', 'status', 'tagline', 'summary'],
   ['problem', 'constraints', 'team'], ['role', 'contributions'], ['outcomes'], ['tools', 'skills', 'links'],
@@ -132,7 +129,9 @@ export function Lettering({ state, palette, theme, reducedMotion, anchors, onInp
   const project = PROJECTS[state.record ?? SONG]
   const highlighted = PROJECTS[state.highlight]
   const track = state.track ?? 0
-  const rect = TEXT_RECTS[state.shot]
+  const rect = shotPose(state.shot).rect
+  // the scene's clock leads (§4): out while the change flies, arriving once it has landed
+  const motion = reducedMotion ? 'rest' : ({ flight: 'out', settle: 'arrive', opening: 'opening', bar: 'bar', rest: 'rest' } as const)[state.phase]
   const title = useRef<HTMLSpanElement>(null)
   const root = useRef<HTMLDivElement>(null)
   const priorTrack = useRef<{ track: number; content: HTMLElement; rect: typeof rect } | null>(null)
@@ -169,7 +168,7 @@ export function Lettering({ state, palette, theme, reducedMotion, anchors, onInp
       const tip = anchors()?.objects.stylus
       const heading = title.current?.getBoundingClientRect()
       const bounds = root.current?.getBoundingClientRect()
-      const next = tip && heading && bounds && isTrack(state.shot)
+      const next = tip && heading && bounds && isTrack(state.shot) && state.phase !== 'flight'
         ? { x1: tip.x, y1: tip.y, x2: heading.right - bounds.left, y2: heading.bottom - bounds.top }
         : null
       setLeader((old) => JSON.stringify(old) === JSON.stringify(next) ? old : next)
@@ -178,7 +177,7 @@ export function Lettering({ state, palette, theme, reducedMotion, anchors, onInp
     update()
     window.addEventListener('resize', update)
     return () => { cancelAnimationFrame(frame); window.removeEventListener('resize', update) }
-  }, [anchors, reducedMotion, state.shot, state.busy])
+  }, [anchors, reducedMotion, state.shot, state.busy, state.phase, state.bar, state.bars])
 
   const backName = state.shot === 'ASK' ? (state.returnTo?.shot ?? 'DECK') : isTrack(state.shot) ? 'DECK' : state.shot === 'DECK' ? 'CRATE' : 'DESK'
   const inputKey = (key: string) => onInput({ type: 'key', key })
@@ -187,7 +186,7 @@ export function Lettering({ state, palette, theme, reducedMotion, anchors, onInp
     '--nd-wash': palette.top, '--nd-jade': palette.jade, '--nd-warm': palette.warm, '--nd-ink': palette.ink,
   } as CSSProperties
 
-  return <div ref={root} className="nd-stage" style={styles} data-needle-drop data-shot={state.shot} data-busy={state.busy} data-arrival={state.arrival} data-motion={reducedMotion || state.instant || !state.busy ? 'rest' : 'arrive'} data-theme={theme}>
+  return <div ref={root} className="nd-stage" style={styles} data-needle-drop data-shot={state.shot} data-busy={state.busy} data-arrival={state.arrival} data-motion={motion} data-theme={theme}>
     {leader && <svg className="nd-leader" aria-hidden="true"><line {...leader} /></svg>}
     <div className="nd-block">
       <nav className="nd-chrome nd-label" aria-label="Needle Drop">
@@ -216,7 +215,7 @@ export function Lettering({ state, palette, theme, reducedMotion, anchors, onInp
           </>}
           {state.shot === 'DECK' && <>
             <div className="nd-deck-title"><h1 className="nd-display" data-fact="title">{project.title}</h1><span className="nd-seal nd-han" lang="zh-Hans">渝</span></div>
-            <div className="nd-track-list" aria-label="Tracks">{TRACK_NAMES.map((name, index) => <button key={name} className="nd-track nd-label" aria-pressed={state.band === index}
+            <div className="nd-track-list" aria-label="Tracks">{TRACK_NAMES.map((name, index) => <button key={name} className="nd-track nd-label" aria-pressed={state.band === index} data-lit={state.band === index && state.lit === index}
               onPointerDown={() => { tapped.current = state.band === index }}
               onFocus={() => onInput({ type: 'focus-band', index })}
               onClick={(event) => onInput({ type: event.detail === 0 || tapped.current ? 'drop-band' : 'focus-band', index })}>
@@ -238,7 +237,6 @@ export function Lettering({ state, palette, theme, reducedMotion, anchors, onInp
             <div className="nd-answer-label"><span className="nd-han" lang="zh-Hans">答</span><span className="nd-label">ANSWER</span></div>
             <p className="nd-body nd-answer" data-fact="tagline">{project.tagline}</p>
           </>}
-          {(state.shot === 'DECK' || isTrack(state.shot)) && <button className="nd-sleeve nd-label" onClick={() => inputKey('f')}>SLEEVE BACK · F</button>}
         </div>
       </section>
       <div ref={outgoing} className="nd-outgoing" aria-hidden="true" />

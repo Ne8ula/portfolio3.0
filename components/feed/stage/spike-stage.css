@@ -43,7 +43,7 @@
 .nd-track-list { margin-top: calc(56 * var(--nd-u)); }
 .nd-stage .nd-track { display: flex; width: 100%; min-height: max(44px, calc(56 * var(--nd-u))); align-items: center; gap: calc(24 * var(--nd-u)); border-bottom: calc(1.5 * var(--nd-u)) solid var(--nd-wash); }
 .nd-track .nd-han { font-size: calc(32 * var(--nd-u)); line-height: 1.5; width: calc(40 * var(--nd-u)); }
-.nd-track[aria-pressed='true'] { color: var(--nd-field); background: var(--nd-jade); }
+.nd-track[data-lit='true'] { color: var(--nd-field); background: var(--nd-jade); }
 .nd-loop { flex: 0 0 auto; display: flex; align-items: center; flex-wrap: wrap; gap: calc(16 * var(--nd-u)); margin-top: calc(18 * var(--nd-u)); margin-bottom: calc(24 * var(--nd-u)); }
 .nd-loop i { width: calc(8 * var(--nd-u)); height: calc(8 * var(--nd-u)); background: var(--nd-warm); clip-path: circle(50%); }
 .nd-track-title { margin-top: calc(12 * var(--nd-u)) !important; }
@@ -54,25 +54,30 @@
 .nd-lines { white-space: break-spaces; }
 .nd-bar-controls { flex: 0 0 auto; display: flex; align-items: center; gap: calc(20 * var(--nd-u)); min-height: 44px; }
 .nd-bar-controls button { min-width: 44px; min-height: 44px; text-align: center; }
-.nd-sleeve { flex: 0 0 auto; align-self: flex-start; margin-top: auto; min-height: 44px; }
 .nd-pressed { margin-top: calc(48 * var(--nd-u)); margin-bottom: calc(24 * var(--nd-u)); color: var(--nd-jade); }
 .nd-answer-label { display: flex; align-items: center; gap: calc(16 * var(--nd-u)); margin-bottom: calc(24 * var(--nd-u)); }
 .nd-answer-label .nd-han { font-size: calc(56 * var(--nd-u)); line-height: 1.5; color: var(--nd-jade); }
 .nd-leader { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .nd-leader line { stroke: var(--nd-jade); stroke-width: calc(1.5 * var(--nd-u)); }
 /* shortcut: T2 uses the field ground in the spike, switch to ink when the real GLASS shot lands. */
-.nd-stage[data-motion='arrive'] .nd-display { animation: nd-cut 1ms steps(1, end) 160ms both, nd-slam 90ms steps(1, end) 160ms both; }
-.nd-stage[data-motion='arrive'] .nd-display::after { animation: nd-rule 90ms steps(3, end) 160ms both; }
+/* One clock (direction-02.md §4): the scene's. `out` while its change flies; `arrive` starts when it reports the landing. */
+.nd-stage[data-motion='out'] .nd-rect > .nd-content { visibility: hidden; }
 .nd-stage[data-motion='arrive'] .nd-numeral { animation: nd-slate 120ms steps(2, end) both; }
-.nd-stage[data-motion='arrive'] .nd-lines { animation: nd-lines calc(var(--lines) * 30ms) steps(var(--lines), end) calc(300ms + var(--line-delay)) both; }
-.nd-stage[data-motion='arrive'] .nd-field-label { animation: nd-cut 1ms steps(1, end) calc(300ms + var(--line-delay)) both; }
-.nd-stage[data-motion='arrive'] .nd-seal { animation: nd-cut 1ms steps(1, end) 400ms both, nd-stamp 120ms steps(2, end) 400ms both; }
-.nd-stage[data-motion='arrive'] .nd-answer { animation: nd-lines 120ms steps(4, end) 300ms both; }
-.nd-stage[data-motion='arrive'][data-shot='MAIN'] .nd-name { animation-delay: 400ms; }
-.nd-stage[data-motion='arrive'][data-shot='MAIN'] .nd-name::after { animation-delay: 400ms; }
-.nd-stage[data-motion='arrive'][data-shot='MAIN'] .nd-name-han { animation: nd-cut 1ms steps(1, end) 900ms both; }
-.nd-stage[data-motion='arrive'][data-shot='MAIN'] .nd-role { animation: nd-cut 1ms steps(1, end) 1200ms both; }
-.nd-stage[data-motion='arrive'][data-shot='MAIN'] .nd-cue { animation: nd-cut 1ms steps(1, end) 1600ms both; }
+.nd-stage[data-motion='arrive'] .nd-display { animation: nd-cut 1ms steps(1, end) 120ms both, nd-slam 90ms steps(1, end) 120ms both; }
+.nd-stage[data-motion='arrive'] .nd-display::after { animation: nd-rule 90ms steps(3, end) 120ms both; }
+.nd-stage[data-motion='arrive'] .nd-numeral ~ .nd-loop, .nd-stage[data-motion='arrive'] .nd-bar-controls { animation: nd-cut 1ms steps(1, end) 120ms both; }
+.nd-stage:is([data-motion='arrive'], [data-motion='bar']) .nd-lines { animation: nd-lines calc(var(--lines) * 30ms) steps(var(--lines), end) calc(var(--nd-lines-at) + var(--line-delay)) both; }
+.nd-stage:is([data-motion='arrive'], [data-motion='bar']) .nd-field-label { animation: nd-cut 1ms steps(1, end) calc(var(--nd-lines-at) + var(--line-delay)) both; }
+.nd-stage[data-motion='arrive'] { --nd-lines-at: 210ms; }
+.nd-stage[data-motion='bar'] { --nd-lines-at: 0ms; }
+.nd-stage[data-motion='arrive'] .nd-seal { animation: nd-cut 1ms steps(1, end) 120ms both, nd-stamp 120ms steps(2, end) 120ms both; }
+.nd-stage[data-motion='arrive'] .nd-answer { animation: nd-lines 120ms steps(4, end) 210ms both; }
+/* Arrive on MAIN (§4): the scene is busy for 2.0 s and the lettering plays through it */
+.nd-stage[data-motion='opening'] .nd-name { animation: nd-cut 1ms steps(1, end) 400ms both, nd-slam 90ms steps(1, end) 400ms both; }
+.nd-stage[data-motion='opening'] .nd-name::after { animation: nd-rule 90ms steps(3, end) 400ms both; }
+.nd-stage[data-motion='opening'] .nd-name-han { animation: nd-cut 1ms steps(1, end) 900ms both; }
+.nd-stage[data-motion='opening'] .nd-role { animation: nd-cut 1ms steps(1, end) 1200ms both; }
+.nd-stage[data-motion='opening'] .nd-cue { animation: nd-cut 1ms steps(1, end) 1600ms both; }
 .nd-outgoing { position: absolute; overflow: clip; pointer-events: none; }
 .nd-outgoing .nd-content * { animation: none !important; }
 .nd-outgoing .nd-display, .nd-outgoing .nd-lines, .nd-outgoing .nd-field-label { position: relative; }

@@ -98,6 +98,10 @@ export function createPasses(
         // along MAIN's line of sight). On MAIN it prints 1500u x 420u, block x 80..1606, y 637..1064: inside the block.
         uFloor: { value: [new THREE.Vector4(-25, -130, 786, 433), new THREE.Vector4(0.866, 0.5, 0.5, -0.866)] },
         uFloorCol: { value: [new THREE.Vector4(...rgb(look.pal.warm), dark ? 0.14 : 0), new THREE.Vector4()] },
+        // direction-02.md §4: the iris, its held frame, the wash
+        tHold: { value: null as THREE.Texture | null },
+        uIris: { value: new THREE.Vector4(0, 0, 0, 0) }, // a default Vector4's w is 1: that is mode "opening"
+        uWash: { value: new THREE.Vector4(0, 0, 0, 0) },
       })
     : fsMat(PRINT_FRAG, { ...shared, uPeriod: { value: 4 } })
   const glowMat = look ? fsMat(GLOW_FRAG, { tCol: shared.tCol, uRes: { value: new THREE.Vector2(GLOW.w, GLOW.h) }, uTap: { value: new THREE.Vector2() } }) : null
@@ -196,7 +200,33 @@ export function createPasses(
   /** The print program's uniform names (the capture script checks that the line screen is gone from the ink look). */
   const uniformNames = () => Object.keys(printMat.uniforms)
 
+  // Ink look, direction-02.md §4 iris: the one full-size target, alive for the length of a cut only. The frame that
+  // leaves is printed into it once more from the buffers of the last frame (no scene pass), so it is that frame
+  // whatever the scene has been told since.
+  let held: THREE.WebGLRenderTarget | null = null
+  const release = () => {
+    held?.dispose()
+    held = null
+    if (printMat.uniforms.tHold) printMat.uniforms.tHold.value = null
+  }
+  const hold = (W: number, H: number) => {
+    release()
+    held = new THREE.WebGLRenderTarget(W, H, { ...nearest, depthBuffer: false })
+    fullscreen(printMat, held)
+    renderer.setRenderTarget(null)
+    printMat.uniforms.tHold.value = held.texture
+  }
+  /** Centre and radius in device px from the bottom-left; mode 0 off, 1 opening, 2 closing, 3 the contact dot alone. */
+  const setIris = (x: number, y: number, r: number, mode: 0 | 1 | 2 | 3) => {
+    printMat.uniforms.uIris?.value.set(x, y, r, mode)
+  }
+  /** §4 wash: the rect's right and bottom edges let out (block u), and how far it is brushed in, 0..1. */
+  const setWash = (x: number, y: number, k: number) => {
+    printMat.uniforms.uWash?.value.set(x, y, k, 0)
+  }
+
   const dispose = () => {
+    release()
     for (const rt of [rtLit, rtAux, rtGround]) rt.dispose()
     rtGlow?.dispose()
     glowMat?.dispose()
@@ -205,5 +235,5 @@ export function createPasses(
     ground.geometry.dispose()
   }
 
-  return { render, setLamp, setHot, setInk, setOnly, uniformNames, dispose }
+  return { render, setLamp, setHot, setInk, setOnly, hold, release, setIris, setWash, uniformNames, dispose }
 }

@@ -30,7 +30,7 @@ export function SpikeStage({ scene, palette, theme, reducedMotion }: SpikeStageP
     setReduced(rm)
     const initial = stateRef.current ?? openingMenu(new URLSearchParams(window.location.search), rm)
     const binding = bindDiscMenu({
-      scene, initial: rm ? { ...initial, busy: false, instant: true } : initial, reducedMotion: rm,
+      scene, initial: rm ? { ...initial, busy: false, instant: true, phase: 'rest' } : initial, reducedMotion: rm,
       change(next) { stateRef.current = next; setState(next) },
       shake(index) {
         const node = host.current?.querySelector<HTMLElement>('[data-needle-drop]')
