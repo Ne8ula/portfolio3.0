@@ -109,6 +109,9 @@ export function createPasses(
         uFloorCol: { value: [new THREE.Vector4(...rgb(look.pal.warm), dark ? 0.14 : 0), new THREE.Vector4()] },
         uFlat: { value: new THREE.Vector2(-1, -1) },
         uWall: { value: 1 },
+        // amendment 01 §A5: the fog (weather.ts `fog`) and the deck box it is halved over; no fog until it is set
+        uFog: { value: new THREE.Vector4(0, 0, 0, 5) },
+        uFogBox: { value: new THREE.Vector4(0, 0, 0, 0) },
       })
     : fsMat(PRINT_FRAG, { ...shared, uPeriod: { value: 4 } })
   const glowMat = look ? fsMat(GLOW_FRAG, { tCol: shared.tCol, uRes: { value: new THREE.Vector2(GLOW.w, GLOW.h) }, uTap: { value: new THREE.Vector2() } }) : null
@@ -218,6 +221,11 @@ export function createPasses(
   const setWall = (on: boolean) => {
     if (printMat.uniforms.uWall) printMat.uniforms.uWall.value = on ? 1 : 0
   }
+  /** Ink look, amendment 01 §A5: the fog as it stands (share of its ceilings, drift in u, outline seed, shapes) and, when the lens moved, the deck box (u: x from the frame's centre, y from its top). */
+  const setFog = (fog: [number, number, number, number], box?: [number, number, number, number]) => {
+    printMat.uniforms.uFog?.value.set(...fog)
+    if (box) printMat.uniforms.uFogBox?.value.set(...box)
+  }
   /**
    * Amendment 01 §A7, ink look, on demand: the wall's zones in the frame last drawn. Shares are of the frame's
    * pixels (what stands before the wall is not counted); `coreLum` is the core's median luminance, a fraction of jade's.
@@ -253,5 +261,5 @@ export function createPasses(
     ground.geometry.dispose()
   }
 
-  return { render, setLamp, setHot, setInk, setOnly, setFlat, setWall, measureWall, uniformNames, dispose }
+  return { render, setLamp, setHot, setInk, setOnly, setFlat, setWall, setFog, measureWall, uniformNames, dispose }
 }

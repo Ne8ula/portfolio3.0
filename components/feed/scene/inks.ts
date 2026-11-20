@@ -55,8 +55,11 @@ export const scr = (tone: number): Ink => ({
 
 // -- direction 02 spike (direction-02-spike.md §1): the ink look, off by default --------------------
 
-/** A palette under the print look's key names, plus the warm accent. */
-export type Palette = { readonly [K in keyof typeof HEX]: string } & { readonly warm: string }
+/**
+ * A palette under the print look's key names, plus the warm accent and (amendment 01 §A5) `rain`: jade's hue and
+ * saturation at another lightness (dark 0.855, light 0.20). It colours rain lines, ripples and drips, nothing else.
+ */
+export type Palette = { readonly [K in keyof typeof HEX]: string } & { readonly warm: string; readonly rain: string }
 
 /** §1, dark (the look's default). Keys keep the old roles: bed field, sheet paper, row wash1, top wash2, topShade and rule wash3. */
 export const INK_DARK: Palette = {
@@ -70,6 +73,7 @@ export const INK_DARK: Palette = {
   jade: '#58D9A0',
   jadeDeep: '#0F7F5A',
   warm: '#F0622E',
+  rain: '#C3F1DD',
 }
 /** §1, light. */
 export const INK_LIGHT: Palette = {
@@ -83,6 +87,7 @@ export const INK_LIGHT: Palette = {
   jade: '#0E9F6E',
   jadeDeep: '#0A6B4B',
   warm: '#D4502A',
+  rain: '#085E41',
 }
 
 export type InkTheme = 'dark' | 'light'

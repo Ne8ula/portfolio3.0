@@ -29,7 +29,7 @@ void main() {
 }`
 
 /** `body` may rewrite `col`, `fam`, `wt`, `id` per fragment (sheet marks, sleeve fronts); `head` declares its uniforms. */
-export const auxFrag = (body = '', head = '', pal: Omit<Palette, 'warm'> & { warm?: string } = HEX): string => /* glsl */ `
+export const auxFrag = (body = '', head = '', pal: Omit<Palette, 'warm' | 'rain'> & { warm?: string } = HEX): string => /* glsl */ `
 precision highp float;
 layout(location = 0) out highp vec4 oND;
 layout(location = 1) out highp vec4 oCol;
@@ -300,6 +300,8 @@ uniform vec3 uFall;     // the width of the fall around it, mm: to the left, to 
 uniform vec3 uLum;      // luminance of the flank and of the core (fractions of jade); z = 1: the leaves are drawn
 uniform vec4 uTile;     // the leaf tile on the wall: x0, y0, width, height (mm)
 uniform vec3 uSize;     // the wall: width, height, y0 (mm)
+uniform sampler2D tName; // §A4b, variant c: the name's shadow, baked at the far layer's blur (screen.ts, name)
+uniform vec4 uName;      // where it stands on the wall: x0, y0, width, height (mm); width 0: none
 ${WALL_TONE}`
 /**
  * The glass wall (amendment 01 §A1): a luminance-only fall from the core (behind the deck) through the mid ring to the
@@ -328,6 +330,10 @@ export const WALL_BODY = /* glsl */ `
     vec4 far = texture(tMap, tuv + vec2(uP.z / uTile.z, 0.0));
     float deep = mix(far.b, far.a, clamp(1.6 * (uBlur.x - room) / (uBlur.x - uBlur.y), 0.0, 1.0));
     leaf = min(leaf, 1.0 - 0.15 * clamp(0.5 + (deep - 0.5) * max(1.0, uBlur.y / room), 0.0, 1.0));
+    // §A4b, variant c: the name, a shadow like the far leaves at 0.80 x the local wall; its edge is held to 22u as mid's is
+    vec2 nuv = (w - uName.xy) / max(uName.zw, vec2(1.0));
+    if (uName.z > 0.0 && nuv.x > 0.0 && nuv.x < 1.0 && nuv.y > 0.0 && nuv.y < 1.0)
+      leaf = min(leaf, 1.0 - 0.20 * clamp(0.5 + (textureLod(tName, nuv, 0.0).r - 0.5) * max(1.0, uBlur.x / room), 0.0, 1.0));
   }
   col = wallTone(k * leaf);
   // a core that is not lit (before the wall comes on, or dropped to mid in ASK) is no lit part
@@ -406,8 +412,16 @@ uniform vec4 uFloor[2];    // the warm floor wash: [0] centre xz and radii, mm; 
 uniform vec4 uFloorCol[2]; // [0] rgb, kmax
 uniform vec2 uFlat;        // part ids (a range) that never outline themselves: the glass wall, seen edge-on from overhead
 uniform float uWall;       // 1: the glass wall is on (0 only before it comes on, §A3 Arrive)
+uniform vec4 uFog;         // amendment 01 §A5 fog: its share of the ceilings (0: none), its drift (u), the outline's seed, how many of the five shapes
+uniform vec4 uFogBox;      // the deck box, u: x from the frame's centre, y from its top (x0, y0, x1, y1)
 
 const vec3 FIELD = ${glsl(pal.bed)};
+const vec3 PAPER = ${glsl(pal.sheet)};
+// §A5, §A6 fog ceilings: opacity of the fill, of the fill and the outline over the deck box, of the 1u outline
+const vec3 FOG_MAX = vec3(0.16, 0.08, 0.45);
+// the fog's five shapes on a 2400u round of drift: centre (x from the frame's centre, y from its top) and half size, u.
+// Widths 360-840u; three or four stand in a 16:9 frame at a time, about 23% of it. The first three are the still's.
+const vec4 FOG_SHAPE[5] = vec4[5](vec4(-560.0, 250.0, 330.0, 95.0), vec4(330.0, 150.0, 260.0, 70.0), vec4(-120.0, 800.0, 420.0, 110.0), vec4(900.0, 620.0, 230.0, 80.0), vec4(-1050.0, 620.0, 180.0, 60.0));
 const vec3 W1 = ${glsl(pal.row)};
 const vec3 W2 = ${glsl(pal.top)};
 const vec3 W3 = ${glsl(pal.topShade)};
@@ -447,6 +461,22 @@ vec3 tone(vec4 cc, float fam, float wt, float sh, float g) {
   return cc.rgb;
 }
 bool isWash(vec3 c) { return min(distance(c, W1), min(distance(c, W2), distance(c, W3))) < 0.01; }
+
+// §A5 fog: positive inside a shape. Each shape is three lobes; its coast is a two-octave noise (the line noise), thresholded.
+float fogField(vec2 s) {
+  float m = -4.0;
+  for (int i = 0; i < 5; i++) {
+    if (float(i) >= uFog.w) break;
+    vec4 b = FOG_SHAPE[i];
+    vec2 d = s - b.xy;
+    d.x = mod(d.x + 1200.0, 2400.0) - 1200.0;
+    float e = 1.0 - length(d / b.zw);
+    e = max(e, 1.0 - length((d - vec2(0.45, -0.3) * b.zw) / (0.62 * b.zw)));
+    e = max(e, 1.0 - length((d + vec2(0.5, -0.22) * b.zw) / (0.55 * b.zw)));
+    m = max(m, e);
+  }
+  return m + 0.55 * (0.65 * vnoise(s / vec2(150.0, 80.0) + 11.0) + 0.35 * vnoise(s / vec2(46.0, 26.0) + 3.0) - 0.5);
+}
 
 // one tap; q = this pixel in u from the frame's top centre
 vec3 tap(vec2 uv, vec2 q, float sh, float g, vec2 gk, vec2 fk) {
@@ -581,6 +611,17 @@ void main() {
     }
   }
   vec3 col = acc / float(SS * SS);
+  // amendment 01 §A5, §A6 fog, after the outlines: paper at an opacity (the one place the look allows it), mixed on the
+  // bytes as a browser composites. Drifting shapes with a 1u outline that is torn by a noise and re-forms with its seed.
+  if (uFog.x > 0.0) {
+    vec2 s = vec2(q.x - uFog.y, -q.y);
+    float f = fogField(s);
+    vec2 mid = vec2(q.x, -q.y) + vec2(0.5, -0.5) / uU; // this pixel's centre: x from the frame's centre, y from its top
+    bool deck = mid.x > uFogBox.x && mid.x < uFogBox.z && mid.y > uFogBox.y && mid.y < uFogBox.w;
+    float a = f > 0.0 ? (deck ? FOG_MAX.y : FOG_MAX.x) : 0.0;
+    if (abs(f) < 0.5 * uU * length(vec2(dFdx(f), dFdy(f))) && vnoise(s / 7.0 + uFog.z * 13.7) > 0.34) a = deck ? FOG_MAX.y : FOG_MAX.z;
+    col = mix(col, PAPER, a * uFog.x);
+  }
   // paper grain: static, screen-anchored, +-3% luminance
   col *= 1.0 + uGrain * 0.03 * (mix(hash(p), vnoise(p / 2.5), 0.5) * 2.0 - 1.0);
   // dark: the grain may not lift the warm token (240) past the §8.6 ceiling

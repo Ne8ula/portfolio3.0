@@ -34,6 +34,8 @@ import type { Shot, ShotName, Zone } from './shots'
 import { buildSheetStrip } from './sheet-strip'
 import { buildTea } from './tea'
 import { FAN, LIFT, createVinyl } from './vinyl'
+import { createWeather } from './weather'
+import type { Box, WeatherView } from './weather'
 
 /** Internal knobs (harness and comparisons only); the product uses the defaults. */
 export type FeedSceneDebug = { yawDeg?: number; pitchDeg?: number; fovDeg?: number; foldYU?: number }
@@ -123,6 +125,7 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
           theme: options.look.theme,
           pal: options.look.theme === 'light' ? INK_LIGHT : INK_DARK,
           han: options.look.hanFont,
+          brush: options.look.brushFont,
           // the Latin face of the record labels, as the page sets it
           sans: getComputedStyle(canvas).getPropertyValue('--font-sans').trim() || 'sans-serif',
           grain: options.look.grain,
@@ -192,7 +195,9 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
   let size = { w: 0, h: 0, u: 1, dpr: 1 }
   let pose: { pos: V3; d: number; f: number } | null = null
   let steamStep = -1
+  /** the leaves' sway: its step (0..23) and when it was last taken (the weather sets its pace, §A5) */
   let driftStep = -1
+  let driftAt = 0
   /** §A3 Arrive: the platter has not started yet */
   let still = false
   /** full frames printed, for `info()`'s read-backs */
@@ -307,6 +312,30 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
           steam: tea.sources,
         })
       : null
+  // amendment 01 §A5: the weather (ink look only). Rain, ripples, drips and the awning: one draw call in the aux pass;
+  // the fog is a step of the print pass.
+  const weather =
+    look && screen && tea
+      ? createWeather({
+          scene: kit.scene,
+          pal: look.pal,
+          reduced,
+          // the desk's footprint: the tea table's parts, the crate and the deck (x0, x1, z0, z1)
+          foot: [...Object.values(desk.boxes ?? {}), crate.box, deck.box, tea.tray].map((b) => [b.min[0], b.max[0], b.min[2], b.max[2]]),
+          emit: (state, held) => options.onEvent({ type: 'weather', state, held }),
+        })
+      : null
+  /** a mesh's own box corners, in the world */
+  const cornersOf = (m: THREE.Object3D) => {
+    const mesh = m as THREE.Mesh
+    if (!mesh.isMesh) return []
+    mesh.updateWorldMatrix(true, false)
+    if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox()
+    const { min, max } = mesh.geometry.boundingBox!
+    return [min.x, max.x].flatMap((x) => [min.y, max.y].flatMap((y) => [min.z, max.z].map((z): V3 => new THREE.Vector3(x, y, z).applyMatrix4(mesh.matrixWorld).toArray())))
+  }
+  /** an object's box corners from its own meshes as they stand, not from one loose world box */
+  const parts = (own: (name: string) => boolean) => pickable.filter((m) => own(m.userData.object as string) && m.visible && m.parent?.visible).flatMap(cornersOf)
   /** the frame's edges and a point of the world, in block points: what the marks are drawn in */
   const frameU = () => ({ x0: BLOCK.w / 2 - size.w / size.u / 2, x1: BLOCK.w / 2 + size.w / size.u / 2, h: size.h / size.u })
   const projU = (p: V3): P2 => {
@@ -316,13 +345,55 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
   /** a change begins: the marks of the one before leave the frame, and `info().frameMs.change` starts again */
   const begin = (kind: string, back = false) => {
     marks?.clear()
+    weather?.cutAwning() // §A5: a change that starts while the awning moves cuts it to its end pose
     device = { kind, back }
     frames.change = { cost: [], gap: [] }
   }
-  /** a shot's lens looks down steeply enough to stand over the lantern */
-  const over = (name: ShotName) => {
-    const p = shotPose(name)
-    return (p.c[1] - p.t[1]) / Math.hypot(p.t[0] - p.c[0], p.t[1] - p.c[1], p.t[2] - p.c[2]) >= STEEP
+  /** a lens looks down steeply enough to stand over the lantern */
+  const steep = (p: Shot) => (p.c[1] - p.t[1]) / Math.hypot(p.t[0] - p.c[0], p.t[1] - p.c[1], p.t[2] - p.c[2]) >= STEEP
+  const over = (name: ShotName) => steep(shotPose(name))
+  /**
+   * What the weather needs of the frame (§A5): the lens, and in block points the boxes no rain mark may enter (slab,
+   * shelf and foot, deck, crate with its sleeves as they stand, tea tray; 4u let out), the plinth's and the disc's.
+   */
+  const weatherView = (): WeatherView => {
+    const e = camera.matrixWorld.elements
+    const frame = frameU()
+    const left = size.w / 2 - (BLOCK.w / 2) * size.u
+    // shortcut: a box that the lens cuts (T1: the deck under it) has no true projection; it is taken from its corners
+    // before the lens down to the frame's foot, across the whole frame. Clip the boxes' faces if a shot needs better.
+    const boxU = (points: V3[], pad: number): Box => {
+      const b = boxOf(points)
+      if (!b.cut) return [(b.left - left) / size.u - pad, b.top / size.u - pad, (b.right - left) / size.u + pad, b.bottom / size.u + pad]
+      const seen = points.filter(([x, y, z]) => v.set(x, y, z).applyMatrix4(camera.matrixWorldInverse).z < -camera.near)
+      return [frame.x0, seen.length ? Math.min(...seen.map((p) => projU(p)[1])) - pad : 0, frame.x1, frame.h]
+    }
+    const corners = (b: { min: V3; max: V3 }) => [b.min[0], b.max[0]].flatMap((x) => [b.min[1], b.max[1]].flatMap((y) => [b.min[2], b.max[2]].map((z): V3 => [x, y, z])))
+    const at = deck.platter.position
+    const top = PLATTER.top + RECORD.h
+    return {
+      cam: camera.position.toArray(),
+      fwd: [-e[8], -e[9], -e[10]],
+      f: pose?.f ?? 1,
+      near: camera.near,
+      frame,
+      proj: projU,
+      floor: (x, y) => {
+        raycaster.setFromCamera(ndc.set(((x - BLOCK.w / 2) * size.u * 2) / size.w, 1 - (2 * y * size.u) / size.h), camera)
+        const { origin, direction } = raycaster.ray
+        const t = (FLOOR_Y - origin.y) / direction.y
+        return direction.y < -1e-4 && t > 0 ? [origin.x + direction.x * t, FLOOR_Y, origin.z + direction.z * t] : null
+      },
+      keep: [
+        ...Object.values(desk.boxes ?? {}).map((b) => boxU(corners(b as { min: V3; max: V3 }), 4)),
+        boxU(parts((name) => name === 'deck'), 4),
+        boxU(parts((name) => name === 'crate' || name.startsWith('sleeve-')), 4),
+        ...(tea ? [boxU(corners(tea.tray), 4)] : []),
+      ],
+      over: steep(poseNow()),
+      plinth: boxU(corners({ min: [deck.box.min[0], TOP_Y, deck.box.min[2]], max: [deck.box.max[0], PLATTER.top - PLATTER.h, deck.box.max[2]] }), 0),
+      disc: boxU([-1, 1].flatMap((i) => [-1, 1].map((j): V3 => [at.x + i * RECORD.r, top, at.z + j * RECORD.r])), 0),
+    }
   }
   /** The wall's light (screen.ts `light`): how far it has come on (3: as it stands), and whether its core is at mid (ASK). */
   const lightWall = (level: number, ask = false) => {
@@ -480,11 +551,22 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
         rayY: up,
       })
     }
+    if (weather) {
+      // §A5: the fog is halved over the deck box (u: x from the frame's centre, y from its top); the ribbons face the lens anew
+      const d = boxOf(parts((name) => name === 'deck'))
+      const centre = w / 2
+      passes.setFog(weather.fog, d.cut ? [0, 0, 0, 0] : [(d.left - centre) / u, d.top / u, (d.right - centre) / u, d.bottom / u])
+      weather.stale()
+    }
     dirty = bake = true
     return true
   }
 
   const print = () => {
+    if (weather) {
+      weather.draw(weatherView)
+      passes.setFog(weather.fog)
+    }
     renderer.info.reset() // `info().calls` is the whole frame's draw calls, not the last pass's
     passes.render(canvas.width, canvas.height, size.dpr, bake)
     prints++
@@ -522,9 +604,13 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
       tea.steam(steamStep % 8)
       dirty = true
     }
-    if (screen && !reduced && Math.floor(now / 250) !== driftStep) {
-      driftStep = Math.floor(now / 250)
-      screen.drift(driftStep % 24)
+    // §A5: the weather's clock stands while a change is in flight; its rain, ripples and fog keep stepping
+    if (weather?.tick(now, ready && !busy ? dt : 0, dt, weatherView)) dirty = true
+    const sway = weather?.sway ?? { mm: undefined, ms: 250 }
+    if (screen && !reduced && Math.abs(now - driftAt) >= sway.ms) {
+      driftAt = now
+      driftStep = (driftStep + 1) % 24
+      screen.drift(driftStep, sway.mm)
       dirty = true
     }
     spun = still ? 0 : spun + dt
@@ -826,27 +912,8 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     const ring = (r: number) => Array.from({ length: 48 }, (_, i): V3 => [at.x + r * Math.cos((i * Math.PI) / 24), top, at.z + r * Math.sin((i * Math.PI) / 24)])
     const tip = stylusAt()
     const cut = poseNow()
-    // an object's box from its own meshes as they stand (each mesh's box corners), not from one loose world box
-    const parts = (own: (name: string) => boolean) =>
-      pickable
-        .filter((m) => own(m.userData.object as string) && m.visible && m.parent?.visible)
-        .flatMap((m) => {
-          m.updateWorldMatrix(true, false)
-          if (!m.geometry.boundingBox) m.geometry.computeBoundingBox()
-          const { min, max } = m.geometry.boundingBox!
-          return [min.x, max.x].flatMap((x) => [min.y, max.y].flatMap((y) => [min.z, max.z].map((z): V3 => new THREE.Vector3(x, y, z).applyMatrix4(m.matrixWorld).toArray())))
-        })
     const f = face(crate.sleeves[0].base, crate.sleeves[0].pose)
     const cover = [0, SLEEVE.size].flatMap((y) => [-1, 1].map((x): V3 => add(add(f.o, f.up, y), [1, 0, 0], (x * SLEEVE.size) / 2)))
-    /** a mesh's own box corners, in the world */
-    const cornersOf = (m: THREE.Object3D) => {
-      const mesh = m as THREE.Mesh
-      if (!mesh.isMesh) return []
-      mesh.updateWorldMatrix(true, false)
-      if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox()
-      const { min, max } = mesh.geometry.boundingBox!
-      return [min.x, max.x].flatMap((x) => [min.y, max.y].flatMap((y) => [min.z, max.z].map((z): V3 => new THREE.Vector3(x, y, z).applyMatrix4(mesh.matrixWorld).toArray())))
-    }
     const stats = (list: number[]) => {
       const sorted = [...list].sort((a, b) => a - b)
       return { mean: sorted.length ? sorted.reduce((sum, v) => sum + v, 0) / sorted.length : 0, p95: sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] ?? 0 }
@@ -869,6 +936,10 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
       fx: { ...device, shown: marks?.shown ?? false, live: !!marks?.live, quads: marks?.quads ?? 0, calls: marks?.calls ?? 0, least: marks?.least ?? null },
       /** draw calls of the last whole frame printed */
       calls: renderer.info.render.calls,
+      /** amendment 01 §A5, §A7: the weather as it stands (state, awning 0..1, held, lines, ripples; `calls`: its draw calls in this frame) */
+      weather: weather?.info ?? null,
+      /** §A4b, variant c: the name on the wall (its cells, mm; whether it is drawn) */
+      wallName: glass.named,
       /** amendment 01 §A6: the leaf shadows' edges in this shot, u (ceiling 22) */
       blur: wallBlur(),
       /** amendment 01 §A7: the share of the present text zone's pixels within 0.04 lum of its median */
@@ -1193,6 +1264,7 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
      */
     arrive() {
       if (!look || reduced || timeline.active('cut')) return
+      weather?.restart() // §A5: the weather's clock starts when Arrive ends
       const t0 = performance.now()
       if (shot !== 'MAIN' || !screen) {
         timeline.add(t0, [{ at: ARRIVE_SHORT, dur: 0, group: 'cut', run: () => {} }])
@@ -1232,6 +1304,22 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
       schedule()
     },
     busy: () => busy,
+    /**
+     * Amendment 01 §A5, ink look: `auto` runs the cycle (CLEAR, FOG, RAIN COMING, RAIN, CLEARING); a named state holds:
+     * the way there plays (the awning goes out before RAIN, folds in after it), or `instant` cuts to it. Under reduced
+     * motion there is no cycle and every call cuts to a still. The `weather` event follows every change of state or hold.
+     */
+    setWeather(state, opts) {
+      if (!weather || !['auto', 'clear', 'fog', 'rain'].includes(state)) return
+      weather.set(state, !!opts?.instant)
+      invalidate()
+    },
+    /** Amendment 01 §A4b, ink look: only variant `c` draws 熊浩辰 on the wall, in the brush face the caller loaded (`look.brushFont`). */
+    setHead(variant) {
+      if (!look || !screen) return
+      screen.name(variant === 'c' ? (look.brush ?? null) : null)
+      invalidate()
+    },
     /** Direction 02 §5, ink look: a sleeve not yet pressed shakes sideways, six half-swings in 240 ms. */
     shake(index) {
       const s = crate.sleeves[index]
@@ -1340,6 +1428,7 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
       crate.dispose()
       deck.dispose()
       screen?.dispose()
+      weather?.dispose()
       printed?.dispose()
       kit.scene.traverse((o) => {
         const m = o as THREE.Mesh

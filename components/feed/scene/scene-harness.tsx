@@ -13,10 +13,14 @@
 // the opening shot and band; ?labels=0 hides the DOM lettering; ?fx=0 plays every change without its marks (amendment 01
 // §A3: lens and parts move; what the Reach measure compares against). With the lettering on, the stage (stage/spike-stage.tsx)
 // owns shot, band, track and bar and drives the scene; the scene's events are forwarded to it, not subscribed to twice.
+// Round 3c (amendment 01 §A5, §A4b), ink look: ?weather=auto|clear|fog|rain (a named state starts held, cut to at once;
+// auto, the default, runs the cycle) and ?head=a|b|c (only c draws the name on the wall). The harness reads both itself,
+// with or without the lettering; the stage's own calls then find the scene already there.
 import { useEffect, useRef, useState } from 'react'
 
 import type { SceneEvent } from '@/components/feed/contract'
 import { forwardSpikeSceneEvent } from '@/components/feed/stage/disc-menu'
+import { brushFamily } from '@/components/feed/stage/fonts'
 import { SpikeStage } from '@/components/feed/stage/spike-stage'
 import { createPrinted, DEFAULT_ROWS, paintRest, ROW_U, SCALE, setCoverPainter } from '@/components/feed/stage/tape'
 import { paintCover, prepareCovers } from '@/components/print/covers'
@@ -30,6 +34,8 @@ type Look = { theme: 'dark' | 'light'; reduced: boolean }
 
 /** Every Chinese character the ink look draws (owner-confirmed set); the face is loaded for these before the scene is built. */
 const HAN = '壹贰叁肆伍陆柒捌玖问答渝熊浩辰'
+/** The owner's name (owner-confirmed set), all the scene draws in the brush face. */
+const NAME = '熊浩辰'
 
 /** `className` carries the `--font-han` variable (app/v4-scene/page.tsx) for the ink look's Chinese characters. */
 export function SceneHarness({ className }: { className?: string }) {
@@ -71,6 +77,8 @@ export function SceneHarness({ className }: { className?: string }) {
     void prepareCovers()
       .catch(() => {})
       .then(() => (ink && hanFont ? document.fonts.load(`900 64px ${hanFont}`, HAN).catch(() => {}) : undefined))
+      // variant c's name on the wall is drawn in the brush face: loaded before the scene can be asked for it
+      .then(() => (ink ? document.fonts.load(`400 64px ${brushFamily}`, NAME).catch(() => {}) : undefined))
       .then(() => {
         if (disposed) return
         setCoverPainter(paintCover)
@@ -79,7 +87,7 @@ export function SceneHarness({ className }: { className?: string }) {
           canvas,
           {
             printed,
-            look: ink ? { name: 'ink', theme, hanFont: hanFont || undefined, grain: q.get('grain') !== '0' } : undefined,
+            look: ink ? { name: 'ink', theme, hanFont: hanFont || undefined, brushFont: document.fonts.check(`400 64px ${brushFamily}`, NAME) ? brushFamily : undefined, grain: q.get('grain') !== '0' } : undefined,
             reducedMotion: q.get('rm') === '1',
             onEvent: (e) => {
               events.push(e)
@@ -104,6 +112,9 @@ export function SceneHarness({ className }: { className?: string }) {
         if (ink && !labels && q.has('shot')) live.setShot?.(q.get('shot') as Parameters<NonNullable<typeof live.setShot>>[0], { instant: true })
         if (ink && !labels && q.has('band')) live.setBand?.(Number(q.get('band')))
         if (ink && q.get('fx') === '0') live.fx?.(false)
+        const weather = q.get('weather')
+        if (ink && (weather === 'clear' || weather === 'fog' || weather === 'rain')) live.setWeather?.(weather, { instant: true })
+        if (ink) live.setHead?.(q.get('head') === 'c' ? 'c' : q.get('head') === 'b' ? 'b' : 'a')
         hook.__feedScene = { scene: live, events, panel, info: () => live.info(), ready: true }
         fit()
         if (ink && labels) setLive(live)

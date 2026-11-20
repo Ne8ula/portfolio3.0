@@ -18,10 +18,12 @@ export type SceneEvent =
   | { type: 'busy'; busy: boolean }
   | { type: 'hover' | 'pick'; target: SceneTarget; index?: number }
   /** Direction 02 amendment 01 §A5, §A7: the weather's state and whether it is held, on every change. */
-  | { type: 'weather'; state: WeatherState; held: boolean };
+  | { type: 'weather'; state: WeatherState | WeatherPhase; held: boolean };
 
 /** Direction 02 amendment 01 §A5: `auto` is the cycle; a named state holds. */
 export type WeatherState = 'auto' | 'clear' | 'fog' | 'rain';
+/** Round 3c: the five states of §A5's cycle as the scene reports them in the `weather` event (the stage's `WEATHER_STATES`). */
+export type WeatherPhase = 'CLEAR' | 'FOG' | 'RAIN COMING' | 'RAIN' | 'CLEARING';
 /** Direction 02 amendment 01 §A4: the header variant; only `c` draws the name on the wall. */
 export type HeadVariant = 'a' | 'b' | 'c';
 /** A box in CSS px relative to the canvas element's top-left corner. */
@@ -91,7 +93,11 @@ export type PaintCover = (
  * Omitted, the scene is the print look, unchanged. `hanFont` is a CSS font-family list for the few Chinese
  * characters the scene draws (loaded by the caller); without it they are left out.
  */
-export type FeedLook = { name: 'ink'; theme: 'dark' | 'light'; hanFont?: string; grain?: boolean };
+export type FeedLook = {
+  name: 'ink'; theme: 'dark' | 'light'; hanFont?: string; grain?: boolean;
+  /** Round 3c (amendment 01 §A4b, variant c): the brush face's CSS font-family, loaded by the caller; without it `setHead('c')` draws no name on the wall. */
+  brushFont?: string;
+};
 
 export type FeedSceneOptions = {
   /** Additive, default off: see `FeedLook`. */
@@ -126,9 +132,9 @@ export type FeedScene = {
    * marks under reduced motion.
    */
   burst?(at: { x: number; y: number }, count?: number): void;
-  /** Direction 02 amendment 01 §A5: `auto` runs the cycle; a named state holds; `instant` cuts. Not built before round 3b. */
+  /** Direction 02 amendment 01 §A5: `auto` runs the cycle; a named state holds; `instant` cuts. Built in round 3c (scene/weather.ts); every call is answered with a `weather` event. */
   setWeather?(state: WeatherState, options?: { instant?: boolean }): void;
-  /** Direction 02 amendment 01 §A4: the header variant; only `c` draws the name on the wall. Not built before round 3b. */
+  /** Direction 02 amendment 01 §A4: the header variant; only `c` draws the name on the wall (in `look.brushFont`). Built in round 3c. */
   setHead?(variant: HeadVariant): void;
   /** Record on the platter, arm, platter speed (§A3 objects). The tape is not the scene's business. */
   setState(state: FeedState, options?: { instant?: boolean }): void;
