@@ -282,11 +282,11 @@ uniform vec2 uGlass;`
 /**
  * The blade's front face (direction-02.md §1 bamboo glass): lit jade above uGlass.x (uv up the face), unlit jadeDeep
  * below. The leaf mask's two layers sway against each other (uP.xy near, uP.zw far, in uv): near leaves are jadeDeep
- * (0.30 x the glass's luminance), far ones 60% of the way there (0.52 x). uGlass.y = 1: the light theme's 12 mm paper stripe.
+ * (0.54 x the glass's luma), far ones 90% of the way there (0.59 x): both under §1's 0.65. uGlass.y = 1: the light theme's 12 mm paper stripe.
  */
 export const GLASS_BODY = /* glsl */ `
   vec2 g = vec2(vUv.x, (vUv.y - uGlass.x) / (1.0 - uGlass.x));
-  float leaf = max(texture(tMap, g + uP.xy).r, 0.6 * texture(tMap, g + uP.zw).g);
+  float leaf = max(texture(tMap, g + uP.xy).r, 0.9 * texture(tMap, g + uP.zw).g);
   col = mix(C_JADE, C_JADE_DEEP, leaf);
   if (uGlass.y > 0.5 && abs(vUv.y - 0.95) < 0.008) col = C_SHEET;
   if (vUv.y < uGlass.x) { col = C_JADE_DEEP; fam = 2.0; }
@@ -331,14 +331,14 @@ uniform float uDark;    // 1 dark theme, 0 light
 uniform float uGrain;
 uniform float uOnly;    // 1: print the desk-top mask instead (measurement only)
 uniform vec4 uHot;
-uniform vec4 uGlowBox[3]; // lit parts (shade, screen, platter): projected box centre and half size, device px from the bottom-left
-uniform vec4 uGlowCol[3]; // their colour; a = strength (0 off)
+uniform sampler2D tGlow;  // 480 x 270 glow mask (GLOW_FRAG): r warm lit parts, g jade lit parts, blurred
+uniform float uGlowK;     // glaze strength (1 dark, 0.4 light)
 uniform vec3 uCam;        // the floor point under a pixel: uCam + t * (uRay0 + x * uRayX + y * uRayY)
 uniform vec3 uRay0;
 uniform vec3 uRayX;
 uniform vec3 uRayY;
-uniform vec4 uFloor[2];    // floor glazes (lantern, screen): centre xz and radii xz, mm
-uniform vec4 uFloorCol[2]; // rgb, kmax
+uniform vec4 uFloor[2];    // the warm floor wash: [0] centre xz and radii, mm; [1] its two axes on the floor (xz each)
+uniform vec4 uFloorCol[2]; // [0] rgb, kmax
 
 const vec3 FIELD = ${glsl(pal.bed)};
 const vec3 W1 = ${glsl(pal.row)};
@@ -381,7 +381,7 @@ vec3 tone(vec4 cc, float fam, float wt, float sh, float g) {
 bool isWash(vec3 c) { return min(distance(c, W1), min(distance(c, W2), distance(c, W3))) < 0.01; }
 
 // one tap; q = this pixel in u from the frame's top centre
-vec3 tap(vec2 uv, vec2 q, float sh, float g, vec3 gk, vec2 fk) {
+vec3 tap(vec2 uv, vec2 q, float sh, float g, vec2 gk, vec2 fk) {
   vec4 nd = textureLod(tND, uv, 0.0);
   vec4 cc = textureLod(tCol, uv, 0.0);
   float fam; float wt; float rim;
@@ -390,8 +390,10 @@ vec3 tap(vec2 uv, vec2 q, float sh, float g, vec3 gk, vec2 fk) {
   bool top = fam > 2.5 && fam < 3.5;
   bool wash = top || (fam > 0.5 && fam < 1.5 && wt < 2.5) || (fam > 1.5 && fam < 2.5 && isWash(cc.rgb));
 
-  // the line: half of 2 px x (0.5 + 1.1 n) on each side; creases half that, dropped where the brush runs dry
-  float n = smoothstep(0.2, 0.8, vnoise(q / 90.0 + abs(nd.w) * 7.31));
+  // the line: 1.0 to 3.2 px, half on each side of the edge, swelling and tapering over 200u or more (direction-02.md §1);
+  // creases half that, dropped where the brush runs dry. The weight is the place's, not the part's: both sides of an
+  // edge draw the same half, so the line's middle stays on the edge.
+  float n = smoothstep(0.2, 0.8, vnoise(q / 200.0 + 7.31));
   float w = 0.5 + 1.1 * n;
   vec2 tx = uPx / uRes;
   vec3 N0 = nrm(nd);
@@ -449,15 +451,10 @@ vec3 tap(vec2 uv, vec2 q, float sh, float g, vec3 gk, vec2 fk) {
   if (pool) c = mix(c, top ? mix(darker(cc.rgb), INK, sh) : darker(c), 0.35);
   // the glaze: field and washes only, so ink, paper and the lit faces keep hard silhouettes
   if (fam < 0.5 || wash) {
-    if (fam < 0.5) {
-      c = mix(c, uFloorCol[0].rgb, uFloorCol[0].a * fk.x * uLamp);
-      c = mix(c, uFloorCol[1].rgb, uFloorCol[1].a * fk.y);
-    }
-    for (int i = 0; i < 3; i++) {
-      // §5: the platter glazes the plinth and the top only; on the field its box reads as a light under the desk
-      float kmax = fam < 0.5 ? (i == 2 ? 0.0 : 0.30) : i == 0 ? 0.20 : 0.12;
-      c = mix(c, uGlowCol[i].rgb, kmax * uGlowCol[i].a * gk[i] * (i == 0 ? uLamp : 1.0));
-    }
+    if (fam < 0.5) c = mix(c, uFloorCol[0].rgb, uFloorCol[0].a * fk.x * uLamp);
+    // direction-02.md §1 glow: two flat steps (k and k/2) of the lit parts' colour, from the mask
+    c = mix(c, WARM, (fam < 0.5 ? 0.30 : 0.20) * uGlowK * gk.x * uLamp);
+    c = mix(c, JADE, (fam < 0.5 ? 0.30 : 0.12) * uGlowK * gk.y);
   }
   return c;
 }
@@ -487,27 +484,24 @@ void main() {
   }
   sh = smoothstep(0.15, 0.85, sh / 9.0) * uLamp;
   g = 0.0; // direction-02.md §2: the floor is the foot's contact shadow and the warm wash, no cast shadow
-  // glaze weights: screen distance to each lit part's projected box; the floor point for the floor glazes
-  vec3 gk;
-  for (int i = 0; i < 3; i++) {
-    vec4 b = uGlowBox[i];
-    gk[i] = 1.0 - smoothstep(0.0, 2.4 * max(b.z, b.w), length(max(abs(gl_FragCoord.xy - b.xy) - b.zw, 0.0)));
-  }
+  // glaze steps: the glow mask read 12u aside by the noise, so no edge of a glow runs straight; 1 near a lit part, 0.5 further
+  vec2 gd = (vec2(vnoise(q / 30.0 + 3.0), vnoise(q / 30.0 + 19.0)) - 0.5) * 24.0 * uU;
+  vec2 gm = textureLod(tGlow, (gl_FragCoord.xy + gd) / uRes, 0.0).rg;
+  vec2 gk = step(vec2(0.07), gm) * 0.5 + step(vec2(0.28), gm) * 0.5;
   vec2 fk = vec2(0.0);
   vec3 dir = uRay0 + uRayX * gl_FragCoord.x + uRayY * gl_FragCoord.y;
   if (dir.y < -1e-4) {
     vec2 f = uCam.xz - dir.xz * (uCam.y / dir.y);
     // the warm wash under the desk: two flat steps, the edge displaced by the line noise
-    float e = length((f - uFloor[0].xy) / uFloor[0].zw) + (vnoise(q / 36.0 + 5.0) - 0.5) * 0.14;
+    vec2 df = f - uFloor[0].xy;
+    float e = length(vec2(dot(df, uFloor[1].xy), dot(df, uFloor[1].zw)) / uFloor[0].zw) + (vnoise(q / 36.0 + 5.0) - 0.5) * 0.05;
     fk.x = e < 0.7 ? 1.0 : e < 1.0 ? 0.5 : 0.0;
   }
-  // the sample point wobbles +-0.6 px, period 40u
-  vec2 pw = p + (vec2(vnoise(q / 40.0 + 11.0), vnoise(q / 40.0 + 47.0)) - 0.5) * 1.2 * uPx;
   vec3 acc = vec3(0.0);
   for (int jy = 0; jy < SS; jy++) {
     for (int ix = 0; ix < SS; ix++) {
       vec2 o = (vec2(float(ix), float(jy)) + 0.5) / float(SS);
-      acc += tap((pw + o) / uRes, q, sh, g, gk, fk);
+      acc += tap((p + o) / uRes, q, sh, g, gk, fk); // no wobble (direction-02.md §1 line): a straight edge prints straight
     }
   }
   vec3 col = acc / float(SS * SS);
@@ -516,4 +510,32 @@ void main() {
   // dark: the grain may not lift the warm token (240) past the §8.6 ceiling
   if (uDark > 0.5) col = min(col, vec3(245.0 / 255.0));
   gl_FragColor = vec4(col, 1.0);
+}`
+
+/**
+ * Direction-02.md §1 glow: the mask the ink print pass glazes from. One 480 x 270 target, drawn when a shot is cut to
+ * or a caster moved, never per frame: the lit faces seen in tCol (family 5: r the warm ones, g the jade ones) under a
+ * gaussian of sigma 32u, gathered in one pass (17 x 17 taps, 10u apart). No full-size target, no bloom.
+ */
+export const GLOW_FRAG = /* glsl */ `
+precision highp float;
+uniform sampler2D tCol;
+uniform vec2 uRes; // this target, px
+uniform vec2 uTap; // 10u, in uv of the frame
+void main() {
+  vec2 uv = gl_FragCoord.xy / uRes;
+  vec2 acc = vec2(0.0);
+  float sum = 0.0;
+  for (int j = -8; j <= 8; j++) {
+    for (int i = -8; i <= 8; i++) {
+      vec2 d = vec2(float(i), float(j));
+      float w = exp(-dot(d, d) / 20.48); // 2 sigma^2 with sigma 3.2 taps
+      vec4 c = textureLod(tCol, uv + d * uTap, 0.0);
+      float code = floor(c.a * 255.0 + 0.5);
+      float lit = abs(mod(code, 8.0) - 5.0) < 0.5 ? 1.0 : 0.0;
+      acc += w * lit * (c.r > c.g ? vec2(1.0, 0.0) : vec2(0.0, 1.0));
+      sum += w;
+    }
+  }
+  gl_FragColor = vec4(acc / sum, 0.0, 1.0);
 }`

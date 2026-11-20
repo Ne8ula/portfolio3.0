@@ -26,14 +26,14 @@ import { pickSleeve } from './pick'
 import { buildScreen } from './screen'
 import { SS } from './shaders'
 import { BLOCK, isShot, shotPose } from './shots'
-import type { ShotName } from './shots'
+import type { Shot, ShotName } from './shots'
 import { buildSheetStrip } from './sheet-strip'
 import { buildTea } from './tea'
 import { FAN, LIFT, createVinyl } from './vinyl'
 
 /** Internal knobs (harness and comparisons only); the product uses the defaults. */
 export type FeedSceneDebug = { yawDeg?: number; pitchDeg?: number; fovDeg?: number; foldYU?: number }
-export type FeedSceneWithInfo = FeedScene & { info(): Record<string, unknown>; mask?(on: boolean): void }
+export type FeedSceneWithInfo = FeedScene & { info(): Record<string, unknown>; mask?(on: boolean): void; tryPose?(c: V3, t: V3): void }
 
 /** Direction 02 §2, ink look only: where the deck and the crate stand on the tea table, mm from where the print look builds them. */
 const PLACE = { deck: [30, 120] as const, crate: [55, -120, 110] as const }
@@ -172,6 +172,9 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
   // ink look (direction 02 §3, §5): the shot the lens stands in, and the band under the stylus
   let shot: ShotName = 'MAIN'
   let band: number | null = null
+  /** measurement only (`tryPose`): a pose that stands in for the shot's until the next `setShot` */
+  let trial: Shot | null = null
+  const poseNow = () => trial ?? shotPose(shot)
   let platterRect: { x: number; y: number; w: number; h: number } | null = null
 
   const v = new THREE.Vector3()
@@ -255,7 +258,7 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     const left = sheet.left >= 0 ? sheet.left : (w - width) / 2
     fold = { y: snap(foldYU * u), left, right: left + width }
     // ink look: the pose is the shot's (the same mm at every viewport) and the lens is not shifted
-    const cut = look ? shotPose(shot) : null
+    const cut = look ? poseNow() : null
     pose = cut
       ? { pos: cut.c, d: Math.hypot(cut.t[0] - cut.c[0], cut.t[1] - cut.c[1], cut.t[2] - cut.c[2]), f: FRAME_U / 2 / Math.tan((cut.fov * Math.PI) / 360) }
       : solvePose({ yawDeg, pitchDeg, fovDeg, join: strip.join, foldYU: fold.y / u, sheetU: width / u })
@@ -316,18 +319,13 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     // a close shot may stand the platter's box across the lens: the whole plate is re-printed then
     platterRect = b.cut ? { x: 0, y: 0, w: canvas.width, h: canvas.height } : x1 > x0 && y1 > y0 ? { x: x0, y: canvas.height - y1, w: x1 - x0, h: y1 - y0 } : null
     if (look && lantern && screen) {
-      // the glazes: each lit part's projected box, and the ray through a pixel for the floor wash (device px from the bottom-left)
+      // the ray through a pixel, for the floor wash (device px from the bottom-left); the glazes read the glow mask
       const k = u * dpr
       const [cx, cy] = [canvas.width / 2, canvas.height - (FRAME_U / 2) * k]
       const e = camera.matrixWorld.elements
       const [right, up, fwd]: V3[] = [[e[0], e[1], e[2]], [e[4], e[5], e[6]], [-e[8], -e[9], -e[10]]]
-      const lit = [lantern.glow, screen.glow, { min: [at.x - PLATTER.r, PLATTER.top, at.z - PLATTER.r] as V3, max: [at.x + PLATTER.r, PLATTER.top, at.z + PLATTER.r] as V3 }]
       passes.setInk({
         u: k,
-        glow: lit.map((part, i) => {
-          const c = boxCss(part.min, part.max)
-          return { x: ((c.left + c.right) / 2) * dpr, y: canvas.height - ((c.top + c.bottom) / 2) * dpr, hx: ((c.right - c.left) / 2) * dpr, hy: ((c.bottom - c.top) / 2) * dpr, on: !c.cut && (i < 2 || state.record !== null) ? 1 : 0 }
-        }),
         // the floor wash is found on the plane y = 0 of this point: the lens, measured from the floor
         cam: [pose.pos[0], pose.pos[1] - FLOOR_Y, pose.pos[2]],
         ray0: add(add(add([0, 0, 0], fwd, pose.f * k), right, -cx), up, -cy),
@@ -535,7 +533,17 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     /** a circle of radius `r` about P on the record's top */
     const ring = (r: number) => Array.from({ length: 48 }, (_, i): V3 => [at.x + r * Math.cos((i * Math.PI) / 24), top, at.z + r * Math.sin((i * Math.PI) / 24)])
     const tip = stylusAt()
-    const cut = shotPose(shot)
+    const cut = poseNow()
+    // an object's box from its own meshes as they stand (each mesh's box corners), not from one loose world box
+    const parts = (own: (name: string) => boolean) =>
+      pickable
+        .filter((m) => own(m.userData.object as string) && m.visible && m.parent?.visible)
+        .flatMap((m) => {
+          m.updateWorldMatrix(true, false)
+          if (!m.geometry.boundingBox) m.geometry.computeBoundingBox()
+          const { min, max } = m.geometry.boundingBox!
+          return [min.x, max.x].flatMap((x) => [min.y, max.y].flatMap((y) => [min.z, max.z].map((z): V3 => new THREE.Vector3(x, y, z).applyMatrix4(m.matrixWorld).toArray())))
+        })
     const f = face(crate.sleeves[0].base, crate.sleeves[0].pose)
     const cover = [0, SLEEVE.size].flatMap((y) => [-1, 1].map((x): V3 => add(add(f.o, f.up, y), [1, 0, 0], (x * SLEEVE.size) / 2)))
     return {
@@ -554,9 +562,12 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
         blockLeftPx: left,
         uPx: u,
         boxes: {
-          deck: box(deck.box),
+          // §1 deck share: plinth, platter and arm (and the record on it)
+          deck: report(boxOf(parts((name) => name === 'deck'))),
           plinth: box({ min: [deck.box.min[0], TOP_Y, deck.box.min[2]], max: [deck.box.max[0], PLATTER.top - PLATTER.h, deck.box.max[2]] }),
-          crate: box(crate.box),
+          // tray and sleeves as they stand (fanned, lifted)
+          crate: report(boxOf(parts((name) => name === 'crate' || name.startsWith('sleeve-')))),
+          tray: report(boxOf(parts((name) => name === 'crate'))),
           glass: box(glass.glow),
           blade: box(glass.all),
           lantern: box(lit.all),
@@ -569,7 +580,16 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
           // the front sleeve's cover as it stands (lifted when highlighted)
           cover0: report(boxOf(cover)),
         },
-        points: { stylus: block(toCss(tip.x, tip.y, tip.z)), platter: block(toCss(at.x, top, at.z)) },
+        points: {
+          stylus: block(toCss(tip.x, tip.y, tip.z)),
+          platter: block(toCss(at.x, top, at.z)),
+          // the lit face's four corners (top left, top right, bottom right, bottom left), for the area and cluster counts
+          glassQuad: ([[0, 1], [1, 1], [1, 0], [0, 0]] as const).map(([i, j]) => block(toCss(i ? glass.glow.max[0] : glass.glow.min[0], j ? glass.glow.max[1] : glass.glow.min[1], glass.glow.max[2]))),
+          // a long straight silhouette for the line test: the slab's front bottom edge, clear of the shelf
+          slabEdge: [block(toCss(-280, TOP_Y - 16, 310)), block(toCss(540, TOP_Y - 16, 310))],
+        },
+        // §1 warm light: the shade's centre over the plinth's footprint (mm)
+        lantern: { centre: [(lit.glow.min[0] + lit.glow.max[0]) / 2, (lit.glow.min[1] + lit.glow.max[1]) / 2, (lit.glow.min[2] + lit.glow.max[2]) / 2], plinth: { x: [deck.box.min[0], deck.box.max[0]], z: [deck.box.min[2], deck.box.max[2]] } },
         tea: set.built,
         printUniforms: passes.uniformNames(),
         probes: { platter: toCss(at.x - 120, PLATTER.top, at.z + 30), screen: toCss(...glass.probe), tea: toCss(...set.tea) },
@@ -672,13 +692,13 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
   return {
     setState(next, opts) {
       state = next
-      passes.setGlow(2, next.record !== null) // ink look: the platter glazes the plinth while a record plays
       vinyl.setRecord(next.record, !!opts?.instant || !ready)
     },
     /** Direction 02 §3, ink look: cut the lens to a shot. Round 1: always at once (the transitions of §4 are round 2). */
     setShot(next) {
-      if (!look || !isShot(next) || next === shot) return
+      if (!look || !isShot(next) || (next === shot && !trial)) return
       shot = next
+      trial = null
       if (layout()) print() // synchronous, as `resize` is: the next frame read is the new shot
       point()
     },
@@ -753,6 +773,12 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     },
     anchors,
     info,
+    /** Ink look, measurement only: stand the lens at another C and T (mm) in the current shot, until the next `setShot`. */
+    tryPose(c, t) {
+      if (!look) return
+      trial = { ...shotPose(shot), c, t }
+      if (layout()) print()
+    },
     /** Ink look, measurement only: print the desk-top mask (white) instead of the picture, at once. */
     mask(on) {
       passes.setOnly(on)

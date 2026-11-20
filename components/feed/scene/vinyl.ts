@@ -192,7 +192,9 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
   }
 
   /** Sleeve k's seat: where it stands when it is not the highlighted one. Picking reads these, so a highlight never moves a hit region. */
-  const seat = (k: number): SleevePose => (fan ? { lift: rise * k, x: FAN.slide * k } : out === k ? PULLED : REST)
+  // ink look: 28 mm a step, so the open crate's box (tray and stair) stays inside direction-02.md §3's 660u in CRATE
+  const slide = needle ? 28 : FAN.slide
+  const seat = (k: number): SleevePose => (fan ? { lift: rise * k, x: slide * k } : out === k ? PULLED : REST)
   /**
    * Where sleeve k is going: its seat, or, when it is the highlighted one, drawn out toward the deck (fan up:
    * no extra rise, §B5) or lifted to its cap (fan down, §A2).

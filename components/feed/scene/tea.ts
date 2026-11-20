@@ -13,7 +13,7 @@ import { NOISE, STEAM_BODY } from './shaders'
 const TRAY = { x: [250, 550] as [number, number], z: [90, 300] as [number, number], h: 10 }
 const POT = { x: 450, z: 190 }
 const CUP = { x: 300, z: 250 }
-/** the first spike's set, scaled to §1's sizes (62 -> 100) */
+/** the first spike's set, scaled to §1's sizes: pot r 62.5 x 80 -> r100 x 128, cup r 30 x 36.25 -> r48 x 58 */
 const S = 1.6
 /** §1: three strokes rising 190 mm or more; two from the spout, one from the cup */
 const STEAM = { ribbons: [2, 1], segs: 12, tall: 215, wide: 22, sway: 24, phases: 8 }
@@ -30,7 +30,7 @@ export function buildTea(kit: Kit, yawDeg: number) {
   span(TRAY.x, [TOP_Y, y0], TRAY.z, { py: TOP_SHADE, rest: INK })
 
   // teapot: body, lid, knob, spout at 40 degrees toward the cup (-X), bail over the lid
-  mesh(lathe([[40, 0], [56, 10], [62, 30], [60, 50], [50, 68], [34, 80]]), INK, [POT.x, y0, POT.z], both)
+  mesh(lathe([[40, 0], [56, 10], [62.5, 30], [60, 50], [50, 68], [34, 80]]), INK, [POT.x, y0, POT.z], both)
   mesh(lathe([[34, 0], [33, 6], [24, 11], [7, 12]]), INK, [POT.x, y0 + 80 * S, POT.z], both)
   mesh(new THREE.SphereGeometry(8 * S, 32, 16), INK, [POT.x, y0 + 98 * S, POT.z])
   const lean = 50 * RAD // from upright toward -X: the spout rises 40 degrees
@@ -40,7 +40,7 @@ export function buildTea(kit: Kit, yawDeg: number) {
   mesh(new THREE.TorusGeometry(36 * S, 5 * S, 16, 48, Math.PI), INK, [POT.x, y0 + 78 * S, POT.z])
 
   // teacup, paper; tea, jade
-  mesh(lathe([[18, 0], [19, 3], [26, 22], [30, 36]]), SHEET, [CUP.x, y0, CUP.z], both)
+  mesh(lathe([[18, 0], [19, 3], [26, 22], [30, 36.25]]), SHEET, [CUP.x, y0, CUP.z], both)
   mesh(new THREE.CircleGeometry(26 * S, 48).rotateX(-Math.PI / 2), JADE_LIT, [CUP.x, y0 + 27 * S, CUP.z], { cast: false })
 
   // steam: paper in dark, wash3 in light; no outline (negative id), no shadow (layer 2)
@@ -100,10 +100,10 @@ export function buildTea(kit: Kit, yawDeg: number) {
       }
     },
     /** what was built, mm: for the box report and the stroke count */
-    built: { potR: 62 * S, potH: 80 * S, cupR: 30 * S, cupH: 36 * S, strokes: STEAM.ribbons[0] + STEAM.ribbons[1], steamRise: STEAM.tall * 0.95 },
+    built: { potR: 62.5 * S, potH: 80 * S, cupR: 30 * S, cupH: 36.25 * S, strokes: STEAM.ribbons[0] + STEAM.ribbons[1], steamRise: STEAM.tall * 0.95 },
     /** the teapot's body, lid and knob (spout, bail and tray excluded) */
-    pot: { min: [POT.x - 62 * S, y0, POT.z - 62 * S] as V3, max: [POT.x + 62 * S, y0 + 106 * S, POT.z + 62 * S] as V3 },
-    cup: { min: [CUP.x - 30 * S, y0, CUP.z - 30 * S] as V3, max: [CUP.x + 30 * S, y0 + 36 * S, CUP.z + 30 * S] as V3 },
+    pot: { min: [POT.x - 62.5 * S, y0, POT.z - 62.5 * S] as V3, max: [POT.x + 62.5 * S, y0 + 106 * S, POT.z + 62.5 * S] as V3 },
+    cup: { min: [CUP.x - 30 * S, y0, CUP.z - 30 * S] as V3, max: [CUP.x + 30 * S, y0 + 36.25 * S, CUP.z + 30 * S] as V3 },
     /** a point on the tea's far half (the near wall hides the near one), for the hue probe */
     tea: [CUP.x + 9, y0 + 27 * S, CUP.z - 14] as V3,
   }

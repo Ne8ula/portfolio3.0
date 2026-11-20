@@ -7,7 +7,7 @@ import * as THREE from 'three'
 import { FLOOR_Y } from './desk'
 import type { InkTheme, Palette } from './inks'
 import { rgb } from './inks'
-import { PRINT_FRAG, PRINT_VERT, SS, inkPrintFrag } from './shaders'
+import { GLOW_FRAG, PRINT_FRAG, PRINT_VERT, SS, inkPrintFrag } from './shaders'
 
 /** Toward the key light (§5): upper left front. Shadows fall to +X and -Z. */
 export const KEY = new THREE.Vector3(-0.55, 0.75, 0.37).normalize()
@@ -18,8 +18,6 @@ const KEY_LANTERN = new THREE.Vector3(0.45, 0.8, -0.4).normalize()
 export type InkView = {
   /** device px per u */
   u: number
-  /** lit parts (shade, screen, platter): projected box centre and half size, device px from the bottom-left; `on` 0 or 1 */
-  glow: { x: number; y: number; hx: number; hy: number; on: number }[]
   cam: [number, number, number]
   ray0: [number, number, number]
   rayX: [number, number, number]
@@ -39,6 +37,9 @@ export function createPasses(
   const rtAux = new THREE.WebGLRenderTarget(4, 4, { ...nearest, depthBuffer: true, count: 2, type: THREE.HalfFloatType })
   rtAux.textures[1].type = THREE.UnsignedByteType // flat colour stays byte-exact
   const rtGround = new THREE.WebGLRenderTarget(4, 4, { ...linear, depthBuffer: false })
+  // ink look, direction-02.md §1 glow: the one small mask the glazes are read from
+  const GLOW = { w: 480, h: 270 }
+  const rtGlow = look ? new THREE.WebGLRenderTarget(GLOW.w, GLOW.h, { ...linear, depthBuffer: false }) : null
 
   // every mesh prints only its cast-shadow mask (alpha) in the lit pass
   const litMat = new THREE.ShadowMaterial({ opacity: 1, transparent: false, blending: THREE.NoBlending, side: THREE.DoubleSide })
@@ -87,17 +88,19 @@ export function createPasses(
         uDark: { value: dark ? 1 : 0 },
         uGrain: { value: look.grain === false ? 0 : 1 },
         uOnly: { value: 0 },
-        uGlowBox: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] },
-        uGlowCol: { value: [look.pal.warm, look.pal.jade, look.pal.jade].map((hex) => new THREE.Vector4(...rgb(hex), 0)) },
+        tGlow: { value: rtGlow!.texture },
+        uGlowK: { value: strength },
         uCam: { value: new THREE.Vector3() },
         uRay0: { value: new THREE.Vector3() },
         uRayX: { value: new THREE.Vector3() },
         uRayY: { value: new THREE.Vector3() },
-        // direction 02 §2: the warm wash on the floor under the desk (centre xz, radii xz, mm): about 1500u x 420u on MAIN
-        uFloor: { value: [new THREE.Vector4(-10, -40, 780, 470), new THREE.Vector4()] },
+        // direction 02 §2: the warm wash on the floor under the desk: centre xz and radii, mm, then its axes (across and
+        // along MAIN's line of sight). On MAIN it prints 1500u x 420u, block x 80..1606, y 637..1064: inside the block.
+        uFloor: { value: [new THREE.Vector4(-25, -130, 786, 433), new THREE.Vector4(0.866, 0.5, 0.5, -0.866)] },
         uFloorCol: { value: [new THREE.Vector4(...rgb(look.pal.warm), dark ? 0.14 : 0), new THREE.Vector4()] },
       })
     : fsMat(PRINT_FRAG, { ...shared, uPeriod: { value: 4 } })
+  const glowMat = look ? fsMat(GLOW_FRAG, { tCol: shared.tCol, uRes: { value: new THREE.Vector2(GLOW.w, GLOW.h) }, uTap: { value: new THREE.Vector2() } }) : null
   const quad = new THREE.Mesh(tri, printMat)
   quad.frustumCulled = false
   const fsScene = new THREE.Scene()
@@ -151,8 +154,15 @@ export function createPasses(
     renderer.clear()
     renderer.render(scene, camera)
 
-    // 4. print
     const u = printMat.uniforms
+    // 3b. ink look: the glow mask, with the shadows (a shot cut to, a caster moved), from the whole plate
+    if (bake && glowMat && rtGlow) {
+      const tap = 10 * (u.uU.value as number)
+      glowMat.uniforms.uTap.value.set(tap / W, tap / H)
+      fullscreen(glowMat, rtGlow)
+    }
+
+    // 4. print
     u.uRes.value.set(W, H)
     if (u.uPeriod) u.uPeriod.value = Math.max(2, Math.round(4 * dpr)) // ~4 CSS px in whole device rows
     u.uPx.value = dpr
@@ -174,19 +184,10 @@ export function createPasses(
     const u = printMat.uniforms
     if (!u.uU) return
     u.uU.value = view.u
-    view.glow.forEach((g, i) => {
-      ;(u.uGlowBox.value as THREE.Vector4[])[i].set(g.x, g.y, g.hx, g.hy)
-      ;(u.uGlowCol.value as THREE.Vector4[])[i].w = g.on * strength
-    })
     u.uCam.value.set(...view.cam)
     u.uRay0.value.set(...view.ray0)
     u.uRayX.value.set(...view.rayX)
     u.uRayY.value.set(...view.rayY)
-  }
-  /** Ink look only: one lit part's glaze on or off (the platter's, while a record plays). */
-  const setGlow = (i: number, on: boolean) => {
-    const u = printMat.uniforms
-    if (u.uGlowCol) (u.uGlowCol.value as THREE.Vector4[])[i].w = on ? strength : 0
   }
   /** Ink look only, measurement: print the desk-top mask instead of the picture. */
   const setOnly = (on: boolean) => {
@@ -197,10 +198,12 @@ export function createPasses(
 
   const dispose = () => {
     for (const rt of [rtLit, rtAux, rtGround]) rt.dispose()
+    rtGlow?.dispose()
+    glowMat?.dispose()
     for (const m of [litMat, printMat, ground.material]) m.dispose()
     tri.dispose()
     ground.geometry.dispose()
   }
 
-  return { render, setLamp, setHot, setInk, setGlow, setOnly, uniformNames, dispose }
+  return { render, setLamp, setHot, setInk, setOnly, uniformNames, dispose }
 }

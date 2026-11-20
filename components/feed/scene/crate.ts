@@ -56,8 +56,12 @@ const NUMERALS = ['壹', '贰', '叁', '肆', '伍', '陆']
 
 /** `dx`, `dy`, `dz`: the whole crate moved (direction-02.md §2: onto the shelf, +55, -120, +110), as `buildDeck` has. */
 export function buildCrate(kit: Kit, anisotropy: number, dx = 0, dy = 0, dz = 0) {
-  const [x0, x1, z0, z1, topY] = [X0 + dx, X1 + dx, Z0 + dz, Z1 + dz, TOP_Y + dy]
-  const [baseTop, backTop, frontTop, lipTop] = [BASE_TOP + dy, BACK_TOP + dy, FRONT_TOP + dy, LIP_TOP + dy]
+  // Ink look (direction-02.md §1 deck share, §3 CRATE: the crate 600-660u wide): the tray is 350 wide, not 420, about
+  // the same sleeves, and its front wall is as low as the deck-side lip, so the front cover's title is not cut.
+  const trim = kit.look ? 35 : 0
+  const [x0, x1, z0, z1, topY] = [X0 + dx + trim, X1 + dx - trim, Z0 + dz, Z1 + dz, TOP_Y + dy]
+  const [baseTop, backTop, lipTop] = [BASE_TOP + dy, BACK_TOP + dy, LIP_TOP + dy]
+  const frontTop = kit.look ? lipTop : FRONT_TOP + dy
   const { span, quads, mesh, mat, scene } = kit
   const { INK, RULE, SHEET, TOP_SHADE, END } = kit.ink
   const hex = kit.look?.pal ?? HEX

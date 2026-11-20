@@ -19,8 +19,9 @@ const MASK = { w: 1024, h: 768 }
 const SWAY = 6
 
 /**
- * §1: six clusters of three to five lanceolate leaves in two layers. Near (R): 150-210 x 30-42 mm, edge blur
- * 2 mm; far (G): larger, edge blur 14 mm. Sized so each cluster still counts on the frame scaled to 320 px wide.
+ * §1: six clusters of three to five lanceolate leaves in two layers, each clear of the others so that it counts
+ * as one on the frame scaled to 320 px wide. Near (R): leaves 110-150 x 26-34 mm, edge blur 2 mm; far (G): 1.5 x
+ * that, so a leaf outlasts its 14 mm edge blur.
  */
 function leafMask() {
   const out = document.createElement('canvas')
@@ -53,8 +54,8 @@ function leafMask() {
       const main = Math.PI / 2 + lean + (rnd() - 0.5) * 0.3 // down the glass, leaning as given
       for (let i = 0; i < count; i++) {
         const a = main + (i / (count - 1) - 0.5) * fan
-        const len = (150 + rnd() * 60) * px * scale
-        const wide = (30 + rnd() * 12) * px * scale
+        const len = (110 + rnd() * 40) * px * scale
+        const wide = (26 + rnd() * 8) * px * scale
         ctx.save()
         ctx.translate(nx * MASK.w, ny * MASK.h)
         ctx.rotate(a)
@@ -73,8 +74,9 @@ function leafMask() {
     return { data, peak }
   }
   // the clusters hang in from the top and the sides; the lantern stands before the face's right third, mid height
-  const near = layer([[0.13, 0.05, 0.5], [0.52, -0.02, -0.25], [0.97, 0.5, 0.9]], 2, 1)
-  const far = layer([[0.3, 0.3, 0.2], [0.72, 0.02, 0.35], [0.05, 0.55, -0.7]], 14, 1.25)
+  // [x, y, lean]: the node in uv of the lit face (y down), and how far the cluster leans from straight down (+: to the left)
+  const near = layer([[0.08, -0.03, -0.35], [0.6, -0.03, 0.2], [1.02, 0.55, 1.0]], 2, 1)
+  const far = layer([[0.36, 0.38, -0.15], [0.88, -0.06, -0.1], [-0.04, 0.62, -1.0]], 14, 1.5)
   const image = octx.createImageData(MASK.w, MASK.h)
   for (let i = 0; i < image.data.length; i += 4) {
     image.data[i] = Math.round((near.data[i] * 255) / near.peak)
@@ -93,7 +95,7 @@ export function buildScreen(kit: Kit) {
   kit.rim.value = RIM.line
   const glass = mesh(new THREE.BoxGeometry(X[1] - X[0], Y[1] - Y[0], Z[1] - Z[0]), JADE_DEEP, [(X[0] + X[1]) / 2, (Y[0] + Y[1]) / 2, (Z[0] + Z[1]) / 2])
   const mask = new THREE.CanvasTexture(leafMask())
-  const drift = new THREE.Vector4()
+  const drift = new THREE.Vector4(0, 0, 0, 0) // not the default (w 1): under reduced motion `drift` is never called and the far layer read one face up
   const face = mat(JADE_LIT, glass.userData.id as number, THREE.FrontSide, GLASS_BODY, drift, GLASS_HEAD, {
     tMap: { value: mask },
     // x: where the lit part starts up the face (uv); y: 1 = the light theme's 12 mm paper stripe
