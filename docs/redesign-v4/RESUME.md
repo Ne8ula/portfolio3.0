@@ -4,7 +4,7 @@ Read this, AGENTS.md "Active task override — Redesign v4", and
 `docs/redesign-v4/scores.md`. That is enough to continue; do not re-read the
 whole history. Update this file at every round boundary and commit it.
 
-## State (2026-11-21, spike round 4a and the round 4 stage are built, committed and captured after the owner's verdict on 3d; scene 4b, the two rains and two fogs, is NOT started)
+## State (2026-11-21, spike round 4b is built, committed and captured: the camera pulls back to fit the roof, the record column has a hierarchy, Autarchist is the default sans; the two rains and two fogs (scene 4c) are NOT started)
 
 - Branch `redesign/v4`. Never push, deploy, touch
   `content/portfolio-approvals.json`, the 8A trees, or use Kimi.
@@ -267,10 +267,47 @@ whole history. Update this file at every round boundary and commit it.
    with ripples and a broken hairline in it; the weather tag has a gap
    after the Chinese character. Face 2 (Marcellus) sits best with the
    Chinese face to the orchestrator's eye; the owner picks.
-   NEXT: show the owner; his calls on the face, the roof's form in MAIN
-   (a smaller, lower roof with both tiers in frame, or a wider shot
-   while it assembles) and answer 3. Then scene 4b (B3 rain 1 and 2, B4
-   fog 1 and 2, `Anchors.fog`) and the stage's fog over the name.
+   Owner follow-up DONE (`owner-direction-04.md`, last section,
+   85e50f6): try Autarchist Variable for the sans (Adobe kit
+   `https://use.typekit.net/yoe5igz.css`, family `autarchist-vf`,
+   weight 100 to 800, supplied by him in session); the roof's arrival is
+   fine but the camera must pull back so the whole roof is seen; 山城
+   off the wall (it stays in the confirmed set, placed nowhere); his
+   answer 3 was about the deck column lacking hierarchy.
+   Spec B8 DONE (be4825e, Fable 5.2 confirmed, about 68k): a five-level
+   reading order for the record column.
+   Scene 4b DONE (c03e994, Fable 5.2 confirmed, about 176k; lint, tsc,
+   179 tests pass): a fitted pose per roofed shot (`shots.ts`), travel
+   from the blueprint's first step to 3018 ms and back on the fold; the
+   roof draws whole behind lettering; footprint and posts back to B2;
+   山城 removed. Evidence `captures/d02-motion-r4b/`. Fails kept: the
+   player is not the largest lit thing in any fitted shot (the roof's
+   lit slabs are); the reverse's strict raw-clock rule. T1's fitted pose
+   sinks under the table top, loses the record's face and puts a lit
+   slab behind the text column (contrast 1.0:1). Coded but not captured:
+   a shot change or press mid-travel.
+   Stage 4b DONE (4b7b3f4, GPT-6 Astra confirmed, about 180k; lint, tsc,
+   179 tests pass): `?face=4` Autarchist from the kit, now the default,
+   loaded only on the spike pages (faces 1 to 3 still switch); B8 built
+   in DECK, T1 and ASK (one title, a stacked band list with names, one
+   jade rule, own rows); weather tag gaps even; header rects pinned to
+   their CLEAR place while the camera moves (0 px over the travel; the
+   cue follows the crate). Evidence `captures/d02-lettering-r4b/`
+   (re-run by the orchestrator on the final scene). Fails kept: MAIN has
+   two jade rules (B8 test 3, strict); a fresh DECK has no band pressed
+   (test 4); roof solids within 16u of lettering in MAIN (10) and T1
+   (32).
+   Lint and one build pass at 4b7b3f4.
+   Orchestrator's view of the frames: MAIN in rain is the first frame
+   that looks like the owner's roof references; DECK's column now reads
+   in order, though the record index numerals are very small and the
+   title wraps to two lines in Autarchist; T1 in rain is broken (the
+   heading is lost on the lit slab, the camera is under the table);
+   rain lines cross in front of the roof and a ripple sits on its upper
+   plane.
+   NEXT: show the owner. Then scene 4c: B3 rain 1 and 2, B4 fog 1 and 2,
+   `Anchors.fog`, a proper fitted pose or other answer for T1 in rain,
+   rain kept off the roof's planes; and the stage's fog over the name.
    Not in 3d, still open from review 10 and the engineers: Arrive, Arm
    cursor, Track to track and Ask read as weak or generic devices; the
    jade model disc does not exist; the wall is more saturated and sparser

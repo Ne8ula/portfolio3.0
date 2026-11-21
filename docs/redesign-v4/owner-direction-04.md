@@ -129,3 +129,11 @@ Orchestrator's reading:
   needs a clear order of importance.
 - Not answered, defaults kept: the lantern stays dark red; no face is
   chosen yet.
+
+### The font's source (2026-11-21, later the same session)
+
+> it's on Adobe Fonts, I'll get you the kit ID: <link rel="stylesheet"
+> href="https://use.typekit.net/yoe5igz.css">
+
+The kit declares one face, `autarchist-vf`, weight 100 to 800. It is loaded
+only on the two spike pages.
