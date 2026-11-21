@@ -4,7 +4,7 @@ Read this, AGENTS.md "Active task override — Redesign v4", and
 `docs/redesign-v4/scores.md`. That is enough to continue; do not re-read the
 whole history. Update this file at every round boundary and commit it.
 
-## State (2026-11-21, spike round 3 and its tuning pass 3d are built, committed and captured; shown to the owner, who has not yet given a verdict)
+## State (2026-11-21, spike round 4a and the round 4 stage are built, committed and captured after the owner's verdict on 3d; scene 4b, the two rains and two fogs, is NOT started)
 
 - Branch `redesign/v4`. Never push, deploy, touch
   `content/portfolio-approvals.json`, the 8A trees, or use Kimi.
@@ -225,7 +225,52 @@ whole history. Update this file at every round boundary and commit it.
    overprints `Projects`, the weather tag straddles the plinth's edge
    and the record index sits on the plinth's top edge; the wall name is
    faint and its top is hidden by the canopy in RAIN; rain is sparse.
-   NEXT: the owner's verdict on the spike, with A9's questions.
+   Owner verdict on 3d DONE: `owner-direction-04.md` (93431d5). Read
+   it, all of it. Header b with a new English face and the same Chinese
+   face; the canopy as a roof like his two new references
+   (`refs/owner/d04-*`), arriving as blueprint, wireframe, then object;
+   rain the same colour but stylized (ASCII or similar); the accent kept
+   in a darker red; fog to pass over the name, its 3d look rejected; the
+   first 20 s clear; all six Chinese additions approved. His answer 3
+   (does the header hold its place under the roof) arrived cut short;
+   the default built is that it holds its place.
+   Round 4 spec DONE: `direction-02-amendment-02.md` (79f993c, Fable 5.2
+   confirmed, about 117k tokens, sections B1 to B7, unapproved).
+   Scene 4a DONE (404de8b, Fable 5.2 confirmed, about 245k; lint, tsc,
+   179 tests pass): `roof.ts` replaces the canopy (arrival 4804 ms in
+   three phases, reverse 3200 ms, a press cuts to the end pose); `warm`
+   is `#BE2A1F` with `?lantern=token|lit`; `setKeepOut` on the
+   contract; 山城 on the wall (360 mm, not 620); header b by default.
+   Evidence `captures/d02-motion-r4a/`. Two tests failed under their
+   first rule and were narrowed by the engineer (roof-edge pixels near
+   lettering; red rim lines on the lantern mast); the strict fails are
+   kept in `checks.json`. Gave way: the near eave tips, the footprint
+   (20 mm past the table on the left), the lit stack (invisible in
+   MAIN), posts cut where they pass lettering.
+   Stage 4 DONE (d0ad6d6, GPT-6 Astra confirmed, about 197k; lint, tsc,
+   179 tests pass): `?face=1|2|3` (Archivo condensed 800, Marcellus,
+   Fraunces), 熊 keeps its four dots, header rects 0 px apart across
+   weather, `setKeepOut` called with 10 rects, deck-shot index moved off
+   the plinth, 晴 雾 雨 唱片 联系 placed. Evidence
+   `captures/d02-lettering-r4/` (re-run by the orchestrator on the final
+   scene). Fails kept: B7 test 2 as written (seven ink blobs in the
+   bottom third of 熊, four of them the dots); roof solids within 16u of
+   lettering in MAIN (56 to 60) and T1 (25).
+   Lint and one build pass at d0ad6d6.
+   Orchestrator's view of the frames: in MAIN the roof does not read as
+   the owner's references; the camera looks down on it, so it is one
+   dark plane cut by the frame, a jade band and long posts, with the
+   upper tier out of frame, the lit slabs hidden and no red band; the
+   jade band is chopped where it meets the name; the blueprint and
+   wireframe phases are hairlines that barely show in the strip; DECK's
+   left column is crowded (index row, record title twice, the way back)
+   with ripples and a broken hairline in it; the weather tag has a gap
+   after the Chinese character. Face 2 (Marcellus) sits best with the
+   Chinese face to the orchestrator's eye; the owner picks.
+   NEXT: show the owner; his calls on the face, the roof's form in MAIN
+   (a smaller, lower roof with both tiers in frame, or a wider shot
+   while it assembles) and answer 3. Then scene 4b (B3 rain 1 and 2, B4
+   fog 1 and 2, `Anchors.fog`) and the stage's fog over the name.
    Not in 3d, still open from review 10 and the engineers: Arrive, Arm
    cursor, Track to track and Ask read as weak or generic devices; the
    jade model disc does not exist; the wall is more saturated and sparser
