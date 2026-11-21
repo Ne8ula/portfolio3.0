@@ -83,14 +83,20 @@ marked DONE. Steps R1 and R2 touch different files and run in parallel.
   500); the track shot's legend off the cartridge; the three long titles
   in the deck column; a band pressed on a fresh deck or a designed empty
   state.
-- **R2. The full direction.** IN PROGRESS. R2a DONE (6485274):
+- **R2. The full direction.** DONE (06bcfa6). R2a DONE (6485274):
   `direction-03.md`, 14 sections, 68,229 characters, 49 tests, 20
   assumptions listed at its end; `portfolio-design`, Fable 5.2
   confirmed from the session log, 164k tokens. Nothing in it is checked
   against a render. R2b DONE: `reviews/11-direction-03-attack.md`, 21
   ranked findings, no scores; GPT-6.1 Sol confirmed, 102k tokens. R2c
-  IN PROGRESS: one design pass answers the attack in `direction-03.md`
-  and writes the new `DESIGN.md`. `portfolio-design` writes
+  DONE (06bcfa6): the spec answers all 21 findings (table at its end;
+  79,641 characters) and the new `DESIGN.md` (11,842 characters) is
+  written; Fable 5.2 confirmed, 278k tokens. Not fully removed, by the
+  design lead's own account: the six covers were not inspected (14);
+  the whole-slab DECK may give a disc under 572u (1); light `jade`
+  display characters stay at 2.7:1 as marks (3); the E6 rects come
+  from string lengths, not rendered widths (7). `CLAUDE.md` still
+  describes FEED TABLE until R6. `portfolio-design` writes
   `direction-03.md`, one build spec that replaces `direction-02.md` and
   both amendments, from `owner-direction-final.md`: shots and their
   fitted poses; a device per change, with Arrive, Arm cursor, Track to
@@ -104,10 +110,11 @@ marked DONE. Steps R1 and R2 touch different files and run in parallel.
   saved and committed as it lands ("decide, write, move on, list what is
   unchecked"). Then a fresh `portfolio-reviewer` attacks it against
   rubric 2.3 (quote the rubric); one design pass answers the attack.
-- **R3. Capture.** NOT STARTED. The capture engineer extends
+- **R3. Capture.** IN PROGRESS (launched with R4 pass 1, so it is
+  written against routes as they land; hooks below). The capture engineer extends
   `capture-v4.cjs` for the new site: E1 to E12, L1 to L5, both themes,
   V16, V21 and V32, with a manifest.
-- **R4. Rollout.** NOT STARTED. Needle Drop replaces FEED TABLE on `/`
+- **R4. Rollout.** IN PROGRESS, in passes (plan below). Needle Drop replaces FEED TABLE on `/`
   and every route, to `direction-03.md`, with engineers on disjoint files
   (ownership table below); the printing desk, hanging sheet, print bridge
   and perforations are deleted, since H8 trips if any appears in a
@@ -121,6 +128,38 @@ marked DONE. Steps R1 and R2 touch different files and run in parallel.
 - **R6. Finish.** NOT STARTED. Remove unused packages, refresh
   `DESIGN.md` and `CLAUDE.md` (9,000 characters or fewer), final lint,
   unit tests and build, final Handoff. Never push.
+
+### Rollout plan (R3 and R4), set by the orchestrator
+
+- Pass 1, three agents on disjoint files. Scene (`portfolio-engineer`;
+  `components/feed/scene/**`, `app/v4-scene/**`, `contract.ts` this
+  pass only, `spikes/make-plate.cjs`, `public/v4/plate-*`,
+  `spikes/capture-d02-motion.cjs`): tokens and wall of §2, the disc
+  rule, MAIN, CRATE, DECK and ASK poses at every width with the whole
+  slab in DECK, rain poses clear of name and top band, the light theme
+  (`setTheme`), the jade single at rest, `info()`, both plates. Chrome
+  and summary (`portfolio-engineer-astra`; new `components/notes/**`,
+  `app/summary/**`, `app/layout.tsx`, `app/globals.css`, `lib/site/**`,
+  `spikes/capture-d03-chrome.cjs`): the `--nd-*` tokens, fonts, theme
+  control, the top line, arm scale, groove-and-stylus parts, insert
+  card and the whole `/summary` sheet, phones included. Capture
+  (`portfolio-engineer`; `capture-v4.cjs`, `capture-v4/**`): the
+  manifest of §14.
+- Then a spot check by a fresh reviewer on the summary's 400×300 crops
+  and the scene's frames (the spec's prototype gate), before the wide
+  rollout.
+- Pass 2: the remaining DOM pages (liner notes, listing, about,
+  canvas-free Ask, phones) and the scene's ink treatment, track shots
+  and devices of §4.
+- Pass 3: the stage on `/` (routes, state, lettering in shots, loading,
+  Ask), the old print site deleted (`components/print/**`, the old
+  stage files, `/v4-print`), then the first full capture (R5).
+- Hooks shared by every brief: theme on `<html data-theme>` kept in
+  `localStorage` under `nd-theme`; the stage root is `[data-nd-stage]`
+  with `data-shot`, `data-busy`, `data-weather`, `data-ready`;
+  `window.__nd.scene` is the scene handle; plates are
+  `public/v4/plate-summary-{dark,light}.png` (3840×560, with `@2x`) and
+  `plate-phone-{dark,light}.png` (1560×1170).
 
 ### Assumptions taken in the automated run (the owner is not asked)
 
