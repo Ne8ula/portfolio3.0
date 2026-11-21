@@ -24,7 +24,9 @@ marked DONE. Steps R1 and R2 touch different files and run in parallel.
 
 - **R1. Spike round 5: the decided fixes** (no design pass; scene on
   `portfolio-engineer`, stage on `portfolio-engineer-astra`, disjoint
-  files, neither builds). IN PROGRESS. Stage DONE (d8cf4b2, GPT-6 Astra
+  files, neither builds). DONE (stage d8cf4b2, scene 8844d1a; lint, tsc,
+  one build and 179 unit tests pass on the orchestrator's runs at
+  8844d1a). Stage DONE (d8cf4b2, GPT-6 Astra
   confirmed from the session log, 232k tokens; lint, tsc and 179 unit
   tests pass by its report; not built yet). Evidence
   `captures/d02-lettering-r5/` (15 frames, `checks.json`; the scene
@@ -37,7 +39,36 @@ marked DONE. Steps R1 and R2 touch different files and run in parallel.
   the right in T1; the meta line still has square brackets (direction
   03 drops them). The per-frame field `bandNamesPass` reads false on
   frames that have no band list; it is not one of the seven tests.
-  Scene: still running.
+  Scene DONE (8844d1a, Fable 5.2 confirmed from the session log, 448k
+  tokens). Evidence `captures/d02-motion-r5/` (18 stills, arrival
+  strip, two 100% crops, `checks.json`); `captures/d02-lettering-r5/`
+  re-run by the orchestrator on the final scene (no failures listed).
+  Built: fog, the wall name, `setHead` and `?rain=2` gone; glyph rain
+  in 24u cells, upright, 36 streams in MAIN, CRATE and T1 to T5, 4u off
+  the per-line rects; the awning with ribs, an ink hem and a scalloped
+  valance, the smudges traced to the glaze pass and removed; MAIN and
+  CRATE rain poses clear of the name (0 px); lantern r50, body
+  `#BE2A1F`, a warm pool under it, H3 1.44 clear and 1.51 in rain;
+  platter rim lit, player 1.27 times the lantern's lit area in CRATE
+  rain; `arrive()` 0.1 ms after `ready`, called by the harness; a
+  `cartridge` solid. The engineer listed no fail; the orchestrator
+  keeps these as fails or open: (a) the overhead shots are mostly dry
+  in rain (DECK 16 streams, ASK 17, T3 4; six of eight strips of DECK
+  have no rain) against "across the whole frame in every shot"; (b)
+  RAIN COMING is 3 s, so the awning arrives in 2.8 s, not 4.8; (c) the
+  record index (top right) prints over the awning's end in MAIN and
+  CRATE rain; (d) in CRATE 壹 overprints `BACK TO THE DESK` and the
+  title's rule runs into the sleeve (the stage's overlap check does not
+  measure CRATE); (e) in T1 `ESC BACK` meets the headshell, which the
+  `cartridge` box (from y 986) does not cover, the stylus leader
+  crosses the tagline and the weather tag sits on the record's rim;
+  (f) DECK: the plinth and slab are cut by the frame, the lantern's
+  mast and the wall show as odd blocks at the right edge, the warm
+  pool reads as a blotch round the disc; (g) the warm pool in MAIN
+  reads as a brown stain more than as light; (h) rain between lens and
+  awning reads as rain under it. Not checked by anyone: the light
+  theme, any width but 1920, all motion live. The older capture modes
+  (`r3a` to `r4c`) call removed API and no longer run.
   Scene: remove fog entirely (the FOG state, both fog treatments,
   `?fog`, `Anchors.fog`; the cycle is clear, rain coming, rain,
   clearing); keep only the glyph rain, its characters large enough to
