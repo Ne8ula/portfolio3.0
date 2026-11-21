@@ -198,3 +198,31 @@ name and carries pale smudges; the contour fog may be too quiet; the track
 shot's legend overprints the cartridge. The fails are those kept in
 `RESUME.md` for 4c. The orchestrator put clarifying questions to him in
 session; his answers follow below once given.
+
+## His answers to the twelve questions (2026-11-21)
+
+The questions, in short: 1 rain treatment (a: ASCII with larger readable
+characters and about twice the streams; b: the wedge rain); 2 rain and text
+(a: keep rain out of the whole text column; b: truly everywhere, off the
+letters only, as built); 3 awning shape; 4 the awning passing behind the
+name; 5 fog strength; 6 lantern colour; 7 track names; 8 the Ask record's
+inputs; 9 smaller content defaults; 10 checkpoints (a: one stop after the
+direction is written; b: fully unattended; c: a stop each round); 11 the
+usage limit; 12 stalls.
+
+> 1a
+> 2b
+> 3: flat canopy with more details
+> 4. reframe. Also as a reference for future, reframe anything as long as it
+> makes it more aesthetic.
+> 5. Remove the fog effect, it doesn't fit right with the scene.
+> 6. dark red with a reddish orange glow.
+> 7. default for now, before I change the actual content.
+> 8. default.
+> 9. default.
+> 10. b
+> 11. default.
+> 12. default.
+
+These are consolidated, with everything else he has settled, in
+`owner-direction-final.md`.
