@@ -4,7 +4,78 @@ Read this, AGENTS.md "Active task override — Redesign v4", and
 `docs/redesign-v4/scores.md`. That is enough to continue; do not re-read the
 whole history. Update this file at every round boundary and commit it.
 
-## State (2026-11-21, spike round 4c is built, committed and captured, and the orchestrator STOPPED there at the owner's word: he finalizes the direction and starts implementation, and the loop to 9 on every axis, from a new prompt)
+## Automated run (start here; the owner finalized the direction on 2026-11-21)
+
+The owner's direction is final and listed in `owner-direction-final.md`.
+Read it, all of it, before anything else. The hold on building past the
+spike is lifted. The run is fully unattended: do not stop for him, do not
+ask him questions; where something is undecided, take the reading closest
+to `owner-direction-final.md`, record the assumption here, and go on. The
+only stops are: every rubric axis at 9 or above after caps, scored by a
+fresh `portfolio-reviewer` confirmed as `claude-gpt-6.1-sol`; a permission
+denial (that step only); or six scored rounds in a row with no axis
+improved (stop and report). If the Fable usage limit kills or blocks an
+agent, give engineering to `portfolio-engineer-astra` and carry on; design
+work waits for Fable.
+
+Mark each step DONE here, with its commit, as it lands, and commit this
+file, so that the same prompt pasted again resumes from the first step not
+marked DONE. Steps R1 and R2 touch different files and run in parallel.
+
+- **R1. Spike round 5: the decided fixes** (no design pass; scene on
+  `portfolio-engineer`, stage on `portfolio-engineer-astra`, disjoint
+  files, neither builds). NOT STARTED.
+  Scene: remove fog entirely (the FOG state, both fog treatments,
+  `?fog`, `Anchors.fog`; the cycle is clear, rain coming, rain,
+  clearing); keep only the glyph rain, its characters large enough to
+  read as characters, about twice the streams, even across the frame,
+  off the letters only; remove `?rain=2`; the awning with ribs and a
+  fabric edge and without the pale smudges; the pulled-back pose framed
+  so the awning clears the name, using the licence to reframe any shot
+  for looks; the lantern dark red with a reddish-orange glow inside H3's
+  2:1; the player the largest lit thing in CRATE; `arrive()` on time.
+  Stage: remove fog over the name and 雾 and `FOG` from the weather tag;
+  delete headers a and c and faces 1 to 3 (Autarchist only, main header
+  500); the track shot's legend off the cartridge; the three long titles
+  in the deck column; a band pressed on a fresh deck or a designed empty
+  state.
+- **R2. The full direction.** NOT STARTED. `portfolio-design` writes
+  `direction-03.md`, one build spec that replaces `direction-02.md` and
+  both amendments, from `owner-direction-final.md`: shots and their
+  fitted poses; a device per change, with Arrive, Arm cursor, Track to
+  track and Ask redesigned from physical objects and the jade model disc
+  designed; rain and awning; lettering and chrome; the project page as
+  liner notes; the listing, about, contact and recruiter pages; Ask's
+  pressed and improvised answers and its unavailable state, with drafted
+  ready questions; the phone layout under 768 px; the light theme as a
+  re-toning; 21:9 and 32:9; and rulings on the spec points listed under
+  step 2d below. Then the new `DESIGN.md`. Section by section, each
+  saved and committed as it lands ("decide, write, move on, list what is
+  unchecked"). Then a fresh `portfolio-reviewer` attacks it against
+  rubric 2.3 (quote the rubric); one design pass answers the attack.
+- **R3. Capture.** NOT STARTED. The capture engineer extends
+  `capture-v4.cjs` for the new site: E1 to E12, L1 to L5, both themes,
+  V16, V21 and V32, with a manifest.
+- **R4. Rollout.** NOT STARTED. Needle Drop replaces FEED TABLE on `/`
+  and every route, to `direction-03.md`, with engineers on disjoint files
+  (ownership table below); the printing desk, hanging sheet, print bridge
+  and perforations are deleted, since H8 trips if any appears in a
+  capture. The orchestrator builds once per round. Risky parts first, on
+  a few captures, before the wide rollout.
+- **R5. Scored rounds.** NOT STARTED. Each round: full capture, a fresh
+  reviewer on rubric 2.3, the review condensed into `reviews/`, the
+  scores into `scores.md`, the orchestrator's audit of every cap against
+  the captures (never relabel a result), then fixes. Repeat to the finish
+  line. A spot check on crops before a full round when a change is risky.
+- **R6. Finish.** NOT STARTED. Remove unused packages, refresh
+  `DESIGN.md` and `CLAUDE.md` (9,000 characters or fewer), final lint,
+  unit tests and build, final Handoff. Never push.
+
+Waiting on the owner, none blocking: the OpenAI key and spending cap, his
+approval of the drafted ready questions, the five resume disagreements,
+the final track names and content.
+
+## State (2026-11-21, spike round 4c is built, committed and captured; the owner then finalized the direction; the automated run above is NOT started)
 
 - Branch `redesign/v4`. Never push, deploy, touch
   `content/portfolio-approvals.json`, the 8A trees, or use Kimi.
@@ -343,16 +414,16 @@ whole history. Update this file at every round boundary and commit it.
    the foot; the 500 weight header and the deck column read well.
    Tokens since direction 04: design 117k + 68k, scene 245k + 176k +
    300k (Fable); stage 197k + 180k + 190k (Astra).
-   STOPPED HERE at the owner's word. Not judged by him yet: round 4c.
-   Never watched live by any agent: all motion.
-   NEXT (a new prompt from the owner): he gives his verdict on 4c and
-   finalizes the direction. Then step 3 below: `portfolio-design`
-   writes the full direction and the new `DESIGN.md` from
-   `direction-02.md`, both amendments and owner directions 02 to 04; a
-   fresh `portfolio-reviewer` attacks it against rubric 2.3; then the
-   build and the scored loop to 9 on every axis. Still open for that
-   work: everything listed under "Not in 3d" above, the kept fails, and
-   the items in the orchestrator's view.
+   Owner verdict on 4c DONE (`owner-direction-04.md`, 6592d1d and
+   ed357c7): keep improving to 9 on every axis; review 10's open items
+   stay in scope; ASCII rain larger and denser; rain everywhere, off the
+   letters only; the flat canopy with more detail; reframe so it clears
+   the name, and reframe anything that looks better; fog removed; the
+   lantern dark red with a reddish-orange glow; the run fully
+   unattended. Never watched live by any agent: all motion.
+   NEXT: the "Automated run" at the top of this file. Steps 3 to 7
+   below are the older outline of the same work; the Automated run
+   governs where they differ.
    Not in 3d, still open from review 10 and the engineers: Arrive, Arm
    cursor, Track to track and Ask read as weak or generic devices; the
    jade model disc does not exist; the wall is more saturated and sparser
