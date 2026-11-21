@@ -41,7 +41,7 @@ export function SpikeStage({ scene, palette, theme, reducedMotion }: SpikeStageP
     }
   }, [scene])
   const [head, setHead] = useState<HeadVariant>('b')
-  const [face, setFace] = useState<FaceVariant>('1')
+  const [face, setFace] = useState<FaceVariant>('4')
   const [weather, setWeather] = useState<WeatherEvent>({ type: 'weather', state: 'CLEAR', held: false })
   const weatherRef = useRef(weather)
   const weatherInput = useCallback(() => {
@@ -124,6 +124,7 @@ export function SpikeStage({ scene, palette, theme, reducedMotion }: SpikeStageP
   }, [scene, reduced])
 
   return <div ref={host} className={spikeFonts} data-spike-stage data-track={state.track ?? ''} data-band={state.band ?? ''} data-bar={state.bar} data-bars={state.bars} style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
+    <link rel="stylesheet" href="https://use.typekit.net/yoe5igz.css" precedence="default" />
     <Lettering state={state} palette={palette} theme={theme} reducedMotion={reduced} anchors={anchors} onLayout={keepOut} onInput={onInput} head={head} face={face} weather={weather} onWeather={weatherInput} weatherAvailable={!!(scene as WeatherScene | null)?.setWeather} />
   </div>
 }

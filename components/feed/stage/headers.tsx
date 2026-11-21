@@ -22,7 +22,7 @@ export function Masthead({ state, head, onInput }: { state: DiscMenuState; head:
           <span className="nd-index-glyph nd-han" lang="zh-Hans">{numeral}</span>
         </button> : <span className="nd-index-slot" key={numeral}><span className="nd-index-glyph nd-han" lang="zh-Hans">{numeral}</span></span>)}
       </div>
-      {project && <span className={`nd-current-title ${head === 'b' ? '' : 'nd-bracket nd-label'}`} data-fact="title" data-record={project.slug}>{project.title}</span>}
+      {project && (head !== 'b' || state.shot === 'MAIN') && <span className={`nd-current-title ${head === 'b' ? '' : 'nd-bracket nd-label'}`} data-fact="title" data-record={project.slug}>{project.title}</span>}
     </div>
     <span className="nd-theme-slot" aria-hidden="true" />
   </header>

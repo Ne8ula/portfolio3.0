@@ -22,8 +22,8 @@ export const CONTROL_NAMES = [...Object.values(LABELS), ...Object.values(BACK_LA
 // Counters are menu position, never claimed project metrics.
 export const controlCounter = (position: number, count: number) => `${position + 1}/${count}`
 export type HeadVariant = 'a' | 'b' | 'c'
-export type FaceVariant = '1' | '2' | '3'
-export const faceFrom = (value: string | null): FaceVariant => value === '2' || value === '3' ? value : '1'
+export type FaceVariant = '1' | '2' | '3' | '4'
+export const faceFrom = (value: string | null): FaceVariant => value === '1' || value === '2' || value === '3' ? value : '4'
 export type WeatherChoice = 'auto' | 'clear' | 'fog' | 'rain'
 export type WeatherEvent = { type: 'weather'; state: string; held: boolean }
 export const headFrom = (value: string | null): HeadVariant => value === 'a' || value === 'c' ? value : 'b'

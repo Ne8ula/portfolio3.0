@@ -43,8 +43,9 @@ export function placeHeader(root: HTMLElement, anchors: SpikeAnchors | null, u: 
   const bounds = { left: 12 * u, top: 12 * u, right: innerWidth - 12 * u, bottom: innerHeight - 12 * u }
   const overhead = fixed && ['DECK', 'ASK', 'T3'].includes(root.dataset.shot ?? '')
   const blockLeft = root.querySelector('.nd-block')!.getBoundingClientRect().left
-  // shortcut: frozen overhead's measured plinth; use its projected box when the scene publishes one.
-  const plinth = anchors?.solids?.find(s => s.name === 'plinth') ?? { left: blockLeft + (root.dataset.shot === 'T3' ? 445 : 767) * u, top: 32 * u, right: blockLeft + 1720 * u, bottom: innerHeight + 100 * u }
+  // The CLEAR envelope is a layout rail, not a moving camera projection.
+  const clearPlinth = { left: blockLeft + (root.dataset.shot === 'T3' ? 445 : 767) * u, top: 32 * u, right: blockLeft + 1720 * u, bottom: innerHeight + 100 * u }
+  const plinth = anchors?.solids?.find(s => s.name === 'plinth') ?? clearPlinth
   root.dataset.plinth = overhead ? JSON.stringify(plinth) : ''
   const text = root.querySelector<HTMLElement>('.nd-rect')
   if (text) obstacles.push(text.getBoundingClientRect())
@@ -53,6 +54,29 @@ export function placeHeader(root: HTMLElement, anchors: SpikeAnchors | null, u: 
     return node ? [node] : []
   })
   for (const node of nodes) { node.style.translate = 'none'; delete node.dataset.dock }
+  if (fixed) {
+    // Header b stays on its CLEAR rails; only the crate's cue follows live geometry.
+    const weather = root.querySelector<HTMLElement>('.nd-weather')!
+    const legend = root.querySelector<HTMLElement>('.nd-key-legend')
+    if (overhead) {
+      const box = weather.getBoundingClientRect(), right = Math.min(bounds.right, clearPlinth.left - 16 * u)
+      const left = right - box.width
+      const foot = root.querySelector<HTMLElement>('.nd-loop') ?? legend
+      const top = legend && left < legend.getBoundingClientRect().right + 24 * u
+        ? (foot?.getBoundingClientRect().top ?? box.top) - 16 * u - box.height : box.top
+      weather.style.translate = `${left - box.left}px ${top - box.top}px`
+    }
+    const cue = root.querySelector<HTMLElement>('.nd-cue')
+    if (cue) {
+      const box = cue.getBoundingClientRect()
+      const reserved = nodes.filter(node => node !== cue).map(node => node.getBoundingClientRect())
+      const next = clearPosition(box, [...obstacles, ...reserved], bounds, 16 * u)
+      if (next) cue.style.translate = `${next.left - box.left}px ${next.top - box.top}px`
+    }
+    for (const node of nodes) delete node.dataset.clear
+    root.dataset.solids = String(anchors?.solids !== undefined)
+    return
+  }
   for (const node of nodes) {
     // A blocked glass identity moves to the floor, not into the table's transparent front edge.
     if (anchors && node.matches('.nd-name-block') && root.dataset.head !== 'a' && obstacles.some(b => boxesMeet(node.getBoundingClientRect(), b, 16 * u))) node.dataset.dock = 'floor'

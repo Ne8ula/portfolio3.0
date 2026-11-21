@@ -47,9 +47,9 @@ function Loop({ project, reducedMotion }: { project: Project; reducedMotion: boo
 }
 
 /** Measure the actual body face and available rect; prefer whole fields, then items/sentences. */
-function TrackBody({ project, track, bar, onInput }: { project: Project; track: number; bar: number; onInput: (input: MenuInput) => void }) {
+function TrackBody({ project, track, bar, titleAbove, onInput }: { project: Project; track: number; bar: number; titleAbove: boolean; onInput: (input: MenuInput) => void }) {
   const ref = useRef<HTMLDivElement>(null)
-  const rows = useMemo(() => trackRows(project, track), [project, track])
+  const rows = useMemo(() => trackRows(project, track).filter(row => !titleAbove || row.field !== 'title'), [project, track, titleAbove])
   const [pages, setPages] = useState<Row[][]>([rows])
   useLayoutEffect(() => {
     const node = ref.current
@@ -188,18 +188,18 @@ export function Lettering({ state, palette, theme, reducedMotion, anchors, onInp
       const scene = anchors(), u = innerHeight / 1080
       const block = root.current?.querySelector('.nd-block')?.getBoundingClientRect()
       if (!block || !root.current) return
-      const solids = headerSolids(scene, head === 'b')
+      // Track body pagination still clears hardware; only DECK's column is a fixed header rail.
+      const solids = head === 'b' && !isTrack(state.shot) ? [] : headerSolids(scene, head === 'b')
       const layoutKey = JSON.stringify([innerWidth, innerHeight, solids, scene?.objects.crateMin, scene?.objects.stylus, scene?.zones, head, face, root.current.dataset.weather])
       if (layoutKey === signature && !state.busy) {
         if (scene) frame = requestAnimationFrame(update)
         return
       }
       const xScale = Math.min(1, block.width / (1776 * u))
-      const projected = scene?.zones?.text ?? { left: block.left + rect[0] * u * xScale, top: rect[1] * u, right: block.left + rect[2] * u * xScale, bottom: rect[3] * u }
+      const projected = (head === 'b' ? null : scene?.zones?.text) ?? { left: block.left + rect[0] * u * xScale, top: rect[1] * u, right: block.left + rect[2] * u * xScale, bottom: rect[3] * u }
       const zone = { ...projected, bottom: Math.min(projected.bottom, ...solids.filter(s => s.left < projected.right + 16 * u && s.right > projected.left - 16 * u && s.top > projected.top + 240 * u).map(s => s.top - 16 * u)) }
-      if (head === 'b' && ['DECK', 'ASK', 'T3'].includes(state.shot)) {
-        // The overhead index takes a second row on the floor, clear of the plinth.
-        zone.top = Math.max(zone.top, 100 * u + (root.current.querySelector<HTMLElement>('.nd-record-nav')?.offsetHeight ?? 0))
+      if (head === 'b' && (['DECK', 'ASK'].includes(state.shot) || isTrack(state.shot))) {
+        zone.top = Math.max(zone.top, 257 * u)
         zone.bottom = Math.min(zone.bottom, 935 * u)
         zone.right = Math.min(zone.right, ...solids.filter(s => s.left > zone.left + 240 * u && s.top < zone.bottom && s.bottom > zone.top).map(s => s.left - 16 * u))
       }
@@ -216,10 +216,10 @@ export function Lettering({ state, palette, theme, reducedMotion, anchors, onInp
         placeHeader(root.current, scene, u)
         signature = layoutKey
         window.dispatchEvent(new Event('needle-drop:layout'))
-        const lettering = root.current.querySelectorAll('.nd-site-nav,.nd-record-nav,.nd-name-block,.nd-cue,.nd-back,.nd-key-legend,.nd-weather,.nd-content > *')
+        const lettering = root.current.querySelectorAll('.nd-site-nav,.nd-record-nav,.nd-name-block,.nd-cue,.nd-back,.nd-key-legend,.nd-weather,.nd-stage > .nd-loop,.nd-content > *')
         onLayout([...lettering].filter(node => !node.closest('.nd-outgoing')).map(node => {
           const { left, top, right, bottom } = node.getBoundingClientRect()
-          return { left, top, right, bottom }
+          return { left, top, right, bottom: bottom + (node.matches('.nd-deck-title,.nd-track-pair') ? 18 * u : 0) }
         }).filter(box => box.right > box.left && box.bottom > box.top))
       }
       if (cue.current && crate) {
@@ -248,14 +248,16 @@ export function Lettering({ state, palette, theme, reducedMotion, anchors, onInp
     '--nd-numeral-at': `${numeralAt}ms`, '--nd-title-at': `${titleAt}ms`, '--nd-seal-at': `${duration}ms`,
     '--nd-lines-at': `${titleAt}ms`,
   } as CSSProperties
+  const column = head === 'b' && (state.shot === 'DECK' || state.shot === 'ASK' || isTrack(state.shot))
   const band = state.lit
-  return <div ref={root} className="nd-stage" style={styles} data-needle-drop data-head={head} data-face={face} data-weather={weather.state} data-shot={state.shot} data-busy={state.busy} data-arrival={state.arrival} data-motion={state.phase} data-instant={state.instant || reducedMotion} data-theme={theme}>
+  return <div ref={root} className="nd-stage" style={styles} data-column={column} data-needle-drop data-head={head} data-face={face} data-weather={weather.state} data-shot={state.shot} data-busy={state.busy} data-arrival={state.arrival} data-motion={state.phase} data-instant={state.instant || reducedMotion} data-theme={theme}>
     <svg className="nd-leader" aria-hidden="true">{leader && <line {...leader} />}{state.shot === 'MAIN' && cueLeader && <line {...cueLeader} />}</svg>
     <Masthead state={state} head={head} onInput={onInput} />
     {state.shot !== 'MAIN' && <>
       <button className="nd-back nd-label" data-chrome onClick={() => inputKey('Escape')}>{BACK_LABELS[back]}</button>
       <div className="nd-key-legend nd-label" data-chrome>{state.shot === 'CRATE' ? LABELS.crateKeys : state.shot === 'DECK' ? LABELS.deckKeys : state.shot === 'ASK' ? LABELS.askKeys : LABELS.trackKeys}</div>
     </>}
+    {column && <div className="nd-loop nd-label" data-chrome><i aria-hidden="true" /><span data-profile="name">{PROFILE.name}</span></div>}
     <button className="nd-weather nd-label" data-chrome onClick={onWeather} aria-pressed={weatherAvailable && weather.held}>
       <span>{LABELS.weather}</span><span className="nd-weather-state">{head === 'b' && <span className="nd-han nd-addition nd-weather-han" lang="zh-Hans" aria-hidden="true">{weatherHan(weatherAvailable ? weather.state : 'CLEAR')}</span>}<span>{weatherAvailable ? weather.state : 'CLEAR'}</span></span><span>{reducedMotion && weatherAvailable ? LABELS.steps : weather.held && weatherAvailable ? LABELS.releases : LABELS.holds}</span>
     </button>
@@ -278,19 +280,21 @@ export function Lettering({ state, palette, theme, reducedMotion, anchors, onInp
           {state.shot === 'DECK' && <>
             <div className="nd-deck-title"><h1 className="nd-display" data-fact="title">{project.title}</h1><Han anchors={anchors} silk={false} className="nd-seal">渝</Han></div>
             <div className="nd-meta nd-label"><span className="nd-bracket" data-fact="category">{project.category}</span><span className="nd-bracket" data-fact="status">{project.status}</span><span data-fact="date">{project.date}</span></div>
-            <div className="nd-readout" data-readout>{band !== null && <><div className="nd-track-pair" key={band}><Han anchors={anchors} className="nd-numeral">{NUMERALS[band]}</Han><span className="nd-display nd-track-title">{TRACK_NAMES[band]}</span></div><span className="nd-label" data-control-counter>{controlCounter(band, 5)}</span></>}</div>
-            <div className="nd-track-strip" aria-label="Tracks">{TRACK_NAMES.map((name, index) => <button key={name} className="nd-track" aria-label={name} aria-pressed={state.band === index} data-lit={state.lit === index}
+            {head !== 'b' && <div className="nd-readout" data-readout>{band !== null && <><div className="nd-track-pair" key={band}><Han anchors={anchors} className="nd-numeral">{NUMERALS[band]}</Han><span className="nd-display nd-track-title">{TRACK_NAMES[band]}</span></div><span className="nd-label" data-control-counter>{controlCounter(band, 5)}</span></>}</div>}
+            <div className={`nd-track-strip ${head === 'b' ? 'nd-band-list' : ''}`} aria-label="Tracks">{TRACK_NAMES.map((name, index) => <button key={name} className="nd-track" aria-label={name} aria-pressed={state.band === index} data-lit={state.lit === index}
               onPointerDown={() => { tapped.current = state.band === index }}
               onFocus={() => onInput({ type: 'focus-band', index })}
               onClick={event => onInput({ type: event.detail === 0 || tapped.current ? 'drop-band' : 'focus-band', index })}>
               <Han anchors={anchors} silk={false}>{NUMERALS[index]}</Han>
+              {head === 'b' && <span className="nd-display nd-band-name">{name}</span>}
             </button>)}</div>
-            <Loop project={project} reducedMotion={reducedMotion} />
+            {head !== 'b' && <Loop project={project} reducedMotion={reducedMotion} />}
           </>}
+          {column && (isTrack(state.shot) || state.shot === 'ASK') && <div className="nd-display nd-record-title" data-fact="title">{project.title}</div>}
           {isTrack(state.shot) && <>
             <div className="nd-track-pair"><Han anchors={anchors} className="nd-numeral">{NUMERALS[track]}</Han><h1 className="nd-display nd-track-title">{TRACK_NAMES[track]}<span ref={title} className="nd-baseline" aria-hidden="true" /></h1></div>
-            <Loop project={project} reducedMotion={reducedMotion} />
-            <TrackBody project={project} track={track} bar={state.bar} onInput={onInput} />
+            {head !== 'b' && <Loop project={project} reducedMotion={reducedMotion} />}
+            <TrackBody project={project} track={track} bar={state.bar} titleAbove={head === 'b'} onInput={onInput} />
             <div className="nd-bar-controls nd-label"><button onClick={() => inputKey('ArrowUp')} aria-label="Previous bar">{LABELS.previous}</button><span data-bar-counter data-control-counter>{controlCounter(state.bar, state.bars)}</span><button onClick={() => inputKey('ArrowDown')} aria-label="Next bar">{LABELS.next}</button></div>
           </>}
           {state.shot === 'ASK' && <>

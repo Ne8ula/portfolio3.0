@@ -82,9 +82,9 @@ assert.doesNotThrow(() => applyMenuEffects(null, skipped.effects, () => {}))
 import { protectSilk, splitSilk } from './silk'
 import { faceFrom, headFrom, weatherFrom, weatherHan, WEATHER_STATES } from './labels'
 
-assert.equal(faceFrom(null), '1')
-assert.equal(faceFrom('bad'), '1')
-for (const face of ['1', '2', '3']) assert.equal(faceFrom(face), face)
+assert.equal(faceFrom(null), '4')
+assert.equal(faceFrom('bad'), '4')
+for (const face of ['1', '2', '3', '4']) assert.equal(faceFrom(face), face)
 
 assert.equal(headFrom('b'), 'b')
 assert.equal(headFrom('invalid'), 'b')

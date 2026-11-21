@@ -12,6 +12,7 @@
 .nd-stage[data-head='b'] { --nd-face: var(--font-nd-archivo); --nd-weight: 800; --nd-axes: 'wdth' 62, 'wght' 800; --nd-tracking: -.03em; --nd-han-face: var(--font-nd-xiaowei); --nd-han-weight: 400; }
 .nd-stage[data-head='b'][data-face='2'] { --nd-face: var(--font-nd-marcellus); --nd-weight: 400; --nd-axes: normal; --nd-tracking: .04em; }
 .nd-stage[data-head='b'][data-face='3'] { --nd-face: var(--font-nd-fraunces); --nd-weight: 600; --nd-axes: 'opsz' 144, 'wght' 600; }
+.nd-stage[data-head='b'][data-face='4'] { --nd-face: 'autarchist-vf'; --nd-weight: 800; --nd-axes: normal; --nd-tracking: 0; }
 .nd-stage[data-head='b'] :is(.nd-display,.nd-nav-word,.nd-current-title) { letter-spacing: var(--nd-tracking); }
 .nd-stage[data-head='c'] { --nd-face: var(--font-sans); --nd-weight: 900; --nd-axes: 'wdth' 125, 'wght' 900; }
 .nd-stage *, .nd-stage *::before, .nd-stage *::after { box-sizing: border-box; }
@@ -74,8 +75,9 @@
 .nd-weather { position: absolute; right: calc(48 * var(--nd-u)); bottom: calc(40 * var(--nd-u)); display: flex; align-items: end; gap: calc(12 * var(--nd-u)); }
 .nd-weather > span + span::before { content: '·'; margin-right: calc(12 * var(--nd-u)); }
 .nd-stage[data-head='b'] :is(.nd-nav-word,.nd-records-word,.nd-weather-state) { display: flex; align-items: baseline; gap: calc(6 * var(--nd-u)); }
-.nd-stage[data-head='b'] .nd-weather-state { width: calc(13ch + 54 * var(--nd-u)); }
-.nd-stage[data-head='b'] .nd-weather { align-items: baseline; }
+.nd-stage[data-head='b'] .nd-weather-state::before { margin-right: calc(6 * var(--nd-u)); }
+/* Reserve the longest tag after its contents, never between the state and key. */
+.nd-stage[data-head='b'] .nd-weather { align-items: baseline; width: calc(420 * var(--nd-u)); white-space: nowrap; }
 .nd-contact-han { font-size: calc(34 * var(--nd-u)); }
 .nd-records-han { font-size: calc(24 * var(--nd-u)); }
 .nd-weather-han { font-size: calc(36 * var(--nd-u)); color: var(--nd-jade); }
@@ -146,6 +148,35 @@
 .nd-answer-label .nd-han { font-size: calc(56 * var(--nd-u)); color: var(--nd-jade); }
 .nd-leader { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .nd-leader line { stroke: var(--nd-jade); stroke-width: calc(1.5 * var(--nd-u)); }
+
+/* B8: a content column, not another strip of navigation. */
+.nd-stage[data-head='b'][data-column='true'] { --nd-level-one: 64; }
+.nd-stage[data-head='b'][data-column='true'][data-shot^='T'] { --nd-level-one: 66; }
+.nd-stage[data-head='b'][data-column='true'][data-shot='ASK'] { --nd-level-one: 96; }
+.nd-stage[data-head='b'][data-column='true'] .nd-record-nav { display: flex; left: calc(48 * var(--nd-u)); right: auto; top: calc(96 * var(--nd-u)); width: calc(624 * var(--nd-u)); padding-bottom: calc(12 * var(--nd-u)); border-bottom-width: var(--nd-u); align-items: center; }
+.nd-stage[data-head='b'][data-column='true'] .nd-index-slot { width: max(44px, calc(44 * var(--nd-u))); height: max(44px, calc(44 * var(--nd-u))); }
+.nd-stage[data-head='b'][data-column='true'] .nd-index-slot .nd-index-glyph { font-size: calc(12 * var(--nd-u)); top: calc(12 * var(--nd-u)); }
+.nd-stage[data-head='b'][data-column='true'] .nd-back { top: calc(173 * var(--nd-u)); }
+.nd-stage[data-head='b'][data-column='true'] > .nd-loop { position: absolute; left: calc(48 * var(--nd-u)); bottom: calc(77 * var(--nd-u)); margin: 0; }
+.nd-stage[data-head='b'][data-column='true'] .nd-meta { margin-top: calc(30 * var(--nd-u)); }
+.nd-stage[data-head='b'][data-column='true'] .nd-band-list { flex-direction: column; flex: 0 0 auto; gap: 0; margin-top: calc(72 * var(--nd-u)); }
+.nd-stage[data-head='b'][data-column='true'] .nd-track { --nd-cap: calc(var(--nd-level-one) * .6 * .45); width: 100%; height: max(44px, calc(44 * var(--nd-u))); grid-template-columns: calc(var(--nd-level-one) * .6 * var(--nd-u)) 1fr; column-gap: calc(12 * var(--nd-u)); justify-items: start; border: 0; color: var(--nd-text); }
+.nd-stage[data-head='b'][data-column='true'] .nd-track[data-lit='true'] { --nd-cap: calc(var(--nd-level-one) * .6); margin-block: calc(20 * var(--nd-u)); }
+.nd-stage[data-head='b'][data-column='true'] .nd-track .nd-han { font-size: calc(var(--nd-cap) * var(--nd-u)); }
+.nd-stage[data-head='b'][data-column='true'] .nd-track[data-lit='true'] .nd-han { color: var(--nd-jade); }
+.nd-stage[data-head='b'][data-column='true'] .nd-band-name { --nd-cap: inherit; white-space: nowrap; }
+.nd-stage[data-head='b'][data-column='true'] :is(.nd-band-name,.nd-record-title)::after { content: none; }
+.nd-stage[data-head='b'][data-column='true'] .nd-band-name { animation: none; }
+.nd-stage[data-head='b'][data-column='true'] .nd-record-title { --nd-cap: calc(var(--nd-level-one) * .6 * .45); margin-bottom: calc(24 * var(--nd-u)); }
+.nd-stage[data-head='b'][data-column='true'] .nd-track-pair { gap: calc(12 * var(--nd-u)); }
+.nd-stage[data-head='b'][data-column='true'] .nd-track-title { margin-left: 0 !important; }
+.nd-stage[data-head='b'][data-column='true'] .nd-track-pair .nd-numeral { font-size: calc(var(--nd-level-one) * var(--nd-u)); color: var(--nd-jade); }
+.nd-stage[data-head='b'][data-column='true'] .nd-bars { margin-top: calc(42 * var(--nd-u)); }
+.nd-stage[data-head='b'][data-column='true'] :is(.nd-field-label,.nd-pressed,.nd-answer-label .nd-han) { color: var(--nd-text); }
+.nd-stage[data-head='b'][data-column='true'] .nd-answer-label .nd-han { font-size: calc(var(--nd-level-one) * .6 * .45 * .7 * var(--nd-u)); }
+.nd-stage[data-head='b'][data-column='true'][data-face='2'] .nd-site-nav { gap: calc(24 * var(--nd-u)); }
+.nd-stage[data-head='b'][data-column='true'][data-face='4'] .nd-track[data-lit='true'] .nd-band-name { font-weight: 600; }
+.nd-stage[data-head='b'][data-column='true'][data-face='4'] :is(.nd-track:not([data-lit='true']) .nd-band-name,.nd-record-title) { font-weight: 400; }
 
 /* The durations are shares of cutFor().ms, not another camera clock. */
 .nd-stage[data-instant='false'] .nd-content .nd-display { transform-origin: left center; animation: nd-cut 1ms steps(1, end) max(0ms, calc(var(--nd-title-at) - 90ms)) both, nd-slam 90ms steps(2, end) max(0ms, calc(var(--nd-title-at) - 90ms)) both; }
