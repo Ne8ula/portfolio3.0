@@ -4,8 +4,8 @@ import assert from 'node:assert/strict'
 import * as THREE from 'three'
 
 import { INK_DARK } from './inks'
-import { ROOF_SEQ, roofPose } from './roof'
-import { clipPoly, createWeather } from './weather'
+import { ROOF, ROOF_SEQ, buildRoof, roofPlan, roofPose } from './roof'
+import { createWeather, hull, inHull } from './weather'
 import type { WeatherView } from './weather'
 
 // round 4c, the awning (amendment 02 §B2's timings kept): at rest nothing; blueprint 1.6 s, wireframe 1.4 s, object 1.8 s, at 12 steps a second
@@ -24,10 +24,28 @@ assert.ok(steps.every((p) => (p.fill === 0 || (p.under && p.solid === 2)) && (p.
 assert.deepEqual(roofPose(2010), roofPose(2080))
 const done = roofPose(END)
 assert.deepEqual([done.phase, done.solid, done.under, done.fill], ['done', 2, true, 4])
-// a polygon cut to a box: a square half out of it
-assert.deepEqual(clipPoly([-10, 0, 10, 0, 10, 10, -10, 10], [0, 0, 100, 100]), [0, 0, 10, 0, 10, 10, 0, 10])
+// round 5: the awning's outline on a frame is a hull: a square with a point inside it; in it, near it (pad), out of it
+const square = hull([[0, 0], [10, 0], [5, 5], [10, 10], [0, 10]])
+assert.equal(square.length, 4)
+assert.deepEqual([inHull([5, 5], square), inHull([12, 5], square), inHull([12, 5], square, 4), inHull([-1, -1], square)], [true, false, true, false])
+// round 5: ribs and a fabric edge: every side is cut into panels (two parts by turns) and carries a valance of six cuts a bay
+{
+  const roof = buildRoof(roofPlan([[-600, 600, -200, 300]], -450), 270)
+  assert.ok(roof.sides.every((side) => side.ribs >= 4 && side.parts.length === 3 && side.parts[0].faces.length + side.parts[1].faces.length === side.ribs + 1 && side.parts[2].faces.length === side.ribs * ROOF.cuts && side.parts[2].both))
+  // no face has three corners in a line or on a point (its normal is taken from the first, second and fourth)
+  for (const f of roof.sides.flatMap((side) => side.parts.flatMap((part) => part.faces))) {
+    const [a, b, d] = [f.p[0], f.p[1], f.p[3]]
+    const n = [(b[1] - a[1]) * (d[2] - a[2]) - (b[2] - a[2]) * (d[1] - a[1]), (b[2] - a[2]) * (d[0] - a[0]) - (b[0] - a[0]) * (d[2] - a[2]), (b[0] - a[0]) * (d[1] - a[1]) - (b[1] - a[1]) * (d[0] - a[0])]
+    assert.ok(Math.hypot(...n) > 1)
+  }
+  // every plane's panels are on its plane: the cloth's corners stand between the edge's top and the ridge
+  assert.ok(roof.sides.flatMap((side) => [...side.parts[0].faces.slice(1), ...side.parts[1].faces]).every((f) => f.p.every((q) => q[1] >= ROOF.eave + ROOF.band - 1e-6 && q[1] <= ROOF.eave + ROOF.band + ROOF.rise + 1e-6)))
+  // the valance hangs from the edge's foot, 16 mm at a rib and 50 at the middle of a bay
+  const hangs = roof.sides.flatMap((side) => side.parts[2].faces.flatMap((f) => f.p.map((q) => ROOF.eave - q[1])))
+  assert.deepEqual([Math.min(...hangs), Math.round(Math.max(...hangs))], [0, ROOF.hem + ROOF.swag])
+}
 
-// the cycle on a 60 Hz clock: CLEAR (the first, 20 s), FOG 25, RAIN COMING 6, RAIN 30, CLEARING 6
+// the cycle on a 60 Hz clock: CLEAR (the first, 20 s), RAIN COMING 3, RAIN 30, CLEARING 4: no fog (round 5)
 const view = (): WeatherView => ({
   cam: [0, 1000, 2000],
   fwd: [0, 0, -1],
@@ -55,8 +73,13 @@ const run = (reduced = false) => {
 }
 {
   const { w, sent, go } = run()
-  go(88000)
-  assert.deepEqual(sent, [['FOG', false, 20], ['RAIN COMING', false, 45], ['RAIN', false, 51], ['CLEARING', false, 81], ['CLEARING', false, 86.2], ['CLEAR', false, 87]]) // CLEARING is sent again when the roof has gone (from 2 s, in 3.2 s)
+  go(58000)
+  assert.deepEqual(sent, [['RAIN COMING', false, 20], ['RAIN', false, 23], ['CLEARING', false, 53], ['CLEARING', false, 56.6], ['CLEAR', false, 57]]) // CLEARING is sent again when the roof has gone (from 0.4 s, in 3.2 s)
+  // the second CLEAR lasts 40 s, and the cycle goes round
+  go(41000)
+  assert.deepEqual(sent[5], ['RAIN COMING', false, 97])
+  go(37000)
+  assert.equal(w.info.state, 'CLEAR')
   assert.equal(w.info.awning, 0)
   assert.equal(w.roofSolids as unknown, null)
   // one control: a named state holds where it is (the clock stands), `auto` lets it go on
@@ -64,7 +87,7 @@ const run = (reduced = false) => {
   go(60000)
   assert.equal(w.info.state, 'CLEAR')
   assert.equal(w.info.held, true)
-  // the way to a held state plays: the roof is up before RAIN (4.8 s from 0.4 s in), and RAIN stays
+  // the way to a held state plays: the roof is up before RAIN (its 4.8 s arrival in 2.8 s, from 0.2 s in), and RAIN stays
   w.set('rain', false)
   go(1000)
   assert.equal(w.info.state, 'RAIN COMING')
@@ -76,11 +99,6 @@ const run = (reduced = false) => {
   assert.equal(w.info.state, 'RAIN')
   assert.equal(w.info.awning, 1)
   assert.deepEqual([w.roofSolids?.eave.length, w.roofSolids?.post.length], [4, 4]) // the awning's solids while rain is coming or falling
-  // amendment 02 §B4: three islands, none under 120u, a quarter of the frame at most, each a closed polygon inside it
-  const fog = w.fogFor({ x0: -72, x1: 1848, h: 1080 })
-  assert.deepEqual([fog.kind, fog.isles.length, fog.polys.length], [2, 3, 3])
-  assert.ok(fog.least >= 120 && fog.share <= 0.25)
-  assert.ok(fog.polys.every((p) => p.every((v, i) => (i % 2 ? v >= 0 && v <= 1080 : v >= -72 && v <= 1848))))
   assert.ok(w.info.landedWhenOut !== null && w.info.landedWhenOut <= 3)
   go(60000)
   assert.equal(w.info.state, 'RAIN')
@@ -91,11 +109,11 @@ const run = (reduced = false) => {
   assert.equal(w.info.t, t)
   // held clear from RAIN: it clears first, and the roof has gone by the end of CLEARING
   w.set('clear', false)
-  go(6100)
+  go(4100)
   assert.equal(w.info.state, 'CLEAR')
   assert.equal(w.info.awning, 0)
-  w.set('fog', true)
-  assert.equal(w.info.fog, 1)
+  // round 5: fog is no state: nothing of it is left in what the weather reports
+  assert.ok(!sent.some((e) => /fog/i.test(e[0])) && !('fog' in w.info))
 }
 {
   // reduced motion: no cycle; every call cuts to a still

@@ -39,6 +39,13 @@ const shot = (c: V3, t: V3, fov: number, zone: Zone, up?: V3): Shot => ({ c, t, 
  * has a stated floor; the sleeve tops then stand in Z1 from y 372 (block x 185..592). See MAIN below.
  */
 export const ZONES: Record<'z1' | 'z2', Zone> = { z1: [48, 96, 600, 430], z2: [48, 940, 1320, 1080] }
+/**
+ * Round 5: header b's name block (the name, its characters over it, the role line under it) as the stage sets it at
+ * 1920 x 1080, block points. The awning's pose keeps clear of it by 16u (`NAME_CLEAR`); the stage's own rects
+ * (`setKeepOut`) take its place when it is mounted.
+ */
+export const NAME_BLOCK: Zone = [48, 84, 376, 311]
+export const NAME_CLEAR = 16
 
 /**
  * §A2, solved against the rendered frame at 1920 x 1080 (boxes in block u, measured; `capture-d02-motion.cjs r3a`
@@ -86,20 +93,22 @@ export const shotPose = (name: ShotName): Shot => SHOTS[STUB[name] ?? name]
  * Round 4b (owner direction 04 follow-up): the shot's second, wider pose, used while the roof is up. The lens keeps its
  * viewing direction: it backs off along its own axis, and slides in the frame's plane only as far as it must, until
  * every point stands `m` u or more inside a frame `w` u wide and 1080u tall, and the lens no lower than `minY` (mm).
- * Solved from the points (the constraints are linear in the lens's place), not by hand; the shot's own pose if it holds.
+ * Round 5: a point may ask for more room on the left (`left` u from the frame's left edge: the awning stands clear of
+ * the name block there). Solved from the points (the constraints are linear in the lens's place), not by hand; the
+ * shot's own pose if it holds.
  */
-export function fitPose(shot: Shot, points: { p: V3; m: number }[], w: number, minY: number): Shot {
+export function fitPose(shot: Shot, points: { p: V3; m: number; left?: number }[], w: number, minY: number): Shot {
   const fwd = unit(add(shot.t, shot.c, -1))
   const right = unit(cross(fwd, shot.up ?? [0, 1, 0]))
   const up = cross(right, fwd)
   const f = 540 / Math.tan((shot.fov * Math.PI) / 360)
-  const q = points.map(({ p, m }) => ({ r: add(p, shot.c, -1), a: (w / 2 - m) / f, b: (540 - m) / f }))
+  const q = points.map(({ p, m, left }) => ({ r: add(p, shot.c, -1), a: (w / 2 - m) / f, l: (w / 2 - (left ?? m)) / f, b: (540 - m) / f }))
   /** the lens `back` mm behind the shot's: where it may stand in the frame's plane (the nearest place to the shot's own), or null */
   const at = (back: number): [number, number] | null => {
     let [x0, x1, y0, y1] = [-Infinity, Infinity, up[1] > 0.1 ? (minY - shot.c[1] + fwd[1] * back) / up[1] : -Infinity, Infinity]
-    for (const { r, a, b } of q) {
+    for (const { r, a, l, b } of q) {
       const [x, y, d] = [dot(r, right), dot(r, up), dot(r, fwd) + back]
-      ;[x0, x1, y0, y1] = [Math.max(x0, x - a * d), Math.min(x1, x + a * d), Math.max(y0, y - b * d), Math.min(y1, y + b * d)]
+      ;[x0, x1, y0, y1] = [Math.max(x0, x - a * d), Math.min(x1, x + l * d), Math.max(y0, y - b * d), Math.min(y1, y + b * d)]
     }
     return x0 <= x1 && y0 <= y1 ? [Math.min(x1, Math.max(x0, 0)), Math.min(y1, Math.max(y0, 0))] : null
   }

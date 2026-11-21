@@ -27,14 +27,6 @@ export const CORE = { x: [-60, 692], y0: 620, fall: [155, 400, 400] } as const
  * block x 300 and 420 (it crosses at 319..350 above the sleeves).
  */
 export const PANEL = { z: -400, x: [-9000, -515], pitch: 40 } as const
-/**
- * §A4b, header variant c, round 3d: 熊浩辰 as a shadow on the wall in the brush face, one row of 225 mm cells (§A4b
- * had 620: at that size it stood behind the ribbed panel, the lantern and the deck). In MAIN at 1920 x 1080 the row
- * stands at x 484..1049, y 176..369: 71u right of the panel's edge, 44u left of the lantern's mast, over the sleeve
- * tops and the deck (the canopy's front edge, when it is out, comes down to y 195 at the row's left end).
- * Mid-layer blur (8u in MAIN), 0.60 x the local wall.
- */
-const NAME0 = { text: '熊浩辰', x0: -440, y0: 628, em: 225, pad: 40, px: 1, stack: false, k: 0.4 } as const
 /** §A1 (was the blade): 560 x 300 x 36, ink, unlit. */
 const SPINE = { x: [-290, 270], y: [270, 570], z: [-266, -230] } as const
 /**
@@ -184,11 +176,6 @@ export function buildScreen(kit: Kit) {
   const uFall = new THREE.Vector3(...CORE.fall)
   const uBar = new THREE.Vector4(0, 0, BAR.lean, LUM.mid)
   const uAuxU = { value: 1 }
-  // variant c's name: no texture until `name` is asked for (a 1 px stand-in keeps the sampler bound)
-  const tName: { value: THREE.Texture } = { value: new THREE.DataTexture(new Uint8Array(4), 1, 1) }
-  const uName = new THREE.Vector4(0, 0, 0, 0)
-  const uNameK = { value: 0.4 }
-  let nameOf: string | null = null
   const tokens = {
     uDeep: { value: linear(pal.jadeDeep) },
     uJade: { value: linear(pal.jade) },
@@ -204,9 +191,6 @@ export function buildScreen(kit: Kit) {
     uSize: { value: new THREE.Vector3(ww, wh, WALL.y[0]) },
     uBlur: { value: new THREE.Vector3(BLUR.far * 2.56, BLUR.sharp * 2.56, BLUR.mid * 2.56) },
     uAuxU,
-    tName,
-    uName: { value: uName },
-    uNameK,
     ...tokens,
   })
 
@@ -235,56 +219,6 @@ export function buildScreen(kit: Kit) {
     drift(step: number, mm: number = SWAY) {
       const a = (step / 24) * Math.PI * 2
       sway.set(mm * Math.sin(a), mm * Math.sin(a + Math.PI / 2), -mm * Math.sin(a), 0)
-    },
-    /**
-     * §A4b, variant c: the name on the wall in `font` (a CSS font-family the caller has loaded), or none (null). Baked
-     * like the mid leaves: sharp glyphs under a gaussian of the mid layer's sigma, stretched back to the full range.
-     */
-    name(font: string | null) {
-      if (font === nameOf) return
-      nameOf = font
-      uName.set(0, 0, 0, 0)
-      if (!font) return
-      const NAME = NAME0
-      const [cols, rows] = NAME.stack ? [1, NAME.text.length] : [NAME.text.length, 1]
-      const [w, h] = [(NAME.em * cols + 2 * NAME.pad) * NAME.px, (NAME.em * rows + 2 * NAME.pad) * NAME.px]
-      const sharp = document.createElement('canvas')
-      sharp.width = w
-      sharp.height = h
-      const pen = sharp.getContext('2d')!
-      pen.fillStyle = '#000'
-      pen.fillRect(0, 0, w, h)
-      pen.fillStyle = '#fff'
-      pen.font = `400 ${NAME.em * NAME.px}px ${font}`
-      pen.textBaseline = 'middle'
-      ;[...NAME.text].forEach((ch, i) => {
-        pen.textAlign = 'center'
-        pen.fillText(ch, (NAME.pad + NAME.em * (NAME.stack ? 0.5 : i + 0.5)) * NAME.px, NAME.stack ? (NAME.pad + NAME.em * (i + 0.5)) * NAME.px : h / 2)
-      })
-      const soft = document.createElement('canvas')
-      soft.width = w
-      soft.height = h
-      const ctx = soft.getContext('2d')!
-      // shortcut: canvas `filter` is Chromium and Firefox only (as the leaf mask's is)
-      ctx.filter = `blur(${BLUR.mid * NAME.px}px)`
-      ctx.drawImage(sharp, 0, 0)
-      const image = ctx.getImageData(0, 0, w, h)
-      let peak = 1
-      for (let i = 0; i < image.data.length; i += 4) peak = Math.max(peak, image.data[i])
-      for (let i = 0; i < image.data.length; i += 4) image.data[i] = Math.round((image.data[i] * 255) / peak)
-      ctx.filter = 'none'
-      ctx.putImageData(image, 0, 0)
-      const texture = new THREE.CanvasTexture(soft)
-      texture.minFilter = texture.magFilter = THREE.LinearFilter
-      texture.generateMipmaps = false
-      tName.value.dispose()
-      tName.value = texture
-      uName.set(NAME.x0 - NAME.pad, NAME.y0 - NAME.pad, w / NAME.px, h / NAME.px)
-    },
-    /** the name's cells on the wall, mm (for the capture script), and whether it is drawn */
-    get named() {
-      const n = NAME0.text.length
-      return { on: uName.z > 0, x: [NAME0.x0, NAME0.x0 + NAME0.em * n], y: [NAME0.y0, NAME0.y0 + NAME0.em], em: NAME0.em, text: NAME0.text }
     },
     /** measurement only: the wall without its leaves (the capture script counts clusters on the difference) */
     leaves(on: boolean) {
@@ -325,9 +259,6 @@ export function buildScreen(kit: Kit) {
     panel: { min: [PANEL.x[0], WALL.y[0], PANEL.z] as V3, max: [PANEL.x[1], WALL.y[1], PANEL.z] as V3 },
     /** a point in the core clear of the leaves, for the hue probe */
     probe: [CORE.x[0] + 60, CORE.y0 + 40, WALL.z] as V3,
-    dispose: () => {
-      mask.dispose()
-      tName.value.dispose()
-    },
+    dispose: () => mask.dispose(),
   }
 }

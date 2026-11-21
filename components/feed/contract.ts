@@ -20,12 +20,10 @@ export type SceneEvent =
   /** Direction 02 amendment 01 §A5, §A7: the weather's state and whether it is held, on every change. */
   | { type: 'weather'; state: WeatherState | WeatherPhase; held: boolean };
 
-/** Direction 02 amendment 01 §A5: `auto` is the cycle; a named state holds. */
-export type WeatherState = 'auto' | 'clear' | 'fog' | 'rain';
-/** Round 3c: the five states of §A5's cycle as the scene reports them in the `weather` event (the stage's `WEATHER_STATES`). */
-export type WeatherPhase = 'CLEAR' | 'FOG' | 'RAIN COMING' | 'RAIN' | 'CLEARING';
-/** Direction 02 amendment 01 §A4: the header variant; `c` draws the name on the wall; `a` and `b` draw nothing there. */
-export type HeadVariant = 'a' | 'b' | 'c';
+/** Direction 02 amendment 01 §A5: `auto` is the cycle; a named state holds. Round 5 (owner, final direction): fog is removed. */
+export type WeatherState = 'auto' | 'clear' | 'rain';
+/** The four states of the cycle as the scene reports them in the `weather` event (the stage's `WEATHER_STATES`). */
+export type WeatherPhase = 'CLEAR' | 'RAIN COMING' | 'RAIN' | 'CLEARING';
 /** A box in CSS px relative to the canvas element's top-left corner. */
 export type AnchorBox = { left: number; top: number; right: number; bottom: number };
 
@@ -78,18 +76,12 @@ export type Anchors = {
    * and arm), 'crate' (with its sleeves), 'deck', 'tea'. Round 4c (owner direction 04, one layer of awning): while
    * the awning is up (from RAIN COMING until it has gone in CLEARING) and the shot shows it as an object (MAIN,
    * CRATE; not the overhead shots, not the track shots) also 'roof-eave' (one box per side of its edge) and
-   * 'roof-post' (one per post); its planes are not solids; 'roof-stack' is gone with the lit slabs. Several entries
-   * may share a name. A thing out of the frame is left out. Fresh on every call (shot change, each step of the
-   * awning, resize).
+   * 'roof-post' (one per post); its planes are not solids; 'roof-stack' is gone with the lit slabs. Round 5:
+   * 'cartridge' (the arm's headshell and stylus head, where the arm stands now), so a legend can keep off it. Several
+   * entries may share a name. A thing out of the frame is left out. Fresh on every call (shot change, each step of
+   * the awning, resize).
    */
   solids?: Array<{ name: string; left: number; top: number; right: number; bottom: number }>;
-  /**
-   * Direction 02 amendment 02 §B4, §B7 (round 4c), ink look: the fog's shapes as they stand at this fog step (12 a
-   * second): closed polygons, x,y pairs, CSS px of the canvas, cut to the canvas. Islands (fog 2, CONTOURS: about 48
-   * points each) or bars (fog 1, BANDS: four points each). Empty while there is no fog; in rain the fog is at half
-   * strength and the shapes are still given. Fresh on every call.
-   */
-  fog?: Array<{ points: number[] }>;
 };
 
 /**
@@ -112,14 +104,8 @@ export type PaintCover = (
  */
 export type FeedLook = {
   name: 'ink'; theme: 'dark' | 'light'; hanFont?: string; grain?: boolean;
-  /** Round 3c (amendment 01 §A4b, variant c): the brush face's CSS font-family, loaded by the caller; without it `setHead('c')` draws no name on the wall. */
-  brushFont?: string;
   /** Round 4a (amendment 02 §B5): `token` (default) the lantern's body prints the `warm` token; `lit` its body alone keeps #F0622E. */
   lantern?: 'token' | 'lit';
-  /** Round 4c (amendment 02 §B3): the rain's treatment: 1 GLYPH (default), mono punctuation cells; 2 DIAN, flat wedges. */
-  rain?: 1 | 2;
-  /** Round 4c (amendment 02 §B4): the fog's treatment: 1 BANDS, stacked bars; 2 CONTOURS (default), islands with contours. */
-  fog?: 1 | 2;
 };
 
 export type FeedSceneOptions = {
@@ -157,13 +143,11 @@ export type FeedScene = {
   burst?(at: { x: number; y: number }, count?: number): void;
   /** Direction 02 amendment 01 §A5: `auto` runs the cycle; a named state holds; `instant` cuts. Built in round 3c (scene/weather.ts); every call is answered with a `weather` event. */
   setWeather?(state: WeatherState, options?: { instant?: boolean }): void;
-  /** Direction 02 amendment 01 §A4: the header variant; `c` draws the name on the wall (in `look.brushFont`); `a` and `b` draw nothing there. */
-  setHead?(variant: HeadVariant): void;
   /**
-   * Direction 02 amendment 02 §B3, §B7: where the stage's lettering stands, CSS px of the canvas. No rain mark
-   * (cell, wedge, landing, drip) is drawn within 16u of any of these, in every shot. Round 4c: rain falls
-   * everywhere else, a text zone's empty ground included, and the awning is never cut for them. Until the first
-   * call the scene keeps clear of `anchors().zones.text` instead. Each call replaces the rects of the one before.
+   * Direction 02 amendment 02 §B3, §B7: where the stage's lettering stands, CSS px of the canvas: one tight rect per
+   * line of text. No rain mark (cell, landing, drip) is drawn within 4u of any of these, in every shot (round 5: was
+   * 16u), so rain runs between lines of text. Rain falls everywhere else, and the awning is never cut for them. Until
+   * the first call the scene keeps clear of `anchors().zones.text` instead. Each call replaces the rects of the one before.
    */
   setKeepOut?(rects: Array<{ left: number; top: number; right: number; bottom: number }>): void;
   /** Record on the platter, arm, platter speed (§A3 objects). The tape is not the scene's business. */

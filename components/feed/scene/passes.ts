@@ -6,7 +6,7 @@ import * as THREE from 'three'
 
 import { FLOOR_Y } from './desk'
 import type { InkTheme, Palette } from './inks'
-import { lumOf, rgb } from './inks'
+import { LANTERN_GLOW, lumOf, rgb } from './inks'
 import { GLOW_FRAG, PRINT_FRAG, PRINT_VERT, SS, WALL_MEASURE_FRAG, inkPrintFrag } from './shaders'
 
 /** Toward the key light (§5): upper left front. Shadows fall to +X and -Z. */
@@ -25,6 +25,8 @@ export type InkView = {
   /** device px per u */
   u: number
   cam: [number, number, number]
+  /** the focal length, device px */
+  focal: number
   ray0: [number, number, number]
   rayX: [number, number, number]
   rayY: [number, number, number]
@@ -106,15 +108,11 @@ export function createPasses(
         // along MAIN's line of sight, yaw -25). Amendment 01 §A2 keeps it out of zone Z2: on MAIN its near end stands
         // at block y 899, above the zone's top (940).
         uFloor: { value: [new THREE.Vector4(...FLOOR_WASH), new THREE.Vector4(0.906, 0.423, 0.423, -0.906)] },
-        uFloorCol: { value: [new THREE.Vector4(...rgb(look.pal.warm), dark ? 0.14 : 0), new THREE.Vector4()] },
+        uFloorCol: { value: [new THREE.Vector4(...rgb(LANTERN_GLOW), dark ? 0.14 : 0), new THREE.Vector4()] },
         uFlat: { value: new THREE.Vector2(-1, -1) },
         uWall: { value: 1 },
-        // amendment 02 §B4: the fog (weather.ts `fogFor`) and the deck box it is halved over; no fog until it is set
-        uFog: { value: new THREE.Vector4(0, 2, 0, 0) },
-        uFogBox: { value: new THREE.Vector4(0, 0, 0, 0) },
-        uFogIsle: { value: Array.from({ length: 3 }, () => new THREE.Vector4()) },
-        uFogPhase: { value: Array.from({ length: 3 }, () => new THREE.Vector4()) },
-        uFogBar: { value: Array.from({ length: 16 }, () => new THREE.Vector4()) },
+        uPool: { value: new THREE.Vector4(0, 0, 0, 0) },
+        uFocal: { value: 1 },
       })
     : fsMat(PRINT_FRAG, { ...shared, uPeriod: { value: 4 } })
   const glowMat = look ? fsMat(GLOW_FRAG, { tCol: shared.tCol, uRes: { value: new THREE.Vector2(GLOW.w, GLOW.h) }, uTap: { value: new THREE.Vector2() } }) : null
@@ -205,9 +203,17 @@ export function createPasses(
     if (!u.uU) return
     u.uU.value = view.u
     u.uCam.value.set(...view.cam)
+    u.uFocal.value = view.focal
     u.uRay0.value.set(...view.ray0)
     u.uRayX.value.set(...view.rayX)
     u.uRayY.value.set(...view.rayY)
+  }
+  /**
+   * Ink look, round 5: the lantern's light on what stands under it: the shade's axis (x, z, mm), the pool's radius
+   * (mm), and the shade's foot over the floor (mm). Two flat steps of the glaze, at 0.6 of the radius and at it.
+   */
+  const setPool = (x: number, z: number, radius: number, foot: number) => {
+    printMat.uniforms.uPool?.value.set(x, z, radius, foot)
   }
   /** Ink look only, measurement: print the desk-top mask, the glass wall's or the bare field's instead of the picture. */
   const setOnly = (on: boolean | 'wall' | 'field') => {
@@ -223,22 +229,6 @@ export function createPasses(
   /** Ink look: the glass wall is on (false only before it comes on in the opening): a line against it is ink, never a rim. */
   const setWall = (on: boolean) => {
     if (printMat.uniforms.uWall) printMat.uniforms.uWall.value = on ? 1 : 0
-  }
-  /**
-   * Ink look, amendment 02 §B4: the fog as it stands (weather.ts `fogFor`: its share of the ceilings, its treatment,
-   * its islands or bars in block points; `cx`: the frame's centre in block points) and, when the lens moved, the deck
-   * box (u: x from the frame's centre, y from its top).
-   */
-  const setFog = (fog: { k: number; kind: number; isles: number[][]; phases: number[][]; bars: number[][] }, cx: number, box?: [number, number, number, number]) => {
-    const u = printMat.uniforms
-    if (!u.uFog) return
-    u.uFog.value.set(fog.k, fog.kind, fog.kind === 2 ? fog.isles.length : Math.min(16, fog.bars.length), 0)
-    fog.isles.forEach((i, n) => {
-      u.uFogIsle.value[n]?.set(i[0] - cx, i[1], i[2], i[3])
-      u.uFogPhase.value[n]?.set(fog.phases[n][0], fog.phases[n][1], fog.phases[n][2], 0)
-    })
-    fog.bars.forEach((b, n) => u.uFogBar.value[n]?.set(b[0] - cx, b[1], b[2] - cx, b[3]))
-    if (box) u.uFogBox.value.set(...box)
   }
   /**
    * Amendment 01 §A7, ink look, on demand: the wall's zones in the frame last drawn. Shares are of the frame's
@@ -275,5 +265,5 @@ export function createPasses(
     ground.geometry.dispose()
   }
 
-  return { render, setLamp, setHot, setInk, setOnly, setFlat, setWall, setFog, measureWall, uniformNames, dispose }
+  return { render, setLamp, setHot, setInk, setOnly, setFlat, setWall, setPool, measureWall, uniformNames, dispose }
 }

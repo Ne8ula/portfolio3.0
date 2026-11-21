@@ -10,8 +10,13 @@ import type { Kit, V3 } from './kit'
 import { TOP_Y } from './path'
 import { SHADE_BODY } from './shaders'
 
-/** §2: shade r80 x 120, centre (200, 900, 40), on a 44 cord from the end of a 14 x 14 x 290 rod at y 1010 (amendment 01 §A1: on a 14 x 14 mast, y 570..1010). */
-export const LANTERN = { x: 200, y: 900, z: 40, r: 80, h: 120, rodY: 1010 }
+/**
+ * §2: the shade, on a 44 cord from the end of a 14 x 14 x 290 rod at y 1010 (amendment 01 §A1: on a 14 x 14 mast, y
+ * 570..1010). Round 5 (owner: "the lantern out-shining the player in CRATE"; the brief: shrink the lantern's lit area,
+ * do not hide it): r50 x 78, centre (200, 921, 40); it was r80 x 120 at y 900, three times the platter's lit area as
+ * CRATE's level lens sees the two. Its top hangs where it did. Its two ends are ink collars (shaders.ts SHADE_BODY).
+ */
+export const LANTERN = { x: 200, y: 921, z: 40, r: 50, h: 78, rodY: 1010 }
 const HANG = { cord: 44, cap: 6, ring: 8, tassel: 56, block: 40 }
 
 /** Round 3b, fix 3: over an overhead shot the rod swings a quarter turn on its mast, to +X, and the lantern hangs clear of the plinth. */
@@ -35,8 +40,9 @@ export function buildLantern(kit: Kit) {
   // shortcut: the rod runs z -243..47, not §2's -266..24, so its end stands over the shade's centre (z 40); 290 long as written
   span([-7, 7], [rodY, rodY + 14], [-7, reach + 7], INK, { object, parent, id: mast.userData.id as number })
   mesh(new THREE.CylinderGeometry(2, 2, HANG.cord, 8), INK, [0, rodY - HANG.cord / 2, reach], { object, parent, cast: false }) // cord
-  mesh(new THREE.CylinderGeometry(29, 29, HANG.cap, 32), INK, [0, y + h / 2 + HANG.cap / 2, reach], { object, parent }) // cap
-  mesh(new THREE.CylinderGeometry(34, 34, HANG.ring, 32), INK, [0, y - h / 2 - HANG.ring / 2, reach], { object, parent }) // foot ring
+  // the cap is as wide as the shade's mouth (0.36 r), the foot ring 5 mm wider
+  mesh(new THREE.CylinderGeometry(0.36 * r, 0.36 * r, HANG.cap, 32), INK, [0, y + h / 2 + HANG.cap / 2, reach], { object, parent }) // cap
+  mesh(new THREE.CylinderGeometry(0.36 * r + 5, 0.36 * r + 5, HANG.ring, 32), INK, [0, y - h / 2 - HANG.ring / 2, reach], { object, parent }) // foot ring
 
   // shade: nine profile points, widest at mid height; light theme: one 12 mm paper stripe down a meridian that faces the lens
   const profile = [[0.36, -0.5], [0.65, -0.41], [0.86, -0.27], [0.97, -0.13], [1, 0], [0.97, 0.13], [0.86, 0.27], [0.65, 0.41], [0.36, 0.5]]

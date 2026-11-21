@@ -13,17 +13,19 @@
 // the opening shot and band; ?labels=0 hides the DOM lettering; ?fx=0 plays every change without its marks (amendment 01
 // §A3: lens and parts move; what the Reach measure compares against). With the lettering on, the stage (stage/spike-stage.tsx)
 // owns shot, band, track and bar and drives the scene; the scene's events are forwarded to it, not subscribed to twice.
-// Round 3c (amendment 01 §A5, §A4b), ink look: ?weather=auto|clear|fog|rain (a named state starts held, cut to at once;
-// auto, the default, runs the cycle) and ?head=a|b|c (only c draws the name on the wall). The harness reads both itself,
-// with or without the lettering; the stage's own calls then find the scene already there.
+// Round 3c (amendment 01 §A5), ink look: ?weather=auto|clear|rain (a named state starts held, cut to at once; auto, the
+// default, runs the cycle). The harness reads it itself, with or without the lettering; the stage's own calls then
+// find the scene already there. Round 5: no fog, no words on the wall (?head, ?fog and ?rain are gone).
 // Round 4a (amendment 02 §B5, §B2), ink look: ?lantern=token|lit (default token: the lantern's body prints the `warm`
-// token; lit: its body alone keeps #F0622E); ?head defaults to b; `__feedScene.scene.roofAt(ms)` stands the roof at a
-// moment of its arrival (capture only).
+// token; lit: its body alone keeps #F0622E); `__feedScene.scene.roofAt(ms)` stands the roof at a moment of its
+// arrival (capture only).
+// Round 5: with the lettering on, the harness itself calls `arrive()` in the frame the scene is ready in. The stage
+// cannot: its tree commits only once its stylesheet has loaded (31 ms after `ready` in round 4c, 130 ms with the Adobe
+// kit), so it is handed a scene whose `arrive` does nothing. ?shot is read here in both cases, so the opening is the shot's.
 import { useEffect, useRef, useState } from 'react'
 
 import type { SceneEvent } from '@/components/feed/contract'
 import { forwardSpikeSceneEvent } from '@/components/feed/stage/disc-menu'
-import { brushFamily } from '@/components/feed/stage/fonts'
 import { SpikeStage } from '@/components/feed/stage/spike-stage'
 import { createPrinted, DEFAULT_ROWS, paintRest, ROW_U, SCALE, setCoverPainter } from '@/components/feed/stage/tape'
 import { paintCover, prepareCovers } from '@/components/print/covers'
@@ -36,9 +38,7 @@ type View = { foldY: number; left: number; right: number; text: string }
 type Look = { theme: 'dark' | 'light'; reduced: boolean }
 
 /** Every Chinese character the ink look draws (owner-confirmed set); the face is loaded for these before the scene is built. */
-const HAN = '壹贰叁肆伍陆柒捌玖问答渝熊浩辰'
-/** All the scene draws in the brush face (owner-confirmed set): the owner's name (header c). */
-const NAME = '熊浩辰'
+const HAN = '壹贰叁肆伍陆柒捌玖问答渝熊浩辰雨'
 
 /** `className` carries the `--font-han` variable (app/v4-scene/page.tsx) for the ink look's Chinese characters. */
 export function SceneHarness({ className }: { className?: string }) {
@@ -80,8 +80,6 @@ export function SceneHarness({ className }: { className?: string }) {
     void prepareCovers()
       .catch(() => {})
       .then(() => (ink && hanFont ? document.fonts.load(`900 64px ${hanFont}`, HAN).catch(() => {}) : undefined))
-      // variant c's name on the wall is drawn in the brush face: loaded before the scene can be asked for it
-      .then(() => (ink ? document.fonts.load(`400 64px ${brushFamily}`, NAME).catch(() => {}) : undefined))
       .then(() => {
         if (disposed) return
         setCoverPainter(paintCover)
@@ -90,10 +88,12 @@ export function SceneHarness({ className }: { className?: string }) {
           canvas,
           {
             printed,
-            look: ink ? { name: 'ink', theme, hanFont: hanFont || undefined, brushFont: document.fonts.check(`400 64px ${brushFamily}`, NAME) ? brushFamily : undefined, grain: q.get('grain') !== '0', lantern: q.get('lantern') === 'lit' ? 'lit' : 'token', rain: q.get('rain') === '2' ? 2 : 1, fog: q.get('fog') === '1' ? 1 : 2 } : undefined,
+            look: ink ? { name: 'ink', theme, hanFont: hanFont || undefined, grain: q.get('grain') !== '0', lantern: q.get('lantern') === 'lit' ? 'lit' : 'token' } : undefined,
             reducedMotion: q.get('rm') === '1',
             onEvent: (e) => {
               events.push(e)
+              // the opening starts with the first frame: before anything else is done with `ready`
+              if (e.type === 'ready' && ink && labels) scene?.arrive?.()
               if (e.type === 'ready') publish()
               if (ink && labels) forwardSpikeSceneEvent(e)
             },
@@ -112,15 +112,14 @@ export function SceneHarness({ className }: { className?: string }) {
         const record = blank ? null : (num('record') ?? null)
         panel(blank ? undefined : record)
         live.setState({ view: 'desk', record }, { instant: true })
-        if (ink && !labels && q.has('shot')) live.setShot?.(q.get('shot') as Parameters<NonNullable<typeof live.setShot>>[0], { instant: true })
+        if (ink && q.has('shot')) live.setShot?.(q.get('shot') as Parameters<NonNullable<typeof live.setShot>>[0], { instant: true })
         if (ink && !labels && q.has('band')) live.setBand?.(Number(q.get('band')))
         if (ink && q.get('fx') === '0') live.fx?.(false)
         const weather = q.get('weather')
-        if (ink && (weather === 'clear' || weather === 'fog' || weather === 'rain')) live.setWeather?.(weather, { instant: true })
-        if (ink) live.setHead?.(q.get('head') === 'c' ? 'c' : q.get('head') === 'a' ? 'a' : 'b')
+        if (ink && (weather === 'clear' || weather === 'rain')) live.setWeather?.(weather, { instant: true })
         hook.__feedScene = { scene: live, events, panel, info: () => live.info(), ready: true }
         fit()
-        if (ink && labels) setLive(live)
+        if (ink && labels) setLive({ ...live, arrive: () => {} })
       })
     window.addEventListener('resize', fit)
     return () => {

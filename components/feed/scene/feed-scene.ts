@@ -29,7 +29,7 @@ import { createPasses } from './passes'
 import { pickSleeve } from './pick'
 import { BAR, BLUR, CORE, PANEL, WALL, buildScreen } from './screen'
 import { SS } from './shaders'
-import { BLOCK, ZONES, cutFor, fitPose, isShot, shotPose } from './shots'
+import { BLOCK, NAME_BLOCK, NAME_CLEAR, ZONES, cutFor, fitPose, isShot, shotPose } from './shots'
 import type { Shot, ShotName, Zone } from './shots'
 import { buildSheetStrip } from './sheet-strip'
 import { buildTea } from './tea'
@@ -70,6 +70,8 @@ const BAND_HYSTERESIS = 2
 const ARM = { ms: 120, band: 14 }
 /** The stylus tip stands 2.5 mm over the record; in a track it rests on it (the arm tips this far, rad). */
 const DIP = Math.asin(2.5 / 225)
+/** Round 5: the lantern's light reaches this far from its axis on what stands under it, mm (the full step to 0.6 of it). */
+const POOL = 300
 /** §4 Arrive: MAIN's opening, ms; opened on another shot (the harness), the scene is busy this long. */
 const ARRIVE_MS = 2000
 const ARRIVE_SHORT = 160
@@ -127,7 +129,6 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
           theme: options.look.theme,
           pal: options.look.theme === 'light' ? INK_LIGHT : INK_DARK,
           han: options.look.hanFont,
-          brush: options.look.brushFont,
           // the Latin face of the record labels, as the page sets it
           sans: getComputedStyle(canvas).getPropertyValue('--font-sans').trim() || 'sans-serif',
           grain: options.look.grain,
@@ -208,6 +209,8 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
   /** the device last played, for `info().fx` */
   let device = { kind: 'none', back: false }
   let fold = { y: 0, left: 0, right: 0 }
+  /** round 5, `info().arrive`: when the first frame was printed (`ready`) and when `arrive()` was first called, ms */
+  const stamps: { ready: number | null; arrive: number | null } = { ready: null, arrive: null }
   let frame = 0
   let last = 0
   let spun = 0
@@ -250,17 +253,25 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
    * most (a wider frame adds field only). A lens that looks up (the track shots) sinks as it backs off, to 60 mm over
    * the floor at the lowest: 壹's fitted lens stands under the table's top and loses the record's face (held at its own
    * height instead, the roof fills only the frame's lower half from 4.8 m back). An overhead shot draws no roof and has none.
+   * Round 5 (owner: "framed so it clears the name"): the whole awning also stands to the right of the name block, 16u
+   * clear of it (and 4u more for the width of its lines): the lens slides left as it backs off.
    */
   const fitted = (name: ShotName): Shot => {
     const a = shotPose(name)
     // round 4c: a track shot keeps its own pose in rain (it shows no awning: `awningIn`)
     if (!weather || awningIn(name) !== 'object' || !size.u) return a
     const w = Math.min(1920, Math.round(size.w / size.u))
-    const key = `${name}|${w}`
+    // the name block's right edge, u from the frame's left: the stage's own rects that stand in MAIN's flank zone
+    // (`setKeepOut`: the name, its characters, the role line), or header b's as written (shots.ts) until it has said
+    const zone = zoneCss(ZONES.z1)
+    const said = (keepOut ?? []).filter((r) => (r.left + r.right) / 2 > zone.left && (r.left + r.right) / 2 < zone.right && (r.top + r.bottom) / 2 > zone.top - 16 * size.u && (r.top + r.bottom) / 2 < zone.bottom)
+    const right = said.length ? Math.max(...said.map((r) => (r.right - size.w / 2) / size.u)) : NAME_BLOCK[2] - BLOCK.w / 2
+    const left = Math.ceil(w / 2 + right) + NAME_CLEAR + 4
+    const key = `${name}|${w}|${left}`
     if (!fits.has(key)) {
       const corners = (b: { min: V3; max: V3 }) => [b.min[0], b.max[0]].flatMap((x) => [b.min[1], b.max[1]].flatMap((y) => [b.min[2], b.max[2]].map((z): V3 => [x, y, z])))
       const things = [...Object.values(desk.boxes ?? {}), crate.box, deck.box, ...(tea ? [tea.tray] : []), ...(lantern ? [lantern.all] : [])] as { min: V3; max: V3 }[]
-      fits.set(key, fitPose(a, [...weather.bounds.map((p) => ({ p, m: 28 })), ...things.flatMap(corners).map((p) => ({ p, m: 8 }))], w, FLOOR_Y + 60))
+      fits.set(key, fitPose(a, [...weather.outline.map((p) => ({ p, m: 28, left })), ...things.flatMap(corners).map((p) => ({ p, m: 8 }))], w, FLOOR_Y + 60))
     }
     return fits.get(key)!
   }
@@ -272,7 +283,9 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     const mix = (p: V3, q: V3): V3 => [p[0] + (q[0] - p[0]) * fitK, p[1] + (q[1] - p[1]) * fitK, p[2] + (q[2] - p[2]) * fitK]
     return b === a ? a : fitK >= 1 ? b : { ...a, c: mix(a.c, b.c), t: mix(a.t, b.t) }
   }
-  const poseNow = () => trial ?? whip ?? rest(shot)
+  /** the resting pose last laid out (`setKeepOut` asks whether the name block moved it) */
+  let lastRest: Shot | null = null
+  const poseNow = () => trial ?? whip ?? (lastRest = rest(shot))
   let platterRect: { x: number; y: number; w: number; h: number } | null = null
 
   const v = new THREE.Vector3()
@@ -347,8 +360,7 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
           steam: tea.sources,
         })
       : null
-  // amendment 01 §A5: the weather (ink look only). Rain, ripples, drips and the awning: one draw call in the aux pass;
-  // the fog is a step of the print pass.
+  // amendment 01 §A5: the weather (ink look only). Rain, landings, drips and the awning's lines: one draw call in the aux pass.
   const weather =
     look && screen && tea
       ? createWeather({
@@ -359,8 +371,6 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
           foot: [...Object.values(desk.boxes ?? {}), crate.box, deck.box, tea.tray].map((b) => [b.min[0], b.max[0], b.min[2], b.max[2]]),
           emit: (state, held) => options.onEvent({ type: 'weather', state, held }),
           kit,
-          rain: options.look?.rain,
-          fog: options.look?.fog,
           fonts: { mono: getComputedStyle(canvas).getPropertyValue('--font-mono').trim() || 'ui-monospace, monospace', han: look.han },
         })
       : null
@@ -432,7 +442,8 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
         ...Object.values(desk.boxes ?? {}).map((b) => boxU(corners(b as { min: V3; max: V3 }), 4)),
         boxU(parts((name) => name === 'deck'), 4),
         boxU(parts((name) => name === 'crate' || name.startsWith('sleeve-')), 4),
-        ...(tea ? [tea.tray, tea.pot, tea.cup].map((b) => boxU(corners(b), 4)) : []),
+        // round 5: the tea set as one box, as `solids` gives it (three boxes left the air over the cup open to rain)
+        ...(tea ? [boxU([tea.tray, tea.pot, tea.cup].flatMap(corners), 4)] : []),
         // round 4c: the lantern stands on the table, too
         boxU(parts((name) => name === 'lamp'), 4),
       ],
@@ -594,18 +605,13 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
         u: k,
         // the floor wash is found on the plane y = 0 of this point: the lens, measured from the floor
         cam: [pose.pos[0], pose.pos[1] - FLOOR_Y, pose.pos[2]],
+        focal: pose.f * k,
         ray0: add(add(add([0, 0, 0], fwd, pose.f * k), right, -cx), up, -cy),
         rayX: right,
         rayY: up,
       })
     }
-    if (weather) {
-      // §A5: the fog is halved over the deck box (u: x from the frame's centre, y from its top); the ribbons face the lens anew
-      const d = boxOf(parts((name) => name === 'deck'))
-      const centre = w / 2
-      passes.setFog(weather.fogFor(frameU()), BLOCK.w / 2, d.cut ? [0, 0, 0, 0] : [(d.left - centre) / u, d.top / u, (d.right - centre) / u, d.bottom / u])
-      weather.stale()
-    }
+    weather?.stale() // the marks face the lens anew
     dirty = bake = true
     return true
   }
@@ -617,17 +623,19 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     if (!whip && !trial) layout(moving && fitK > 0 && fitK < 1)
   }
   const print = () => {
-    if (weather) {
-      // round 4c: a part of the awning came or went: the shadow mask and the glow are baked with it
-      if (weather.draw(weatherView)) bake = true
-      passes.setFog(weather.fogFor(frameU()), BLOCK.w / 2)
-    }
+    // round 5: a caster moved (a sleeve rose): no rain mark is left standing over it
+    if (bake) weather?.redraw()
+    // round 5: the lantern's light falls on what stands under it, where it hangs now (its rod swings clear of an overhead lens)
+    if (lantern) passes.setPool((lantern.glow.min[0] + lantern.glow.max[0]) / 2, (lantern.glow.min[2] + lantern.glow.max[2]) / 2, POOL, lantern.glow.min[1] - FLOOR_Y)
+    // round 4c: a part of the awning came or went: the shadow mask and the glow are baked with it
+    if (weather?.draw(weatherView)) bake = true
     renderer.info.reset() // `info().calls` is the whole frame's draw calls, not the last pass's
     passes.render(canvas.width, canvas.height, size.dpr, bake)
     prints++
     dirty = bake = false
     if (ready) return
     ready = true
+    stamps.ready = performance.now()
     options.onEvent({ type: 'ready' })
   }
 
@@ -659,7 +667,7 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
       tea.steam(steamStep % 8)
       dirty = true
     }
-    // §A5: the weather's clock stands while a change is in flight; its rain, ripples and fog keep stepping
+    // §A5: the weather's clock stands while a change is in flight; its rain and landings keep stepping
     if (weather?.tick(now, ready && !busy ? dt : 0, dt, weatherView)) dirty = true
     syncFit(true)
     const sway = weather?.sway ?? { mm: undefined, ms: 250 }
@@ -847,6 +855,8 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
       ['crate', parts((name) => name === 'crate' || name.startsWith('sleeve-'))],
       ['deck', parts((name) => name === 'deck')],
       ['tea', tea ? [...corners(tea.tray), ...corners(tea.pot), ...corners(tea.cup)] : []],
+      // round 5: the arm's headshell and stylus head, where the arm stands (the track shot's legend keeps off it)
+      ['cartridge', deck.cartridge.flatMap(cornersOf)],
     ]
     const out: NonNullable<Anchors['solids']> = []
     for (const [name, points] of things) {
@@ -908,14 +918,7 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     // the head panel on the straight fall: both cut edges at the bridge lip (tape row 0) and the landing perforation (row H)
     const { lip, floor } = strip.marks
     const head = { tl: toCss(...edge(lip, -1)), tr: toCss(...edge(lip, 1)), bl: toCss(...edge(floor, -1)), br: toCss(...edge(floor, 1)) }
-    return { foldY: fold.y, sheetLeft: fold.left, sheetRight: fold.right, objects, plate, rows: { ...strip.rows }, head, ...(screen ? wallAnchors(screen) : {}), ...(weather ? { fog: fogAnchors() } : {}) }
-  }
-  /** Amendment 02 §B7: the fog's shapes as they stand at this fog step, closed polygons in CSS px cut to the canvas; none while there is no fog. */
-  const fogAnchors = (): NonNullable<Anchors['fog']> => {
-    const fog = weather?.fogFor(frameU())
-    if (!fog || fog.k <= 0) return []
-    const left = size.w / 2 - (BLOCK.w / 2) * size.u
-    return fog.polys.map((p) => ({ points: p.map((v, i) => Math.round((i % 2 ? v * size.u : left + v * size.u) * 10) / 10) }))
+    return { foldY: fold.y, sheetLeft: fold.left, sheetRight: fold.right, objects, plate, rows: { ...strip.rows }, head, ...(screen ? wallAnchors(screen) : {}) }
   }
 
   /**
@@ -1035,6 +1038,8 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
       bar,
       /** amendment 01 §A7: the wall's zones as shares of the frame (what stands before the wall is not counted) and the core's median luminance (a fraction of jade's) */
       wall,
+      /** round 5: `ready` and the first `arrive()`, ms on the page's clock, and the time between them (null until both) */
+      arrive: { readyAt: stamps.ready, calledAt: stamps.arrive, delayMs: stamps.ready !== null && stamps.arrive !== null ? stamps.arrive - stamps.ready : null },
       /** amendment 01 §A7: loose marks on the frame now (256 at most) */
       particles: marks?.dots ?? 0,
       /** amendment 01 §A3: the device last played and its marks as they stand; `calls`: the draw calls they cost in this frame (2 at most) */
@@ -1043,14 +1048,22 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
       calls: renderer.info.render.calls,
       /** amendment 01 §A5, §A7: the weather as it stands (state, awning 0..1, held, lines, ripples; `calls`: its draw calls in this frame) */
       weather: weather?.info ?? null,
-      /** round 4c (amendment 02 §B4): the fog's shapes on this frame: how many, their share of the frame, the smallest one's lesser extent (u) */
-      fog: weather ? (({ k, kind, polys, share, least }) => ({ k, kind, shapes: polys.length, share, least }))(weather.fogFor(frameU())) : null,
       /** round 4c: how this shot shows the awning */
       awning: weather ? awningIn(shot) : null,
+      /**
+       * round 5, for the capture script: while the awning stands, its canopy's points and its planes' points on the
+       * canvas, CSS px (their hulls are its outline and the outline of its planes; null in a shot that does not show
+       * it as an object), and, under an overhead lens, the points of what it keeps dry (their hull)
+       */
+      awningShape: weather && weather.info.awning > 0
+        ? {
+            canopy: awningIn(shot) === 'object' ? weather.shape.canopy.map((p) => toCss(...p)) : null,
+            top: awningIn(shot) === 'object' ? weather.shape.top.map((p) => toCss(...p)) : null,
+            plan: awningIn(shot) === 'plan' ? weather.shape.dry(camera.position.y - 100).map((p) => toCss(...p)) : null,
+          }
+        : null,
       /** round 4b: the roof's whole reach on the canvas, CSS px (not clipped; `cut`: a point stands behind the lens), and the fitted pose of this shot */
       roofFit: weather ? { box: boxOf(weather.bounds), pose: fitted(shot) } : null,
-      /** §A4b, variant c: the name on the wall (its cells, mm; whether it is drawn) */
-      wallName: glass.named,
       /** amendment 01 §A6: the leaf shadows' edges in this shot, u (ceiling 22) */
       blur: wallBlur(),
       /** amendment 01 §A7: the share of the present text zone's pixels within 0.04 lum of its median */
@@ -1375,6 +1388,7 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
      * crosses the flank from the frame's left edge to the core in ten steps. Motes and steam ribbons: devices.ts.
      */
     arrive() {
+      stamps.arrive ??= performance.now()
       if (!look || reduced || timeline.active('cut')) return
       weather?.restart() // §A5: the weather's clock starts when Arrive ends
       const t0 = performance.now()
@@ -1407,6 +1421,8 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
       timeline.add(t0, [{ at: 0, dur: ARRIVE_MS, group: 'cut', run }])
       if (devices) marks?.add(devices.arrive(t0))
       syncBusy()
+      // round 5: the opening's first frame is printed at once: called in `ready`'s frame, the lit wall is never shown before it
+      if (size.w) print()
       schedule()
     },
     /** Amendment 01 §A3 Choose ("10 at the 渝 stamp"), ink look: `count` paper specks thrown from a point of the canvas (CSS px). */
@@ -1417,26 +1433,22 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     },
     busy: () => busy,
     /**
-     * Amendment 01 §A5, ink look: `auto` runs the cycle (CLEAR, FOG, RAIN COMING, RAIN, CLEARING); a named state holds:
+     * Amendment 01 §A5, ink look: `auto` runs the cycle (CLEAR, RAIN COMING, RAIN, CLEARING); a named state holds:
      * the way there plays (the roof is built before RAIN and taken down after it), or `instant` cuts to it. Under reduced
      * motion there is no cycle and every call cuts to a still. The `weather` event follows every change of state or hold.
      */
     setWeather(state, opts) {
-      if (!weather || !['auto', 'clear', 'fog', 'rain'].includes(state)) return
+      if (!weather || !['auto', 'clear', 'rain'].includes(state)) return
       weather.set(state, !!opts?.instant)
       syncFit()
       invalidate()
     },
-    /** Amendment 02 §B3, §B7, ink look: no rain mark and no roof line within 16u of these rects (CSS px of the canvas). */
+    /** Amendment 02 §B3, §B7, ink look: no rain mark within 4u of these rects (CSS px of the canvas; round 5: was 16u). */
     setKeepOut(rects) {
       keepOut = rects.filter((r) => [r.left, r.top, r.right, r.bottom].every(Number.isFinite) && r.right > r.left && r.bottom > r.top).map((r) => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom }))
       weather?.stale()
-      invalidate()
-    },
-    /** Amendment 01 §A4b, ink look: variant `c` draws 熊浩辰 on the wall, in the brush face the caller loaded (`look.brushFont`); `a` and `b` nothing (round 4b: 山城 is off the wall). */
-    setHead(variant) {
-      if (!look || !screen) return
-      screen.name(variant === 'c' ? (look.brush ?? null) : null)
+      // round 5: the awning's pose keeps clear of the name block: if that moved while the awning is up, the lens is laid out anew
+      if (fitK > 0 && !whip && !trial && rest(shot) !== lastRest && layout()) return print()
       invalidate()
     },
     /** Direction 02 §5, ink look: a sleeve not yet pressed shakes sideways, six half-swings in 240 ms. */

@@ -30,6 +30,7 @@ export const FAM_SCR = 1 // line screen over opaque --sheet; weight 0..3 px of 4
 export const FAM_FLAT = 2 // flat colour, ignores cast shadows
 export const FAM_TOP = 3 // desk top: --top, prints --top-shade in a cast shadow
 export const FAM_LIGHT = 4 // lamp knock-out: --sheet, prints --top in a cast shadow
+export const FAM_DRY = 4 // ink look (which has no knock-out): a flat wash that pools beside its lines and takes no glaze (the awning)
 
 export type Ink = { fam: number; weight: number; col: Rgb }
 
@@ -92,6 +93,12 @@ export const INK_LIGHT: Palette = {
 
 /** Amendment 02 §B5: the lantern's body under `?lantern=lit`: the red-orange `warm` was until round 4a. No other part prints it. */
 export const LANTERN_LIT = '#F0622E'
+/**
+ * Round 5 (owner, final direction: "Lantern: dark red, with a reddish-orange glow. The glow is light, not a second
+ * accent"): the colour the lantern's light glazes the field, the washes and the floor under the desk toward. Never
+ * printed flat: nothing takes more than a third of it (shaders.ts GLAZE, passes.ts uFloorCol).
+ */
+export const LANTERN_GLOW = '#F0622E'
 
 export type InkTheme = 'dark' | 'light'
 export const FAM_LIT = 5 // ink look: a lit glass face, its token flat, never glazed

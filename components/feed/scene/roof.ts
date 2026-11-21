@@ -4,6 +4,9 @@
 // nothing lit. This file is its geometry and its arrival (blueprint, wireframe, object; §B2's timings kept): the
 // blueprint's and the wireframe's lines are drawn through a pen (weather.ts's ribbons); the object itself is real
 // parts of the scene (weather.ts builds them with the kit, so the print pass outlines them as it does the desk).
+// Round 5 (owner, final direction: "more detail than round 4c's plain slab (ribs, a fabric edge)"): each plane is cut
+// into panels along its ribs (a panel is a part, so the print pass draws the rib between two of them as it draws any
+// line of the desk), and a scalloped valance of the same cloth hangs from the edge, a swag per bay.
 // No three.js here.
 import type { V3 } from './kit'
 
@@ -12,11 +15,14 @@ type Rect = { x: [number, number]; z: [number, number] }
 export type Tint = 'sheet' | 'jade' | 'jadeDeep'
 
 /**
- * mm. `eave`: the edge's underside (at 1060 MAIN's lens loses the lantern's top behind the near edge; 1200 shows it whole); `band`: the edge's thickness, the slab's 16;
+ * mm. `eave`: the edge's underside (at 1060 MAIN's lens loses the lantern's top behind the near edge; 1200 shows it whole:
+ * round 5 stands it at 1250, so the valance's foot hangs where the edge was); `band`: the edge's thickness, the slab's 16;
  * `rise`: the ridge over the edge's top; `out`: the edge past the table's footprint, `wind` more to windward (the rain
  * leans from -x, -z); `post`: a post's side; `inset`: a post stands this far inside the edge's corner.
+ * `bay`: the ribs' pitch along the edge, about (a rib stands at each end of the ridge, the rest evenly between);
+ * `hem`, `swag`: the valance hangs `hem` under the edge at a rib and `swag` more at the middle of a bay, in `cuts` straight cuts.
  */
-export const ROOF = { eave: 1200, band: 16, rise: 170, out: 120, wind: 140, post: 12, inset: 60 } as const
+export const ROOF = { eave: 1250, band: 16, rise: 170, out: 120, wind: 140, post: 12, inset: 60, bay: 240, hem: 16, swag: 34, cuts: 6 } as const
 
 /** §B2 arrival, ms: blueprint to 1600, wireframe to 3000, object to 4800; CLEARING runs it backward in 3200. */
 export const ROOF_SEQ = { wire: 1600, object: 3000, end: 4800, back: 3200, step: 1000 / 12 } as const
@@ -91,6 +97,8 @@ export type RoofPen = {
 }
 /** A flat face of the object: its corners counter-clockwise seen from outside, and its tone. */
 export type RoofFace = { p: [V3, V3, V3, V3]; tone: 'top' | 'shade' | 'ink' }
+/** Faces that print as one part (no line between them); `both`: seen from both sides (the valance). */
+export type RoofPart = { faces: RoofFace[]; both?: boolean }
 
 export function buildRoof(plan: Rect, floorY: number) {
   const [E, top] = [ROOF.eave, ROOF.eave + ROOF.band]
@@ -100,11 +108,45 @@ export function buildRoof(plan: Rect, floorY: number) {
   const cz = plan.z[0] + half
   const cx = (plan.x[0] + plan.x[1]) / 2
   const ridge: V3[] = [[plan.x[0] + half, top + ROOF.rise, cz], [plan.x[1] - half, top + ROOF.rise, cz]]
-  // side s (far, right, near, left): its plane and its strip of the edge; the planes facing front and back are `top`, the ends `shade`
-  const peak = (s: number): [V3, V3] => (s === 0 ? [ridge[0], ridge[1]] : s === 2 ? [ridge[1], ridge[0]] : s === 1 ? [ridge[1], ridge[1]] : [ridge[0], ridge[0]])
-  const sides = [0, 1, 2, 3].map((s): RoofFace[] => {
+  // side s (far, right, near, left): its plane, cut into panels along its ribs, its strip of the edge and its valance;
+  // the planes facing front and back are `top`, the ends `shade`
+  const sides = [0, 1, 2, 3].map((s) => {
     const n = (s + 1) % 4
-    return [{ p: [hi[n], hi[s], ...peak(s)], tone: s % 2 ? 'shade' : 'top' }, { p: [lo[n], lo[s], hi[s], hi[n]], tone: 'ink' }]
+    const len = Math.hypot(hi[n][0] - hi[s][0], hi[n][2] - hi[s][2])
+    // the ribs, mm along the edge: one at each end of the ridge (where a hip meets it), the rest evenly between
+    const cuts = len > 2 * half + 1 ? [0, half, len - half, len] : [0, half, len]
+    const ribs = [0]
+    cuts.slice(1).forEach((a, i) => {
+      const bays = Math.max(1, Math.round((a - cuts[i]) / ROOF.bay))
+      for (let j = 1; j <= bays; j++) ribs.push(cuts[i] + ((a - cuts[i]) * j) / bays)
+    })
+    /** on the edge's top `a` mm along it, and up the plane from there to the hip or the ridge */
+    const eave = (a: number) => mix(hi[s], hi[n], a / len)
+    const up = (a: number): V3 => {
+      const k = Math.min(1, a / half, (len - a) / half)
+      const e = eave(a)
+      return [e[0] + (cx - e[0] > 0 ? 1 : -1) * (s % 2 ? half * k : 0), top + ROOF.rise * k, e[2] + (cz - e[2] > 0 ? 1 : -1) * (s % 2 ? 0 : half * k)]
+    }
+    const tone = s % 2 ? 'shade' : 'top'
+    // two parts, a panel in each by turns: the line between two panels is the rib
+    const panels: RoofFace[][] = [[{ p: [lo[n], lo[s], hi[s], hi[n]], tone: 'ink' }], []]
+    // (the last panel ends in the corner, where the plane has no height: its corners start one further on, so the first three are apart)
+    ribs.slice(1).forEach((b, i) => panels[i % 2].push({ p: b < len ? [eave(b), eave(ribs[i]), up(ribs[i]), up(b)] : [eave(ribs[i]), up(ribs[i]), up(b), eave(b)], tone }))
+    // the valance: the same cloth, hung from the edge's foot, a swag per bay
+    const hang = (a: number, drop: number): V3 => {
+      const e = mix(lo[s], lo[n], a / len)
+      return [e[0], e[1] - drop, e[2]]
+    }
+    const valance: RoofFace[] = ribs.slice(1).flatMap((b, i) =>
+      Array.from({ length: ROOF.cuts }, (_, j): RoofFace => {
+        const [t0, t1] = [j / ROOF.cuts, (j + 1) / ROOF.cuts]
+        const at = (t: number) => ribs[i] + (b - ribs[i]) * t
+        const drop = (t: number) => ROOF.hem + ROOF.swag * Math.sin(Math.PI * t)
+        return { p: [hang(at(t1), drop(t1)), hang(at(t0), drop(t0)), hang(at(t0), 0), hang(at(t1), 0)], tone }
+      }),
+    )
+    const parts: RoofPart[] = [{ faces: panels[0] }, { faces: panels[1] }, { faces: valance, both: true }]
+    return { parts, mid: mix(mix(hi[s], hi[n], 0.5), mix(ridge[0], ridge[1], 0.5), 0.5), ribs: ribs.length - 1 }
   })
   const under: RoofFace = { p: [lo[0], lo[1], lo[2], lo[3]], tone: 'ink' }
   // posts: on the floor 60 mm inside the edge's corners (outside the table's: the edge stands 120 or more past it), the far pair first
@@ -115,7 +157,9 @@ export function buildRoof(plan: Rect, floorY: number) {
   const cross = (f: V3, r: number): V3[][] => [[[f[0] - r, f[1] + 1, f[2]], [f[0] + r, f[1] + 1, f[2]]], [[f[0], f[1] + 1, f[2] - r], [f[0], f[1] + 1, f[2] + r]]]
   const hips: V3[][] = [[hi[0], ridge[0]], [hi[1], ridge[1]], [hi[2], ridge[1]], [hi[3], ridge[0]]]
   const mid = mix(ridge[0], ridge[1], 0.5)
-  const solids = { eave: [0, 1, 2, 3].map((s) => [lo[s], lo[(s + 1) % 4], hi[(s + 1) % 4], hi[s]]), post: posts.map((p) => [...p]) }
+  // the edge with its valance: from the swags' foot to the edge's top
+  const foot = ring(plan, E - ROOF.hem - ROOF.swag)
+  const solids = { eave: [0, 1, 2, 3].map((s) => [foot[s], foot[(s + 1) % 4], hi[(s + 1) % 4], hi[s]]), post: posts.map((p) => [...p]) }
   /** how high the canopy's top stands over (x, z); null off its plan */
   const height = (x: number, z: number): number | null => {
     const d = Math.min(x - plan.x[0], plan.x[1] - x, z - plan.z[0], plan.z[1] - z)
@@ -124,14 +168,18 @@ export function buildRoof(plan: Rect, floorY: number) {
   return {
     plan,
     height,
-    /** the object's faces: four sides (a plane and its strip of the edge each: far, right, near, left), the underside; and the posts' two ends */
+    /** the object's faces: four sides (far, right, near, left: each its panels in two parts, its strip of the edge, its valance; `mid`: its middle), the underside; and the posts' two ends */
     sides,
     under,
     posts,
     /** every point the awning reaches (the edge's corners, the ridge, the posts' feet): what the fitted pose holds in the frame */
     bounds: [...lo, ...hi, ...ridge, ...feet],
-    /** where drips leave it: the edge's four lower corners */
-    drip: lo,
+    /** the canopy alone (valance foot, edge top, ridge): its outline on a frame is the hull of these */
+    canopy: [...foot, ...hi, ...ridge],
+    /** its planes alone (edge top, ridge): rain is never drawn before them */
+    top: [...hi, ...ridge],
+    /** where drips leave it: the valance's four corners */
+    drip: ring(plan, E - ROOF.hem),
     /** `Anchors.solids`: per side of the edge its four corners; per post its two ends */
     solids,
     /** An overhead lens: no object: the edge's plan on the floor with corner ticks and post marks, 1u jadeDeep. */

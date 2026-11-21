@@ -92,8 +92,9 @@ export function buildDeck(kit: Kit, dx = 0, dz = 0) {
   const platter = new THREE.Group()
   platter.position.set(PLATTER.x + dx, PLINTH_TOP, PLATTER.z + dz)
   scene.add(platter)
-  // CylinderGeometry groups: side, top cap, bottom cap
-  const disc = mesh(new THREE.CylinderGeometry(PLATTER.r, PLATTER.r, PLATTER.h, 128), [INK, JADE_LIT, INK], [0, PLATTER.h / 2, 0], {
+  // CylinderGeometry groups: side, top cap, bottom cap. Ink look, round 5 (the brief: "light the player more"): the
+  // platter's rim is lit with its mat, so a level lens (CRATE) sees the player lit, not the mat's sliver alone.
+  const disc = mesh(new THREE.CylinderGeometry(PLATTER.r, PLATTER.r, PLATTER.h, 128), [kit.look ? JADE_LIT : INK, JADE_LIT, INK], [0, PLATTER.h / 2, 0], {
     parent: platter,
     object,
   })
@@ -110,10 +111,10 @@ export function buildDeck(kit: Kit, dx = 0, dz = 0) {
   scene.add(arm)
   const armId = kit.newId() // one part: no outline between tube, stub and headshell
   box(12, 8, ARM_LEN, [0, 4, ARM_LEN / 2], { py: SHEET, rest: INK }, { parent: arm, object, id: armId })
-  box(20, 9, 40, [0, -0.5, ARM_LEN], { py: SHEET, rest: INK }, { parent: arm, object, id: armId })
+  const shell = box(20, 9, 40, [0, -0.5, ARM_LEN], { py: SHEET, rest: INK }, { parent: arm, object, id: armId })
   box(12, 8, 48, [0, 4, -24], INK, { parent: arm, object, id: armId }) // stub the counterweight rides on
   // direction 02 spike Â§3: the stylus head 12 x 8 x 10, warm, at the arm's tip
-  if (kit.look) box(12, 8, 10, [0, -0.5, ARM_LEN + 25], WARM, { parent: arm, object })
+  const head = kit.look ? box(12, 8, 10, [0, -0.5, ARM_LEN + 25], WARM, { parent: arm, object }) : null
   const weight = mesh(new THREE.CylinderGeometry(19, 19, 36, 24).rotateX(Math.PI / 2), INK, [0, 4, -48], { parent: arm, object })
 
   // records dia 302 x 3: ink disc, a jade ring, and inside it the project's cover as the label.
@@ -149,6 +150,8 @@ export function buildDeck(kit: Kit, dx = 0, dz = 0) {
     arm,
     /** the arm's counterweight (amendment 01 §A8 test 4 reports its box) */
     weight,
+    /** round 5: the headshell and (ink look) the stylus head: `Anchors.solids` reports their box as 'cartridge' */
+    cartridge: head ? [shell, head] : [shell],
     records,
     /** ink look: the stylus tip, in the arm's axes */
     stylus: STYLUS,

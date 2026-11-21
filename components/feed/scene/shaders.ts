@@ -8,7 +8,7 @@
 //   tND     SS  RGBA16F view normal xy, view depth (m), part id (negative: the sheet, never outlined)
 //   tCol    SS  RGBA8   flat colour, a = family + 8 * line weight
 //   tGround SS  RGBA8   a = floor shadow mask (baked with the shadow map, not per frame)
-import { HEX, glsl } from './inks'
+import { HEX, LANTERN_GLOW, glsl } from './inks'
 import type { Palette } from './inks'
 
 export const SS = 2
@@ -300,9 +300,6 @@ uniform vec3 uFall;     // the width of the fall around it, mm: to the left, to 
 uniform vec3 uLum;      // luminance of the flank and of the core (fractions of jade); z = 1: the leaves are drawn
 uniform vec4 uTile;     // the leaf tile on the wall: x0, y0, width, height (mm)
 uniform vec3 uSize;     // the wall: width, height, y0 (mm)
-uniform sampler2D tName; // §A4b, variant c: the name's shadow, baked at the mid layer's blur (screen.ts, name)
-uniform vec4 uName;      // where it stands on the wall: x0, y0, width, height (mm); width 0: none
-uniform float uNameK;    // how much of the local wall the shadow takes away (0.40: the name)
 ${WALL_TONE}`
 /**
  * The glass wall (amendment 01 §A1): a luminance-only fall from the core (behind the deck) through the mid ring to the
@@ -331,10 +328,6 @@ export const WALL_BODY = /* glsl */ `
     vec4 far = texture(tMap, tuv + vec2(uP.z / uTile.z, 0.0));
     float deep = mix(far.b, far.a, clamp(1.6 * (uBlur.x - room) / (uBlur.x - uBlur.y), 0.0, 1.0));
     leaf = min(leaf, 1.0 - 0.15 * clamp(0.5 + (deep - 0.5) * max(1.0, uBlur.y / room), 0.0, 1.0));
-    // §A4b, variant c, round 3d: the name, a shadow at 0.60 x the local wall, baked at mid's blur (8u in MAIN); its edge is held to 22u as mid's is
-    vec2 nuv = (w - uName.xy) / max(uName.zw, vec2(1.0));
-    if (uName.z > 0.0 && nuv.x > 0.0 && nuv.x < 1.0 && nuv.y > 0.0 && nuv.y < 1.0)
-      leaf = min(leaf, 1.0 - uNameK * clamp(0.5 + (textureLod(tName, nuv, 0.0).r - 0.5) * max(1.0, uBlur.z / room), 0.0, 1.0));
   }
   col = wallTone(k * leaf);
   // a core that is not lit (before the wall comes on, or dropped to mid in ASK) is no lit part
@@ -373,9 +366,14 @@ export const RECORD_BODY = /* glsl */ `
   if (k > 0.0 && k < 5.0) col = abs(floor(k) - uP.x) < 0.5 ? C_JADE : C_TOP;
   if (k > -0.04 && k < 5.04 && abs(fract(k + 0.5) - 0.5) * 16.0 < 0.5) col = C_INK;
 `
-/** The lantern's shade in the light theme: one 12 mm paper stripe down a meridian (uP.x on, uP.y where around). */
+/**
+ * The lantern's shade. Light theme: one 12 mm paper stripe down a meridian (uP.x on, uP.y where around). Round 5: the
+ * first and the last of its eight rings (vUv.y runs up its profile) are ink collars, flat and unlit, as a paper
+ * lantern's two ends are: less of it is lit.
+ */
 export const SHADE_BODY = /* glsl */ `
   if (uP.x > 0.5 && abs(vUv.x - uP.y) < 0.01) col = C_SHEET;
+  if (vUv.y < 0.125 || vUv.y > 0.875) { col = C_INK; fam = 2.0; wt = 0.0; }
 `
 /** A glyph cut from a canvas's alpha, in the material's own colour. */
 export const GLYPH_BODY = /* glsl */ `
@@ -413,24 +411,20 @@ uniform vec4 uFloor[2];    // the warm floor wash: [0] centre xz and radii, mm; 
 uniform vec4 uFloorCol[2]; // [0] rgb, kmax
 uniform vec2 uFlat;        // part ids (a range) that never outline themselves: the glass wall, seen edge-on from overhead
 uniform float uWall;       // 1: the glass wall is on (0 only before it comes on, §A3 Arrive)
-uniform vec4 uFog;         // amendment 02 §B4 fog: its share of the ceilings (0: none), its treatment (1 BANDS, 2 CONTOURS), how many shapes
-uniform vec4 uFogBox;      // the deck box, u: x from the frame's centre, y from its top (x0, y0, x1, y1)
-uniform vec4 uFogIsle[3];  // CONTOURS: an island's centre and half-axes, u (x from the frame's centre, y from its top)
-uniform vec4 uFogPhase[3]; // its coast's three phases (weather.ts, coast)
-uniform vec4 uFogBar[16];  // BANDS: a bar's box, u (x0, y0, x1, y1)
+uniform vec4 uPool;        // round 5, the lantern's light on what stands under it: its axis x, z (mm), the pool's radius (mm; 0: none), the shade's foot over the floor (mm)
+uniform float uFocal;      // the lens's focal length, device px: a pixel at view depth d stands at uCam + ray * (d / uFocal)
 
 const vec3 FIELD = ${glsl(pal.bed)};
-const vec3 PAPER = ${glsl(pal.sheet)};
-// amendment 02 §B4 fog ceilings: the jade fill's opacity on the wall and on everything else (half over the deck box
-// and in rain), then the sheet outline's and its two echo contours'
-const vec2 FOG_FILL = vec2(0.12, 0.08);
-const vec3 FOG_LINE = vec3(0.45, 0.26, 0.15);
 const vec3 W1 = ${glsl(pal.row)};
 const vec3 W2 = ${glsl(pal.top)};
 const vec3 W3 = ${glsl(pal.topShade)};
 const vec3 INK = ${glsl(pal.ink)};
 const vec3 JADE = ${glsl(pal.jade)};
 const vec3 WARM = ${glsl(pal.warm)};
+const vec3 GLOW = ${glsl(LANTERN_GLOW)}; // round 5: the lantern's light on the field and the washes (its body is WARM)
+const vec2 GLAZE = vec2(0.30, 0.12);     // how much of it the field and a wash take at the nearer step (a wash took 0.20 of the warm token: at 0.12 of this lighter colour the desk top holds H3)
+// round 5: the shade is 0.4 of the size it was (r50 x 78, was r80 x 120): its share of the glow mask is weighed up by as much, so its light reaches as far as it did
+const float SHADE_GAIN = 2.4;
 const float MARK = -4000.0; // a part id under this is a mark (marks.ts MARK_ID)
 ${NOISE}
 
@@ -465,22 +459,6 @@ vec3 tone(vec4 cc, float fam, float wt, float sh, float g) {
 }
 bool isWash(vec3 c) { return min(distance(c, W1), min(distance(c, W2), distance(c, W3))) < 0.01; }
 
-// amendment 02 §B4, 2 CONTOURS: how far inside the nearest island this point stands, u (negative outside), measured
-// along the ray from the island's centre. Its coast is one octave: weather.ts, coast, the same three harmonics.
-float isleField(vec2 m) {
-  float d = -1e5;
-  for (int i = 0; i < 3; i++) {
-    if (float(i) >= uFog.z) break;
-    vec2 r = m - uFogIsle[i].xy;
-    vec2 e = r / uFogIsle[i].zw;
-    float rho = max(length(e), 1e-4);
-    float a = atan(e.y, e.x);
-    float coast = 1.0 + 0.16 * sin(2.0 * a + uFogPhase[i].x) + 0.10 * sin(3.0 * a + uFogPhase[i].y) + 0.06 * sin(5.0 * a + uFogPhase[i].z);
-    d = max(d, (coast - rho) * length(r) / rho);
-  }
-  return d;
-}
-
 // one tap; q = this pixel in u from the frame's top centre
 vec3 tap(vec2 uv, vec2 q, float sh, float g, vec2 gk, vec2 fk) {
   vec4 nd = textureLod(tND, uv, 0.0);
@@ -491,7 +469,10 @@ vec3 tap(vec2 uv, vec2 q, float sh, float g, vec2 gk, vec2 fk) {
   if (nd.w < MARK) return cc.rgb;
   vec3 c = tone(cc, fam, wt, sh, g);
   bool top = fam > 2.5 && fam < 3.5;
-  bool wash = top || (fam > 0.5 && fam < 1.5 && wt < 2.5) || (fam > 1.5 && fam < 2.5 && isWash(cc.rgb));
+  // family 4 (inks.ts FAM_DRY): a wash that no lit part glazes: the awning's cloth, which stands over the lantern and
+  // before the lit wall (round 5: the glow mask is the frame's, and it printed pale smudges on the awning's planes)
+  bool dry = fam > 3.5 && fam < 4.5;
+  bool wash = top || dry || (fam > 0.5 && fam < 1.5 && wt < 2.5) || (fam > 1.5 && fam < 2.5 && isWash(cc.rgb));
 
   // the line: 1.0 to 3.2 px, half on each side of the edge, swelling and tapering over 200u or more (direction-02.md §1);
   // creases half that, dropped where the brush runs dry. The weight is the place's, not the part's: both sides of an
@@ -556,10 +537,10 @@ vec3 tap(vec2 uv, vec2 q, float sh, float g, vec2 gk, vec2 fk) {
   }
   if (pool) c = mix(c, top ? mix(darker(cc.rgb), INK, sh) : darker(c), 0.35);
   // the glaze: field and washes only, so ink, paper and the lit faces keep hard silhouettes
-  if (fam < 0.5 || wash) {
+  if (fam < 0.5 || (wash && !dry)) {
     if (fam < 0.5) c = mix(c, uFloorCol[0].rgb, uFloorCol[0].a * fk.x * uLamp);
-    // direction-02.md §1 glow: two flat steps (k and k/2) of the lit parts' colour, from the mask
-    c = mix(c, WARM, (fam < 0.5 ? 0.30 : 0.20) * uGlowK * gk.x * uLamp);
+    // direction-02.md §1 glow: two flat steps (k and k/2) of the lit parts' light, from the mask
+    c = mix(c, GLOW, (fam < 0.5 ? GLAZE.x : GLAZE.y) * uGlowK * gk.x * uLamp);
     c = mix(c, JADE, (fam < 0.5 ? 0.30 : 0.12) * uGlowK * gk.y);
   }
   return c;
@@ -596,9 +577,19 @@ void main() {
   // glaze steps: the glow mask read 12u aside by the noise, so no edge of a glow runs straight; 1 near a lit part, 0.5 further
   vec2 gd = (vec2(vnoise(q / 30.0 + 3.0), vnoise(q / 30.0 + 19.0)) - 0.5) * 24.0 * uU;
   vec2 gm = textureLod(tGlow, (gl_FragCoord.xy + gd) / uRes, 0.0).rg;
+  gm.x *= SHADE_GAIN;
   vec2 gk = step(vec2(0.07), gm) * 0.5 + step(vec2(0.28), gm) * 0.5;
   vec2 fk = vec2(0.0);
   vec3 dir = uRay0 + uRayX * gl_FragCoord.x + uRayY * gl_FragCoord.y;
+  // round 5 (owner: the lantern's glow "is light"): what stands under the lantern within the pool's radius takes the
+  // same glaze, in the same two flat steps (the washes only, as every glaze: tap). Found in the world, from the depth:
+  // a lit shade seen against the glass wall has no field or wash about it on the frame to glaze.
+  vec4 nd0 = textureLod(tND, c0, 0.0);
+  if (uPool.z > 0.0 && abs(nd0.w) > 0.5) {
+    vec3 at = uCam + dir * (nd0.z * 1000.0 / uFocal);
+    float e = length(at.xz - uPool.xy) / uPool.z + (vnoise(q / 36.0 + 11.0) - 0.5) * 0.08;
+    if (at.y < uPool.w) gk.x = max(gk.x, e < 0.6 ? 1.0 : e < 1.0 ? 0.5 : 0.0);
+  }
   if (dir.y < -1e-4) {
     vec2 f = uCam.xz - dir.xz * (uCam.y / dir.y);
     // the warm wash under the desk: two flat steps, the edge displaced by the line noise
@@ -614,33 +605,6 @@ void main() {
     }
   }
   vec3 col = acc / float(SS * SS);
-  // amendment 02 §B4 fog, after the outlines: jade at an opacity (the one place the look allows it), so the hue holds;
-  // clean shapes, no speckle. 2 CONTOURS: islands with a 1.5u sheet outline and two echo contours inset 24u, like a
-  // map's. 1 BANDS: stacked square-ended bars, no outline.
-  if (uFog.x > 0.0) {
-    vec2 mid = vec2(q.x, -q.y) + vec2(0.5, -0.5) / uU; // this pixel's centre: x from the frame's centre, y from its top
-    bool deck = mid.x > uFogBox.x && mid.x < uFogBox.z && mid.y > uFogBox.y && mid.y < uFogBox.w;
-    float fam; float wt; float rim;
-    decode(textureLod(tCol, (p + 0.5) / uRes, 0.0).a, fam, wt, rim);
-    float k = uFog.x * (deck ? 0.5 : 1.0);
-    float fill = fam > 5.5 ? FOG_FILL.x : FOG_FILL.y;
-    if (uFog.y > 1.5) {
-      float d = isleField(mid);
-      // a line's cover of this pixel: d is in u, a line w u wide about its contour
-      vec3 at = abs(vec3(d, d - 24.0, d - 48.0));
-      vec3 line = clamp((vec3(0.75, 0.5, 0.5) - at) * uU + 0.5, 0.0, 1.0);
-      col = mix(col, JADE, fill * k * clamp(d * uU + 0.5, 0.0, 1.0));
-      col = mix(col, PAPER, k * max(line.x * FOG_LINE.x, max(line.y * FOG_LINE.y, line.z * FOG_LINE.z)));
-    } else {
-      bool inside = false;
-      for (int i = 0; i < 16; i++) {
-        if (float(i) >= uFog.z) break;
-        vec4 b = uFogBar[i];
-        if (mid.x > b.x && mid.x < b.z && mid.y > b.y && mid.y < b.w) inside = true;
-      }
-      if (inside) col = mix(col, JADE, fill * k);
-    }
-  }
   // paper grain: static, screen-anchored, +-3% luminance
   col *= 1.0 + uGrain * 0.03 * (mix(hash(p), vnoise(p / 2.5), 0.5) * 2.0 - 1.0);
   // dark: the grain may not lift the warm token (240) past the §8.6 ceiling

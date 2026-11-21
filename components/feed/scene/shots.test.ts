@@ -30,5 +30,16 @@ assert.deepEqual([0, 1, 2, 3].map((i) => fade(i, 4)), [1, 1, 2 / 3, 1 / 3])
   const again = fitPose(fit, pts, 1920, 0)
   assert.ok(Math.hypot(...again.c.map((v, i) => v - fit.c[i])) < 1)
   assert.equal(fitPose(m, [{ p: m.t, m: 24 }], 1920, 0), m)
+  // round 5: points asked to keep 480u clear on the left (the name block) all stand there, and the view direction holds
+  const clear = fitPose(m, pts.map((q) => ({ ...q, left: 480 })), 1920, 0)
+  const fwd = dir(clear).map((v) => v / Math.hypot(...dir(clear)))
+  const right = [-fwd[2], 0, fwd[0]].map((v) => v / Math.hypot(fwd[0], fwd[2]))
+  const f = 540 / Math.tan((m.fov * Math.PI) / 360)
+  const xs = pts.map(({ p }) => {
+    const r = p.map((v, i) => v - clear.c[i])
+    return 960 + (f * r.reduce((s, v, i) => s + v * right[i], 0)) / r.reduce((s, v, i) => s + v * fwd[i], 0)
+  })
+  assert.ok(Math.min(...xs) >= 480 - 0.5 && Math.max(...xs) <= 1920 - 24 + 0.5, `x ${xs.map(Math.round)}`)
+  assert.deepEqual(dir(clear).map((v) => Math.round(v * 1e6)), dir(m).map((v) => Math.round(v * 1e6)))
 }
 console.log('shots.test.ts: ok')
