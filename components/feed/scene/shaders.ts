@@ -302,6 +302,7 @@ uniform vec4 uTile;     // the leaf tile on the wall: x0, y0, width, height (mm)
 uniform vec3 uSize;     // the wall: width, height, y0 (mm)
 uniform sampler2D tName; // §A4b, variant c: the name's shadow, baked at the mid layer's blur (screen.ts, name)
 uniform vec4 uName;      // where it stands on the wall: x0, y0, width, height (mm); width 0: none
+uniform float uNameK;    // how much of the local wall the shadow takes away (0.40: the name; 0.70: round 4a's 山城 on the dark flank)
 ${WALL_TONE}`
 /**
  * The glass wall (amendment 01 §A1): a luminance-only fall from the core (behind the deck) through the mid ring to the
@@ -333,7 +334,7 @@ export const WALL_BODY = /* glsl */ `
     // §A4b, variant c, round 3d: the name, a shadow at 0.60 x the local wall, baked at mid's blur (8u in MAIN); its edge is held to 22u as mid's is
     vec2 nuv = (w - uName.xy) / max(uName.zw, vec2(1.0));
     if (uName.z > 0.0 && nuv.x > 0.0 && nuv.x < 1.0 && nuv.y > 0.0 && nuv.y < 1.0)
-      leaf = min(leaf, 1.0 - 0.40 * clamp(0.5 + (textureLod(tName, nuv, 0.0).r - 0.5) * max(1.0, uBlur.z / room), 0.0, 1.0));
+      leaf = min(leaf, 1.0 - uNameK * clamp(0.5 + (textureLod(tName, nuv, 0.0).r - 0.5) * max(1.0, uBlur.z / room), 0.0, 1.0));
   }
   col = wallTone(k * leaf);
   // a core that is not lit (before the wall comes on, or dropped to mid in ASK) is no lit part

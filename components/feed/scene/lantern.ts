@@ -5,7 +5,7 @@
 // It emits nothing: its light is the print pass's glaze around the shade.
 import * as THREE from 'three'
 
-import { rgb } from './inks'
+import { LANTERN_LIT, rgb } from './inks'
 import type { Kit, V3 } from './kit'
 import { TOP_Y } from './path'
 import { SHADE_BODY } from './shaders'
@@ -40,8 +40,11 @@ export function buildLantern(kit: Kit) {
 
   // shade: nine profile points, widest at mid height; light theme: one 12 mm paper stripe down a meridian that faces the lens
   const profile = [[0.36, -0.5], [0.65, -0.41], [0.86, -0.27], [0.97, -0.13], [1, 0], [0.97, 0.13], [0.86, 0.27], [0.65, 0.41], [0.36, 0.5]]
-  const shade = mesh(new THREE.LatheGeometry(profile.map(([pr, py]) => new THREE.Vector2(pr * r, py * h)), 64), WARM, [0, y, reach], { object, parent, side: THREE.DoubleSide })
-  const shadeMat = kit.mat(WARM, shade.userData.id as number, THREE.DoubleSide, SHADE_BODY, new THREE.Vector4(kit.look?.theme === 'light' ? 1 : 0, 0.84))
+  // amendment 02 §B5: the body follows the `warm` token; under `?lantern=lit` it alone keeps the red-orange
+  const bodyHex = kit.look?.lantern === 'lit' ? LANTERN_LIT : kit.look!.pal.warm
+  const BODY = { ...WARM, col: rgb(bodyHex) }
+  const shade = mesh(new THREE.LatheGeometry(profile.map(([pr, py]) => new THREE.Vector2(pr * r, py * h)), 64), BODY, [0, y, reach], { object, parent, side: THREE.DoubleSide })
+  const shadeMat = kit.mat(BODY, shade.userData.id as number, THREE.DoubleSide, SHADE_BODY, new THREE.Vector4(kit.look?.theme === 'light' ? 1 : 0, 0.84))
   shade.material = shadeMat
 
   // tassel (the pull chain; in this look it toggles the theme)
@@ -82,7 +85,7 @@ export function buildLantern(kit: Kit) {
     },
     /** off: the shade and the tassel block print wash3 (the pass drops the glaze with the same switch) */
     setLit(on: boolean) {
-      for (const c of lit) c.set(...(rgb(on ? pal.warm : pal.topShade) as unknown as V3))
+      lit.forEach((c, i) => c.set(...(rgb(on ? (i ? pal.warm : bodyHex) : pal.topShade) as unknown as V3)))
     },
     /** hover / focus: the tassel's cord prints jade */
     setHot(on: boolean) {

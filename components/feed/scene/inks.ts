@@ -72,7 +72,7 @@ export const INK_DARK: Palette = {
   topShade: '#1B2A24',
   jade: '#58D9A0',
   jadeDeep: '#0F7F5A',
-  warm: '#F0622E',
+  warm: '#BE2A1F', // amendment 02 §B5 (round 4a): was #F0622E
   rain: '#C3F1DD',
 }
 /** §1, light. */
@@ -86,9 +86,12 @@ export const INK_LIGHT: Palette = {
   topShade: '#9DB6A5',
   jade: '#0E9F6E',
   jadeDeep: '#0A6B4B',
-  warm: '#D4502A',
+  warm: '#BE2A1F', // amendment 02 §B5 (round 4a): was #D4502A
   rain: '#085E41',
 }
+
+/** Amendment 02 §B5: the lantern's body under `?lantern=lit`: the red-orange `warm` was until round 4a. No other part prints it. */
+export const LANTERN_LIT = '#F0622E'
 
 export type InkTheme = 'dark' | 'light'
 export const FAM_LIT = 5 // ink look: a lit glass face, its token flat, never glazed

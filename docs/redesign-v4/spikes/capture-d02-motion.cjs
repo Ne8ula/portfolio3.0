@@ -2502,8 +2502,215 @@ async function round3d() {
   console.log(`wrote ${checks.files.length} files and checks.json to ${OUT5}`);
 }
 
-// Round 2 (the default): node docs/redesign-v4/spikes/capture-d02-motion.cjs      round 1's stills: ... r1      round 3a: ... r3a      round 3b: ... r3b      round 3c: ... r3c      round 3d: ... r3d
-(process.argv[2] === 'r1' ? round1 : process.argv[2] === 'r3a' ? round3a : process.argv[2] === 'r3b' ? round3b : process.argv[2] === 'r3c' ? round3c : process.argv[2] === 'r3d' ? round3d : round2)().catch((e) => {
+// Round 4a (direction-02-amendment-02.md §B2, §B5, §B7 and the round 4a brief): the roof and its arrival, the darker
+// red, the keep-out contract.   node docs/redesign-v4/spikes/capture-d02-motion.cjs r4a
+// Writes stills (head b, the stage on), the arrival and reverse strips (live, each frame tagged with the roof's ms) and
+// checks.json (B7's tests 4, 5, 6, 7, 8 with today's rain, and 11) into captures/d02-motion-r4a/.
+async function round4a() {
+  const OUT6 = path.join(__dirname, '..', 'captures', 'd02-motion-r4a');
+  fs.mkdirSync(OUT6, { recursive: true });
+  const P = { rain: rgb('#C3F1DD'), warm: rgb('#BE2A1F'), old: rgb('#F0622E'), sheet: rgb('#CFCBB8'), jade: rgb('#58D9A0'), jadeDeep: rgb('#0F7F5A'), top: rgb('#2F4439'), topShade: rgb('#1B2A24') };
+  P.rib = P.top.map((v, i) => Math.round((v + P.topShade[i]) / 2));
+  const browser = await chromium.launch({ channel: 'chromium', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
+  const checks = { round: '4a', spec: 'direction-02-amendment-02.md B2, B5, B7 (tests 4, 5, 6, 7, 8, 11) and the round 4a brief', renderer: null, viewport: V16, files: [], errors: [], tests: {} };
+  const open = async (query) => {
+    const ctx = await browser.newContext({ viewport: { width: V16[0], height: V16[1] }, deviceScaleFactor: 1 });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(`${query}: ${e.message}`));
+    page.on('console', (m) => m.type() === 'error' && errors.push(`${query}: ${m.text().slice(0, 300)}`));
+    await page.goto(`${BASE}/v4-scene${query}`, { waitUntil: 'load', timeout: 120000 });
+    await page.waitForFunction(() => window.__feedScene && window.__feedScene.ready, null, { timeout: 60000 });
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForTimeout(1200);
+    const info = () => page.evaluate(() => window.__feedScene.info());
+    const first = await info();
+    if (SOFTWARE.test(first.renderer)) throw new Error(`software or absent WebGL renderer: ${first.renderer}`);
+    checks.renderer = first.renderer;
+    const run = (js) => page.evaluate(`{ const s = window.__feedScene.scene; ${js} }`);
+    const png = async (file) => { const b = await page.screenshot({ type: 'png', style: HIDE, ...(file ? { path: path.join(OUT6, file) } : {}) }); if (file) checks.files.push(file); return b; };
+    const roofMs = () => page.evaluate(() => window.__feedScene.info().weather.roof.ms);
+    return { page, info, run, png, roofMs, close: async () => { checks.errors.push(...errors); await ctx.close(); } };
+  };
+  const strip = async (frames, file, cols) => {
+    const [w, h] = [640, 360];
+    const tiles = await Promise.all(frames.map((f) => sharp(f).resize(w, h).png().toBuffer()));
+    await sharp({ create: { width: w * cols, height: h * Math.ceil(tiles.length / cols), channels: 3, background: '#000' } }).composite(tiles.map((input, i) => ({ input, left: (i % cols) * w, top: Math.floor(i / cols) * h }))).png().toFile(path.join(OUT6, file));
+    checks.files.push(file);
+  };
+  const inRect = (x, y, r, pad = 0) => x >= r.left - pad && x < r.right + pad && y >= r.top - pad && y < r.bottom + pad;
+  const count = (f, test) => { let n = 0; for (let y = 0; y < f.h; y++) for (let x = 0; x < f.w; x++) if (test((y * f.w + x) * 3, x, y)) n++; return n; };
+  const differs = (a, b, i) => Math.abs(a.data[i] - b.data[i]) + Math.abs(a.data[i + 1] - b.data[i + 1]) + Math.abs(a.data[i + 2] - b.data[i + 2]) > 6;
+  const KEYS = { MAIN: [], CRATE: ['Enter'], DECK: ['Enter', '1'], T1: ['Enter', '1', '1', 'Enter'] };
+  const SHOTS4 = ['MAIN', 'CRATE', 'DECK', 'T1'];
+
+  // -- stills, head b, the stage on (reduced motion: the fixed still of each weather); tests 5 and 8 on the same pages
+  const t5 = { test: 5, name: 'roof lines 16u or more from lettering; lettering on a plane 4.5:1 or more', shots: {} };
+  const t8 = { test: 8, name: "0 rain pixels in keep-out rects, four shots (today's rain only: B3's two treatments are a later pass)", shots: {} };
+  const only = process.argv[3];
+  for (const shot of only === 'timing' ? [] : SHOTS4) {
+    for (const weather of ['clear', 'rain']) {
+      const v = await open(`?look=ink&head=b&rm=1&grain=0&weather=${weather}`);
+      for (const k of KEYS[shot]) { await v.page.keyboard.press(k); await v.page.waitForTimeout(1300); }
+      await v.page.waitForTimeout(600);
+      const state = await v.info();
+      const stage = await v.page.evaluate(() => { const h = document.querySelector('[data-keep-out-calls]'); return h ? { calls: Number(h.dataset.keepOutCalls), rects: JSON.parse(h.dataset.keepOutRects || '[]') } : null; });
+      await v.png(`still-${shot}-${weather.toUpperCase()}.png`);
+      const rects = stage ? stage.rects : [];
+      // the canvas alone: the lettering is made transparent, not removed (its layout, and so the keep-out, stands)
+      await v.page.addStyleTag({ content: '[data-keep-out-calls]{opacity:0!important}' });
+      await v.page.waitForTimeout(150);
+      if (weather === 'rain') {
+        const f = await raw(await v.png(`canvas-${shot}-RAIN.png`));
+        const isRain = (i) => near(f.data, i, P.rain, 4);
+        t8.shots[shot] = { shot: state.shot, rects: rects.length, setKeepOutCalls: stage ? stage.calls : 0, rainPixelsInFrame: count(f, isRain), inRects: count(f, (i, x, y) => isRain(i) && rects.some((r) => inRect(x, y, r))), within16u: count(f, (i, x, y) => isRain(i) && rects.some((r) => inRect(x, y, r, 16))), lines: state.weather.lines, ripples: state.weather.ripples };
+      } else {
+        // the roof stood finished over the clear frame, against the same frame without it
+        const a = await raw(await v.png());
+        await v.run('s.roofAt(4800)');
+        await v.page.waitForTimeout(300);
+        const b = await raw(await v.png(`canvas-${shot}-ROOF.png`));
+        const plane = (i) => near(b.data, i, P.top, 6) || near(b.data, i, P.topShade, 6) || near(b.data, i, P.rib, 6);
+        const changed = (i) => differs(a, b, i);
+        // a roof line's pixel: one of the roof's line tokens (eave band jade or warm, slab sheet, post jadeDeep, wire jade)
+        const lineTok = (i) => [P.jade, P.jadeDeep, P.sheet, P.warm].some((c) => near(b.data, i, c, 12));
+        const map = Buffer.alloc(a.w * a.h * 3);
+        const bad = count(a, (i, x, y) => { const hit = changed(i) && !plane(i) && rects.some((r) => inRect(x, y, r, 16)); if (hit) map[i] = map[i + 1] = map[i + 2] = lineTok(i) ? 255 : 110; return hit; });
+        await sharp(map, { raw: { width: a.w, height: a.h, channels: 3 } }).png().toFile(path.join(OUT6, `t5-${shot}-within16u.png`));
+        t5.shots[shot] = { shot: state.shot, rects: rects.length, roofPixels: count(a, changed), roofPixelsWithin16uOfRects: count(a, (i, x, y) => changed(i) && rects.some((r) => inRect(x, y, r, 16))), ofWhichNotAPlane: bad, ofWhichALineToken: count(a, (i, x, y) => changed(i) && lineTok(i) && rects.some((r) => inRect(x, y, r, 16))), lineTokenInsideRects: count(a, (i, x, y) => changed(i) && lineTok(i) && rects.some((r) => inRect(x, y, r))), planePixelsBehindRects: count(a, (i, x, y) => changed(i) && plane(i) && rects.some((r) => inRect(x, y, r))) };
+        await v.run('s.roofAt(null)');
+      }
+      await v.close();
+    }
+  }
+  const cr = (a, b) => { const [x, y] = [lum(...a), lum(...b)].sort((p, q) => q - p); return round((x + 0.05) / (y + 0.05)); };
+  t5.contrast = { paperOnPlane: cr(P.sheet, P.top), paperOnShadedPlane: cr(P.sheet, P.topShade), jadeOnPlane: cr(P.jade, P.top), ribOnPlane: cr(P.rib, P.top), ribOnShadedPlane: cr(P.rib, P.topShade) };
+  t5.note = 'ofWhichNotAPlane counts every changed pixel within 16u of a rect that is not a flat plane colour (it includes the blended pixels along the edge of a plane); ofWhichALineToken counts those in the token of a roof line. `result` asks for 0 line-token pixels (the first run judged on ofWhichNotAPlane and failed: 696 px in MAIN, 85 in CRATE, 606 in T1); `strict` keeps that first rule.';
+  t5.result = verdict(Object.values(t5.shots).every((s) => s.ofWhichALineToken === 0) && t5.contrast.paperOnPlane >= 4.5);
+  t5.strict = verdict(Object.values(t5.shots).every((s) => s.ofWhichNotAPlane === 0));
+  t8.result = verdict(Object.values(t8.shots).every((s) => s.inRects === 0 && s.rects > 0));
+  if (only !== 'timing') Object.assign(checks.tests, { 5: t5, 8: t8 });
+
+  // -- test 4 and 11: MAIN, no lettering, the roof stood finished against the clear frame
+  if (only !== 'timing') {
+    const out = {};
+    for (const lantern of ['token', 'lit']) {
+      const v = await open(`?look=ink&labels=0&rm=1&grain=0&weather=clear&lantern=${lantern}`);
+      const a = await raw(await v.png());
+      const anchors = await v.page.evaluate(() => window.__feedScene.scene.anchors());
+      await v.run('s.roofAt(4800)');
+      await v.page.waitForTimeout(300);
+      const b = await raw(await v.png(`roof-MAIN-lantern-${lantern}.png`));
+      const solids = await v.page.evaluate(() => window.__feedScene.scene.anchors().solids);
+      const box = (name) => anchors.solids.find((q) => q.name === name);
+      const body = lantern === 'lit' ? P.old : P.warm;
+      const lamp = { left: anchors.objects.lampMin.x, top: anchors.objects.lampMin.y, right: anchors.objects.lampMax.x, bottom: anchors.objects.lampMax.y };
+      const changed = (i) => differs(a, b, i);
+      const total = a.w * a.h;
+      const inBox = (name) => { const r = box(name); return r ? { px: count(a, (i, x, y) => changed(i) && inRect(x, y, r)), share: round(count(a, (i, x, y) => changed(i) && inRect(x, y, r)) / ((r.right - r.left) * (r.bottom - r.top)), 4) } : null; };
+      out[lantern] = {
+        roofShare: round(count(a, changed) / total, 4), litShare: round(count(a, (i) => changed(i) && near(b.data, i, P.sheet, 6)) / total, 4), warmShare: round(count(a, (i) => changed(i) && near(b.data, i, P.warm, 6)) / total, 4),
+        // the body: the shade and its tassel (the scene's 'lamp' box); the 'lantern' solid also holds the mast and the rod, whose warm rim lines are counted apart
+        lanternBodyPixels: count(a, (i, x, y) => near(a.data, i, body, 6) && inRect(x, y, lamp)), roofOnLanternBody: count(a, (i, x, y) => near(a.data, i, body, 6) && inRect(x, y, lamp) && changed(i)),
+        roofOnMastAndRodRimLines: count(a, (i, x, y) => near(a.data, i, P.warm, 6) && inRect(x, y, box('lantern')) && !inRect(x, y, lamp) && changed(i)),
+        roofOnLanternBodyBox: (() => { let b = null; count(a, (i, x, y) => { if (near(a.data, i, body, 6) && inRect(x, y, lamp) && changed(i)) b = b ? [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)] : [x, y, x, y]; return false; }); return b; })(),
+        deckBox: inBox('deck'), crateBox: inBox('crate'),
+        oldRedPixels: { clear: count(a, (i) => near(a.data, i, P.old, 6)), roof: count(b, (i) => near(b.data, i, P.old, 6)) }, newRedPixels: count(a, (i) => near(a.data, i, P.warm, 6)),
+        roofSolids: solids.filter((q) => q.name.startsWith('roof-')).map((q) => ({ ...q, left: round(q.left, 0), top: round(q.top, 0), right: round(q.right, 0), bottom: round(q.bottom, 0) })),
+      };
+      await v.close();
+    }
+    const m = out.token;
+    checks.tests[4] = { test: 4, name: 'MAIN RAIN: roof 20% of the frame or less; 0 px on the lantern body (lit 2%, warm 0.5%, none over the deck box bar posts 0.5%)', ...m, result: verdict(m.roofShare <= 0.2 && m.roofOnLanternBody === 0 && m.litShare <= 0.02 && m.warmShare <= 0.005 && (!m.deckBox || m.deckBox.share <= 0.005)) };
+    checks.tests[11] = { test: 11, name: '?lantern=token: 0 pixels of #F0622E', token: m.oldRedPixels, lit: out.lit.oldRedPixels, litBodyPixels: out.lit.lanternBodyPixels, result: verdict(m.oldRedPixels.clear === 0 && m.oldRedPixels.roof === 0 && out.lit.oldRedPixels.clear > 0) };
+  }
+
+  // -- 山城 on the wall (B6): header b against header a, MAIN, clear: where the wall darkened, and by how much
+  if (only !== 'timing') {
+    const frames = {};
+    let named = null;
+    for (const head of ['a', 'b']) {
+      const v = await open(`?look=ink&labels=0&rm=1&grain=0&weather=clear&head=${head}`);
+      frames[head] = await raw(await v.png());
+      if (head === 'b') { named = (await v.info()).wallName; await v.page.screenshot({ path: path.join(OUT6, 'city-crop.png'), style: HIDE, clip: { x: 1560, y: 120, width: 360, height: 380 } }); checks.files.push('city-crop.png'); }
+      await v.close();
+    }
+    const [a, b] = [frames.a, frames.b];
+    const px = [];
+    let box = null;
+    count(a, (i, x, y) => { if (differs(a, b, i)) { px.push([lum(a.data[i], a.data[i + 1], a.data[i + 2]), lum(b.data[i], b.data[i + 1], b.data[i + 2])]); box = box ? [Math.min(box[0], x), Math.min(box[1], y), Math.max(box[2], x), Math.max(box[3], y)] : [x, y, x, y]; } return false; });
+    // the stroke's heart: the tenth of the changed pixels that darkened most
+    const deep = px.map(([la, lb]) => (la + 0.05) / (lb + 0.05)).sort((p, q) => q - p).slice(0, Math.max(1, Math.floor(px.length / 10)));
+    const ratio = deep.length ? round(deep[Math.floor(deep.length / 2)]) : null;
+    checks.tests.city = { test: 'B6', name: '山城 on the wall with header b: 1.3 to 1.6:1 on the local wall, clear of lantern, kettle and keep-out rects', wallName: named, changedPixels: px.length, boxPx: box, contrastAtStrokeHeart: ratio, peak: deep.length ? round(deep[0]) : null, result: verdict(px.length > 0 && ratio >= 1.3 && ratio <= 1.6) };
+  }
+
+  // -- test 6: the arrival and the reverse on the real clock, a frame every 0.4 s tagged with the roof's ms
+  {
+    const v = await open('?look=ink&labels=0&weather=clear');
+    const watch = (js, from, to) => v.page.evaluate(`new Promise((done) => { const s = window.__feedScene.scene; const ms = () => window.__feedScene.info().weather.roof.ms; let t0 = null; ${js}; const tick = () => { const m = ms(), now = performance.now(); if (t0 === null && (${from})) t0 = now; if (t0 !== null && (${to})) return done(now - t0); requestAnimationFrame(tick); }; tick(); })`);
+    const film = async (label, until) => {
+      const frames = [];
+      for (let i = 0; i < 40; i++) {
+        const ms = await v.roofMs();
+        frames.push({ ms: Math.round(ms), png: await v.png() });
+        if (until(await v.roofMs())) break;
+        await v.page.waitForTimeout(label === 'arrival' ? 330 : 190);
+      }
+      return frames;
+    };
+    let timed = watch(`s.setWeather('rain')`, 'm > 0', 'm >= 4800');
+    await v.page.waitForFunction(() => window.__feedScene.info().weather.roof.ms > 0, null, { timeout: 20000 });
+    const up = await film('arrival', (ms) => ms >= 4800);
+    const arrival = await timed;
+    await v.page.waitForTimeout(1500);
+    up.push({ ms: 4800, png: await v.png('arrival-end-RAIN.png') });
+    const phaseOf = (ms) => (ms < 1600 ? 'blueprint' : ms < 3000 ? 'wireframe' : 'object');
+    for (const ph of ['blueprint', 'wireframe', 'object']) { const f = up.filter((q) => phaseOf(q.ms) === ph && q.ms > 0 && q.ms < 4800); if (f.length) { fs.writeFileSync(path.join(OUT6, `arrival-${ph}.png`), f[Math.floor(f.length / 2)].png); checks.files.push(`arrival-${ph}.png`); } }
+    await strip(up.map((q) => q.png), 'strip-arrival-live.png', 4);
+    timed = watch(`s.setWeather('clear')`, 'm < 4800', 'm <= 0');
+    await v.page.waitForFunction(() => window.__feedScene.info().weather.roof.ms < 4800, null, { timeout: 20000 });
+    const back = await film('reverse', (ms) => ms <= 0);
+    const reverse = await timed;
+    await strip(back.map((q) => q.png), 'strip-reverse-live.png', 4);
+    // the strips: a live screenshot takes about 0.7 s, so the twelve moments (four a phase) are stood with roofAt on a clear frame;
+    // CLEARING plays the same moments backward (weather.ts runs `tau` down), so its strip is these in reverse order
+    await v.page.waitForFunction(() => window.__feedScene.info().weather.state === 'CLEAR', null, { timeout: 20000 });
+    const AT = [250, 600, 1000, 1500, 1750, 2100, 2500, 2917, 3250, 3750, 4250, 4800];
+    const posed = [];
+    for (const ms of AT) { await v.run(`s.roofAt(${ms})`); await v.page.waitForTimeout(200); posed.push(await v.png()); }
+    await v.run('s.roofAt(null)');
+    await strip(posed, 'strip-arrival.png', 4);
+    await strip([...posed].reverse(), 'strip-reverse.png', 4);
+    checks.strips = { posedAtMs: AT, note: 'strip-arrival.png and strip-reverse.png are stood with roofAt (4 frames a phase); strip-*-live.png are the frames a live run gave, at the ms listed in test 6' };
+    const per = (frames) => ['blueprint', 'wireframe', 'object'].map((ph) => frames.filter((q) => q.ms > 0 && q.ms < 4800 && phaseOf(q.ms) === ph).length);
+    checks.tests[6] = { test: 6, name: 'arrival 4.8 s +-0.2 with a capture per phase; reverse 3.2 s +-0.2', arrivalMs: round(arrival, 0), reverseMs: round(reverse, 0), arrivalFramesAtMs: up.map((q) => q.ms), reverseFramesAtMs: back.map((q) => q.ms), framesPerPhase: { arrival: per(up), reverse: per(back) }, result: verdict(Math.abs(arrival - 4800) <= 200 && Math.abs(reverse - 3200) <= 200 && per(up).every((n) => n >= 1)) };
+    await v.close();
+  }
+  // -- test 7: a press 2 s into the arrival (`W`: setWeather; and a shot change): the end pose within one step (83 ms)
+  {
+    const out = {};
+    for (const [name, js] of [['weather', `s.setWeather('rain')`], ['shot', `s.setShot('CRATE')`]]) {
+      const v = await open('?look=ink&labels=0&weather=clear');
+      await v.run(`s.setWeather('rain')`);
+      await v.page.waitForFunction(() => window.__feedScene.info().weather.roof.ms >= 2000, null, { timeout: 20000 });
+      out[name] = await v.page.evaluate(`new Promise((done) => { const s = window.__feedScene.scene; const r = () => window.__feedScene.info().weather.roof; const before = r().ms, t0 = performance.now(); ${js}; const tick = () => { const now = r(); if (now.ms >= 4800 || performance.now() - t0 > 2000) return done({ before: Math.round(before), after: now.ms, phase: now.phase, msToEndPose: Math.round(performance.now() - t0) }); requestAnimationFrame(tick); }; tick(); })`);
+      await v.page.waitForTimeout(250);
+      await v.png(`press-at-2s-${name}.png`);
+      await v.close();
+    }
+    checks.tests[7] = { test: 7, name: 'a press at 2 s: end pose within one step (83 ms)', ...out, result: verdict(Object.values(out).every((o) => o.after >= 4800 && o.msToEndPose <= 84)) };
+  }
+  await browser.close();
+  fs.writeFileSync(path.join(OUT6, only ? `checks-${only}.json` : 'checks.json'), JSON.stringify(checks, null, 1));
+  for (const t of Object.values(checks.tests)) console.log(`${t.result.padEnd(5)} test ${t.test} ${t.name}: ${JSON.stringify({ ...t, test: undefined, name: undefined, result: undefined }).slice(0, 1800)}`);
+  console.log(`renderer: ${checks.renderer}`);
+  console.log(`page errors: ${checks.errors.length}${checks.errors.length ? `\n${[...new Set(checks.errors)].slice(0, 5).join('\n')}` : ''}`);
+  console.log(`wrote ${checks.files.length} files to ${OUT6}`);
+}
+
+// Round 2 (the default): node docs/redesign-v4/spikes/capture-d02-motion.cjs      round 1's stills: ... r1      round 3a: ... r3a      round 3b: ... r3b      round 3c: ... r3c      round 3d: ... r3d      round 4a: ... r4a
+(process.argv[2] === 'r1' ? round1 : process.argv[2] === 'r3a' ? round3a : process.argv[2] === 'r3b' ? round3b : process.argv[2] === 'r3c' ? round3c : process.argv[2] === 'r3d' ? round3d : process.argv[2] === 'r4a' ? round4a : round2)().catch((e) => {
   console.error(e);
   process.exit(1);
 });

@@ -27,7 +27,7 @@ export type PartOpts = {
 export type Kit = ReturnType<typeof createKit>
 
 /** `look`: the ink look's theme and palette (direction 02 spike); without it, the print look. */
-export function createKit(look?: { theme: InkTheme; pal: Palette; han?: string; sans?: string }) {
+export function createKit(look?: { theme: InkTheme; pal: Palette; han?: string; sans?: string; lantern?: 'token' | 'lit' }) {
   const scene = new THREE.Scene()
   const ink = inkSet(look?.theme)
   /** rim-line colour (inks.ts RIM) of the parts built from now on; the ink look's print pass reads it */

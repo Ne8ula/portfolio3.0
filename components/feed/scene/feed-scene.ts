@@ -46,6 +46,8 @@ export type FeedSceneWithInfo = FeedScene & {
   leaves?(on: boolean): void
   /** Ink look, the harness's `?fx=0` and the Reach measure: draw the marks of the devices (true) or not, at once. */
   fx?(on: boolean): void
+  /** Ink look, capture only: stand the roof at `ms` of its 4.8 s arrival, whatever the weather (null: as the weather has it). */
+  roofAt?(ms: number | null): void
 }
 
 /** Direction 02 §2, ink look only: where the deck and the crate stand on the tea table, mm from where the print look builds them. */
@@ -129,6 +131,7 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
           // the Latin face of the record labels, as the page sets it
           sans: getComputedStyle(canvas).getPropertyValue('--font-sans').trim() || 'sans-serif',
           grain: options.look.grain,
+          lantern: options.look.lantern,
         }
       : undefined
 
@@ -345,10 +348,12 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
   /** a change begins: the marks of the one before leave the frame, and `info().frameMs.change` starts again */
   const begin = (kind: string, back = false) => {
     marks?.clear()
-    weather?.cutAwning() // §A5: a change that starts while the awning moves cuts it to its end pose
+    weather?.cutRoof() // §A5, amendment 02 §B2: a change that starts while the roof moves cuts it to its end pose
     device = { kind, back }
     frames.change = { cost: [], gap: [] }
   }
+  /** amendment 02 §B7: the stage's lettering, CSS px of the canvas (`setKeepOut`); null until its first call */
+  let keepOut: AnchorBox[] | null = null
   /** a lens looks down steeply enough to stand over the lantern */
   const steep = (p: Shot) => (p.c[1] - p.t[1]) / Math.hypot(p.t[0] - p.c[0], p.t[1] - p.c[1], p.t[2] - p.c[2]) >= STEEP
   const over = (name: ShotName) => steep(shotPose(name))
@@ -389,7 +394,8 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
       ],
       // round 3d: the shot's text zone (the one `anchors().zones.text` gives the stage) and the foot strip
       // (y 1000..1080) within 420u of either edge of the frame
-      zones: [poseNow().zone, [frame.x0, 1000, frame.x0 + 420, BLOCK.h], [frame.x1 - 420, 1000, frame.x1, BLOCK.h]],
+      // round 4a (amendment 02 §B7): once the stage has said where its lettering stands, those rects instead
+      zones: keepOut ? keepOut.map((r): Box => [(r.left - left) / size.u, r.top / size.u, (r.right - left) / size.u, r.bottom / size.u]) : [poseNow().zone, [frame.x0, 1000, frame.x0 + 420, BLOCK.h], [frame.x1 - 420, 1000, frame.x1, BLOCK.h]],
       over: steep(poseNow()),
       plinth: boxU(corners({ min: [deck.box.min[0], TOP_Y, deck.box.min[2]], max: [deck.box.max[0], PLATTER.top - PLATTER.h, deck.box.max[2]] }), 0),
       disc: boxU([-1, 1].flatMap((i) => [-1, 1].map((j): V3 => [at.x + i * RECORD.r, top, at.z + j * RECORD.r])), 0),
@@ -786,7 +792,6 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
   /** Round 3d: the solid things in the frame as CSS-px boxes, cut to the canvas; one out of the frame is left out. */
   const solids = (): NonNullable<Anchors['solids']> => {
     const corners = (b: { min: V3; max: V3 }) => [b.min[0], b.max[0]].flatMap((x) => [b.min[1], b.max[1]].flatMap((y) => [b.min[2], b.max[2]].map((z): V3 => [x, y, z])))
-    const canopy = over(shot) ? null : weather?.canopy
     const things: [string, V3[]][] = [
       ['lantern', parts((name) => name === 'lamp')],
       ['crate', parts((name) => name === 'crate' || name.startsWith('sleeve-'))],
@@ -798,10 +803,17 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
       const box = points.length ? seenBox(points) : null
       if (box) out.push({ name, ...box })
     }
-    // the canopy is one flat face: clipped to the lens exactly
-    const face = canopy ? clipFace(canopy) : []
-    const clamp = (n: number, most: number) => Math.min(most, Math.max(0, n))
-    if (face.length >= 3) out.push({ name: 'canopy', left: clamp(Math.min(...face.map((q) => q.x)), size.w), top: clamp(Math.min(...face.map((q) => q.y)), size.h), right: clamp(Math.max(...face.map((q) => q.x)), size.w), bottom: clamp(Math.max(...face.map((q) => q.y)), size.h) })
+    // amendment 02 §B7: the roof's solid parts while it is up (an overhead lens draws none of them): a box per eave
+    // side, per lit slab and per post, each clipped to the lens
+    const roof = over(shot) ? null : weather?.roofSolids
+    const seen = (name: string, points: V3[], faces: number[][]) => {
+      const qs = faces.flatMap((f) => clipFace(f.map((k) => points[k])))
+      const box = { left: Math.max(0, Math.min(...qs.map((q) => q.x))), top: Math.max(0, Math.min(...qs.map((q) => q.y))), right: Math.min(size.w, Math.max(...qs.map((q) => q.x))), bottom: Math.min(size.h, Math.max(...qs.map((q) => q.y))) }
+      if (qs.length && box.right - box.left >= 1 && box.bottom - box.top >= 1) out.push({ name, ...box })
+    }
+    for (const e of roof?.eave ?? []) seen('roof-eave', e, [[0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6]])
+    for (const s of roof?.stack ?? []) seen('roof-stack', s, [[0, 1, 2, 3], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]])
+    for (const p of roof?.post ?? []) seen('roof-post', p, [[0, 1, 1, 0]])
     return out
   }
 
@@ -1343,7 +1355,7 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     busy: () => busy,
     /**
      * Amendment 01 §A5, ink look: `auto` runs the cycle (CLEAR, FOG, RAIN COMING, RAIN, CLEARING); a named state holds:
-     * the way there plays (the awning goes out before RAIN, folds in after it), or `instant` cuts to it. Under reduced
+     * the way there plays (the roof is built before RAIN and taken down after it), or `instant` cuts to it. Under reduced
      * motion there is no cycle and every call cuts to a still. The `weather` event follows every change of state or hold.
      */
     setWeather(state, opts) {
@@ -1351,10 +1363,16 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
       weather.set(state, !!opts?.instant)
       invalidate()
     },
-    /** Amendment 01 §A4b, ink look: only variant `c` draws 熊浩辰 on the wall, in the brush face the caller loaded (`look.brushFont`). */
+    /** Amendment 02 §B3, §B7, ink look: no rain mark and no roof line within 16u of these rects (CSS px of the canvas). */
+    setKeepOut(rects) {
+      keepOut = rects.filter((r) => [r.left, r.top, r.right, r.bottom].every(Number.isFinite) && r.right > r.left && r.bottom > r.top).map((r) => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom }))
+      weather?.stale()
+      invalidate()
+    },
+    /** Amendment 01 §A4b, ink look: variant `c` draws 熊浩辰 on the wall, in the brush face the caller loaded (`look.brushFont`); amendment 02 §B6: `b` draws 山城 on its right flank; `a` nothing. */
     setHead(variant) {
       if (!look || !screen) return
-      screen.name(variant === 'c' ? (look.brush ?? null) : null)
+      screen.name(variant === 'a' ? null : (look.brush ?? null), variant === 'b')
       invalidate()
     },
     /** Direction 02 §5, ink look: a sleeve not yet pressed shakes sideways, six half-swings in 240 ms. */
@@ -1437,6 +1455,10 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
       if (layout()) print()
     },
     /** Ink look, the harness's `?fx=0`: the devices play without their marks (lens and parts move as they do). At once. */
+    roofAt(ms) {
+      weather?.roofAt(ms)
+      invalidate()
+    },
     fx(on) {
       marks?.setShown(on)
       if (!on) screen?.bar(0, 0)

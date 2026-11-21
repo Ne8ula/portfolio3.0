@@ -4,24 +4,28 @@ import assert from 'node:assert/strict'
 import * as THREE from 'three'
 
 import { INK_DARK } from './inks'
-import { STEP_MS } from './marks'
-import { awningPose, createWeather } from './weather'
+import { ROOF_SEQ, roofPose } from './roof'
+import { createWeather } from './weather'
 import type { WeatherView } from './weather'
 
-// amendment 01 §A5 awning: at rest nothing; the middle rib first, each pair two steps later; four panes flash for one
-// step each, left to right, four steps apart (round 3d); the edge in three steps; out after 1 step + 0.5 + 0.67 + 0.3 s
-const END = STEP_MS + 800 + 16 * STEP_MS
-assert.deepEqual(awningPose(0), { rail: false, reach: [0, 0, 0, 0, 0], panes: 0, flash: -1, edge: 0 })
-const early = awningPose(STEP_MS * 2.5).reach
-assert.ok(early[2] > 0 && early[1] === 0 && early[3] === 0)
-const steps = Array.from({ length: Math.ceil(END / STEP_MS) + 1 }, (_, i) => awningPose(i * STEP_MS + 1))
-assert.deepEqual(steps.map((p) => p.flash).filter((f) => f >= 0), [0, 1, 2, 3])
-assert.deepEqual([...new Set(steps.map((p) => p.edge))], [0, 1 / 3, 2 / 3, 1])
-assert.deepEqual(awningPose(END), { rail: true, reach: [1, 1, 1, 1, 1], panes: 4, flash: -1, edge: 1 })
-// round 3d: a pane, once set, stays: the count never falls on the way out
-assert.deepEqual([...new Set(steps.map((p) => p.panes))], [0, 1, 2, 3, 4])
+// amendment 02 §B2 roof: at rest nothing; blueprint 1.6 s, wireframe 1.4 s, object 1.8 s, at 12 steps a second
+const END = ROOF_SEQ.end
+assert.equal(END, 4800)
+assert.equal(roofPose(0).phase, 'none')
+const steps = Array.from({ length: Math.round(END / ROOF_SEQ.step) + 1 }, (_, i) => roofPose((i + 1) * ROOF_SEQ.step + 1))
+assert.deepEqual([...new Set(steps.map((p) => p.phase))], ['blueprint', 'wireframe', 'object', 'done'])
+assert.deepEqual(['blueprint', 'wireframe', 'object'].map((ph) => steps.filter((p) => p.phase === ph).length), [19, 16, 22]) // 1.6, 1.4 and 1.8 s on a 83 ms grid: the phases turn at steps 20 (1.67 s) and 36 (3.0 s)
+// posts rise the far pair first; planes fill the lower roof first and never empty; slabs light one a step, after the bands
+const wire = roofPose(1700)
+assert.ok(wire.posts[0] > 0 && wire.posts[1] === 0)
+assert.ok(steps.every((p, i) => !i || (p.fillLower >= steps[i - 1].fillLower && p.fillUpper >= steps[i - 1].fillUpper && p.slabs - steps[i - 1].slabs <= 1 && p.slabs >= steps[i - 1].slabs)))
+assert.ok(steps.every((p) => (p.fillUpper === 0 || p.fillLower === 8) && (p.slabs === 0 || (p.bandLower && p.bandUpper))))
+// between two steps nothing moves
+assert.deepEqual(roofPose(2010), roofPose(2080))
+const done = roofPose(END)
+assert.deepEqual([done.phase, done.fillLower, done.fillUpper, done.bandLower, done.bandUpper, done.slabs], ['done', 8, 8, true, true, 4])
 
-// the cycle on a 60 Hz clock: CLEAR (the first, 20 s), FOG 25, RAIN COMING 3, RAIN 30, CLEARING 4
+// the cycle on a 60 Hz clock: CLEAR (the first, 20 s), FOG 25, RAIN COMING 6, RAIN 30, CLEARING 6
 const view = (): WeatherView => ({
   cam: [0, 1000, 2000],
   fwd: [0, 0, -1],
@@ -47,23 +51,27 @@ const run = (reduced = false) => {
 }
 {
   const { w, sent, go } = run()
-  go(83000)
-  assert.deepEqual(sent, [['FOG', false, 20], ['RAIN COMING', false, 45], ['RAIN', false, 48], ['CLEARING', false, 78], ['CLEARING', false, 80.8], ['CLEAR', false, 82]]) // round 3d: CLEARING is sent again when the canopy has folded away
+  go(88000)
+  assert.deepEqual(sent, [['FOG', false, 20], ['RAIN COMING', false, 45], ['RAIN', false, 51], ['CLEARING', false, 81], ['CLEARING', false, 86.2], ['CLEAR', false, 87]]) // CLEARING is sent again when the roof has gone (from 2 s, in 3.2 s)
   assert.equal(w.info.awning, 0)
-  assert.equal(w.canopy as unknown, null)
+  assert.equal(w.roofSolids as unknown, null)
   // one control: a named state holds where it is (the clock stands), `auto` lets it go on
   w.set('clear', false)
   go(60000)
   assert.equal(w.info.state, 'CLEAR')
   assert.equal(w.info.held, true)
-  // the way to a held state plays: the awning is out before RAIN, and RAIN stays
+  // the way to a held state plays: the roof is up before RAIN (4.8 s from 0.4 s in), and RAIN stays
   w.set('rain', false)
   go(1000)
   assert.equal(w.info.state, 'RAIN COMING')
-  go(3000)
+  assert.ok(w.info.awning > 0 && w.info.awning < 1)
+  // amendment 02 §B2: `W` (or a shot change) while the roof moves cuts it to the pose it was heading for
+  w.set('rain', false)
+  assert.equal(w.info.awning, 1)
+  go(6000)
   assert.equal(w.info.state, 'RAIN')
   assert.equal(w.info.awning, 1)
-  assert.equal(w.canopy?.length, 4) // the canopy is a solid while rain is coming or falling
+  assert.deepEqual([w.roofSolids?.eave.length, w.roofSolids?.stack.length, w.roofSolids?.post.length], [8, 4, 4]) // the roof's solids while rain is coming or falling
   assert.ok(w.info.landedWhenOut !== null && w.info.landedWhenOut <= 3)
   go(60000)
   assert.equal(w.info.state, 'RAIN')
@@ -72,9 +80,9 @@ const run = (reduced = false) => {
   const t = w.info.t
   go(5000, true)
   assert.equal(w.info.t, t)
-  // held clear from RAIN: it clears first, and the awning is back in by the end of CLEARING
+  // held clear from RAIN: it clears first, and the roof has gone by the end of CLEARING
   w.set('clear', false)
-  go(4100)
+  go(6100)
   assert.equal(w.info.state, 'CLEAR')
   assert.equal(w.info.awning, 0)
   w.set('fog', true)

@@ -1,7 +1,8 @@
 // Redesign v4, direction 02 amendment 01 §A1: the glass wall behind the tea table (it replaces the blade of §2).
 // One frosted plane running past every frame edge, lit in three zones (core behind the deck, a mid ring, the
 // flank), with three layers of bamboo shadow baked into one canvas mask (r near, g mid, b far; no leaf geometry).
-// Before it: a ribbed panel on the left, the awning rail at rest, the ink spine that carries the slab's back edge,
+// Before it: a ribbed panel on the left and the ink spine that carries the slab's back edge (round 4a: the awning
+// rail and its rib ends are gone with the canopy; at rest nothing of the roof shows),
 // and on the floor under the core one flat reflection band.
 import * as THREE from 'three'
 
@@ -23,12 +24,9 @@ export const WALL = { z: -450, x: [-9000, 9000], y: [270, 2600] } as const
 export const CORE = { x: [-60, 692], y0: 620, fall: [155, 400, 400] } as const
 /**
  * §A1: plane at z -400, full height. Its right edge stands at x -515, not -980: §A2 wants it to cross MAIN between
- * block x 300 and 420 (it crosses at 319..350 above the sleeves). The awning rail's left 305 mm is therefore behind
- * the panel.
+ * block x 300 and 420 (it crosses at 319..350 above the sleeves).
  */
 export const PANEL = { z: -400, x: [-9000, -515], pitch: 40 } as const
-/** §A1: 1420 x 30 x 30 on the wall, x -820..600, y 1100; five 20 mm rib ends show at rest. The awning it lets out is weather.ts's (§A5). */
-export const RAIL = { x: [-820, 600], y: [1085, 1115], deep: 30, rib: 20 } as const
 /**
  * §A4b, header variant c, round 3d: 熊浩辰 as a shadow on the wall in the brush face, one row of 225 mm cells (§A4b
  * had 620: at that size it stood behind the ribbed panel, the lantern and the deck). In MAIN at 1920 x 1080 the row
@@ -36,7 +34,15 @@ export const RAIL = { x: [-820, 600], y: [1085, 1115], deep: 30, rib: 20 } as co
  * tops and the deck (the canopy's front edge, when it is out, comes down to y 195 at the row's left end).
  * Mid-layer blur (8u in MAIN), 0.60 x the local wall.
  */
-const NAME = { text: '熊浩辰', x0: -440, y0: 628, em: 225, pad: 40, px: 1 } as const
+const NAME0 = { text: '熊浩辰', x0: -440, y0: 628, em: 225, pad: 40, px: 1, stack: false, k: 0.4 } as const
+/**
+ * Amendment 02 §B6 (round 4a), with header b: 山城 as a brush shadow on the wall's right flank, stacked, by the same
+ * mechanism. Two 180 mm cells, 360 mm tall, not §B6's 620: in MAIN the flank right of the kettle shows 395 mm of wall
+ * between the record index's rect and the floor line. It stands at x 1190..1370 (MAIN 1920 x 1080: about x 1675..1775,
+ * y 190..430): right of the kettle, left of the roof's near-right post. `k`: the shadow takes 0.70 of the flank's
+ * tone (the flank is dark: at the name's 0.40 it would stand at 1.24:1).
+ */
+const CITY = { text: '山城', x0: 1190, y0: 330, em: 180, pad: 40, px: 1, stack: true, k: 0.7 } as const
 /** §A1 (was the blade): 560 x 300 x 36, ink, unlit. */
 const SPINE = { x: [-290, 270], y: [270, 570], z: [-266, -230] } as const
 /**
@@ -189,7 +195,9 @@ export function buildScreen(kit: Kit) {
   // variant c's name: no texture until `name` is asked for (a 1 px stand-in keeps the sampler bound)
   const tName: { value: THREE.Texture } = { value: new THREE.DataTexture(new Uint8Array(4), 1, 1) }
   const uName = new THREE.Vector4(0, 0, 0, 0)
+  const uNameK = { value: 0.4 }
   let nameOf: string | null = null
+  let spec: typeof NAME0 | typeof CITY = NAME0
   const tokens = {
     uDeep: { value: linear(pal.jadeDeep) },
     uJade: { value: linear(pal.jade) },
@@ -207,6 +215,7 @@ export function buildScreen(kit: Kit) {
     uAuxU,
     tName,
     uName: { value: uName },
+    uNameK,
     ...tokens,
   })
 
@@ -219,14 +228,8 @@ export function buildScreen(kit: Kit) {
   })
   const panelInk = [(panel.material as THREE.ShaderMaterial).uniforms.uCol.value as THREE.Vector3, (panel.material as THREE.ShaderMaterial).uniforms.uRib.value as THREE.Vector3]
 
-  // the spine and the awning rail at rest (rail and rib ends are one part: no line between them)
+  // the spine (amendment 02 §B2: the awning rail and its rib ends are gone; at rest nothing of the roof shows)
   span([...SPINE.x], [...SPINE.y], [...SPINE.z], INK)
-  const rail = span([...RAIL.x], [...RAIL.y], [WALL.z, WALL.z + RAIL.deep], INK)
-  for (let i = 0; i < 5; i++) {
-    const x = RAIL.x[0] + RAIL.deep / 2 + (i * (RAIL.x[1] - RAIL.x[0] - RAIL.deep)) / 4
-    // 0.5 mm short of 20: the first rib end stands behind the ribbed panel, whose plane is 20 mm before the rail's face
-    span([x - RAIL.deep / 2, x + RAIL.deep / 2], [...RAIL.y], [WALL.z + RAIL.deep, WALL.z + RAIL.deep + RAIL.rib - 0.5], INK, { id: rail.userData.id as number })
-  }
 
   // the reflection: one flat band on the floor under the core, 300 mm deep from the base line; no outline, no shadow.
   // §A1 asks for jadeDeep at lum 0.25 or less and the token itself is 0.30: it is the wall's hue at 0.24.
@@ -246,12 +249,17 @@ export function buildScreen(kit: Kit) {
      * §A4b, variant c: the name on the wall in `font` (a CSS font-family the caller has loaded), or none (null). Baked
      * like the mid leaves: sharp glyphs under a gaussian of the mid layer's sigma, stretched back to the full range.
      */
-    name(font: string | null) {
-      if (font === nameOf) return
-      nameOf = font
+    name(font: string | null, city = false) {
+      const key = font && `${city}|${font}`
+      if (key === nameOf) return
+      nameOf = key
       uName.set(0, 0, 0, 0)
       if (!font) return
-      const [w, h] = [(NAME.em * NAME.text.length + 2 * NAME.pad) * NAME.px, (NAME.em + 2 * NAME.pad) * NAME.px]
+      // amendment 02 §B6: `city`: 山城, stacked, on the right flank (header b); else the name's row (header c)
+      const NAME = (spec = city ? CITY : NAME0)
+      uNameK.value = NAME.k
+      const [cols, rows] = NAME.stack ? [1, NAME.text.length] : [NAME.text.length, 1]
+      const [w, h] = [(NAME.em * cols + 2 * NAME.pad) * NAME.px, (NAME.em * rows + 2 * NAME.pad) * NAME.px]
       const sharp = document.createElement('canvas')
       sharp.width = w
       sharp.height = h
@@ -263,7 +271,7 @@ export function buildScreen(kit: Kit) {
       pen.textBaseline = 'middle'
       ;[...NAME.text].forEach((ch, i) => {
         pen.textAlign = 'center'
-        pen.fillText(ch, (NAME.pad + NAME.em * (i + 0.5)) * NAME.px, h / 2)
+        pen.fillText(ch, (NAME.pad + NAME.em * (NAME.stack ? 0.5 : i + 0.5)) * NAME.px, NAME.stack ? (NAME.pad + NAME.em * (i + 0.5)) * NAME.px : h / 2)
       })
       const soft = document.createElement('canvas')
       soft.width = w
@@ -287,7 +295,8 @@ export function buildScreen(kit: Kit) {
     },
     /** the name's cells on the wall, mm (for the capture script), and whether it is drawn */
     get named() {
-      return { on: uName.z > 0, x: [NAME.x0, NAME.x0 + NAME.em * NAME.text.length], y: [NAME.y0, NAME.y0 + NAME.em], em: NAME.em, text: NAME.text }
+      const n = spec.text.length
+      return { on: uName.z > 0, x: [spec.x0, spec.x0 + spec.em * (spec.stack ? 1 : n)], y: [spec.y0, spec.y0 + spec.em * (spec.stack ? n : 1)], em: spec.em, text: spec.text }
     },
     /** measurement only: the wall without its leaves (the capture script counts clusters on the difference) */
     leaves(on: boolean) {

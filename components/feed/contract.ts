@@ -24,7 +24,7 @@ export type SceneEvent =
 export type WeatherState = 'auto' | 'clear' | 'fog' | 'rain';
 /** Round 3c: the five states of §A5's cycle as the scene reports them in the `weather` event (the stage's `WEATHER_STATES`). */
 export type WeatherPhase = 'CLEAR' | 'FOG' | 'RAIN COMING' | 'RAIN' | 'CLEARING';
-/** Direction 02 amendment 01 §A4: the header variant; only `c` draws the name on the wall. */
+/** Direction 02 amendment 01 §A4: the header variant; `c` draws the name on the wall, `b` (round 4a) 山城 on its right flank. */
 export type HeadVariant = 'a' | 'b' | 'c';
 /** A box in CSS px relative to the canvas element's top-left corner. */
 export type AnchorBox = { left: number; top: number; right: number; bottom: number };
@@ -75,8 +75,11 @@ export type Anchors = {
   zones?: { z1: AnchorBox; z2: AnchorBox; core: AnchorBox | null; text: AnchorBox };
   /**
    * Round 3d, ink look: the boxes of the solid things in the frame, CSS px of the canvas: 'lantern' (with its mast
-   * and arm), 'crate' (with its sleeves), 'deck', 'tea', and 'canopy' while the awning is out. A thing out of the
-   * frame is left out. Fresh on every call (shot change, each awning step, resize).
+   * and arm), 'crate' (with its sleeves), 'deck', 'tea'. Round 4a (amendment 02 §B2, §B7): while the roof is up
+   * (from RAIN COMING until it has gone in CLEARING) also 'roof-eave' (one box per eave side, its edge band and
+   * upturned tips), 'roof-stack' (one per lit slab) and 'roof-post' (one per post); the roof's planes are not
+   * solids, and 'canopy' is gone. Several entries may share a name. A thing out of the frame is left out. Fresh on
+   * every call (shot change, each step of the roof, resize).
    */
   solids?: Array<{ name: string; left: number; top: number; right: number; bottom: number }>;
 };
@@ -101,8 +104,10 @@ export type PaintCover = (
  */
 export type FeedLook = {
   name: 'ink'; theme: 'dark' | 'light'; hanFont?: string; grain?: boolean;
-  /** Round 3c (amendment 01 §A4b, variant c): the brush face's CSS font-family, loaded by the caller; without it `setHead('c')` draws no name on the wall. */
+  /** Round 3c (amendment 01 §A4b, variant c): the brush face's CSS font-family, loaded by the caller; without it `setHead('c')` draws no name on the wall (and, round 4a, no 山城 with `b`). */
   brushFont?: string;
+  /** Round 4a (amendment 02 §B5): `token` (default) the lantern's body prints the `warm` token; `lit` its body alone keeps #F0622E. */
+  lantern?: 'token' | 'lit';
 };
 
 export type FeedSceneOptions = {
@@ -140,8 +145,15 @@ export type FeedScene = {
   burst?(at: { x: number; y: number }, count?: number): void;
   /** Direction 02 amendment 01 §A5: `auto` runs the cycle; a named state holds; `instant` cuts. Built in round 3c (scene/weather.ts); every call is answered with a `weather` event. */
   setWeather?(state: WeatherState, options?: { instant?: boolean }): void;
-  /** Direction 02 amendment 01 §A4: the header variant; only `c` draws the name on the wall (in `look.brushFont`). Built in round 3c. */
+  /** Direction 02 amendment 01 §A4: the header variant; `c` draws the name on the wall (in `look.brushFont`); round 4a (amendment 02 §B6): `b` draws 山城 on the wall's right flank; `a` neither. */
   setHead?(variant: HeadVariant): void;
+  /**
+   * Direction 02 amendment 02 §B3, §B7 (round 4a): where the stage's lettering stands, CSS px of the canvas. No rain
+   * line, ripple, drip or roof line (eave band, rib tip, lit slab, post) is drawn within 16u of any of these, in
+   * every shot; the roof's flat planes may lie behind them. Until the first call the scene keeps clear of
+   * `anchors().zones.text` instead. Each call replaces the rects of the one before.
+   */
+  setKeepOut?(rects: Array<{ left: number; top: number; right: number; bottom: number }>): void;
   /** Record on the platter, arm, platter speed (§A3 objects). The tape is not the scene's business. */
   setState(state: FeedState, options?: { instant?: boolean }): void;
   setHover(target: SceneTarget, index?: number): void;
