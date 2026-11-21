@@ -90,7 +90,7 @@ export function SceneHarness({ className }: { className?: string }) {
           canvas,
           {
             printed,
-            look: ink ? { name: 'ink', theme, hanFont: hanFont || undefined, brushFont: document.fonts.check(`400 64px ${brushFamily}`, NAME) ? brushFamily : undefined, grain: q.get('grain') !== '0', lantern: q.get('lantern') === 'lit' ? 'lit' : 'token' } : undefined,
+            look: ink ? { name: 'ink', theme, hanFont: hanFont || undefined, brushFont: document.fonts.check(`400 64px ${brushFamily}`, NAME) ? brushFamily : undefined, grain: q.get('grain') !== '0', lantern: q.get('lantern') === 'lit' ? 'lit' : 'token', rain: q.get('rain') === '2' ? 2 : 1, fog: q.get('fog') === '1' ? 1 : 2 } : undefined,
             reducedMotion: q.get('rm') === '1',
             onEvent: (e) => {
               events.push(e)

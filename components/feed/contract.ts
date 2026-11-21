@@ -75,13 +75,21 @@ export type Anchors = {
   zones?: { z1: AnchorBox; z2: AnchorBox; core: AnchorBox | null; text: AnchorBox };
   /**
    * Round 3d, ink look: the boxes of the solid things in the frame, CSS px of the canvas: 'lantern' (with its mast
-   * and arm), 'crate' (with its sleeves), 'deck', 'tea'. Round 4a (amendment 02 §B2, §B7): while the roof is up
-   * (from RAIN COMING until it has gone in CLEARING) also 'roof-eave' (one box per eave side, its edge band and
-   * upturned tips), 'roof-stack' (one per lit slab) and 'roof-post' (one per post); the roof's planes are not
-   * solids, and 'canopy' is gone. Several entries may share a name. A thing out of the frame is left out. Fresh on
-   * every call (shot change, each step of the roof, resize).
+   * and arm), 'crate' (with its sleeves), 'deck', 'tea'. Round 4c (owner direction 04, one layer of awning): while
+   * the awning is up (from RAIN COMING until it has gone in CLEARING) and the shot shows it as an object (MAIN,
+   * CRATE; not the overhead shots, not the track shots) also 'roof-eave' (one box per side of its edge) and
+   * 'roof-post' (one per post); its planes are not solids; 'roof-stack' is gone with the lit slabs. Several entries
+   * may share a name. A thing out of the frame is left out. Fresh on every call (shot change, each step of the
+   * awning, resize).
    */
   solids?: Array<{ name: string; left: number; top: number; right: number; bottom: number }>;
+  /**
+   * Direction 02 amendment 02 §B4, §B7 (round 4c), ink look: the fog's shapes as they stand at this fog step (12 a
+   * second): closed polygons, x,y pairs, CSS px of the canvas, cut to the canvas. Islands (fog 2, CONTOURS: about 48
+   * points each) or bars (fog 1, BANDS: four points each). Empty while there is no fog; in rain the fog is at half
+   * strength and the shapes are still given. Fresh on every call.
+   */
+  fog?: Array<{ points: number[] }>;
 };
 
 /**
@@ -108,6 +116,10 @@ export type FeedLook = {
   brushFont?: string;
   /** Round 4a (amendment 02 §B5): `token` (default) the lantern's body prints the `warm` token; `lit` its body alone keeps #F0622E. */
   lantern?: 'token' | 'lit';
+  /** Round 4c (amendment 02 §B3): the rain's treatment: 1 GLYPH (default), mono punctuation cells; 2 DIAN, flat wedges. */
+  rain?: 1 | 2;
+  /** Round 4c (amendment 02 §B4): the fog's treatment: 1 BANDS, stacked bars; 2 CONTOURS (default), islands with contours. */
+  fog?: 1 | 2;
 };
 
 export type FeedSceneOptions = {
@@ -148,10 +160,10 @@ export type FeedScene = {
   /** Direction 02 amendment 01 §A4: the header variant; `c` draws the name on the wall (in `look.brushFont`); `a` and `b` draw nothing there. */
   setHead?(variant: HeadVariant): void;
   /**
-   * Direction 02 amendment 02 §B3, §B7 (round 4a): where the stage's lettering stands, CSS px of the canvas. No rain
-   * line, ripple, drip or roof line (eave band, rib tip, lit slab, post) is drawn within 16u of any of these, in
-   * every shot; the roof's flat planes may lie behind them. Until the first call the scene keeps clear of
-   * `anchors().zones.text` instead. Each call replaces the rects of the one before.
+   * Direction 02 amendment 02 §B3, §B7: where the stage's lettering stands, CSS px of the canvas. No rain mark
+   * (cell, wedge, landing, drip) is drawn within 16u of any of these, in every shot. Round 4c: rain falls
+   * everywhere else, a text zone's empty ground included, and the awning is never cut for them. Until the first
+   * call the scene keeps clear of `anchors().zones.text` instead. Each call replaces the rects of the one before.
    */
   setKeepOut?(rects: Array<{ left: number; top: number; right: number; bottom: number }>): void;
   /** Record on the platter, arm, platter speed (§A3 objects). The tape is not the scene's business. */

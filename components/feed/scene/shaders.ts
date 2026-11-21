@@ -413,13 +413,18 @@ uniform vec4 uFloor[2];    // the warm floor wash: [0] centre xz and radii, mm; 
 uniform vec4 uFloorCol[2]; // [0] rgb, kmax
 uniform vec2 uFlat;        // part ids (a range) that never outline themselves: the glass wall, seen edge-on from overhead
 uniform float uWall;       // 1: the glass wall is on (0 only before it comes on, §A3 Arrive)
-uniform vec4 uFog;         // amendment 01 §A5 fog: its share of the ceilings (0: none), its drift (u), the outline's seed, how many of the five shapes
+uniform vec4 uFog;         // amendment 02 §B4 fog: its share of the ceilings (0: none), its treatment (1 BANDS, 2 CONTOURS), how many shapes
 uniform vec4 uFogBox;      // the deck box, u: x from the frame's centre, y from its top (x0, y0, x1, y1)
+uniform vec4 uFogIsle[3];  // CONTOURS: an island's centre and half-axes, u (x from the frame's centre, y from its top)
+uniform vec4 uFogPhase[3]; // its coast's three phases (weather.ts, coast)
+uniform vec4 uFogBar[16];  // BANDS: a bar's box, u (x0, y0, x1, y1)
 
 const vec3 FIELD = ${glsl(pal.bed)};
 const vec3 PAPER = ${glsl(pal.sheet)};
-// §A5, §A6 fog ceilings: opacity of the fill, of the fill and the outline over the deck box, of the 1u outline
-const vec3 FOG_MAX = vec3(0.16, 0.08, 0.45);
+// amendment 02 §B4 fog ceilings: the jade fill's opacity on the wall and on everything else (half over the deck box
+// and in rain), then the sheet outline's and its two echo contours'
+const vec2 FOG_FILL = vec2(0.12, 0.08);
+const vec3 FOG_LINE = vec3(0.45, 0.26, 0.15);
 const vec3 W1 = ${glsl(pal.row)};
 const vec3 W2 = ${glsl(pal.top)};
 const vec3 W3 = ${glsl(pal.topShade)};
@@ -460,15 +465,20 @@ vec3 tone(vec4 cc, float fam, float wt, float sh, float g) {
 }
 bool isWash(vec3 c) { return min(distance(c, W1), min(distance(c, W2), distance(c, W3))) < 0.01; }
 
-// §A5 fog, round 3d: positive inside the fog. Ragged masses, not capsules: a wide octave gathers three to five of them
-// in a frame, a warp and three finer octaves tear their coasts and leave islets off them and holes in them. The
-// threshold holds the cover near a fifth of the frame (§A5: 30% at most); uFog.w under 5 (the still) thins it.
-float fogField(vec2 s) {
-  // the offsets are not whole: a cell border of the warp never falls on a pixel row (it printed a dashed row there)
-  vec2 w = s + 80.0 * (vec2(vnoise(s / 230.0 + 31.37), vnoise(s / 230.0 + 57.61)) - 0.5);
-  float n = 0.50 * vnoise(w / vec2(520.0, 250.0) + 11.0) + 0.27 * vnoise(w / vec2(170.0, 95.0) + 3.0)
-    + 0.15 * vnoise(w / vec2(58.0, 36.0) + 7.0) + 0.08 * vnoise(w / vec2(19.0, 13.0) + 5.0);
-  return n - 0.625 - 0.012 * (5.0 - uFog.w);
+// amendment 02 §B4, 2 CONTOURS: how far inside the nearest island this point stands, u (negative outside), measured
+// along the ray from the island's centre. Its coast is one octave: weather.ts, coast, the same three harmonics.
+float isleField(vec2 m) {
+  float d = -1e5;
+  for (int i = 0; i < 3; i++) {
+    if (float(i) >= uFog.z) break;
+    vec2 r = m - uFogIsle[i].xy;
+    vec2 e = r / uFogIsle[i].zw;
+    float rho = max(length(e), 1e-4);
+    float a = atan(e.y, e.x);
+    float coast = 1.0 + 0.16 * sin(2.0 * a + uFogPhase[i].x) + 0.10 * sin(3.0 * a + uFogPhase[i].y) + 0.06 * sin(5.0 * a + uFogPhase[i].z);
+    d = max(d, (coast - rho) * length(r) / rho);
+  }
+  return d;
 }
 
 // one tap; q = this pixel in u from the frame's top centre
@@ -604,16 +614,32 @@ void main() {
     }
   }
   vec3 col = acc / float(SS * SS);
-  // amendment 01 §A5, §A6 fog, after the outlines: paper at an opacity (the one place the look allows it), mixed on the
-  // bytes as a browser composites. Drifting shapes with a 1u outline that is torn by a noise and re-forms with its seed.
+  // amendment 02 §B4 fog, after the outlines: jade at an opacity (the one place the look allows it), so the hue holds;
+  // clean shapes, no speckle. 2 CONTOURS: islands with a 1.5u sheet outline and two echo contours inset 24u, like a
+  // map's. 1 BANDS: stacked square-ended bars, no outline.
   if (uFog.x > 0.0) {
-    vec2 s = vec2(q.x - uFog.y, -q.y);
-    float f = fogField(s);
     vec2 mid = vec2(q.x, -q.y) + vec2(0.5, -0.5) / uU; // this pixel's centre: x from the frame's centre, y from its top
     bool deck = mid.x > uFogBox.x && mid.x < uFogBox.z && mid.y > uFogBox.y && mid.y < uFogBox.w;
-    float a = f > 0.0 ? (deck ? FOG_MAX.y : FOG_MAX.x) : 0.0;
-    if (abs(f) < 0.5 * uU * length(vec2(dFdx(f), dFdy(f))) && vnoise(s / 7.0 + uFog.z * 13.7) > 0.34) a = deck ? FOG_MAX.y : FOG_MAX.z;
-    col = mix(col, PAPER, a * uFog.x);
+    float fam; float wt; float rim;
+    decode(textureLod(tCol, (p + 0.5) / uRes, 0.0).a, fam, wt, rim);
+    float k = uFog.x * (deck ? 0.5 : 1.0);
+    float fill = fam > 5.5 ? FOG_FILL.x : FOG_FILL.y;
+    if (uFog.y > 1.5) {
+      float d = isleField(mid);
+      // a line's cover of this pixel: d is in u, a line w u wide about its contour
+      vec3 at = abs(vec3(d, d - 24.0, d - 48.0));
+      vec3 line = clamp((vec3(0.75, 0.5, 0.5) - at) * uU + 0.5, 0.0, 1.0);
+      col = mix(col, JADE, fill * k * clamp(d * uU + 0.5, 0.0, 1.0));
+      col = mix(col, PAPER, k * max(line.x * FOG_LINE.x, max(line.y * FOG_LINE.y, line.z * FOG_LINE.z)));
+    } else {
+      bool inside = false;
+      for (int i = 0; i < 16; i++) {
+        if (float(i) >= uFog.z) break;
+        vec4 b = uFogBar[i];
+        if (mid.x > b.x && mid.x < b.z && mid.y > b.y && mid.y < b.w) inside = true;
+      }
+      if (inside) col = mix(col, JADE, fill * k);
+    }
   }
   // paper grain: static, screen-anchored, +-3% luminance
   col *= 1.0 + uGrain * 0.03 * (mix(hash(p), vnoise(p / 2.5), 0.5) * 2.0 - 1.0);

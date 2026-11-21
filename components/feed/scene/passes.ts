@@ -109,9 +109,12 @@ export function createPasses(
         uFloorCol: { value: [new THREE.Vector4(...rgb(look.pal.warm), dark ? 0.14 : 0), new THREE.Vector4()] },
         uFlat: { value: new THREE.Vector2(-1, -1) },
         uWall: { value: 1 },
-        // amendment 01 §A5: the fog (weather.ts `fog`) and the deck box it is halved over; no fog until it is set
-        uFog: { value: new THREE.Vector4(0, 0, 0, 5) },
+        // amendment 02 §B4: the fog (weather.ts `fogFor`) and the deck box it is halved over; no fog until it is set
+        uFog: { value: new THREE.Vector4(0, 2, 0, 0) },
         uFogBox: { value: new THREE.Vector4(0, 0, 0, 0) },
+        uFogIsle: { value: Array.from({ length: 3 }, () => new THREE.Vector4()) },
+        uFogPhase: { value: Array.from({ length: 3 }, () => new THREE.Vector4()) },
+        uFogBar: { value: Array.from({ length: 16 }, () => new THREE.Vector4()) },
       })
     : fsMat(PRINT_FRAG, { ...shared, uPeriod: { value: 4 } })
   const glowMat = look ? fsMat(GLOW_FRAG, { tCol: shared.tCol, uRes: { value: new THREE.Vector2(GLOW.w, GLOW.h) }, uTap: { value: new THREE.Vector2() } }) : null
@@ -221,10 +224,21 @@ export function createPasses(
   const setWall = (on: boolean) => {
     if (printMat.uniforms.uWall) printMat.uniforms.uWall.value = on ? 1 : 0
   }
-  /** Ink look, amendment 01 §A5: the fog as it stands (share of its ceilings, drift in u, outline seed, shapes) and, when the lens moved, the deck box (u: x from the frame's centre, y from its top). */
-  const setFog = (fog: [number, number, number, number], box?: [number, number, number, number]) => {
-    printMat.uniforms.uFog?.value.set(...fog)
-    if (box) printMat.uniforms.uFogBox?.value.set(...box)
+  /**
+   * Ink look, amendment 02 §B4: the fog as it stands (weather.ts `fogFor`: its share of the ceilings, its treatment,
+   * its islands or bars in block points; `cx`: the frame's centre in block points) and, when the lens moved, the deck
+   * box (u: x from the frame's centre, y from its top).
+   */
+  const setFog = (fog: { k: number; kind: number; isles: number[][]; phases: number[][]; bars: number[][] }, cx: number, box?: [number, number, number, number]) => {
+    const u = printMat.uniforms
+    if (!u.uFog) return
+    u.uFog.value.set(fog.k, fog.kind, fog.kind === 2 ? fog.isles.length : Math.min(16, fog.bars.length), 0)
+    fog.isles.forEach((i, n) => {
+      u.uFogIsle.value[n]?.set(i[0] - cx, i[1], i[2], i[3])
+      u.uFogPhase.value[n]?.set(fog.phases[n][0], fog.phases[n][1], fog.phases[n][2], 0)
+    })
+    fog.bars.forEach((b, n) => u.uFogBar.value[n]?.set(b[0] - cx, b[1], b[2] - cx, b[3]))
+    if (box) u.uFogBox.value.set(...box)
   }
   /**
    * Amendment 01 §A7, ink look, on demand: the wall's zones in the frame last drawn. Shares are of the frame's

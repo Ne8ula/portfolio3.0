@@ -253,7 +253,8 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
    */
   const fitted = (name: ShotName): Shot => {
     const a = shotPose(name)
-    if (!weather || steep(a) || !size.u) return a
+    // round 4c: a track shot keeps its own pose in rain (it shows no awning: `awningIn`)
+    if (!weather || awningIn(name) !== 'object' || !size.u) return a
     const w = Math.min(1920, Math.round(size.w / size.u))
     const key = `${name}|${w}`
     if (!fits.has(key)) {
@@ -357,6 +358,10 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
           // the desk's footprint: the tea table's parts, the crate and the deck (x0, x1, z0, z1)
           foot: [...Object.values(desk.boxes ?? {}), crate.box, deck.box, tea.tray].map((b) => [b.min[0], b.max[0], b.min[2], b.max[2]]),
           emit: (state, held) => options.onEvent({ type: 'weather', state, held }),
+          kit,
+          rain: options.look?.rain,
+          fog: options.look?.fog,
+          fonts: { mono: getComputedStyle(canvas).getPropertyValue('--font-mono').trim() || 'ui-monospace, monospace', han: look.han },
         })
       : null
   /** a mesh's own box corners, in the world */
@@ -389,6 +394,12 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
   const steep = (p: Shot) => (p.c[1] - p.t[1]) / Math.hypot(p.t[0] - p.c[0], p.t[1] - p.c[1], p.t[2] - p.c[2]) >= STEEP
   const over = (name: ShotName) => steep(shotPose(name))
   /**
+   * Round 4c: how a shot shows the awning. An overhead lens: its plan on the floor. A track shot (壹 to 伍): not at all:
+   * the lens stands under its edge there (z 375 of 430), so its underside would hang across the frame's top, behind
+   * the text column. Otherwise the object.
+   */
+  const awningIn = (name: ShotName): 'object' | 'plan' | 'none' => (over(name) ? 'plan' : /^T\d$/.test(name) ? 'none' : 'object')
+  /**
    * What the weather needs of the frame (§A5): the lens, and in block points the boxes no rain mark may enter (slab,
    * shelf and foot, deck, crate with its sleeves as they stand, tea tray; 4u let out), the plinth's and the disc's.
    */
@@ -407,27 +418,27 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     return {
       cam: camera.position.toArray(),
       fwd: [-e[8], -e[9], -e[10]],
+      right: [e[0], e[1], e[2]],
+      up: [e[4], e[5], e[6]],
       f: pose?.f ?? 1,
       near: camera.near,
       frame,
       proj: projU,
-      floor: (x, y) => {
+      ray: (x, y) => {
         raycaster.setFromCamera(ndc.set(((x - BLOCK.w / 2) * size.u * 2) / size.w, 1 - (2 * y * size.u) / size.h), camera)
-        const { origin, direction } = raycaster.ray
-        const t = (FLOOR_Y - origin.y) / direction.y
-        return direction.y < -1e-4 && t > 0 ? [origin.x + direction.x * t, FLOOR_Y, origin.z + direction.z * t] : null
+        return raycaster.ray.direction.toArray()
       },
       keep: [
         ...Object.values(desk.boxes ?? {}).map((b) => boxU(corners(b as { min: V3; max: V3 }), 4)),
         boxU(parts((name) => name === 'deck'), 4),
         boxU(parts((name) => name === 'crate' || name.startsWith('sleeve-')), 4),
-        ...(tea ? [boxU(corners(tea.tray), 4)] : []),
+        ...(tea ? [tea.tray, tea.pot, tea.cup].map((b) => boxU(corners(b), 4)) : []),
+        // round 4c: the lantern stands on the table, too
+        boxU(parts((name) => name === 'lamp'), 4),
       ],
-      // round 3d: the shot's text zone (the one `anchors().zones.text` gives the stage) and the foot strip
-      // (y 1000..1080) within 420u of either edge of the frame
-      // round 4a (amendment 02 §B7): once the stage has said where its lettering stands, those rects instead
-      zones: keepOut ? keepOut.map((r): Box => [(r.left - left) / size.u, r.top / size.u, (r.right - left) / size.u, r.bottom / size.u]) : [poseNow().zone, [frame.x0, 1000, frame.x0 + 420, BLOCK.h], [frame.x1 - 420, 1000, frame.x1, BLOCK.h]],
-      over: steep(poseNow()),
+      // round 4a (amendment 02 §B7): where the stage has said its lettering stands; until it has, the shot's text zone
+      zones: keepOut ? keepOut.map((r): Box => [(r.left - left) / size.u, r.top / size.u, (r.right - left) / size.u, r.bottom / size.u]) : [poseNow().zone],
+      awn: awningIn(shot),
       plinth: boxU(corners({ min: [deck.box.min[0], TOP_Y, deck.box.min[2]], max: [deck.box.max[0], PLATTER.top - PLATTER.h, deck.box.max[2]] }), 0),
       disc: boxU([-1, 1].flatMap((i) => [-1, 1].map((j): V3 => [at.x + i * RECORD.r, top, at.z + j * RECORD.r])), 0),
     }
@@ -592,7 +603,7 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
       // §A5: the fog is halved over the deck box (u: x from the frame's centre, y from its top); the ribbons face the lens anew
       const d = boxOf(parts((name) => name === 'deck'))
       const centre = w / 2
-      passes.setFog(weather.fog, d.cut ? [0, 0, 0, 0] : [(d.left - centre) / u, d.top / u, (d.right - centre) / u, d.bottom / u])
+      passes.setFog(weather.fogFor(frameU()), BLOCK.w / 2, d.cut ? [0, 0, 0, 0] : [(d.left - centre) / u, d.top / u, (d.right - centre) / u, d.bottom / u])
       weather.stale()
     }
     dirty = bake = true
@@ -607,8 +618,9 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
   }
   const print = () => {
     if (weather) {
-      weather.draw(weatherView)
-      passes.setFog(weather.fog)
+      // round 4c: a part of the awning came or went: the shadow mask and the glow are baked with it
+      if (weather.draw(weatherView)) bake = true
+      passes.setFog(weather.fogFor(frameU()), BLOCK.w / 2)
     }
     renderer.info.reset() // `info().calls` is the whole frame's draw calls, not the last pass's
     passes.render(canvas.width, canvas.height, size.dpr, bake)
@@ -843,14 +855,13 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     }
     // amendment 02 §B7: the roof's solid parts while it is up (an overhead lens draws none of them): a box per eave
     // side, per lit slab and per post, each clipped to the lens
-    const roof = over(shot) ? null : weather?.roofSolids
+    const roof = awningIn(shot) === 'object' ? weather?.roofSolids : null
     const seen = (name: string, points: V3[], faces: number[][]) => {
       const qs = faces.flatMap((f) => clipFace(f.map((k) => points[k])))
       const box = { left: Math.max(0, Math.min(...qs.map((q) => q.x))), top: Math.max(0, Math.min(...qs.map((q) => q.y))), right: Math.min(size.w, Math.max(...qs.map((q) => q.x))), bottom: Math.min(size.h, Math.max(...qs.map((q) => q.y))) }
       if (qs.length && box.right - box.left >= 1 && box.bottom - box.top >= 1) out.push({ name, ...box })
     }
-    for (const e of roof?.eave ?? []) seen('roof-eave', e, [[0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6]])
-    for (const s of roof?.stack ?? []) seen('roof-stack', s, [[0, 1, 2, 3], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]])
+    for (const e of roof?.eave ?? []) seen('roof-eave', e, [[0, 1, 2, 3]])
     for (const p of roof?.post ?? []) seen('roof-post', p, [[0, 1, 1, 0]])
     return out
   }
@@ -897,7 +908,14 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     // the head panel on the straight fall: both cut edges at the bridge lip (tape row 0) and the landing perforation (row H)
     const { lip, floor } = strip.marks
     const head = { tl: toCss(...edge(lip, -1)), tr: toCss(...edge(lip, 1)), bl: toCss(...edge(floor, -1)), br: toCss(...edge(floor, 1)) }
-    return { foldY: fold.y, sheetLeft: fold.left, sheetRight: fold.right, objects, plate, rows: { ...strip.rows }, head, ...(screen ? wallAnchors(screen) : {}) }
+    return { foldY: fold.y, sheetLeft: fold.left, sheetRight: fold.right, objects, plate, rows: { ...strip.rows }, head, ...(screen ? wallAnchors(screen) : {}), ...(weather ? { fog: fogAnchors() } : {}) }
+  }
+  /** Amendment 02 §B7: the fog's shapes as they stand at this fog step, closed polygons in CSS px cut to the canvas; none while there is no fog. */
+  const fogAnchors = (): NonNullable<Anchors['fog']> => {
+    const fog = weather?.fogFor(frameU())
+    if (!fog || fog.k <= 0) return []
+    const left = size.w / 2 - (BLOCK.w / 2) * size.u
+    return fog.polys.map((p) => ({ points: p.map((v, i) => Math.round((i % 2 ? v * size.u : left + v * size.u) * 10) / 10) }))
   }
 
   /**
@@ -1025,6 +1043,10 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
       calls: renderer.info.render.calls,
       /** amendment 01 §A5, §A7: the weather as it stands (state, awning 0..1, held, lines, ripples; `calls`: its draw calls in this frame) */
       weather: weather?.info ?? null,
+      /** round 4c (amendment 02 §B4): the fog's shapes on this frame: how many, their share of the frame, the smallest one's lesser extent (u) */
+      fog: weather ? (({ k, kind, polys, share, least }) => ({ k, kind, shapes: polys.length, share, least }))(weather.fogFor(frameU())) : null,
+      /** round 4c: how this shot shows the awning */
+      awning: weather ? awningIn(shot) : null,
       /** round 4b: the roof's whole reach on the canvas, CSS px (not clipped; `cut`: a point stands behind the lens), and the fitted pose of this shot */
       roofFit: weather ? { box: boxOf(weather.bounds), pose: fitted(shot) } : null,
       /** §A4b, variant c: the name on the wall (its cells, mm; whether it is drawn) */

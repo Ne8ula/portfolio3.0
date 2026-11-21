@@ -2904,8 +2904,189 @@ async function round4b() {
   console.log(JSON.stringify({ renderer: checks.renderer, errors: checks.errors, results: Object.fromEntries(Object.entries(t).map(([k, v]) => [k, v.result ?? 'reported'])), fit: Object.fromEntries(Object.entries(t.fit.shots).map(([k, s]) => [k, s.result ? [s.result, s.roofWholeMarginU, s.leastPartMarginU, s.redBandPct, s.litSlabsPct, s.playerLitPct, s.roofPct, s.thingsWhollyInFrame] : s.note])), travelStrict: t.travel.strict, moved: Object.fromEntries(Object.entries(t.moved.shots).map(([k, s]) => [k, s.rects.clear.map((r, i) => [r.join(), (s.rects.fitted[i] || []).join()]).filter(([a, b]) => a !== b)])) }));
 }
 
-// Round 2 (the default): node docs/redesign-v4/spikes/capture-d02-motion.cjs      round 1's stills: ... r1      round 3a: ... r3a      round 3b: ... r3b      round 3c: ... r3c      round 3d: ... r3d      round 4a: ... r4a      round 4b: ... r4b
-(process.argv[2] === 'r1' ? round1 : process.argv[2] === 'r3a' ? round3a : process.argv[2] === 'r3b' ? round3b : process.argv[2] === 'r3c' ? round3c : process.argv[2] === 'r3d' ? round3d : process.argv[2] === 'r4a' ? round4a : process.argv[2] === 'r4b' ? round4b : round2)().catch((e) => {
+// Round 4c (owner direction 04, follow-up after round 4b; amendment 02 §B3, §B4): one layer of awning, the lens fitted
+// to it in MAIN and CRATE only, rain across the whole frame in two treatments, the fog redrawn in two treatments.
+//   node docs/redesign-v4/spikes/capture-d02-motion.cjs r4c
+// Stills at 1920 x 1080 with header b on the stage, an arrival strip, and checks.json into captures/d02-motion-r4c/.
+// A measured fail stays a fail.
+async function round4c() {
+  const OUT8 = path.join(__dirname, '..', 'captures', 'd02-motion-r4c');
+  fs.mkdirSync(OUT8, { recursive: true });
+  const P = { rain: rgb('#C3F1DD'), warm: rgb('#BE2A1F'), sheet: rgb('#CFCBB8'), jade: rgb('#58D9A0') };
+  const browser = await chromium.launch({ channel: 'chromium', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
+  const checks = { round: '4c', spec: 'owner-direction-04.md follow-up after round 4b; direction-02-amendment-02.md B3, B4, B7; the round 4c brief', renderer: null, viewport: V16, files: [], errors: [], tests: {} };
+  const [W, H] = V16;
+  const open = async (query) => {
+    const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(`${query}: ${e.message}`));
+    await page.goto(`${BASE}/v4-scene${query}`, { waitUntil: 'load', timeout: 120000 });
+    await page.waitForFunction(() => window.__feedScene && window.__feedScene.ready, null, { timeout: 60000 });
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForTimeout(1200);
+    const info = () => page.evaluate(() => window.__feedScene.info());
+    const first = await info();
+    if (SOFTWARE.test(first.renderer)) throw new Error(`software or absent WebGL renderer: ${first.renderer}`);
+    checks.renderer = first.renderer;
+    const run = (js) => page.evaluate(`{ const s = window.__feedScene.scene; ${js} }`);
+    const png = async (file) => { const b = await page.screenshot({ type: 'png', style: HIDE, ...(file ? { path: path.join(OUT8, file) } : {}) }); if (file) checks.files.push(file); return b; };
+    const anchors = () => page.evaluate(() => window.__feedScene.scene.anchors());
+    return { page, info, run, png, anchors, close: async () => { checks.errors.push(...errors); await ctx.close(); } };
+  };
+  const inRect = (x, y, r, pad = 0) => x >= r.left - pad && x < r.right + pad && y >= r.top - pad && y < r.bottom + pad;
+  const count = (f, test) => { let n = 0; for (let y = 0; y < f.h; y++) for (let x = 0; x < f.w; x++) if (test((y * f.w + x) * 3, x, y)) n++; return n; };
+  const pct = (n) => round((100 * n) / (W * H), 3);
+  const box = (b) => [b.left, b.top, b.right, b.bottom].map((v) => Math.round(v));
+  const margin = (b) => round(Math.min(b.left, b.top, W - b.right, H - b.bottom), 1);
+  const KEYS = { MAIN: [], CRATE: ['Enter'], DECK: ['Enter', '1'], ASK: ['Enter', '1', '?'], T1: ['Enter', '1', '1', 'Enter'], T3: ['Enter', '1', '3', 'Enter'] };
+  // one still: the stage drives the shot; the frame with the stage (saved), then the scene alone (the stage's layer hidden) for the pixel counts
+  const stage = async (shot, weather, extra = '', file = null) => {
+    const v = await open(`?look=ink&head=b&rm=1&grain=0&weather=${weather}${extra}`);
+    for (const k of KEYS[shot]) { await v.page.keyboard.press(k); await v.page.waitForTimeout(1300); }
+    let via = 'stage keys';
+    if ((await v.info()).shot !== shot) { await v.run(`s.setShot('${shot}', { instant: true })`); via = 'scene API (the stage did not reach the shot: its rects are those of the shot before)'; }
+    await v.page.waitForTimeout(700);
+    const [state, a] = [await v.info(), await v.anchors()];
+    const rects = await v.page.evaluate(() => { const h = document.querySelector('[data-keep-out-calls]'); return h ? JSON.parse(h.dataset.keepOutRects || '[]') : []; });
+    if (file) await v.png(file);
+    await v.page.addStyleTag({ content: '[data-keep-out-calls]{opacity:0!important}' });
+    await v.page.waitForTimeout(150);
+    const f = await raw(await v.png());
+    await v.close();
+    return { state, a, rects, f, via };
+  };
+  const isRain = (f) => (i) => near(f.data, i, P.rain, 4);
+  const quarters = (f) => { const q = [0, 0, 0, 0]; const t = isRain(f); count(f, (i, x, y) => { if (t(i)) q[(y < H / 2 ? 0 : 2) + (x < W / 2 ? 0 : 1)]++; return false; }); return { topLeft: q[0], topRight: q[1], bottomLeft: q[2], bottomRight: q[3] }; };
+
+  // -- the stills, and what is counted on them
+  const clear = { MAIN: await stage('MAIN', 'clear', '', 'still-MAIN-CLEAR.png'), CRATE: await stage('CRATE', 'clear'), T1: await stage('T1', 'clear') };
+  const rain = { 1: {}, 2: {} };
+  for (const kind of [1, 2]) for (const shot of Object.keys(KEYS)) rain[kind][shot] = await stage(shot, 'rain', `&rain=${kind}`, `still-${shot}-RAIN${kind === 2 ? '-rain2' : ''}.png`);
+
+  const fit = { name: 'items 1, 2: MAIN and CRATE in rain: the awning (4 edge sides, 4 posts) 24u or more inside the frame; table, player, crate, lantern wholly in frame; the player the largest lit thing', shots: {} };
+  for (const shot of ['MAIN', 'CRATE']) {
+    const r = rain[1][shot];
+    const parts = r.a.solids.filter((s) => s.name.startsWith('roof-'));
+    const things = r.a.solids.filter((s) => !s.name.startsWith('roof-'));
+    const whole = r.state.roofFit.box;
+    const [deck, lantern] = [things.find((s) => s.name === 'deck'), things.find((s) => s.name === 'lantern')];
+    const [deck0] = [clear[shot].a.solids.find((s) => s.name === 'deck')];
+    const lit = (b, c) => (b ? count(r.f, (i, x, y) => inRect(x, y, b) && near(r.f.data, i, c, 12)) : 0);
+    // lit things: the player's jade (platter ring, record) in the deck box; the lantern's body; the awning has no lit ink (its faces are top, topShade and ink)
+    const [playerLit, lanternLit] = [lit(deck, P.jade), lit(lantern, P.warm)];
+    const awningBox = { left: whole.left, top: whole.top, right: whole.right, bottom: Math.min(...things.map((t) => t.top)) };
+    const awningLit = count(r.f, (i, x, y) => inRect(x, y, awningBox) && !things.some((t) => inRect(x, y, t)) && near(r.f.data, i, P.sheet, 6));
+    const c0 = clear[shot].state.camera.position, c1 = r.state.camera.position;
+    const inFrame = ['lantern', 'crate', 'deck', 'tea'].every((n) => things.some((t) => t.name === n && margin(t) >= 1));
+    fit.shots[shot] = {
+      awning: r.state.awning, parts: parts.map((s) => ({ name: s.name, box: box(s) })), wholeBox: box(whole), wholeMarginU: margin(whole), behindLens: whole.cut,
+      things: things.map((t) => ({ name: t.name, box: box(t), marginU: margin(t) })), thingsWhollyInFrame: inFrame,
+      pullBackMm: round(Math.hypot(c1[0] - c0[0], c1[1] - c0[1], c1[2] - c0[2]), 0), round4bPullBackMm: shot === 'MAIN' ? 1777 : 1840,
+      deckWidthU: { clear: deck0 ? Math.round(deck0.right - deck0.left) : null, rain: deck ? Math.round(deck.right - deck.left) : null },
+      playerLitPct: pct(playerLit), lanternLitPct: pct(lanternLit), awningPaperPct: pct(awningLit), playerLargestLit: playerLit > lanternLit && playerLit > awningLit,
+      result: verdict(!whole.cut && margin(whole) >= 24 && parts.length === 8 && inFrame && playerLit > lanternLit && playerLit > awningLit),
+    };
+  }
+  checks.tests.fit = fit;
+
+  {
+    const [a, b] = [clear.T1, rain[1].T1];
+    const same = (p, q) => p.every((v, i) => Math.abs(v - q[i]) < 0.01);
+    checks.tests.trackPose = {
+      name: 'item 2: T1 keeps its pose in rain (no camera move), and draws no awning',
+      clear: a.state.camera.position.map((v) => round(v, 1)), rain: b.state.camera.position.map((v) => round(v, 1)), awning: b.state.awning, roofSolids: b.a.solids.filter((s) => s.name.startsWith('roof-')).length,
+      deckBox: { clear: box(a.a.solids.find((s) => s.name === 'deck')), rain: box(b.a.solids.find((s) => s.name === 'deck')) },
+      result: verdict(same(a.state.camera.position, b.state.camera.position) && b.state.awning === 'none' && !b.a.solids.some((s) => s.name.startsWith('roof-'))),
+    };
+  }
+
+  const density = { name: 'item 3: rain pixels per quarter of the frame (reported, no threshold given); marks and streams from the scene', shots: {} };
+  for (const kind of [1, 2]) for (const shot of ['MAIN', 'DECK']) density.shots[`${shot} rain=${kind}`] = { ...quarters(rain[kind][shot].f), streams: rain[kind][shot].state.weather.lines, marks: rain[kind][shot].state.weather.marks };
+  density.note = 'DECK is overhead: its right half is the table under the awning, which stays dry; the rain falls on the floor in the left third';
+  checks.tests.density = density;
+
+  const keep = { name: 'items 3, 4, 6 (B3, B7 test 8): 0 rain pixels within 16u of a keep-out rect, six shots, both treatments; 0 rain pixels on the table and what stands on it', shots: {} };
+  for (const kind of [1, 2]) for (const shot of Object.keys(KEYS)) {
+    const r = rain[kind][shot];
+    const t = isRain(r.f);
+    const things = r.a.solids.filter((s) => !s.name.startsWith('roof-'));
+    const o = { via: r.via, rects: r.rects.length, rainPixels: count(r.f, t), within16uOfRects: count(r.f, (i, x, y) => t(i) && r.rects.some((q) => inRect(x, y, q, 16))), onTheTable: count(r.f, (i, x, y) => t(i) && things.some((q) => inRect(x, y, q))) };
+    keep.shots[`${shot} rain=${kind}`] = { ...o, result: verdict(o.rects > 0 && o.rainPixels > 0 && o.within16uOfRects === 0 && o.onTheTable === 0) };
+  }
+  keep.result = verdict(Object.values(keep.shots).every((s) => s.result === 'pass'));
+  checks.tests.keepOut = keep;
+
+  // -- fog: both treatments on MAIN against the clear frame (the same still lens, the stage's layer hidden)
+  const fog = { name: 'item 5, 6 (B4, B7 test 9): fog under the ceilings (jade 0.12 on the wall, 0.08 elsewhere; outline 0.5; fill 25% of the frame, bands 22%); 0 shapes under 120u (islands); anchors().fog', kinds: {} };
+  for (const kind of [2, 1]) {
+    const r = await stage('MAIN', 'fog', `&fog=${kind}`, `still-MAIN-FOG${kind === 1 ? '-fog1' : ''}.png`);
+    const [a, b] = [clear.MAIN.f, r.f];
+    let [changed, maxJade, maxSheet, over] = [0, 0, 0, 0];
+    const fitTo = (i, c) => { let [num, den] = [0, 0]; for (let k = 0; k < 3; k++) { const d = c[k] - a.data[i + k]; num += (b.data[i + k] - a.data[i + k]) * d; den += d * d; } const al = den > 1600 ? num / den : null; let res = 0; if (al !== null) for (let k = 0; k < 3; k++) res += Math.abs(a.data[i + k] + al * (c[k] - a.data[i + k]) - b.data[i + k]); return { al, res }; };
+    count(b, (i) => {
+      if (Math.abs(a.data[i] - b.data[i]) + Math.abs(a.data[i + 1] - b.data[i + 1]) + Math.abs(a.data[i + 2] - b.data[i + 2]) < 2) return false;
+      changed++;
+      const [j, s] = [fitTo(i, P.jade), fitTo(i, P.sheet)];
+      // a pixel is the fill (toward jade) or a line (toward sheet), whichever fits its change better
+      if (j.al !== null && (s.al === null || j.res <= s.res)) { maxJade = Math.max(maxJade, j.al); if (j.al > 0.13) over++; } else if (s.al !== null) maxSheet = Math.max(maxSheet, s.al);
+      return false;
+    });
+    // the same change fitted to both at once (a line lies over the fill): b - a = j (jade - a) + s (sheet - a), with j = fill (1 - line).
+    // Added after the single fits above read a line over the fill as a fill of 0.24; their strict numbers and verdict stay.
+    let [jointJade, jointSheet, jointOver] = [0, 0, 0];
+    count(b, (i) => {
+      const [dj, ds, db] = [[0, 1, 2].map((k) => P.jade[k] - a.data[i + k]), [0, 1, 2].map((k) => P.sheet[k] - a.data[i + k]), [0, 1, 2].map((k) => b.data[i + k] - a.data[i + k])];
+      if (Math.abs(db[0]) + Math.abs(db[1]) + Math.abs(db[2]) < 2) return false;
+      const dotp = (p, q) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
+      const [jj, js, ss, jb, sb] = [dotp(dj, dj), dotp(dj, ds), dotp(ds, ds), dotp(dj, db), dotp(ds, db)];
+      const det = jj * ss - js * js;
+      if (det < 4e6 || jj < 6400) return false; // jade and sheet too near each other from this ground, or the ground too near jade: no reading
+      const [j, s] = [(jb * ss - sb * js) / det, (sb * jj - jb * js) / det];
+      const fillA = s < 0.99 ? j / (1 - s) : 0;
+      jointJade = Math.max(jointJade, fillA); jointSheet = Math.max(jointSheet, s);
+      if (fillA > 0.135 || s > 0.52) jointOver++;
+      return false;
+    });
+    const polys = r.a.fog || [];
+    const inside = polys.every((p) => p.points.length >= 6 && p.points.every((v, i) => v >= -0.5 && v <= (i % 2 ? H : W) + 0.5));
+    const cap = kind === 2 ? 0.25 : 0.22;
+    fog.kinds[kind === 2 ? '2 CONTOURS' : '1 BANDS'] = {
+      scene: r.state.fog, changedPct: pct(changed), maxJadeOpacity: round(maxJade, 3), fillPixelsOver013: over, maxSheetOpacity: round(maxSheet, 3),
+      jointFit: { maxJadeOpacity: round(jointJade, 3), maxSheetOpacity: round(jointSheet, 3), pixelsOverCeilings: jointOver, result: verdict(jointOver === 0) },
+      anchorsFog: { polygons: polys.length, points: polys.map((p) => p.points.length / 2), insideFrame: inside }, anchorsFogInClear: (clear.MAIN.a.fog || []).length, anchorsFogDefined: Array.isArray(clear.MAIN.a.fog),
+      result: verdict(r.state.fog.share <= cap && changed / (W * H) <= cap && over === 0 && maxSheet <= 0.52 && (kind === 1 || r.state.fog.least >= 120) && polys.length > 0 && inside && Array.isArray(clear.MAIN.a.fog) && clear.MAIN.a.fog.length === 0),
+    };
+  }
+  checks.tests.fog = fog;
+
+  // -- the arrival: twelve frames, 0.4 s apart, the lens moving with it
+  {
+    const v = await open('?look=ink&head=b&rm=1&grain=0&weather=clear');
+    const frames = [];
+    const poses = [];
+    for (let i = 1; i <= 12; i++) {
+      await v.run(`s.roofAt(${i * 400})`);
+      await v.page.waitForTimeout(350);
+      const s = await v.info();
+      poses.push({ ms: i * 400, phase: s.weather.roof.phase, fit: round(s.weather.fit, 3), solid: s.weather.roof.solid, under: s.weather.roof.under, fill: s.weather.roof.fill });
+      frames.push(await v.png());
+    }
+    await v.close();
+    const [w, h] = [640, 360];
+    const tiles = await Promise.all(frames.map((f) => sharp(f).resize(w, h).png().toBuffer()));
+    await sharp({ create: { width: w * 4, height: h * 3, channels: 3, background: '#000' } }).composite(tiles.map((input, i) => ({ input, left: (i % 4) * w, top: Math.floor(i / 4) * h }))).png().toFile(path.join(OUT8, 'arrival-strip.png'));
+    checks.files.push('arrival-strip.png');
+    checks.tests.arrival = { name: 'item 1: the arrival in three phases (blueprint to 1.6 s, wireframe to 3.0 s, object to 4.8 s), the lens moving with it', frames: poses, result: verdict(['blueprint', 'wireframe', 'object', 'done'].every((p) => poses.some((q) => q.phase === p)) && poses[11].fill === 4 && poses[11].fit === 1) };
+  }
+  await browser.close();
+  fs.writeFileSync(path.join(OUT8, 'checks.json'), JSON.stringify(checks, null, 2));
+  const fails = Object.entries(checks.tests).flatMap(([k, t]) => [t.result, ...Object.values(t.shots || t.kinds || {}).map((s) => s.result)].filter((r) => r === 'FAIL').map(() => k));
+  console.log(JSON.stringify({ renderer: checks.renderer, errors: checks.errors.length, fails }, null, 1));
+}
+
+// Round 2 (the default): node docs/redesign-v4/spikes/capture-d02-motion.cjs      round 1's stills: ... r1      round 3a: ... r3a      round 3b: ... r3b      round 3c: ... r3c      round 3d: ... r3d      round 4a: ... r4a      round 4b: ... r4b      round 4c: ... r4c
+(process.argv[2] === 'r1' ? round1 : process.argv[2] === 'r3a' ? round3a : process.argv[2] === 'r3b' ? round3b : process.argv[2] === 'r3c' ? round3c : process.argv[2] === 'r3d' ? round3d : process.argv[2] === 'r4a' ? round4a : process.argv[2] === 'r4b' ? round4b : process.argv[2] === 'r4c' ? round4c : round2)().catch((e) => {
   console.error(e);
   process.exit(1);
 });

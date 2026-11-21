@@ -5,38 +5,42 @@ import * as THREE from 'three'
 
 import { INK_DARK } from './inks'
 import { ROOF_SEQ, roofPose } from './roof'
-import { createWeather } from './weather'
+import { clipPoly, createWeather } from './weather'
 import type { WeatherView } from './weather'
 
-// amendment 02 §B2 roof: at rest nothing; blueprint 1.6 s, wireframe 1.4 s, object 1.8 s, at 12 steps a second
+// round 4c, the awning (amendment 02 §B2's timings kept): at rest nothing; blueprint 1.6 s, wireframe 1.4 s, object 1.8 s, at 12 steps a second
 const END = ROOF_SEQ.end
 assert.equal(END, 4800)
 assert.equal(roofPose(0).phase, 'none')
 const steps = Array.from({ length: Math.round(END / ROOF_SEQ.step) + 1 }, (_, i) => roofPose((i + 1) * ROOF_SEQ.step + 1))
 assert.deepEqual([...new Set(steps.map((p) => p.phase))], ['blueprint', 'wireframe', 'object', 'done'])
 assert.deepEqual(['blueprint', 'wireframe', 'object'].map((ph) => steps.filter((p) => p.phase === ph).length), [19, 16, 22]) // 1.6, 1.4 and 1.8 s on a 83 ms grid: the phases turn at steps 20 (1.67 s) and 36 (3.0 s)
-// posts rise the far pair first; planes fill the lower roof first and never empty; slabs light one a step, after the bands
+// posts rise the far pair first; the object: posts by pairs, the underside, then the four sides one at a time, never emptying
 const wire = roofPose(1700)
 assert.ok(wire.posts[0] > 0 && wire.posts[1] === 0)
-assert.ok(steps.every((p, i) => !i || (p.fillLower >= steps[i - 1].fillLower && p.fillUpper >= steps[i - 1].fillUpper && p.slabs - steps[i - 1].slabs <= 1 && p.slabs >= steps[i - 1].slabs)))
-assert.ok(steps.every((p) => (p.fillUpper === 0 || p.fillLower === 8) && (p.slabs === 0 || (p.bandLower && p.bandUpper))))
+assert.ok(steps.every((p, i) => !i || (p.fill >= steps[i - 1].fill && p.fill - steps[i - 1].fill <= 1 && p.solid >= steps[i - 1].solid)))
+assert.ok(steps.every((p) => (p.fill === 0 || (p.under && p.solid === 2)) && (p.phase !== 'wireframe' || (p.solid === 0 && p.fill === 0))))
 // between two steps nothing moves
 assert.deepEqual(roofPose(2010), roofPose(2080))
 const done = roofPose(END)
-assert.deepEqual([done.phase, done.fillLower, done.fillUpper, done.bandLower, done.bandUpper, done.slabs], ['done', 8, 8, true, true, 4])
+assert.deepEqual([done.phase, done.solid, done.under, done.fill], ['done', 2, true, 4])
+// a polygon cut to a box: a square half out of it
+assert.deepEqual(clipPoly([-10, 0, 10, 0, 10, 10, -10, 10], [0, 0, 100, 100]), [0, 0, 10, 0, 10, 10, 0, 10])
 
 // the cycle on a 60 Hz clock: CLEAR (the first, 20 s), FOG 25, RAIN COMING 6, RAIN 30, CLEARING 6
 const view = (): WeatherView => ({
   cam: [0, 1000, 2000],
   fwd: [0, 0, -1],
+  right: [1, 0, 0],
+  up: [0, 1, 0],
   f: 2000,
   near: 30,
   frame: { x0: 0, x1: 1776, h: 1080 },
   proj: (p) => [888 + p[0], 1080 - p[1]],
-  floor: () => null,
+  ray: () => [0, 0, -1],
   keep: [],
   zones: [],
-  over: false,
+  awn: 'object',
   plinth: [0, 0, 0, 0],
   disc: [0, 0, 0, 0],
 })
@@ -71,7 +75,12 @@ const run = (reduced = false) => {
   go(6000)
   assert.equal(w.info.state, 'RAIN')
   assert.equal(w.info.awning, 1)
-  assert.deepEqual([w.roofSolids?.eave.length, w.roofSolids?.stack.length, w.roofSolids?.post.length], [8, 4, 4]) // the roof's solids while rain is coming or falling
+  assert.deepEqual([w.roofSolids?.eave.length, w.roofSolids?.post.length], [4, 4]) // the awning's solids while rain is coming or falling
+  // amendment 02 §B4: three islands, none under 120u, a quarter of the frame at most, each a closed polygon inside it
+  const fog = w.fogFor({ x0: -72, x1: 1848, h: 1080 })
+  assert.deepEqual([fog.kind, fog.isles.length, fog.polys.length], [2, 3, 3])
+  assert.ok(fog.least >= 120 && fog.share <= 0.25)
+  assert.ok(fog.polys.every((p) => p.every((v, i) => (i % 2 ? v >= 0 && v <= 1080 : v >= -72 && v <= 1848))))
   assert.ok(w.info.landedWhenOut !== null && w.info.landedWhenOut <= 3)
   go(60000)
   assert.equal(w.info.state, 'RAIN')
