@@ -4,7 +4,7 @@ Read this, AGENTS.md "Active task override — Redesign v4", and
 `docs/redesign-v4/scores.md`. That is enough to continue; do not re-read the
 whole history. Update this file at every round boundary and commit it.
 
-## State (2026-11-21, spike round 3 built and spot-checked; the tuning pass 3d is NOT started; the owner has not yet given a verdict on round 3)
+## State (2026-11-21, spike round 3 and its tuning pass 3d are built, committed and captured; shown to the owner, who has not yet given a verdict)
 
 - Branch `redesign/v4`. Never push, deploy, touch
   `content/portfolio-approvals.json`, the 8A trees, or use Kimi.
@@ -154,14 +154,11 @@ whole history. Update this file at every round boundary and commit it.
    requests three are met (more effects, more interface elements, rain's
    vocabulary and colour) and eight partly. Ranked changes are in the
    review.
-   NEXT, round 3d, a tuning pass, NOT started. On 2026-11-20 the scene
-   agent died on the Fable 5-hour usage limit before editing anything and
-   the stage agent's launch failed on a classifier timeout; the tree is
-   clean at 20c8da5. Relaunch both in parallel on disjoint files; neither
-   runs `next build`; the orchestrator builds once after both report.
-   Tell the owner the cost first (scene about 200k Fable tokens; stage on
-   Astra). Where a fix departs from the amendment, the brief wins and the
-   engineer records the departure.
+   Round 3d, a tuning pass, DONE (stage 9df9d19, GPT-6 Astra confirmed,
+   about 238k tokens; scene 5400fb0, Fable 5.2 confirmed, about 284k;
+   lint, tsc, 179 tests and one build pass). Results follow the two
+   briefs, which are kept here as given. Where a fix departed from the
+   amendment, the brief won.
    Scene 3d (`portfolio-engineer`; owns `components/feed/scene/**`,
    `app/v4-scene/**`, `contract.ts`, `spikes/capture-d02-motion.cjs`;
    evidence to `captures/d02-motion-r3d/`):
@@ -205,8 +202,30 @@ whole history. Update this file at every round boundary and commit it.
    5. Call `scene.arrive?.()` on `ready`; `scene.burst?.()` at the 渝
       stamp.
    6. Weather tag, legend and a's name block 24u clear of each other.
-   Then: build; a short capture of the three headers in clear and rain;
-   show the owner with the spec's questions (A9) and the open items below.
+   Results, scene: canopy solid with four panes, ribs, jade edge and
+   joints (deploy 1467 ms, fold 767 ms; none drawn in DECK, ASK, T3);
+   rain 2.5u and present in T1 (not physical there: a marked shortcut);
+   fog is a torn noise field (coverage 23 to 25%); wall name at 0.62 of
+   the wall, contrast 1.16:1 median; `Anchors.solids` published. Fail
+   kept: in MAIN the canopy covers the top of Z1 (70,910 px). Overhead
+   shots show no rain marks at 16:9.
+   Results, stage: zero lettering overlaps and 16u from every solid in
+   18 frames; navigation 24u inside the frame, name uncropped; silk as
+   two patches (22 to 32% soft); track tuck under 5%; new
+   `header-layout.ts`. Fail kept: `arrive()` runs 31 ms after
+   `ready` (the handle reaches React late; the fix is on the caller's
+   side). Evidence: `captures/d02-motion-r3d/` and
+   `captures/d02-lettering-r3d/` (re-run by the orchestrator after the
+   scene landed; solids present).
+   Orchestrator's view of the frames, not caught by the numbers: the
+   soft patch removes the four dots of 熊, which then reads as 能, in
+   headers a and b; in RAIN the canopy is a solid, so the top line drops
+   to about y 280 and b's and c's name blocks move to the floor (nobody
+   has watched whether that move is animated); in DECK a ripple ring
+   overprints `Projects`, the weather tag straddles the plinth's edge
+   and the record index sits on the plinth's top edge; the wall name is
+   faint and its top is hidden by the canopy in RAIN; rain is sparse.
+   NEXT: the owner's verdict on the spike, with A9's questions.
    Not in 3d, still open from review 10 and the engineers: Arrive, Arm
    cursor, Track to track and Ask read as weak or generic devices; the
    jade model disc does not exist; the wall is more saturated and sparser
