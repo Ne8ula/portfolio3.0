@@ -122,3 +122,45 @@ Unchecked: glyph cover in both faces; room on the right flank.
 7. 山城 on the right flank, with no English label?
 
 Unchecked: thresholds against real frames.
+
+## B8. Hierarchy in the record column
+
+Sizes are cap heights (`--nd-cap`), as ratios.
+
+**Order and treatment, DECK.** English is `?face=`, capitals, its own weight.
+
+| Level | What | Face | Cap | Colour | Rule |
+|---|---|---|---|---|---|
+| 1 | Title, 渝 seal: content | English | as built | `sheet` | jade underline, the only one |
+| 2 | Band in play: content | English; numeral XiaoWei | 0.6 × level 1 | `sheet`; numeral `jade` | none |
+| 3 | Other four bands: choices | as level 2 | 0.45 × level 2 | `sheet` | none |
+| 4 | Meta line: content. 唱片 `RECORDS`, index, way back: navigation | mono label; Han as B6 | 0.7 × level 3 or less | `sheet`; active numeral `jade` | 1u `sheet` rule under the records row |
+| 5 | Loop line, legend, weather tag: status | mono label | as level 4 | as built | none |
+
+**Removed or merged.**
+- The record's name in the records row, outside MAIN: the title says it.
+- The loop line's title: the line prints `PROFILE.name` alone.
+- `3/5`, the five tabs and the separate track heading become one stacked list of five bands, each numeral with its `TRACK_NAMES` name, the band in play enlarged in place. It matches `↑↓ BAND`.
+- The jade underline on the track heading and the lit tab.
+
+**Place, 1920 × 1080.** Navigation on the top line's left edge (outer), content on the title's present left edge (inner); all ends 16u short of the plinth.
+- Records row: 唱片 `RECORDS`, then 壹 to 玖, one baseline, outer, 28u under the top line; its rule 12u below, to the text zone's right edge.
+- Way back: alone on a row, outer, 20u under the rule.
+- Title: inner, 40u under the way back; meta line 12u under the underline.
+- Band list: inner, 72u under the meta line; numerals in one column, names on one edge 12u right of it; pitch 44u, 20u more above and below the band in play; a band change re-sets the list in one step.
+- Loop line: outer, 16u above the legend. Top line, legend and weather tag: as built.
+
+**Other shots.** Track: the track's name is level 1, underlined; the record's title once, level 3, on the row above. Ask: 问 `ASK` likewise. Other labels level 4; the bar counter level 5. MAIN's header does not change.
+
+**Tests** (DOM, V16).
+1. DECK: one `[data-fact="title"]` in the stage.
+2. DECK font-size: band in play ÷ title 0.55 to 0.65; other band ÷ band in play 0.4 to 0.5.
+3. One node per shot draws a `jade` rule.
+4. DECK: five band buttons reading `TRACK_NAMES` in order, one `aria-pressed="true"`; no `[data-control-counter]`.
+5. DECK rects: top line, records row, way back and band list share no row; way back to title 36u or more; all 16u or more from the plinth.
+
+Unchecked: the longest title and `THE PROBLEM` at these sizes; track and ask frames; whether a track's body already prints the title.
+
+**For the owner.**
+1. The five bands stacked with their names, or the row of numerals kept?
+2. The loop line as `ALEX XIONG` alone at the foot, or dropped?
