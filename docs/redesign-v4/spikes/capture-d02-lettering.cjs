@@ -6,9 +6,10 @@ req('tsx/cjs');
 const { PROJECTS } = req(root + '/lib/projects/catalog.ts');
 const { PROFILE } = req(root + '/lib/portfolio/profile.ts');
 const fs = require('node:fs');
-const out = root + '/docs/redesign-v4/captures/d02-lettering-' + (process.argv.includes('r3') ? 'r3' : 'r1');
+const out = root + '/docs/redesign-v4/captures/d02-lettering-' + (process.argv.includes('r3d') ? 'r3d' : process.argv.includes('r3') ? 'r3' : 'r1');
 fs.mkdirSync(out, { recursive: true });
 (async () => {
+ if (process.argv.includes('r3d')) return runR3d();
  if (process.argv.includes('r3')) return runR3();
  const browser = await chromium.launch({ channel:'chromium',headless:true,args:['--use-angle=d3d11','--enable-gpu','--ignore-gpu-blocklist'] });
  const page=await browser.newPage({viewport:{width:1920,height:1080}});
@@ -244,4 +245,101 @@ async function runR3() {
  console.log(JSON.stringify({renderer,errors,tests:checks.tests,coverageFailures:coverage.filter(c=>!c.pass),reduced,skip},null,2));
  if(errors.length||Object.values(checks.tests).some(test=>test.pass===false))process.exitCode=1;
  } finally { await browser.close(); }
+}
+
+async function runR3d() {
+ const browser = await chromium.launch({ channel: 'chromium', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
+ const results=[], errors=[], retries=[];
+ const prior=fs.existsSync(out+'/checks.json')?JSON.parse(fs.readFileSync(out+'/checks.json','utf8')):null;
+ const report={at:new Date().toISOString(),results,errors,retries,previousRuns:prior?[...(prior.previousRuns||[]),{...prior,previousRuns:undefined}]:[]};
+ const save=()=>fs.writeFileSync(out+'/checks.json',JSON.stringify(report,null,2));
+ try {
+  const page=await browser.newPage({viewport:{width:1920,height:1080}});
+  page.on('pageerror',e=>errors.push({url:page.url(),message:e.message}));
+  const frame=()=>page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+  const open=async(scene,head='b',shot='MAIN',weather='clear',rm=true)=>{
+   const url=`http://localhost:3000/${scene?'v4-scene?look=ink&':'v4-lettering?'}head=${head}&shot=${shot}&band=2&weather=${weather}${rm?'&rm=1':''}`;
+   for(let attempt=0;attempt<4;attempt++){
+    try {
+     const response=await page.goto(url,{waitUntil:'networkidle',timeout:120000});
+     if(!response.ok())throw new Error(`HTTP ${response.status()}`);
+     await page.waitForSelector('[data-spike-stage][data-ready="true"]',{timeout:20000});
+     if(scene)await page.waitForFunction(()=>window.__feedScene?.ready,{},{timeout:20000});
+     await page.evaluate(()=>document.fonts.ready);await frame();
+     await page.addStyleTag({content:'nextjs-portal{display:none!important}'});return;
+    }catch(error){if(!scene||attempt===3)throw error;retries.push({url,attempt,message:error.message});await page.waitForTimeout(2000);}
+   }
+  };
+  const measure=()=>page.evaluate(({projects,profile})=>{
+   const root=document.querySelector('.nd-stage'),u=innerHeight/1080,a=window.__feedScene?.scene?.anchors();
+   const box=e=>e.getBoundingClientRect().toJSON();
+   const gap=(a,b)=>Math.hypot(Math.max(0,a.left-b.right,b.left-a.right),Math.max(0,a.top-b.bottom,b.top-a.bottom))/u;
+   const selector='.nd-nav-ink,.nd-index-glyph,.nd-current-title,.nd-name,.nd-name-han,.nd-role,.nd-cue,.nd-back,.nd-key-legend,.nd-weather,.nd-track-title,.nd-numeral,.nd-deck-title>.nd-display,.nd-seal,.nd-meta,.nd-readout>.nd-label,.nd-loop,.nd-pressed,.nd-answer-label,.nd-answer,.nd-field,.nd-bar-controls,.nd-track-strip';
+   const elements=[...root.querySelectorAll(selector)].filter(e=>!e.closest('.nd-outgoing'));
+   const rects=elements.map(e=>({cls:e.className,text:(e.querySelector('.nd-han-real')||e).textContent,...box(e)}));
+   const overlaps=[];
+   for(let i=0;i<rects.length;i++)for(let j=i+1;j<rects.length;j++){
+    const a=rects[i],b=rects[j],pair=elements[i].closest('.nd-track-pair');
+    if(pair&&pair===elements[j].closest('.nd-track-pair'))continue;
+    if(Math.min(a.right,b.right)-Math.max(a.left,b.left)>.5&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>.5)overlaps.push([a.cls,b.cls,a.text,b.text]);
+   }
+   const solids=a?.solids??[],distances=rects.flatMap(r=>solids.map(s=>({text:r.text,cls:r.cls,solid:s.name,gap:gap(r,s)})));
+   const nav=[...root.querySelectorAll('.nd-nav-ink,.nd-index-glyph,.nd-current-title,.nd-back')].map(e=>{const r=box(e);return{text:e.textContent,inset:Math.min(r.left,r.top,innerWidth-r.right,innerHeight-r.bottom)/u,...r};});
+   const ctx=document.createElement('canvas').getContext('2d');
+   const crops=[...root.querySelectorAll('.nd-name,.nd-name-han')].map(e=>{const r=box(e),css=getComputedStyle(e);ctx.font=`${css.fontWeight} ${css.fontSize} ${css.fontFamily}`;const cap=e.matches('.nd-name-han')?parseFloat(css.fontSize):ctx.measureText('H').actualBoundingBoxAscent;return{cls:e.className,capHeight:cap,crop:Math.max(0,-r.left,-r.top,r.right-innerWidth,r.bottom-innerHeight)/cap};});
+   const rgb=color=>{ctx.fillStyle=color;ctx.fillRect(0,0,1,1);return [...ctx.getImageData(0,0,1,1).data].slice(0,3);};
+   const lum=rgb=>rgb.map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((s,v,i)=>s+v*[.2126,.7152,.0722][i],0);
+   const ground=rgb(getComputedStyle(root).getPropertyValue('--nd-field'));
+   const area=ps=>Math.abs(ps.reduce((s,p,i)=>{const q=ps[(i+1)%ps.length];return s+p.x*q.y-q.x*p.y;},0))/2;
+   const silks=[...root.querySelectorAll('[data-silk="true"]')].map(e=>{
+    const r=box(e),real=e.querySelector('.nd-han-real'),copy=e.querySelector('.nd-han-copy'),css=getComputedStyle(copy),patches=JSON.parse(e.dataset.softAreas),color=rgb(css.color),text=rgb(getComputedStyle(real).color),l=lum(color),g=lum(ground);
+    return{text:real.textContent,soft:patches.reduce((s,p)=>s+area(p),0)/(r.width*r.height),patches:patches.length,characterSoft:JSON.parse(e.dataset.characterSoft),split:e.dataset.split,hairline:getComputedStyle(e.querySelector('.nd-silk-line')).display!=='none',blur:parseFloat(css.filter.slice(5)),em:parseFloat(css.fontSize),contrast:(Math.max(l,g)+.05)/(Math.min(l,g)+.05),mixError:Math.max(...color.map((v,i)=>Math.abs(v-(text[i]*.7+ground[i]*.3)))),opacity:css.opacity,selectable:getComputedStyle(real).userSelect==='text',masked:getComputedStyle(real).clipPath!=='none',...r};
+   });
+   const tucks=[...root.querySelectorAll('.nd-track-pair')].map(e=>{const han=e.querySelector('.nd-numeral'),english=e.querySelector('.nd-track-title'),h=box(han),n=box(english),range=document.createRange();range.selectNodeContents(english);return{text:english.textContent,tuck:Math.max(0,h.right-n.left)/range.getBoundingClientRect().width,hanInFront:Number(getComputedStyle(han).zIndex)>Number(getComputedStyle(english).zIndex),whole:h.left>=0&&h.top>=0&&h.right<=innerWidth&&h.bottom<=innerHeight};});
+   const gaps=[['weather','legend','.nd-weather','.nd-key-legend'],['weather','name','.nd-weather','[data-head="a"] .nd-name-block'],['legend','name','.nd-key-legend','[data-head="a"] .nd-name-block']].map(([a,b,sa,sb])=>{const x=document.querySelector(sa),y=document.querySelector(sb);return{pair:[a,b],gap:x&&y?gap(box(x),box(y)):null,reason:x&&y?null:'not simultaneously rendered'};});
+   const facts=[];
+   for(const e of root.querySelectorAll('[data-fact],[data-profile]')){if(e.closest('.nd-outgoing'))continue;const key=e.dataset.fact||e.dataset.profile,source=e.dataset.profile?profile:projects.find(p=>p.slug===(e.dataset.record||'songofmaka')),expected=key.split('.').reduce((v,k)=>v?.[k],source);if(e.textContent!==expected)facts.push({key,actual:e.textContent,expected});}
+   const han=[...root.textContent].filter(c=>/\p{Script=Han}/u.test(c)&&!'壹贰叁肆伍陆柒捌玖问答渝熊浩辰'.includes(c));
+   const tests={1:!overlaps.length&&distances.every(d=>d.gap>=15.9),2:nav.every(n=>n.inset>=11.9)&&crops.every(c=>c.crop<=.12),3:silks.every(s=>s.patches>=1&&s.patches<=2&&s.soft>=.2&&s.soft<=.35&&s.characterSoft.every(v=>v<=.5)&&s.blur<=Math.min(.035*s.em,6*u)+.01&&s.contrast>=3&&s.mixError<=1&&s.opacity==='1'&&s.selectable&&s.masked&&s.hairline===(s.split==='edge')),4:tucks.every(t=>t.tuck<=.1&&t.hanInFront&&t.whole),6:gaps.every(g=>g.gap===null||g.gap>=23.9)};
+   return{u,solidsPresent:a?.solids!==undefined,solids,rects,overlaps,distances,nav,crops,silks,tucks,gaps,facts,han,tests,unplaced:[...root.querySelectorAll('[data-clear="false"]')].map(e=>e.className),contrastScope:'computed flat text/ground mixture; not local scene-pixel contrast'};
+  },{projects:PROJECTS,profile:PROFILE});
+  const capture=async(scene,head,shot,weather,width=1920,height=1080)=>{
+   await page.setViewportSize({width,height});await open(scene,head,shot,weather);
+   const name=`${scene?'scene':'flat'}-${width}-${head}-${shot}-${weather.toUpperCase()}`;
+   const m=await measure();results.push({name,scene,width,height,head,shot,weather,...m});save();
+   await page.screenshot({path:`${out}/${name}.png`});
+   console.log(name,JSON.stringify({tests:m.tests,solids:m.solidsPresent,overlaps:m.overlaps,solidFailures:m.distances.filter(d=>d.gap<15.9),unplaced:m.unplaced}));
+  };
+  // Required flat comparisons precede all real-scene stills.
+  for(const [width,height] of [[1920,1080],[3440,1440]])for(const head of ['a','b','c'])await capture(false,head,'MAIN','clear',width,height);
+  for(const shot of ['DECK','T1','ASK'])await capture(false,'b',shot,'clear');
+  await open(false,'b','MAIN');
+  const first=await page.locator('.nd-stage').screenshot();await page.waitForTimeout(1000);
+  report.reducedStill=first.equals(await page.locator('.nd-stage').screenshot());
+  await open(true,'b','MAIN','clear',false);await page.waitForTimeout(2200);
+  await page.keyboard.press('Enter');await page.waitForTimeout(1000);await page.keyboard.press(String(PROJECTS.findIndex(p=>p.slug==='songofmaka')+1));await page.waitForTimeout(1500);
+  report.callbacks=await page.locator('[data-spike-stage]').evaluate(e=>{const d=e.dataset,stamp=e.querySelector('.nd-seal')?.getBoundingClientRect(),p=JSON.parse(d.burstPoint||'null');return{readyAt:Number(d.sceneReadyAt),arriveAt:Number(d.arriveAt),readyDelayMs:Number(d.arriveAt)-Number(d.sceneReadyAt),arriveAvailable:d.arriveAvailable,stampAt:Number(d.stampAt),burstAt:Number(d.burstAt),burstDelayMs:Number(d.burstAt)-Number(d.stampAt),burstAvailable:d.burstAvailable,point:p,stampCenterError:p&&stamp?Math.hypot(p.x-(stamp.left+stamp.right)/2,p.y-(stamp.top+stamp.bottom)/2):null,shot:e.querySelector('[data-shot]').dataset.shot};});
+  report.callbacks.pass=report.callbacks.arriveAvailable==='true'&&report.callbacks.readyDelayMs<=1&&report.callbacks.burstAvailable==='true'&&report.callbacks.burstDelayMs<=1&&report.callbacks.stampCenterError<.5;
+  report.callbacks.reason='Immediate means within 1 ms; ready-before-handle binding delay is kept as a failure, not waived.';
+  report.renderer=await page.evaluate(()=>window.__feedScene.info().renderer);
+  save();
+  for(const head of ['a','b','c'])for(const weather of ['clear','rain'])await capture(true,head,'MAIN',weather);
+  for(const shot of ['DECK','T1','ASK'])await capture(true,'b',shot,'rain');
+  // Feature detection is checked against the same real boxes, with only their publication disabled.
+  report.fallback=[];
+  for(const head of ['a','b','c']) {
+   await open(true,head,'MAIN','rain');
+   const fallback=await page.evaluate(()=>{const scene=window.__feedScene.scene,original=scene.anchors.bind(scene);window.__r3dSolids=original().solids;scene.anchors=()=>({...original(),solids:undefined});window.dispatchEvent(new Event('resize'));return{solidsOriginallyPresent:window.__r3dSolids!==undefined};});
+   await frame();fallback.measure=await measure();
+   fallback.distanceFailures=await page.evaluate(()=>{const solids=window.__r3dSolids||[],u=innerHeight/1080;return [...document.querySelectorAll('.nd-nav-ink,.nd-index-glyph,.nd-current-title,.nd-name,.nd-name-han,.nd-role,.nd-cue')].flatMap(e=>{const a=e.getBoundingClientRect();return solids.flatMap(b=>{const gap=Math.hypot(Math.max(0,a.left-b.right,b.left-a.right),Math.max(0,a.top-b.bottom,b.top-a.bottom))/u;return gap<15.9?[{text:e.textContent,solid:b.name,gap}]:[];});});});
+   report.fallback.push({head,...fallback});
+  }
+  report.failures=results.flatMap(r=>Object.entries(r.tests).filter(([,pass])=>!pass).map(([item])=>`${r.name}: item ${item}`));
+  if(!report.callbacks.pass)report.failures.push('item 5: callback timing');
+  if(report.fallback.some(f=>f.distanceFailures.length||f.measure.overlaps.length))report.failures.push('item 1: legacy anchors fallback');
+  if(!report.reducedStill)report.failures.push('reduced still');
+  if(results.some(r=>r.facts.length||r.han.length))report.failures.push('facts or confirmed Han');
+  save();console.log(JSON.stringify({renderer:report.renderer,failures:report.failures,callbacks:report.callbacks,reducedStill:report.reducedStill,fallback:report.fallback.map(f=>({head:f.head,failures:f.distanceFailures}))},null,2));
+  if(report.failures.length||errors.length)process.exitCode=1;
+ } finally {save();await browser.close();}
 }

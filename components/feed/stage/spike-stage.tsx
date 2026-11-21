@@ -95,6 +95,23 @@ export function SpikeStage({ scene, palette, theme, reducedMotion }: SpikeStageP
     }
   }, [scene, reducedMotion, reduced])
 
+  useLayoutEffect(() => {
+    const node = host.current
+    if (!node || reduced) return
+    const stamp = (event: AnimationEvent) => {
+      if (event.animationName !== 'nd-cut' || !(event.target instanceof HTMLElement) || !event.target.matches('.nd-seal')) return
+      const box = event.target.getBoundingClientRect(), origin = node.getBoundingClientRect()
+      const at = { x: (box.left + box.right) / 2 - origin.left, y: (box.top + box.bottom) / 2 - origin.top }
+      node.dataset.stampAt = String(performance.now())
+      node.dataset.burstPoint = JSON.stringify(at)
+      node.dataset.burstAvailable = String(!!scene?.burst)
+      scene?.burst?.(at)
+      node.dataset.burstAt = String(performance.now())
+    }
+    node.addEventListener('animationstart', stamp)
+    return () => node.removeEventListener('animationstart', stamp)
+  }, [scene, reduced])
+
   return <div ref={host} className={spikeFonts} data-spike-stage data-track={state.track ?? ''} data-band={state.band ?? ''} data-bar={state.bar} data-bars={state.bars} style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
     <Lettering state={state} palette={palette} theme={theme} reducedMotion={reduced} anchors={anchors} onInput={onInput} head={head} weather={weather} onWeather={weatherInput} weatherAvailable={!!(scene as WeatherScene | null)?.setWeather} />
   </div>

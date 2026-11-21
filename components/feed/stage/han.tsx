@@ -1,14 +1,14 @@
 'use client'
 
-import { useLayoutEffect, useRef, type CSSProperties } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import type { Anchors } from '../contract'
 import { splitSilk, type Point, type SpikeZones } from './silk'
 
-export type SpikeAnchors = Anchors & { silk?: Point[][]; zones?: SpikeZones }
+export type SpikeAnchors = Anchors & { silk?: Point[][]; zones?: SpikeZones; solids?: Array<{ name: string; left: number; top: number; right: number; bottom: number }> }
 export type GetAnchors = () => SpikeAnchors | null
 
-export function Han({ children, className = '', silk = true, fixed = false, anchors }: {
-  children: string; className?: string; silk?: boolean; fixed?: boolean; anchors: GetAnchors
+export function Han({ children, className = '', silk = true, anchors }: {
+  children: string; className?: string; silk?: boolean; anchors: GetAnchors
 }) {
   const ref = useRef<HTMLSpanElement>(null)
   useLayoutEffect(() => {
@@ -25,7 +25,7 @@ export function Han({ children, className = '', silk = true, fixed = false, anch
       node.dataset.silk = String(treated)
       if (!treated) return
       const edges: [Point, Point][] = []
-      if (!fixed) for (const polygon of anchors()?.silk ?? []) {
+      for (const polygon of anchors()?.silk ?? []) {
         // Prefer the right edge, as specified for GLASS.
         for (const i of [1, 3, 0, 2]) {
           const p = polygon[i], q = polygon[(i + 1) % 4]
@@ -33,15 +33,21 @@ export function Han({ children, className = '', silk = true, fixed = false, anch
           edges.push([{ x: p.x - box.left, y: p.y - box.top }, { x: q.x - box.left, y: q.y - box.top }])
         }
       }
-      const split = splitSilk(box.width, box.height, edges)
-      const polygon = (points: Point[]) => `polygon(${points.map(p => `${p.x}px ${p.y}px`).join(',')})`
-      node.style.setProperty('--nd-front', polygon(split.front))
-      node.style.setProperty('--nd-behind', polygon(split.back))
+      const split = splitSilk(box.width, box.height, edges, [...children].length)
+      const path = (points: Point[]) => `M${points.map(p => `${p.x},${p.y}`).join('L')}Z`
+      const patches = split.patches.map(path).join(' ')
+      node.style.setProperty('--nd-front', `path(evenodd, "M0,0H${box.width}V${box.height}H0Z ${patches}")`)
+      node.style.setProperty('--nd-behind', `path("${patches}")`)
       node.dataset.sharp = String(split.sharp)
+      node.dataset.softAreas = JSON.stringify(split.patches)
+      node.dataset.characterSoft = JSON.stringify(split.characterSoft)
       node.dataset.split = split.source
-      const [a, b] = split.line, length = Math.hypot(b.x - a.x, b.y - a.y), extend = .4 * em
       const line = node.querySelector<HTMLElement>('.nd-silk-line')!
-      line.style.cssText = `left:${a.x - (b.x - a.x) / length * extend}px;top:${a.y - (b.y - a.y) / length * extend}px;width:${length + 2 * extend}px;transform:rotate(${Math.atan2(b.y - a.y, b.x - a.x)}rad)`
+      line.style.display = split.line ? 'block' : 'none'
+      if (split.line) {
+        const [a, b] = split.line
+        line.style.cssText = `left:${a.x}px;top:${a.y}px;width:${Math.hypot(b.x - a.x, b.y - a.y)}px;transform:rotate(${Math.atan2(b.y - a.y, b.x - a.x)}rad)`
+      }
     }
     update()
     void document.fonts.ready.then(update)
@@ -49,9 +55,10 @@ export function Han({ children, className = '', silk = true, fixed = false, anch
     observer.observe(node)
     window.addEventListener('resize', update)
     window.addEventListener('needle-drop:scene', update)
-    return () => { live = false; observer.disconnect(); window.removeEventListener('resize', update); window.removeEventListener('needle-drop:scene', update) }
-  }, [anchors, fixed, silk, children])
-  return <span ref={ref} className={`nd-han ${className}`} lang="zh-Hans" data-silk="false" style={{ '--nd-sharp': .62 } as CSSProperties}>
+    window.addEventListener('needle-drop:layout', update)
+    return () => { live = false; observer.disconnect(); window.removeEventListener('resize', update); window.removeEventListener('needle-drop:scene', update); window.removeEventListener('needle-drop:layout', update) }
+  }, [anchors, silk, children])
+  return <span ref={ref} className={`nd-han ${className}`} lang="zh-Hans" data-silk="false">
     <span className="nd-han-real">{children}</span>
     {silk && <><span className="nd-han-copy" aria-hidden="true">{children}</span><i className="nd-silk-line" aria-hidden="true" /></>}
   </span>

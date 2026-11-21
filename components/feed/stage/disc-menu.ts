@@ -220,8 +220,12 @@ export function applyMenuEffects(scene: FeedScene | null, effects: MenuEffect[],
   }
 }
 
+let readyAt: number | null = null
+const arrived = new WeakSet<FeedScene>()
+
 /** The harness forwards its existing createFeedScene.onEvent here; no second scene subscription. */
 export function forwardSpikeSceneEvent(event: SceneEvent | WeatherEvent) {
+  if (event.type === 'ready') readyAt = performance.now()
   window.dispatchEvent(new CustomEvent('needle-drop:scene', { detail: event }))
 }
 
@@ -275,9 +279,17 @@ export function bindDiscMenu({ scene, initial, reducedMotion, change, shake }: {
     dispatch({ type: 'key', key: event.key })
   }
   const press = () => dispatch({ type: 'press' })
+  const arrive = () => {
+    if (!scene || readyAt === null || arrived.has(scene)) return
+    arrived.add(scene)
+    const node = document.querySelector<HTMLElement>('[data-spike-stage]')
+    if (node) { node.dataset.sceneReadyAt = String(readyAt); node.dataset.arriveAt = String(performance.now()); node.dataset.arriveAvailable = String(!!scene.arrive) }
+    scene.arrive?.()
+  }
   const sceneEvent = (event: Event) => {
     const detail = (event as CustomEvent<SceneEvent | WeatherEvent>).detail
     if (detail.type === 'weather') return
+    if (detail.type === 'ready') arrive()
     dispatch({ type: 'scene', event: detail }, detail.type !== 'busy' && detail.type !== 'ready')
   }
   const pop = (event: PopStateEvent) => {
@@ -307,7 +319,7 @@ export function bindDiscMenu({ scene, initial, reducedMotion, change, shake }: {
     save(depth > 0)
   } else save()
   applyMenuEffects(scene, sceneEffects(state), shake)
-  if (state.phase !== 'rest') scene?.arrive?.()
+  arrive()
   change(state)
   schedule()
   window.addEventListener('keydown', keyboard)

@@ -2,7 +2,8 @@
 // vitest.config.ts only includes tests/unit/, which is outside this spike's ownership.
 import assert from 'node:assert/strict'
 
-import { applyMenuEffects, openingMenu, SONG, transitionMenu, type DiscMenuState, type MenuInput } from './disc-menu'
+import type { FeedScene } from '../contract'
+import { applyMenuEffects, bindDiscMenu, forwardSpikeSceneEvent, openingMenu, SONG, transitionMenu, type DiscMenuState, type MenuInput } from './disc-menu'
 
 const key = (state: DiscMenuState, value: string, reduced = true) => transitionMenu(state, { type: 'key', key: value }, reduced)
 const input = (state: DiscMenuState, value: MenuInput) => transitionMenu(state, value, true)
@@ -85,17 +86,57 @@ assert.equal(headFrom('b'), 'b')
 assert.equal(headFrom('invalid'), 'a')
 assert.equal(weatherFrom('rain'), 'rain')
 assert.equal(weatherFrom('RAIN'), 'auto')
-const fallback = splitSilk(300, 150)
-assert.equal(fallback.sharp, .62)
-assert.equal(fallback.line[0].y, 93)
-const crossing = splitSilk(300, 150, [[{ x: 180, y: -10 }, { x: 180, y: 170 }]])
-assert.equal(crossing.source, 'edge')
-assert.equal(crossing.sharp, .6)
-assert.equal(splitSilk(300, 150, [[{ x: 150, y: -10 }, { x: 150, y: 170 }]]).source, '62%')
-assert.equal(splitSilk(300, 150, [[{ x: -10, y: -10 }, { x: -10, y: 170 }]]).source, '62%')
+const fallback = splitSilk(300, 150, [], 3)
+assert.equal(fallback.source, 'patches')
+assert.equal(fallback.line, null)
+const legible = (split: ReturnType<typeof splitSilk>) => {
+  assert.ok(split.sharp >= .65 && split.sharp <= .8, `sharp ${split.sharp}`)
+  assert.ok(split.characterSoft.every(share => share <= .5))
+  assert.ok(split.patches.length >= 1 && split.patches.length <= 2)
+}
+legible(fallback)
+for (const x of [10, 75, 150, 180, 290]) {
+  const crossing = splitSilk(300, 150, [[{ x, y: -10 }, { x: x + 5, y: 170 }]], 3)
+  assert.equal(crossing.source, 'edge', `panel at ${x}`)
+  legible(crossing)
+}
+legible(splitSilk(96, 96))
+assert.equal(splitSilk(300, 150, [[{ x: -10, y: -10 }, { x: -10, y: 170 }]], 3).source, 'patches')
 // Pointer motion never lands a change, and press + click preserves the new flight.
 assert.equal(transitionMenu(state, { type: 'scene', event: { type: 'hover', target: 'band', index: 2 } }, false).state.busy, true)
 const pressed = transitionMenu(state, { type: 'press' }, false).state
 assert.equal(pressed.busy, false)
 assert.equal(key(pressed, 'ArrowRight', false).state.busy, true)
-console.log('disc-menu: menu, A3 skip, query validation and silk geometry assertions passed')
+import { boxesMeet, clearPosition, headerSolids } from './header-layout'
+const viewport = { left: 12, top: 12, right: 1908, bottom: 1068 }
+const label = { left: 120, top: 20, right: 520, bottom: 64 }
+const hardware = { left: 300, top: 0, right: 600, bottom: 400 }
+const clear = clearPosition(label, [hardware], viewport, 16)!
+assert.ok(clear && !boxesMeet(clear, hardware, 15.99))
+assert.ok(clear.left >= 12 && clear.top >= 12 && clear.right <= 1908 && clear.bottom <= 1068)
+assert.deepEqual(clearPosition(label, [], viewport, 16), label)
+assert.equal(clearPosition(label, [viewport], viewport, 16), null)
+assert.deepEqual(headerSolids(null), [])
+// Ready is synchronous when bound, and is not lost when it precedes the React handle binding.
+const events = Object.assign(new EventTarget(), { history: { state: {}, replaceState() {}, pushState() {} }, location: { href: 'http://localhost:3000/v4-lettering' } })
+Object.defineProperty(globalThis, 'window', { value: events, configurable: true })
+Object.defineProperty(globalThis, 'document', { value: { querySelector: () => ({ dataset: {} }) }, configurable: true })
+let arrivals = 0
+const fake = { setState() {}, setFan() {}, setHighlight() {}, arrive() { arrivals++ } } as unknown as FeedScene
+const bind = (scene: FeedScene) => bindDiscMenu({ scene, initial: openingMenu(undefined, true), reducedMotion: true, change() {}, shake() {} })
+const bound = bind(fake)
+assert.equal(arrivals, 0)
+forwardSpikeSceneEvent({ type: 'ready' })
+assert.equal(arrivals, 1)
+forwardSpikeSceneEvent({ type: 'ready' })
+assert.equal(arrivals, 1)
+bound.dispose()
+const rebound = bind(fake)
+assert.equal(arrivals, 1)
+rebound.dispose()
+const late = bind({ ...fake })
+assert.equal(arrivals, 2)
+late.dispose()
+Reflect.deleteProperty(globalThis, 'window')
+Reflect.deleteProperty(globalThis, 'document')
+console.log('disc-menu: menu, skip, validation, placement, silk and ready callback assertions passed')

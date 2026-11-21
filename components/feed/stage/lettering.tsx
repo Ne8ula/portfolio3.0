@@ -10,6 +10,7 @@ import { shotPose } from '../scene/shots'
 import { isTrack, NUMERALS, SONG, TRACK_NAMES, type DiscMenuState, type MenuInput } from './disc-menu'
 import { Han, type GetAnchors } from './han'
 import { Masthead, NameBlock } from './headers'
+import { placeHeader } from './header-layout'
 import { BACK_LABELS, LABELS, controlCounter, type HeadVariant, type WeatherEvent } from './labels'
 import './spike-stage.css'
 
@@ -177,12 +178,20 @@ export function Lettering({ state, palette, theme, reducedMotion, anchors, onInp
   }, [state])
 
   useLayoutEffect(() => {
-    let frame = 0
+    let frame = 0, signature = '', live = true
     const update = () => {
+      if (!live) return
+      cancelAnimationFrame(frame)
       const scene = anchors(), u = innerHeight / 1080
       const block = root.current?.querySelector('.nd-block')?.getBoundingClientRect()
-      if (!block) return
-      const zone = scene?.zones?.text
+      if (!block || !root.current) return
+      const layoutKey = JSON.stringify([innerWidth, innerHeight, scene?.solids, scene?.objects.crateMin, scene?.objects.stylus, scene?.zones, head, root.current.dataset.weather])
+      if (layoutKey === signature && !state.busy) {
+        if (scene) frame = requestAnimationFrame(update)
+        return
+      }
+      const projected = scene?.zones?.text
+      const zone = projected && { ...projected, bottom: Math.min(projected.bottom, ...(scene?.solids ?? []).filter(s => s.left < projected.right + 16 * u && s.right > projected.left - 16 * u && s.top > projected.top + 240 * u).map(s => s.top - 16 * u)) }
       if (textRect.current) {
         const xScale = Math.min(1, block.width / (1776 * u))
         textRect.current.style.cssText = zone
@@ -194,17 +203,27 @@ export function Lettering({ state, palette, theme, reducedMotion, anchors, onInp
       setLeader(old => JSON.stringify(old) === JSON.stringify(next) ? old : next)
       const crate = scene?.objects.crateMin ?? scene?.objects.crate
       if (cue.current && crate) {
-        cue.current.style.left = `${Math.max(48 * u, crate.x - block.left - 180 * u)}px`
-        cue.current.style.top = `${Math.max(120 * u, crate.y - 60 * u)}px`
+        cue.current.style.left = `${crate.x - block.left - cue.current.offsetWidth - 16 * u}px`
+        cue.current.style.top = `${crate.y}px`
+      }
+      if (layoutKey !== signature) {
+        placeHeader(root.current, scene, u)
+        signature = layoutKey
+        window.dispatchEvent(new Event('needle-drop:layout'))
+      }
+      if (cue.current && crate) {
         const b = cue.current.getBoundingClientRect()
         const line = { x1: b.right, y1: b.bottom - 2 * u, x2: crate.x, y2: crate.y }
         setCueLeader(old => JSON.stringify(old) === JSON.stringify(line) ? old : line)
       }
-      if (!reducedMotion && state.busy) frame = requestAnimationFrame(update)
+      if (scene || (!reducedMotion && state.busy)) frame = requestAnimationFrame(update)
     }
-    update(); window.addEventListener('resize', update)
-    return () => { cancelAnimationFrame(frame); window.removeEventListener('resize', update) }
-  }, [anchors, reducedMotion, state.shot, state.busy, state.bar, state.bars, rect])
+    const invalidate = () => { signature = ''; update() }
+    update(); void document.fonts.ready.then(invalidate)
+    window.addEventListener('resize', invalidate)
+    window.addEventListener('needle-drop:scene', invalidate)
+    return () => { live = false; cancelAnimationFrame(frame); window.removeEventListener('resize', invalidate); window.removeEventListener('needle-drop:scene', invalidate) }
+  }, [anchors, reducedMotion, state.shot, state.busy, state.bar, state.bars, rect, head])
 
   const back = state.shot === 'ASK' ? state.returnTo?.shot ?? 'DECK' : isTrack(state.shot) ? 'DECK' : state.shot === 'DECK' ? 'CRATE' : 'MAIN'
   const inputKey = (key: string) => onInput({ type: 'key', key })
@@ -219,7 +238,7 @@ export function Lettering({ state, palette, theme, reducedMotion, anchors, onInp
     '--nd-lines-at': `${titleAt}ms`,
   } as CSSProperties
   const band = state.lit
-  return <div ref={root} className="nd-stage" style={styles} data-needle-drop data-head={head} data-shot={state.shot} data-busy={state.busy} data-arrival={state.arrival} data-motion={state.phase} data-instant={state.instant || reducedMotion} data-theme={theme}>
+  return <div ref={root} className="nd-stage" style={styles} data-needle-drop data-head={head} data-weather={weather.state} data-shot={state.shot} data-busy={state.busy} data-arrival={state.arrival} data-motion={state.phase} data-instant={state.instant || reducedMotion} data-theme={theme}>
     <svg className="nd-leader" aria-hidden="true">{leader && <line {...leader} />}{state.shot === 'MAIN' && cueLeader && <line {...cueLeader} />}</svg>
     <Masthead state={state} head={head} onInput={onInput} />
     {state.shot !== 'MAIN' && <>
