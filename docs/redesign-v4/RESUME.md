@@ -45,9 +45,10 @@ marked DONE. Steps R1 and R2 touch different files and run in parallel.
   `direction-03.md`, 14 sections, 68,229 characters, 49 tests, 20
   assumptions listed at its end; `portfolio-design`, Fable 5.2
   confirmed from the session log, 164k tokens. Nothing in it is checked
-  against a render. R2b IN PROGRESS: a fresh reviewer attacks it. R2c
-  NOT STARTED: one design pass answers the attack and writes the new
-  `DESIGN.md` (after the attack, so it is written once). `portfolio-design` writes
+  against a render. R2b DONE: `reviews/11-direction-03-attack.md`, 21
+  ranked findings, no scores; GPT-6.1 Sol confirmed, 102k tokens. R2c
+  IN PROGRESS: one design pass answers the attack in `direction-03.md`
+  and writes the new `DESIGN.md`. `portfolio-design` writes
   `direction-03.md`, one build spec that replaces `direction-02.md` and
   both amendments, from `owner-direction-final.md`: shots and their
   fitted poses; a device per change, with Arrive, Arm cursor, Track to
