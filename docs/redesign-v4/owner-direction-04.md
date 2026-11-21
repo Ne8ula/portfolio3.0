@@ -86,3 +86,46 @@ the eight questions put to him. This file quotes him. It outranks
 - Answer 3, cut short (see above).
 - The English face for header b: he picks from candidates shown live.
 - Whether the darker red also recolours the lantern.
+
+## Follow-up after round 4a (2026-11-21)
+
+The owner watched round 4a and the round 4 stage live and wrote, with a
+screenshot of the deck shot's text column
+(`refs/owner/d04-3-deck-column-no-hierarchy.png`, local only):
+
+> For the font, can you try Autarchist Variable for the sans serif.
+>
+> The roof arriving is fine, however, I cannot see the entire roof, when the
+> roof expands (or appears), the camera viewport should shrink to fit the
+> design in.
+>
+> remove the shan cheng on the bamboo screen.
+>
+> For answer 3, I just dont think there's much text hierarchy right now, the
+> user can get very confused looking at this part (refer to my screenshot
+> attached)
+
+His screenshot shows the deck shot's left column: the top line (`PROJECTS`,
+`ABOUT`, `CONTACT` 联系); then 唱片 `RECORDS`, `SONG OF MAKA` and `BACK TO THE
+CRATE · ESC` on one row; the record index 壹 to 玖; the title `SONG OF MAKA`
+with the 渝 seal; the meta line; the track heading 叁 `THE WORK`; `3/5`; the
+five band tabs; the loop line.
+
+Orchestrator's reading:
+
+- **Font.** The sans face for header b is to be tried in "Autarchist
+  Variable". It is not in Next's Google list, not installed on this
+  machine and not in the repo, and the site has no Adobe web kit. It
+  cannot be loaded until he supplies an Adobe web project kit ID or the
+  font files, or corrects the name. Face 1 (Archivo) stays in until then.
+- **Roof.** The arrival is accepted as it is. The whole roof must be
+  visible: when the roof appears the camera pulls back so the entire roof
+  fits in the frame, and returns when it folds.
+- **山城 is removed** from the wall. It stays in the confirmed set but is
+  placed nowhere.
+- **Answer 3 was about hierarchy,** not about whether the header moves.
+  The deck shot's text column has too many items at near-equal weight and
+  the record's name twice; a visitor cannot tell what to read first. It
+  needs a clear order of importance.
+- Not answered, defaults kept: the lantern stays dark red; no face is
+  chosen yet.
