@@ -6,8 +6,9 @@ import type { FeedScene } from '../contract'
 import { bindDiscMenu, openingMenu, type DiscMenuState, type MenuInput } from './disc-menu'
 import { Lettering, type LetteringPalette, type LetteringTheme } from './lettering'
 import { spikeFonts } from './fonts'
-import { headFrom, weatherFrom, WEATHER_STATES, type HeadVariant, type WeatherChoice, type WeatherEvent } from './labels'
+import { faceFrom, headFrom, weatherFrom, WEATHER_STATES, type FaceVariant, type HeadVariant, type WeatherChoice, type WeatherEvent } from './labels'
 import type { SpikeAnchors } from './han'
+import type { Box } from './silk'
 
 type WeatherScene = FeedScene & {
   setHead?: (variant: HeadVariant) => void
@@ -31,7 +32,16 @@ export function SpikeStage({ scene, palette, theme, reducedMotion }: SpikeStageP
   const shakeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const onInput = useCallback((input: MenuInput) => binder.current?.dispatch(input), [])
   const anchors = useCallback(() => (scene?.anchors() as SpikeAnchors | undefined) ?? null, [scene])
-  const [head, setHead] = useState<HeadVariant>('a')
+  const keepOut = useCallback((rects: Box[]) => {
+    scene?.setKeepOut?.(rects)
+    if (host.current) {
+      host.current.dataset.keepOutAvailable = String(!!scene?.setKeepOut)
+      host.current.dataset.keepOutRects = JSON.stringify(rects)
+      host.current.dataset.keepOutCalls = String(Number(host.current.dataset.keepOutCalls ?? 0) + 1)
+    }
+  }, [scene])
+  const [head, setHead] = useState<HeadVariant>('b')
+  const [face, setFace] = useState<FaceVariant>('1')
   const [weather, setWeather] = useState<WeatherEvent>({ type: 'weather', state: 'CLEAR', held: false })
   const weatherRef = useRef(weather)
   const weatherInput = useCallback(() => {
@@ -47,6 +57,7 @@ export function SpikeStage({ scene, palette, theme, reducedMotion }: SpikeStageP
   useLayoutEffect(() => {
     const query = new URLSearchParams(location.search), variant = headFrom(query.get('head'))
     setHead(variant)
+    setFace(faceFrom(query.get('face')))
     const live = scene as WeatherScene | null
     const receive = (event: Event) => {
       const value = (event as CustomEvent<WeatherEvent>).detail
@@ -113,6 +124,6 @@ export function SpikeStage({ scene, palette, theme, reducedMotion }: SpikeStageP
   }, [scene, reduced])
 
   return <div ref={host} className={spikeFonts} data-spike-stage data-track={state.track ?? ''} data-band={state.band ?? ''} data-bar={state.bar} data-bars={state.bars} style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
-    <Lettering state={state} palette={palette} theme={theme} reducedMotion={reduced} anchors={anchors} onInput={onInput} head={head} weather={weather} onWeather={weatherInput} weatherAvailable={!!(scene as WeatherScene | null)?.setWeather} />
+    <Lettering state={state} palette={palette} theme={theme} reducedMotion={reduced} anchors={anchors} onLayout={keepOut} onInput={onInput} head={head} face={face} weather={weather} onWeather={weatherInput} weatherAvailable={!!(scene as WeatherScene | null)?.setWeather} />
   </div>
 }

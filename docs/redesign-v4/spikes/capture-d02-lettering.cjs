@@ -6,9 +6,10 @@ req('tsx/cjs');
 const { PROJECTS } = req(root + '/lib/projects/catalog.ts');
 const { PROFILE } = req(root + '/lib/portfolio/profile.ts');
 const fs = require('node:fs');
-const out = root + '/docs/redesign-v4/captures/d02-lettering-' + (process.argv.includes('r3d') ? 'r3d' : process.argv.includes('r3') ? 'r3' : 'r1');
+const out = root + '/docs/redesign-v4/captures/d02-lettering-' + (process.argv.includes('r4') ? 'r4' : process.argv.includes('r3d') ? 'r3d' : process.argv.includes('r3') ? 'r3' : 'r1');
 fs.mkdirSync(out, { recursive: true });
 (async () => {
+ if (process.argv.includes('r4')) return runR4();
  if (process.argv.includes('r3d')) return runR3d();
  if (process.argv.includes('r3')) return runR3();
  const browser = await chromium.launch({ channel:'chromium',headless:true,args:['--use-angle=d3d11','--enable-gpu','--ignore-gpu-blocklist'] });
@@ -245,6 +246,139 @@ async function runR3() {
  console.log(JSON.stringify({renderer,errors,tests:checks.tests,coverageFailures:coverage.filter(c=>!c.pass),reduced,skip},null,2));
  if(errors.length||Object.values(checks.tests).some(test=>test.pass===false))process.exitCode=1;
  } finally { await browser.close(); }
+}
+
+async function runR4() {
+ const sharp=req('sharp');
+ const browser=await chromium.launch({channel:'chromium',headless:true,args:['--use-angle=d3d11','--enable-gpu','--ignore-gpu-blocklist']});
+ const prior=fs.existsSync(out+'/checks.json')?JSON.parse(fs.readFileSync(out+'/checks.json','utf8')):null;
+ const report={at:new Date().toISOString(),results:[],errors:[],retries:[],failures:[],previousRuns:prior?[...(prior.previousRuns||[]),{...prior,previousRuns:undefined}]:[],scope:'B7 1/2/3/12 DOM; roof geometry and fog-over-name not implemented or certified by this stage capture'};
+ const save=()=>fs.writeFileSync(out+'/checks.json',JSON.stringify(report,null,2));
+ try {
+  const page=await browser.newPage({viewport:{width:1920,height:1080}});
+  page.on('pageerror',e=>report.errors.push({url:page.url(),message:e.message}));
+  const cdp=await page.context().newCDPSession(page);await cdp.send('DOM.enable');await cdp.send('CSS.enable');
+  const frame=()=>page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+  const open=async(scene,face='1',shot='MAIN',weather='clear',head='b')=>{
+   const url=`http://localhost:3000/${scene?'v4-scene?look=ink&':'v4-lettering?'}face=${face}&head=${head}&shot=${shot}&band=2&weather=${weather}&rm=1`;
+   for(let attempt=0;attempt<4;attempt++)try {
+    const response=await page.goto(url,{waitUntil:'networkidle',timeout:120000});if(!response.ok())throw new Error(`HTTP ${response.status()}`);
+    await page.waitForSelector('[data-spike-stage][data-ready="true"]',{timeout:30000});
+    if(scene)await page.waitForFunction(()=>window.__feedScene?.ready,{},{timeout:30000});
+    await page.evaluate(()=>document.fonts.ready);await frame();
+    await page.addStyleTag({content:'nextjs-portal{display:none!important}'});return;
+   }catch(error){if(!scene||attempt===3)throw error;report.retries.push({url,attempt,message:error.message});await page.waitForTimeout(2000);}
+  };
+  const platform=async(selector)=>{
+   const {root:doc}=await cdp.send('DOM.getDocument');const {nodeId}=await cdp.send('DOM.querySelector',{nodeId:doc.nodeId,selector});
+   return nodeId?(await cdp.send('CSS.getPlatformFontsForNode',{nodeId})).fonts:[];
+  };
+  const measure=()=>page.evaluate(({projects,profile})=>{
+   const root=document.querySelector('.nd-stage'),host=document.querySelector('[data-spike-stage]'),a=window.__feedScene?.scene?.anchors(),u=innerHeight/1080;
+   const box=e=>{const {left,top,right,bottom}=e.getBoundingClientRect();return {left,top,right,bottom};};
+   const selectors='.nd-nav-ink,.nd-addition:not(.nd-weather-han),.nd-index-glyph,.nd-current-title,.nd-name,.nd-name-han,.nd-role,.nd-cue,.nd-back,.nd-key-legend,.nd-weather,.nd-track-title,.nd-numeral,.nd-deck-title>.nd-display,.nd-seal,.nd-meta,.nd-readout>.nd-label,.nd-loop,.nd-pressed,.nd-answer-label,.nd-answer,.nd-field,.nd-bar-controls,.nd-track-strip';
+   const elements=[...root.querySelectorAll(selectors)].filter(e=>!e.closest('.nd-outgoing'));
+   const rects=elements.map(e=>({cls:e.className,text:(e.querySelector('.nd-han-real')||e).textContent,...box(e)})),overlaps=[];
+   for(let i=0;i<rects.length;i++)for(let j=i+1;j<rects.length;j++){
+    const a=rects[i],b=rects[j],pair=elements[i].closest('.nd-track-pair');
+    if(pair&&pair===elements[j].closest('.nd-track-pair'))continue;
+    if(elements[i].contains(elements[j])||elements[j].contains(elements[i]))continue;
+    if(Math.min(a.right,b.right)-Math.max(a.left,b.left)>.5&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>.5)overlaps.push([a.cls,b.cls,a.text,b.text]);
+   }
+   const gap=(a,b)=>Math.hypot(Math.max(0,a.left-b.right,b.left-a.right),Math.max(0,a.top-b.bottom,b.top-a.bottom))/u;
+   const solids=a?.solids||[],solidFailures=rects.flatMap(r=>solids.flatMap(s=>gap(r,s)<15.9?[{text:r.text,solid:s.name,gap:gap(r,s)}]:[]));
+   const header=[...root.querySelectorAll('.nd-site-nav,.nd-record-nav,.nd-name-block,.nd-cue,.nd-back,.nd-key-legend,.nd-weather')].map(e=>({cls:e.className,...box(e)}));
+   const fonts=[...root.querySelectorAll('.nd-display,.nd-nav-ink,.nd-current-title,.nd-name-han,.nd-addition')].map(e=>{const c=getComputedStyle(e);return {cls:e.className,text:e.textContent,family:c.fontFamily,size:c.fontSize,weight:c.fontWeight,axes:c.fontVariationSettings,style:c.fontStyle,tracking:c.letterSpacing,transform:c.textTransform};});
+   const facts=[];for(const e of root.querySelectorAll('[data-fact],[data-profile]')){
+    const key=e.dataset.fact||e.dataset.profile,source=e.dataset.profile?profile:projects.find(p=>p.slug===(e.dataset.record||'songofmaka')),expected=key.split('.').reduce((v,k)=>v?.[k],source);
+    if(e.textContent!==expected)facts.push({key,actual:e.textContent,expected});
+   }
+   const han=[...new Set([...root.textContent].filter(c=>/\p{Script=Han}/u.test(c)))],invalidHan=han.filter(c=>!'壹贰叁肆伍陆柒捌玖问答渝熊浩辰晴雾雨唱片联系山城'.includes(c));
+   const silks=[...root.querySelectorAll('[data-silk="true"]')].map(e=>({text:e.querySelector('.nd-han-real').textContent,cells:JSON.parse(e.dataset.cellSoft||'[]'),sharp:Number(e.dataset.sharp),patches:JSON.parse(e.dataset.softAreas||'[]').length}));
+   const additions=[...root.querySelectorAll('.nd-addition')].map(e=>({text:e.textContent,lang:e.lang,hidden:e.getAttribute('aria-hidden'),target:!!e.closest('a,button'),size:parseFloat(getComputedStyle(e).fontSize)/u,gap:parseFloat(getComputedStyle(e.parentElement).gap)/u}));
+   const p=JSON.parse(root.dataset.plinth||'null'),weather=box(root.querySelector('.nd-weather')),index=box(root.querySelector('.nd-record-nav'));
+   const plinth=p?{source:a?.solids?.some(s=>s.name==='plinth')?'scene':'measured frozen overhead fallback',box:p,weatherOffGap:(p.left-weather.right)/u,indexOffGap:(p.left-index.right)/u}:null;
+   const edges=rects.filter(r=>r.left<-.5||r.top<-.5||r.right>innerWidth+.5||r.bottom>innerHeight+.5||(/nd-nav-ink|nd-index-glyph|nd-current-title|nd-back/.test(r.cls)&&Math.min(r.left,r.top,innerWidth-r.right,innerHeight-r.bottom)<11.9*u));
+   return {head:root.dataset.head,face:root.dataset.face,shot:root.dataset.shot,weather:root.dataset.weather,rects,header,fonts,facts,han,invalidHan,silks,additions,overlaps,solidFailures,edges,plinth,solids,keepOut:{available:host.dataset.keepOutAvailable,calls:Number(host.dataset.keepOutCalls),rects:JSON.parse(host.dataset.keepOutRects||'[]')},unplaced:[...root.querySelectorAll('[data-clear="false"]')].map(e=>e.className),warm:getComputedStyle(root).getPropertyValue('--nd-warm').trim()};
+  },{projects:PROJECTS,profile:PROFILE});
+  const capture=async(scene,face,shot,weather,still=true)=>{
+   const m=await measure(),name=`${scene?'scene':'flat'}-1920-b-face${face}-${shot}-${weather.toUpperCase()}`;
+   if(still)await page.screenshot({path:`${out}/${name}.png`});
+   report.results.push({name,scene,...m});save();console.log(name,JSON.stringify({overlaps:m.overlaps,edges:m.edges.length,unplaced:m.unplaced,plinth:m.plinth,roof:m.solids.filter(s=>/^(roof|canopy)/.test(s.name)).map(s=>s.name)}));return m;
+  };
+  // The three flat comparisons are first. All real-scene stills are last.
+  for(const face of ['1','2','3']){await open(false,face);await capture(false,face,'MAIN','clear');}
+  await open(false);
+  const name=await page.locator('.nd-name-han').boundingBox();
+  const clip={x:name.x,y:name.y,width:name.width/3,height:name.height};
+  await sharp(await page.screenshot({clip})).resize(416,416).png().toFile(out+'/bear-crop.png');
+  const isolated=await page.addStyleTag({content:'.nd-name-han{color:#fff!important;background:#000!important}.nd-name-han .nd-han-copy,.nd-name-han .nd-silk-line{visibility:hidden!important}'});
+  const {data,info}=await sharp(await page.screenshot({clip})).removeAlpha().raw().toBuffer({resolveWithObject:true});await isolated.evaluate(e=>e.remove());
+  const seen=new Uint8Array(info.width*info.height),blobs=[];
+  for(let y=Math.ceil(info.height*2/3);y<info.height;y++)for(let x=0;x<info.width;x++){
+   const start=y*info.width+x;if(seen[start]||data[start*info.channels]<128)continue;
+   const queue=[start];seen[start]=1;let size=0,minY=info.height,maxY=0;
+   while(queue.length){const i=queue.pop(),px=i%info.width,py=Math.floor(i/info.width);size++;minY=Math.min(minY,py);maxY=Math.max(maxY,py);
+    for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const nx=px+dx,ny=py+dy,n=ny*info.width+nx;if(nx<0||nx>=info.width||ny<Math.ceil(info.height*2/3)||ny>=info.height||seen[n]||data[n*info.channels]<128)continue;seen[n]=1;queue.push(n);}
+   }blobs.push({size,minY,maxY});
+  }
+  report.bear={blobs,dotsWhollyInsideBottomThird:blobs.filter(b=>b.minY>Math.ceil(info.height*2/3)).length,pass:blobs.length===4,method:'DOM sharp copy raster, bottom third, white >=128, 8-connected components; strict raw-count failure retained even when upper-body fragments touch the crop edge'};
+  report.coverage=[];
+  for(const glyph of '晴雾雨唱片联系'){
+   await page.evaluate(async glyph=>{const n=document.createElement('span');n.id='r4-glyph';n.textContent=glyph;n.style.cssText='position:fixed;left:800px;top:500px;font:400 96px var(--font-nd-xiaowei)';document.querySelector('[data-spike-stage]').append(n);await document.fonts.load(`400 96px ${getComputedStyle(n).fontFamily}`,glyph);},glyph);
+   await frame();const fonts=await platform('#r4-glyph');report.coverage.push({glyph,fonts,pass:fonts.length>0&&fonts.every(f=>f.isCustomFont&&f.familyName.replaceAll(' ','').toLowerCase().includes('zcoolxiaowei'))});await page.locator('#r4-glyph').evaluate(e=>e.remove());
+  }
+  report.chinesePlatform=await platform('.nd-name-han .nd-han-real');
+  const first=await page.locator('.nd-stage').screenshot();await page.waitForTimeout(1000);report.reducedStill=first.equals(await page.locator('.nd-stage').screenshot());
+  await page.keyboard.press('Enter');await frame();const crate=await page.locator('.nd-stage').getAttribute('data-shot');
+  await page.keyboard.press(String(PROJECTS.findIndex(p=>p.slug==='songofmaka')+1));await frame();const deck=await page.locator('.nd-stage').getAttribute('data-shot');
+  await page.keyboard.press('Enter');await frame();report.menu={crate,deck,track:await page.locator('.nd-stage').getAttribute('data-shot')};
+  report.legacy=[];for(const head of ['a','c']){await open(false,'1','MAIN','clear',head);report.legacy.push({requested:head,actual:await page.locator('.nd-stage').getAttribute('data-head')});}
+  await open(false,'1','MAIN','clear','');report.defaultHeader=await page.locator('.nd-stage').getAttribute('data-head');
+  for(const face of ['1','2','3'])for(const shot of ['DECK','T1']){await open(false,face,shot);await capture(false,face,shot,'clear',false);}
+  report.weatherDeltas=[];
+  for(const face of ['1','2','3']){
+   await open(true,face);let clear;
+   for(const weather of ['clear','fog','rain']){
+    await page.evaluate(weather=>window.__feedScene.scene.setWeather(weather,{instant:true}),weather);await frame();
+    const m=await capture(true,face,'MAIN',weather,weather!=='fog');
+    if(weather==='clear')clear=m.header;else report.weatherDeltas.push({face,shot:'MAIN',weather,maxPx:Math.max(...m.header.flatMap((r,i)=>['left','top','right','bottom'].map(k=>Math.abs(r[k]-clear[i][k]))))});
+   }
+  }
+  for(const face of ['1','2','3']) {
+   await open(true,face,'DECK');let clear;
+   for(const weather of ['clear','fog','rain']){
+    await page.evaluate(weather=>window.__feedScene.scene.setWeather(weather,{instant:true}),weather);await frame();
+    const m=await capture(true,face,'DECK',weather,face==='1'&&weather==='rain');
+    if(weather==='clear')clear=m.header;else report.weatherDeltas.push({face,shot:'DECK',weather,maxPx:Math.max(...m.header.flatMap((r,i)=>['left','top','right','bottom'].map(k=>Math.abs(r[k]-clear[i][k]))))});
+   }
+  }
+  report.keepOut=await page.evaluate(()=>{const s=window.__feedScene.scene,original=s.setKeepOut,log=[];if(!original)return {available:false,accepted:false,calls:[]};s.setKeepOut=function(rects){original.call(s,rects);log.push(rects);};window.dispatchEvent(new Event('resize'));s.setKeepOut=original;return {available:true,accepted:log.length>0&&log.every(r=>r.length>0),calls:log,meaning:'scene method received non-empty rects and returned; rain-pixel suppression not measured here'};});
+  for(const shot of ['T1','ASK','T3']){await open(true,'1',shot,'rain');await capture(true,'1',shot,'rain',shot==='T1');}
+  report.renderer=await page.evaluate(()=>window.__feedScene.info().renderer);
+  const flat=report.results.filter(r=>!r.scene&&r.shot==='MAIN');
+  report.faceFailures=report.results.flatMap(r=>r.fonts.filter(f=>(/nd-display|nd-nav-ink|nd-current-title/.test(f.cls)&&f.text!=='RECORDS')&&(!f.family.includes({'1':'Archivo','2':'Marcellus','3':'Fraunces'}[r.face])||f.weight!=={'1':'800','2':'400','3':'600'}[r.face]||(r.face==='1'&&!f.axes.includes('62'))||(r.face==='2'&&Math.abs(parseFloat(f.tracking)/parseFloat(f.size)-.04)>.001)||(r.face==='3'&&(!f.axes.includes('144')||(f.cls==='nd-nav-ink'&&f.style!=='italic'))))).map(f=>({name:r.name,...f})));
+  report.tests={
+   1:{pass:!report.faceFailures.length&&new Set(flat.map(r=>r.fonts.find(f=>f.cls.includes('nd-name')&&!f.cls.includes('han')).family)).size===3&&new Set(flat.map(r=>r.fonts.find(f=>f.cls.includes('nd-name-han')).family)).size===1&&flat.every(r=>r.fonts.find(f=>f.cls.includes('nd-name-han')).size==='104px')&&new Set(flat.map(r=>{const h=r.rects.find(x=>x.cls.includes('nd-name-han'));return h.right-h.left;})).size===1},
+   2:{pass:report.bear.pass&&report.results.every(r=>r.silks.every(s=>s.cells.length>0&&s.cells.every(v=>v<=.500001)&&(!s.text.startsWith('熊')||s.cells.slice(6,9).every(v=>v===0))))},
+   3:{pass:report.weatherDeltas.every(d=>d.maxPx===0)},
+   12:{pass:report.coverage.every(c=>c.pass)&&report.results.every(r=>!r.invalidHan.length&&r.additions.every(a=>a.lang==='zh-Hans'&&a.hidden==='true'&&a.target&&a.gap===6&&a.size===(a.text==='联系'?34:a.text==='唱片'?24:36)))&&['晴','雾','雨','唱片','联系'].every(text=>report.results.some(r=>r.additions.some(a=>a.text===text))),scope:'Five DOM additions; 山城 belongs to scene and is not measurable from this DOM test'}
+  };
+  for(const r of report.results){
+   if(r.overlaps.length)report.failures.push(`${r.name}: text overlaps ${r.overlaps.length}`);
+   if(r.edges.length||r.unplaced.length)report.failures.push(`${r.name}: viewport/unplaced ${r.edges.length}/${r.unplaced.length}`);
+   if(r.solidFailures.length)report.failures.push(`${r.name}: solid clearance ${r.solidFailures.length}`);
+   if(r.facts.length||r.invalidHan.length)report.failures.push(`${r.name}: facts/Han`);
+   if(r.plinth&&Object.entries(r.plinth).some(([k,v])=>k.endsWith('Gap')&&v<15.9))report.failures.push(`${r.name}: plinth edge`);
+  }
+  for(const [n,test]of Object.entries(report.tests))if(!test.pass)report.failures.push(`B7 test ${n}`);
+  if(!report.keepOut.accepted)report.failures.push('keepOut not accepted');
+  if(!report.reducedStill)report.failures.push('reduced motion still');
+  if(report.menu.crate!=='CRATE'||report.menu.deck!=='DECK'||report.menu.track!=='T1')report.failures.push('crate-record-deck-track');
+  if(report.errors.length)report.failures.push('browser errors');
+  save();console.log(JSON.stringify({renderer:report.renderer,tests:report.tests,bear:report.bear,weatherDeltas:report.weatherDeltas,coverage:report.coverage.map(c=>({glyph:c.glyph,pass:c.pass})),menu:report.menu,reducedStill:report.reducedStill,failures:report.failures},null,2));
+  if(report.failures.length)process.exitCode=1;
+ } finally {save();await browser.close();}
 }
 
 async function runR3d() {

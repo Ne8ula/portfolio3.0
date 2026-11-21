@@ -20,9 +20,9 @@ export function clearPosition(box: Box, obstacles: Box[], bounds: Box, gap: numb
   return best
 }
 
-export function headerSolids(anchors: SpikeAnchors | null): Box[] {
+export function headerSolids(anchors: SpikeAnchors | null, fixed = false): Box[] {
   if (!anchors) return []
-  if (anchors.solids) return [...(anchors.solids ?? [])]
+  if (anchors.solids) return anchors.solids.filter(s => !fixed || (!s.name.startsWith('roof') && s.name !== 'canopy'))
   // shortcut: older scenes expose only these three boxes; use solids for the canopy and tea bounds when available.
   return ['crate', 'deck', 'lamp'].flatMap(name => {
     const min = anchors.objects[`${name}Min`], max = anchors.objects[`${name}Max`]
@@ -31,15 +31,21 @@ export function headerSolids(anchors: SpikeAnchors | null): Box[] {
 }
 
 export function placeHeader(root: HTMLElement, anchors: SpikeAnchors | null, u: number) {
-  const obstacles = headerSolids(anchors)
+  const fixed = root.dataset.head === 'b'
+  const obstacles = headerSolids(anchors, fixed)
   if (anchors && !anchors.solids && root.dataset.shot === 'MAIN') {
     // shortcut: measured MAIN envelopes for pre-solids scenes; replace these only if the frozen MAIN shot changes.
     const left = root.querySelector('.nd-block')!.getBoundingClientRect().left
     const known = [[1020, 20, 1300, 448], [1220, 316, 1628, 620]]
-    if (/RAIN|CLEARING/.test(root.dataset.weather ?? '')) known.push([-32, 0, 1776, 260])
+    if (!fixed && /RAIN|CLEARING/.test(root.dataset.weather ?? '')) known.push([-32, 0, 1776, 260])
     for (const [x1, y1, x2, y2] of known) obstacles.push({ left: left + x1 * u, top: y1 * u, right: left + x2 * u, bottom: y2 * u })
   }
   const bounds = { left: 12 * u, top: 12 * u, right: innerWidth - 12 * u, bottom: innerHeight - 12 * u }
+  const overhead = fixed && ['DECK', 'ASK', 'T3'].includes(root.dataset.shot ?? '')
+  const blockLeft = root.querySelector('.nd-block')!.getBoundingClientRect().left
+  // shortcut: frozen overhead's measured plinth; use its projected box when the scene publishes one.
+  const plinth = anchors?.solids?.find(s => s.name === 'plinth') ?? { left: blockLeft + (root.dataset.shot === 'T3' ? 445 : 767) * u, top: 32 * u, right: blockLeft + 1720 * u, bottom: innerHeight + 100 * u }
+  root.dataset.plinth = overhead ? JSON.stringify(plinth) : ''
   const text = root.querySelector<HTMLElement>('.nd-rect')
   if (text) obstacles.push(text.getBoundingClientRect())
   const nodes = ['.nd-weather', '.nd-key-legend', '.nd-site-nav', '.nd-record-nav', '.nd-name-block', '.nd-cue', '.nd-back'].flatMap(selector => {
@@ -50,7 +56,8 @@ export function placeHeader(root: HTMLElement, anchors: SpikeAnchors | null, u: 
   for (const node of nodes) {
     // A blocked glass identity moves to the floor, not into the table's transparent front edge.
     if (anchors && node.matches('.nd-name-block') && root.dataset.head !== 'a' && obstacles.some(b => boxesMeet(node.getBoundingClientRect(), b, 16 * u))) node.dataset.dock = 'floor'
-    const box = node.getBoundingClientRect(), next = clearPosition(box, obstacles, bounds, 16 * u)
+    const limit = overhead && node.matches('.nd-weather,.nd-record-nav') ? { ...bounds, right: Math.min(bounds.right, plinth.left - 16 * u) } : bounds
+    const box = node.getBoundingClientRect(), next = clearPosition(box, obstacles, limit, 16 * u)
     node.dataset.clear = String(!!next)
     if (next) node.style.translate = `${next.left - box.left}px ${next.top - box.top}px`
     const placed = next ?? box, reserve = node.matches('.nd-weather,.nd-key-legend') ? 8 * u : 0

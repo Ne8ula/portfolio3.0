@@ -1,7 +1,7 @@
 export type Point = { x: number; y: number }
 export type Box = { left: number; top: number; right: number; bottom: number }
 export type SpikeZones = { z1: Box; z2: Box; core: Box | null; text: Box }
-export type SilkSplit = { patches: Point[][]; line: [Point, Point] | null; sharp: number; characterSoft: number[]; source: 'edge' | 'patches' }
+export type SilkSplit = { patches: Point[][]; line: [Point, Point] | null; sharp: number; characterSoft: number[]; cellSoft?: number[]; source: 'edge' | 'patches' }
 const area = (points: Point[]) => Math.abs(points.reduce((sum, p, i) => {
   const q = points[(i + 1) % points.length]
   return sum + p.x * q.y - q.x * p.y
@@ -15,6 +15,30 @@ const clip = (points: Point[], side: (p: Point) => number) => points.flatMap((p,
   }
   return result
 })
+
+/** Keep each cell majority sharp; 熊's dots never enter the soft copy. */
+export function protectSilk(split: SilkSplit, width: number, height: number, text: string): SilkSplit {
+  const glyphs = [...text], cw = width / glyphs.length / 3, ch = height / 3
+  const patches: Point[][] = [], cellSoft: number[] = [], characterSoft = glyphs.map(() => 0)
+  for (let g = 0; g < glyphs.length; g++) for (let row = 0; row < 3; row++) for (let col = 0; col < 3; col++) {
+    const left = (g * 3 + col) * cw, top = row * ch
+    let parts = glyphs[g] === '熊' && row === 2 ? [] : split.patches.map(p => clip(clip(clip(clip(p, q => q.x - left), q => left + cw - q.x), q => q.y - top), q => top + ch - q.y))
+    const total = (ps: Point[][]) => ps.reduce((sum, p) => sum + area(p), 0)
+    if (total(parts) > cw * ch / 2) {
+      let low = top, high = top + ch
+      for (let i = 0; i < 24; i++) {
+        const mid = (low + high) / 2
+        if (total(parts.map(p => clip(p, q => mid - q.y))) > cw * ch / 2) high = mid
+        else low = mid
+      }
+      parts = parts.map(p => clip(p, q => low - q.y))
+    }
+    const share = total(parts) / (cw * ch)
+    cellSoft.push(share); characterSoft[g] += share / 9
+    patches.push(...parts.filter(p => area(p) > .0001))
+  }
+  return { ...split, patches, cellSoft, characterSoft, sharp: 1 - characterSoft.reduce((sum, n) => sum + n, 0) / glyphs.length }
+}
 
 /** Two disjoint stroke areas, with a real panel edge as one boundary when it crosses. */
 export function splitSilk(width: number, height: number, edges: [Point, Point][] = [], characters = 1): SilkSplit {

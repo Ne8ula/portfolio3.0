@@ -10,8 +10,9 @@ import { shotPose } from '../scene/shots'
 import { isTrack, NUMERALS, SONG, TRACK_NAMES, type DiscMenuState, type MenuInput } from './disc-menu'
 import { Han, type GetAnchors } from './han'
 import { Masthead, NameBlock } from './headers'
-import { placeHeader } from './header-layout'
-import { BACK_LABELS, LABELS, controlCounter, type HeadVariant, type WeatherEvent } from './labels'
+import { headerSolids, placeHeader } from './header-layout'
+import type { Box } from './silk'
+import { BACK_LABELS, LABELS, controlCounter, weatherHan, type FaceVariant, type HeadVariant, type WeatherEvent } from './labels'
 import './spike-stage.css'
 
 export type LetteringPalette = { bed: string; sheet: string; ink: string; top: string; jade: string; warm: string }
@@ -127,12 +128,14 @@ export type LetteringProps = {
   anchors: GetAnchors
   onInput: (input: MenuInput) => void
   head: HeadVariant
+  face: FaceVariant
   weather: WeatherEvent
   weatherAvailable: boolean
   onWeather: () => void
+  onLayout: (rects: Box[]) => void
 }
 
-export function Lettering({ state, palette, theme, reducedMotion, anchors, onInput, head, weather, weatherAvailable, onWeather }: LetteringProps) {
+export function Lettering({ state, palette, theme, reducedMotion, anchors, onInput, head, face, weather, weatherAvailable, onWeather, onLayout }: LetteringProps) {
   const project = PROJECTS[state.record ?? SONG], highlighted = PROJECTS[state.highlight], track = state.track ?? 0
   const rect = shotPose(state.shot).rect
   const root = useRef<HTMLDivElement>(null), title = useRef<HTMLSpanElement>(null), textRect = useRef<HTMLElement>(null)
@@ -155,7 +158,7 @@ export function Lettering({ state, palette, theme, reducedMotion, anchors, onInp
     }
     measure(); void document.fonts.ready.then(measure)
     return () => { live = false }
-  }, [head, state.shot])
+  }, [head, face, state.shot])
 
   useLayoutEffect(() => {
     const old = previous.current, host = outgoing.current
@@ -185,19 +188,22 @@ export function Lettering({ state, palette, theme, reducedMotion, anchors, onInp
       const scene = anchors(), u = innerHeight / 1080
       const block = root.current?.querySelector('.nd-block')?.getBoundingClientRect()
       if (!block || !root.current) return
-      const layoutKey = JSON.stringify([innerWidth, innerHeight, scene?.solids, scene?.objects.crateMin, scene?.objects.stylus, scene?.zones, head, root.current.dataset.weather])
+      const solids = headerSolids(scene, head === 'b')
+      const layoutKey = JSON.stringify([innerWidth, innerHeight, solids, scene?.objects.crateMin, scene?.objects.stylus, scene?.zones, head, face, root.current.dataset.weather])
       if (layoutKey === signature && !state.busy) {
         if (scene) frame = requestAnimationFrame(update)
         return
       }
-      const projected = scene?.zones?.text
-      const zone = projected && { ...projected, bottom: Math.min(projected.bottom, ...(scene?.solids ?? []).filter(s => s.left < projected.right + 16 * u && s.right > projected.left - 16 * u && s.top > projected.top + 240 * u).map(s => s.top - 16 * u)) }
-      if (textRect.current) {
-        const xScale = Math.min(1, block.width / (1776 * u))
-        textRect.current.style.cssText = zone
-          ? `left:${zone.left - block.left}px;top:${zone.top}px;width:${zone.right - zone.left}px;height:${zone.bottom - zone.top}px`
-          : `left:${rect[0] * u * xScale}px;top:${rect[1] * u}px;width:${(rect[2] - rect[0]) * u * xScale}px;height:${(rect[3] - rect[1]) * u}px`
+      const xScale = Math.min(1, block.width / (1776 * u))
+      const projected = scene?.zones?.text ?? { left: block.left + rect[0] * u * xScale, top: rect[1] * u, right: block.left + rect[2] * u * xScale, bottom: rect[3] * u }
+      const zone = { ...projected, bottom: Math.min(projected.bottom, ...solids.filter(s => s.left < projected.right + 16 * u && s.right > projected.left - 16 * u && s.top > projected.top + 240 * u).map(s => s.top - 16 * u)) }
+      if (head === 'b' && ['DECK', 'ASK', 'T3'].includes(state.shot)) {
+        // The overhead index takes a second row on the floor, clear of the plinth.
+        zone.top = Math.max(zone.top, 100 * u + (root.current.querySelector<HTMLElement>('.nd-record-nav')?.offsetHeight ?? 0))
+        zone.bottom = Math.min(zone.bottom, 935 * u)
+        zone.right = Math.min(zone.right, ...solids.filter(s => s.left > zone.left + 240 * u && s.top < zone.bottom && s.bottom > zone.top).map(s => s.left - 16 * u))
       }
+      if (textRect.current) textRect.current.style.cssText = `left:${zone.left - block.left}px;top:${zone.top}px;width:${zone.right - zone.left}px;height:${zone.bottom - zone.top}px`
       const tip = scene?.objects.stylus, heading = title.current?.getBoundingClientRect()
       const next = tip && heading && isTrack(state.shot) ? { x1: tip.x, y1: tip.y, x2: heading.right, y2: heading.bottom } : null
       setLeader(old => JSON.stringify(old) === JSON.stringify(next) ? old : next)
@@ -210,6 +216,11 @@ export function Lettering({ state, palette, theme, reducedMotion, anchors, onInp
         placeHeader(root.current, scene, u)
         signature = layoutKey
         window.dispatchEvent(new Event('needle-drop:layout'))
+        const lettering = root.current.querySelectorAll('.nd-site-nav,.nd-record-nav,.nd-name-block,.nd-cue,.nd-back,.nd-key-legend,.nd-weather,.nd-content > *')
+        onLayout([...lettering].filter(node => !node.closest('.nd-outgoing')).map(node => {
+          const { left, top, right, bottom } = node.getBoundingClientRect()
+          return { left, top, right, bottom }
+        }).filter(box => box.right > box.left && box.bottom > box.top))
       }
       if (cue.current && crate) {
         const b = cue.current.getBoundingClientRect()
@@ -223,7 +234,7 @@ export function Lettering({ state, palette, theme, reducedMotion, anchors, onInp
     window.addEventListener('resize', invalidate)
     window.addEventListener('needle-drop:scene', invalidate)
     return () => { live = false; cancelAnimationFrame(frame); window.removeEventListener('resize', invalidate); window.removeEventListener('needle-drop:scene', invalidate) }
-  }, [anchors, reducedMotion, state.shot, state.busy, state.bar, state.bars, rect, head])
+  }, [anchors, onLayout, reducedMotion, state.shot, state.busy, state.bar, state.bars, state.lit, state.highlight, rect, head, face])
 
   const back = state.shot === 'ASK' ? state.returnTo?.shot ?? 'DECK' : isTrack(state.shot) ? 'DECK' : state.shot === 'DECK' ? 'CRATE' : 'MAIN'
   const inputKey = (key: string) => onInput({ type: 'key', key })
@@ -238,7 +249,7 @@ export function Lettering({ state, palette, theme, reducedMotion, anchors, onInp
     '--nd-lines-at': `${titleAt}ms`,
   } as CSSProperties
   const band = state.lit
-  return <div ref={root} className="nd-stage" style={styles} data-needle-drop data-head={head} data-weather={weather.state} data-shot={state.shot} data-busy={state.busy} data-arrival={state.arrival} data-motion={state.phase} data-instant={state.instant || reducedMotion} data-theme={theme}>
+  return <div ref={root} className="nd-stage" style={styles} data-needle-drop data-head={head} data-face={face} data-weather={weather.state} data-shot={state.shot} data-busy={state.busy} data-arrival={state.arrival} data-motion={state.phase} data-instant={state.instant || reducedMotion} data-theme={theme}>
     <svg className="nd-leader" aria-hidden="true">{leader && <line {...leader} />}{state.shot === 'MAIN' && cueLeader && <line {...cueLeader} />}</svg>
     <Masthead state={state} head={head} onInput={onInput} />
     {state.shot !== 'MAIN' && <>
@@ -246,7 +257,7 @@ export function Lettering({ state, palette, theme, reducedMotion, anchors, onInp
       <div className="nd-key-legend nd-label" data-chrome>{state.shot === 'CRATE' ? LABELS.crateKeys : state.shot === 'DECK' ? LABELS.deckKeys : state.shot === 'ASK' ? LABELS.askKeys : LABELS.trackKeys}</div>
     </>}
     <button className="nd-weather nd-label" data-chrome onClick={onWeather} aria-pressed={weatherAvailable && weather.held}>
-      <span>{LABELS.weather}</span><span>{weatherAvailable ? weather.state : 'CLEAR'}</span><span>{reducedMotion && weatherAvailable ? LABELS.steps : weather.held && weatherAvailable ? LABELS.releases : LABELS.holds}</span>
+      <span>{LABELS.weather}</span><span className="nd-weather-state">{head === 'b' && <span className="nd-han nd-addition nd-weather-han" lang="zh-Hans" aria-hidden="true">{weatherHan(weatherAvailable ? weather.state : 'CLEAR')}</span>}<span>{weatherAvailable ? weather.state : 'CLEAR'}</span></span><span>{reducedMotion && weatherAvailable ? LABELS.steps : weather.held && weatherAvailable ? LABELS.releases : LABELS.holds}</span>
     </button>
     <div className="nd-block">
       {state.shot === 'MAIN' && <div key={`main-${state.arrival}`} className="nd-main-arrival">

@@ -79,13 +79,21 @@ assert.equal(opening.state.phase, 'flight')
 assert.equal(openingMenu(new URLSearchParams('shot=bad&band=90&bar=-4'), true).shot, 'MAIN')
 assert.equal(openingMenu(new URLSearchParams('shot=T3&track=4&bar=2'), true).shot, 'T5')
 assert.doesNotThrow(() => applyMenuEffects(null, skipped.effects, () => {}))
-import { splitSilk } from './silk'
-import { headFrom, weatherFrom } from './labels'
+import { protectSilk, splitSilk } from './silk'
+import { faceFrom, headFrom, weatherFrom, weatherHan, WEATHER_STATES } from './labels'
+
+assert.equal(faceFrom(null), '1')
+assert.equal(faceFrom('bad'), '1')
+for (const face of ['1', '2', '3']) assert.equal(faceFrom(face), face)
 
 assert.equal(headFrom('b'), 'b')
-assert.equal(headFrom('invalid'), 'a')
+assert.equal(headFrom('invalid'), 'b')
+assert.equal(headFrom(null), 'b')
+assert.equal(headFrom('a'), 'a')
+assert.equal(headFrom('c'), 'c')
 assert.equal(weatherFrom('rain'), 'rain')
 assert.equal(weatherFrom('RAIN'), 'auto')
+assert.deepEqual(WEATHER_STATES.map(weatherHan), ['晴', '雾', '雨', '雨', '雨'])
 const fallback = splitSilk(300, 150, [], 3)
 assert.equal(fallback.source, 'patches')
 assert.equal(fallback.line, null)
@@ -101,6 +109,12 @@ for (const x of [10, 75, 150, 180, 290]) {
   legible(crossing)
 }
 legible(splitSilk(96, 96))
+for (const text of ['熊浩辰', '壹', '问']) for (const x of [-10, 10, 75, 180, 290]) {
+  const split = protectSilk(splitSilk(300, 150, [[{ x, y: -10 }, { x: x + 5, y: 170 }]], text.length), 300, 150, text)
+  assert.equal(split.cellSoft?.length, text.length * 9)
+  assert.ok(split.cellSoft?.every(share => share <= .500001))
+  if (text.startsWith('熊')) assert.deepEqual(split.cellSoft?.slice(6, 9), [0, 0, 0])
+}
 assert.equal(splitSilk(300, 150, [[{ x: -10, y: -10 }, { x: -10, y: 170 }]], 3).source, 'patches')
 // Pointer motion never lands a change, and press + click preserves the new flight.
 assert.equal(transitionMenu(state, { type: 'scene', event: { type: 'hover', target: 'band', index: 2 } }, false).state.busy, true)
@@ -117,6 +131,10 @@ assert.ok(clear.left >= 12 && clear.top >= 12 && clear.right <= 1908 && clear.bo
 assert.deepEqual(clearPosition(label, [], viewport, 16), label)
 assert.equal(clearPosition(label, [viewport], viewport, 16), null)
 assert.deepEqual(headerSolids(null), [])
+const solids = ['deck', 'roof-eave', 'roof-stack', 'roof-post', 'canopy'].map(name => ({ name, ...hardware }))
+const sceneAnchors = { solids, objects: {}, foldY: 0, sheetLeft: 0, sheetRight: 0, rows: { H: 14, F: 4 } }
+assert.deepEqual(headerSolids(sceneAnchors, true), [solids[0]])
+assert.deepEqual(headerSolids(sceneAnchors), solids)
 // Ready is synchronous when bound, and is not lost when it precedes the React handle binding.
 const events = Object.assign(new EventTarget(), { history: { state: {}, replaceState() {}, pushState() {} }, location: { href: 'http://localhost:3000/v4-lettering' } })
 Object.defineProperty(globalThis, 'window', { value: events, configurable: true })

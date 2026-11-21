@@ -11,6 +11,7 @@ export const LABELS = {
   previous: '↑', next: '↓',
 } as const
 export const WEATHER_STATES = ['CLEAR', 'FOG', 'RAIN COMING', 'RAIN', 'CLEARING'] as const
+export const weatherHan = (state: string) => state === 'CLEAR' ? '晴' : state === 'FOG' ? '雾' : '雨'
 export const BACK_LABELS = {
   MAIN: 'BACK TO THE DESK · ESC', CRATE: 'BACK TO THE CRATE · ESC', DECK: 'BACK TO THE DECK · ESC',
   T1: 'BACK TO THE TRACK · ESC', T2: 'BACK TO THE TRACK · ESC', T3: 'BACK TO THE TRACK · ESC',
@@ -21,7 +22,9 @@ export const CONTROL_NAMES = [...Object.values(LABELS), ...Object.values(BACK_LA
 // Counters are menu position, never claimed project metrics.
 export const controlCounter = (position: number, count: number) => `${position + 1}/${count}`
 export type HeadVariant = 'a' | 'b' | 'c'
+export type FaceVariant = '1' | '2' | '3'
+export const faceFrom = (value: string | null): FaceVariant => value === '2' || value === '3' ? value : '1'
 export type WeatherChoice = 'auto' | 'clear' | 'fog' | 'rain'
 export type WeatherEvent = { type: 'weather'; state: string; held: boolean }
-export const headFrom = (value: string | null): HeadVariant => value === 'b' || value === 'c' ? value : 'a'
+export const headFrom = (value: string | null): HeadVariant => value === 'a' || value === 'c' ? value : 'b'
 export const weatherFrom = (value: string | null): WeatherChoice => value === 'clear' || value === 'fog' || value === 'rain' ? value : 'auto'

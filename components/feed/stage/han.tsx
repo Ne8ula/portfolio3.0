@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useRef } from 'react'
 import type { Anchors } from '../contract'
-import { splitSilk, type Point, type SpikeZones } from './silk'
+import { protectSilk, splitSilk, type Point, type SpikeZones } from './silk'
 
 export type SpikeAnchors = Anchors & { silk?: Point[][]; zones?: SpikeZones; solids?: Array<{ name: string; left: number; top: number; right: number; bottom: number }> }
 export type GetAnchors = () => SpikeAnchors | null
@@ -33,7 +33,8 @@ export function Han({ children, className = '', silk = true, anchors }: {
           edges.push([{ x: p.x - box.left, y: p.y - box.top }, { x: q.x - box.left, y: q.y - box.top }])
         }
       }
-      const split = splitSilk(box.width, box.height, edges, [...children].length)
+      const original = splitSilk(box.width, box.height, edges, [...children].length)
+      const split = node.closest('[data-head="b"]') ? protectSilk(original, box.width, box.height, children) : original
       const path = (points: Point[]) => `M${points.map(p => `${p.x},${p.y}`).join('L')}Z`
       const patches = split.patches.map(path).join(' ')
       node.style.setProperty('--nd-front', `path(evenodd, "M0,0H${box.width}V${box.height}H0Z ${patches}")`)
@@ -41,6 +42,7 @@ export function Han({ children, className = '', silk = true, anchors }: {
       node.dataset.sharp = String(split.sharp)
       node.dataset.softAreas = JSON.stringify(split.patches)
       node.dataset.characterSoft = JSON.stringify(split.characterSoft)
+      node.dataset.cellSoft = JSON.stringify(split.cellSoft ?? [])
       node.dataset.split = split.source
       const line = node.querySelector<HTMLElement>('.nd-silk-line')!
       line.style.display = split.line ? 'block' : 'none'

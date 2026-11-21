@@ -12,10 +12,10 @@ export function Masthead({ state, head, onInput }: { state: DiscMenuState; head:
   const project = PROJECTS[index]
   return <header className="nd-masthead" data-chrome>
     <nav className="nd-site-nav" aria-label="Site">
-      {SITE_NAV.map(item => <a key={item.label} href={item.href} className="nd-nav-word" data-nav={item.label}><span className="nd-nav-ink">{item.label}</span></a>)}
+      {SITE_NAV.map(item => <a key={item.label} href={item.href} className="nd-nav-word" data-nav={item.label}><span className="nd-nav-ink">{item.label}</span>{head === 'b' && item.label === 'Contact' && <span className="nd-han nd-addition nd-contact-han" lang="zh-Hans" aria-hidden="true">联系</span>}</a>)}
     </nav>
     <div className="nd-record-nav">
-      <button className="nd-records-word" onClick={() => onInput({ type: 'scene', event: { type: 'pick', target: 'crate' } })}><span className="nd-nav-ink">{LABELS.records}</span></button>
+      <button className="nd-records-word" onClick={() => onInput({ type: 'scene', event: { type: 'pick', target: 'crate' } })}>{head === 'b' && <span className="nd-han nd-addition nd-records-han" lang="zh-Hans" aria-hidden="true">唱片</span>}<span className="nd-nav-ink">{LABELS.records}</span></button>
       <div className="nd-record-index" aria-label={LABELS.records}>
         {NUMERALS.map((numeral, n) => PROJECTS[n] ? <button className="nd-index-slot" key={numeral} aria-pressed={n === index}
           onClick={() => onInput({ type: 'scene', event: { type: 'pick', target: 'sleeve', index: n } })}>
