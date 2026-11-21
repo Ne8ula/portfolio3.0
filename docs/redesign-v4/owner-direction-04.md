@@ -1,0 +1,88 @@
+# Redesign v4 — owner direction 04 (2026-11-21)
+
+The owner watched spike round 3d live at `/v4-scene?look=ink` and answered
+the eight questions put to him. This file quotes him. It outranks
+`direction-02.md`, both amendments and every agent's reading, and it adds to
+`owner-direction-02.md` and `owner-direction-03.md` without replacing them.
+
+## The questions he was asked
+
+1. Which header, live: a, b or c?
+2. Is the solid canopy right, given it hides the top of the wall and the
+   lantern's arm on the main shot? The alternative is a smaller or higher
+   canopy.
+3. Should the header hold its place when the canopy comes out, rather than
+   moving out of its way?
+4. Rain: right colour, and heavier?
+5. The red-orange accent stays on the seal and the loop dot. Keep it, or
+   replace it everywhere?
+6. Should fog pass over the large name, as in your video, or keep clear of
+   lettering as it does now?
+7. Is the first 20 s clear, or fog from the first frame?
+8. Six Chinese additions are proposed and none is placed: 晴, 雾, 雨 for the
+   weather tag, 唱片 beside `RECORDS`, 联系 beside `CONTACT`, 山城 as a brush
+   shadow on the wall. Approve or strike each.
+
+## The owner's words
+
+> Header B definitely, but change the english font, I really like the
+> Chinese font choice, keep that.
+>
+> 2. For the canopy, I was hoping for something like the first and second
+> reference images: However, make the loading animation of the awning to be
+> slightly slower and more complex, like a blueprint into wireframe into the
+> actual object appearing.
+>
+> 3. The current header B
+>
+> 4. Right colour. However, I want it to be a bit more stylized, maybe its
+> in ASIIC or some other sort of stylization that is unique and out of the
+> box.
+>
+> 5. Keep it. But make it a more darkish red.
+>
+> 6. Fog should pass over the large name, however, the fog effects is not
+> what Im looking for, its kinda ugly and clashes with the scene right now.
+>
+> 7. Clear.
+>
+> 8. Approve all.
+
+## His references (local only, `refs/owner/`, not in Git)
+
+| File | What it shows |
+|---|---|
+| `d04-1-pagoda-glass-tiers.png` | A small pagoda-shaped lamp in translucent frosted acrylic on a black stepped base: two red-orange roofs with upturned eave corners above, a pale lattice-window body, a jade-green roof and open frame below, a hanging ring on top. Flat slabs, visible thickness, colour running from red-orange through cream to jade. |
+| `d04-2-lit-roof-on-poles.png` | A lantern-festival poster on black: a white, lit hip roof with curved ribs and fretwork at the eaves, a stack of glowing slabs stepping inward beneath it, the whole held up on many thin poles above dark water. Brush calligraphy above. |
+
+## Orchestrator's reading
+
+1. **Header b is the header.** Its Chinese face stays. Its English face
+   changes; he named none, so candidates are shown to him live. Headers a
+   and c get no further work.
+2. **The canopy becomes a roof**, in the manner of the two references: a
+   pagoda roof with upturned eaves, layered translucent tiers, a lit
+   stepped underside, thin posts. Its arrival is slower and more complex
+   than round 3d's 1.5 s: a blueprint, then a wireframe, then the object.
+3. **Not answered.** His reply stops after "The current header B". Until he
+   completes it, the default is that header b holds its place in every
+   weather and the roof is designed to leave it clear.
+4. **Rain keeps its colour** (the `rain` token) and is drawn in a more
+   stylized way; he suggests ASCII and asks for something unusual.
+5. **The accent stays, in a darker red.** Read as one token changed
+   everywhere it is used. Whether the lantern's body follows is for him to
+   confirm on screen.
+6. **Fog passes over the large name.** The fog's present look (round 3d's
+   torn noise field) is rejected: "kinda ugly and clashes with the scene".
+   It is to be redesigned; he gave no new reference.
+7. **The first 20 s stay clear.**
+8. **All six Chinese additions are approved** and join the confirmed set:
+   晴, 雾, 雨, 唱片, 联系, 山城, each in the place proposed for it in
+   `direction-02-amendment-01.md` A9. The confirmed set is now 壹 贰 叁 肆 伍
+   陆 柒 捌 玖, 问, 答, 渝, 熊浩辰, 晴, 雾, 雨, 唱片, 联系, 山城.
+
+## Open with the owner
+
+- Answer 3, cut short (see above).
+- The English face for header b: he picks from candidates shown live.
+- Whether the darker red also recolours the lantern.
