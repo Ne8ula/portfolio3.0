@@ -4,7 +4,7 @@ Read this, AGENTS.md "Active task override — Redesign v4", and
 `docs/redesign-v4/scores.md`. That is enough to continue; do not re-read the
 whole history. Update this file at every round boundary and commit it.
 
-## State (2026-11-20, the owner approved the direction and asked for the spike to be improved first; round 3 design pass running)
+## State (2026-11-21, spike round 3 built and spot-checked; the tuning pass 3d is NOT started; the owner has not yet given a verdict on round 3)
 
 - Branch `redesign/v4`. Never push, deploy, touch
   `content/portfolio-approvals.json`, the 8A trees, or use Kimi.
@@ -141,16 +141,81 @@ whole history. Update this file at every round boundary and commit it.
    model disc for Ask does not exist; Arm cursor's sweep reads weakly.
    For the stage, not yet done: call `arrive()` as soon as `ready`
    fires; call `burst` at the 渝 stamp; fix variant c at 1920.
-   Running now: `portfolio-engineer` on scene 3c at the owner's word
-   ("continue with the weather pass when transitions finish"): A5 whole
-   (cycle, fog, rain in the new `rain` token, ripples, the awning),
-   `setWeather`, the `weather` event, `setHead` with 熊浩辰 on the wall
-   for variant c. Evidence to `captures/d02-motion-r3c/`; it runs the
-   build.
-   Then: a small stage tidy on Astra (the three items above); fresh
-   reviewer spot check against the owner's references; show the owner
-   with A9's questions. Tokens so far this round: design about 300k,
-   scene 3a 400k, 3b 440k; 3c estimated 350 to 400k.
+   Scene 3c DONE (4b06aa5, Fable 5.2 confirmed, about 416k tokens; lint,
+   tsc, 179 tests and the build pass): `weather.ts` (cycle CLEAR 20 s
+   then 40, FOG 25, RAIN COMING 3, RAIN 30, CLEARING 4; `W` holds), fog,
+   rain in the `rain` token `#C3F1DD`, floor and awning ripples, the
+   awning sequence, `setWeather`, `setHead`, the wall name for variant
+   c. Evidence `captures/d02-motion-r3c/`. Fails kept: body contrast on
+   the wall flank (6.7:1 clear, 4.8:1 under fog, target 7:1; A8 test 15);
+   fog outline against test 19's any-pixel limit.
+   Spot check DONE (`reviews/10-spike-round-3-spot-check.md`, 20c8da5,
+   GPT-6.1 Sol confirmed, no numbers given): of the owner's eleven
+   requests three are met (more effects, more interface elements, rain's
+   vocabulary and colour) and eight partly. Ranked changes are in the
+   review.
+   NEXT, round 3d, a tuning pass, NOT started. On 2026-11-20 the scene
+   agent died on the Fable 5-hour usage limit before editing anything and
+   the stage agent's launch failed on a classifier timeout; the tree is
+   clean at 20c8da5. Relaunch both in parallel on disjoint files; neither
+   runs `next build`; the orchestrator builds once after both report.
+   Tell the owner the cost first (scene about 200k Fable tokens; stage on
+   Astra). Where a fix departs from the amendment, the brief wins and the
+   engineer records the departure.
+   Scene 3d (`portfolio-engineer`; owns `components/feed/scene/**`,
+   `app/v4-scene/**`, `contract.ts`, `spikes/capture-d02-motion.cjs`;
+   evidence to `captures/d02-motion-r3d/`):
+   1. The awning reads as a canopy: in MAIN, CRATE and the track shots
+      four flat solid panes in a tone distinct from flank and core, ribs
+      slightly darker, jade front edge, panes stay filled once set, one
+      joint detail from rail to rib, 1.3 to 1.8 s, the reverse on
+      CLEARING. In DECK, ASK and T3 nothing inside the text zone or the
+      plinth box; outside them only the jade front edge, or nothing.
+   2. No rain line, ripple, drip or canopy line inside any shot's text
+      zone, nor in the bottom chrome strip (block y 1000 to 1080) within
+      420u of either edge; no two live floor ripples overlapping.
+   3. Rain lines 2.5u wide; something of the rain visible in T1.
+   4. Fog with varied, ragged, torn, overlapping shapes with islets and
+      holes, as in the video frame; A5's ceilings kept.
+   5. Variant c's wall name readable: 0.60 of the local wall, 8u blur,
+      moved clear of the panel edge, lantern and deck.
+   6. `Anchors.solids?: Array<{ name, left, top, right, bottom }>` in CSS
+      px: the lantern with mast and arm, crate with sleeves, deck, tea
+      set, and the canopy while out; updated on shot change, awning step
+      and resize.
+   Stage 3d (`portfolio-engineer-astra`; owns the spike's stage files,
+   `app/v4-lettering/**`, `spikes/capture-d02-lettering.cjs`; reads
+   `anchors().solids` by feature detection, never edits the contract;
+   evidence to `captures/d02-lettering-r3d/`, scene stills taken last):
+   1. No collisions in any header on the real scene: no unintended
+      overlap of lettering rects; nothing within 16u of a `solids` box.
+      Known: b's cue over the name, role line on the sleeve, lantern
+      across `Contact`, 壹 crowding the title; c at 1920 (name against
+      `ABOUT`, navigation over the name, `RECORDS` against the index);
+      a's `RECORDS` against the index. The cue stays at the crate.
+   2. Navigation is never cropped by the frame (12u or more inside);
+      cropping only on the display name, 12% of the cap height at most.
+   3. Behind silk as in reference 3: one or two irregular soft areas per
+      group, 20 to 35% of its box, no character more than half soft,
+      blur 0.035 em (6u at most), flat 70% text and 30% ground, 3:1; the
+      ribbed panel's edge is a boundary where it crosses; hairline only
+      on a boundary from the panel.
+   4. Track headings: the Chinese character in front and whole; the
+      English name tucks behind it by 10% of its width at most.
+   5. Call `scene.arrive?.()` on `ready`; `scene.burst?.()` at the 渝
+      stamp.
+   6. Weather tag, legend and a's name block 24u clear of each other.
+   Then: build; a short capture of the three headers in clear and rain;
+   show the owner with the spec's questions (A9) and the open items below.
+   Not in 3d, still open from review 10 and the engineers: Arrive, Arm
+   cursor, Track to track and Ask read as weak or generic devices; the
+   jade model disc does not exist; the wall is more saturated and sparser
+   than reference 2; the lantern and lit wall rival the player; sleeves
+   are brighter than the platter; the DECK disc is 572u; T1 is a weak
+   shot; the name block sits inward at 3440 (the spec's ruling 6); the
+   light theme is untuned; nobody has watched the motion live.
+   Tokens in round 3: design about 300k, scene 3a 400k, 3b 440k, 3c 416k,
+   reviewer 100k; the owner was first quoted 600 to 800k for the build.
    Spec points for `portfolio-design` to rule on when the full direction
    is written (step 3): the 1776u block does not fit 4:3 (text edges are
    clamped to the viewport for now); §6 says all text is inside the shot's
