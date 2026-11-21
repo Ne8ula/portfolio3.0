@@ -179,3 +179,22 @@ Orchestrator's reading:
 - Taken as accepted because he saw them and did not object: the stacked
   band list with names; the loop line as his name alone; the track shot in
   rain keeping its own camera pose (the orchestrator's proposal).
+
+## Verdict on round 4c (2026-11-21)
+
+> The older open items from review 10 are still open and should be part of
+> the future design tasks. Verdict on 4C is continue to improve until the
+> rubric also reaches 9. Continue the five things above, fix the fails. Ask
+> any clarifying questions.
+>
+> After the questions are answered, the direction should be finalized. And
+> then create a prompt for me to automate the whole process again and
+> reiterate until the website reaches 9 on all rubric items.
+
+The "five things above" are the orchestrator's observations on 4c: glyph
+rain reads as dashed lines and is sparse; rain streams run through the deck
+shot's text column; the awning is a plain flat slab that passes behind the
+name and carries pale smudges; the contour fog may be too quiet; the track
+shot's legend overprints the cartridge. The fails are those kept in
+`RESUME.md` for 4c. The orchestrator put clarifying questions to him in
+session; his answers follow below once given.
