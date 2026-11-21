@@ -24,7 +24,9 @@ marked DONE. Steps R1 and R2 touch different files and run in parallel.
 
 - **R1. Spike round 5: the decided fixes** (no design pass; scene on
   `portfolio-engineer`, stage on `portfolio-engineer-astra`, disjoint
-  files, neither builds). NOT STARTED.
+  files, neither builds). IN PROGRESS (launched 2026-11-21, session
+  41112dfe; both engineers running; see "Assumptions taken in the
+  automated run" below).
   Scene: remove fog entirely (the FOG state, both fog treatments,
   `?fog`, `Anchors.fog`; the cycle is clear, rain coming, rain,
   clearing); keep only the glyph rain, its characters large enough to
@@ -39,7 +41,9 @@ marked DONE. Steps R1 and R2 touch different files and run in parallel.
   500); the track shot's legend off the cartridge; the three long titles
   in the deck column; a band pressed on a fresh deck or a designed empty
   state.
-- **R2. The full direction.** NOT STARTED. `portfolio-design` writes
+- **R2. The full direction.** IN PROGRESS (`direction-03.md` being
+  written by `portfolio-design`, launched with R1; `DESIGN.md`, the
+  attack and the answering pass follow as separate turns). `portfolio-design` writes
   `direction-03.md`, one build spec that replaces `direction-02.md` and
   both amendments, from `owner-direction-final.md`: shots and their
   fitted poses; a device per change, with Arrive, Arm cursor, Track to
@@ -70,6 +74,26 @@ marked DONE. Steps R1 and R2 touch different files and run in parallel.
 - **R6. Finish.** NOT STARTED. Remove unused packages, refresh
   `DESIGN.md` and `CLAUDE.md` (9,000 characters or fewer), final lint,
   unit tests and build, final Handoff. Never push.
+
+### Assumptions taken in the automated run (the owner is not asked)
+
+- R1, cycle without fog: CLEAR 20 s the first time then 40 s, RAIN
+  COMING 3 s, RAIN 30 s, CLEARING 4 s.
+- R1, "off the letters only": the stage sends one tight rect per line
+  of text through `setKeepOut`; the scene keeps rain 4u off them (was
+  16u off whole blocks), so rain runs between lines.
+- R1, a fresh deck: a designed empty state (a cue line in B8's second
+  level, all five bands listed, none playing), not band 壹 pressed on
+  arrival: dropping the needle is the navigation, so the visitor does it.
+- R1, long titles: fitted to one line down to 0.70 of the title size,
+  else a balanced two-line setting.
+- R1, the contract: the scene engineer owns `contract.ts` this round
+  and removes `Anchors.fog`, weather `fog`/`FOG`, `FeedLook.fog`,
+  `FeedLook.rain`, `setHead`, `HeadVariant` and `brushFont` (no words
+  on the wall; headers a and c deleted); it adds a `cartridge` solid
+  for the track legend.
+- R2 is split into turns so each can be committed: `direction-03.md`,
+  then `DESIGN.md`, then the reviewer's attack, then one answering pass.
 
 Waiting on the owner, none blocking: the OpenAI key and spending cap, his
 approval of the drafted ready questions, the five resume disagreements,
