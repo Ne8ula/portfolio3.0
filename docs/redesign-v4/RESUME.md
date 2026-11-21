@@ -41,9 +41,13 @@ marked DONE. Steps R1 and R2 touch different files and run in parallel.
   500); the track shot's legend off the cartridge; the three long titles
   in the deck column; a band pressed on a fresh deck or a designed empty
   state.
-- **R2. The full direction.** IN PROGRESS (`direction-03.md` being
-  written by `portfolio-design`, launched with R1; `DESIGN.md`, the
-  attack and the answering pass follow as separate turns). `portfolio-design` writes
+- **R2. The full direction.** IN PROGRESS. R2a DONE (6485274):
+  `direction-03.md`, 14 sections, 68,229 characters, 49 tests, 20
+  assumptions listed at its end; `portfolio-design`, Fable 5.2
+  confirmed from the session log, 164k tokens. Nothing in it is checked
+  against a render. R2b IN PROGRESS: a fresh reviewer attacks it. R2c
+  NOT STARTED: one design pass answers the attack and writes the new
+  `DESIGN.md` (after the attack, so it is written once). `portfolio-design` writes
   `direction-03.md`, one build spec that replaces `direction-02.md` and
   both amendments, from `owner-direction-final.md`: shots and their
   fitted poses; a device per change, with Arrive, Arm cursor, Track to
@@ -93,7 +97,13 @@ marked DONE. Steps R1 and R2 touch different files and run in parallel.
   on the wall; headers a and c deleted); it adds a `cartridge` solid
   for the track legend.
 - R2 is split into turns so each can be committed: `direction-03.md`,
-  then `DESIGN.md`, then the reviewer's attack, then one answering pass.
+  the reviewer's attack, then one pass that answers it and writes
+  `DESIGN.md` (the listed order had `DESIGN.md` before the attack; it
+  is moved after, so it is not written twice).
+- Where `direction-03.md` differs from the R1 briefs it governs the
+  rollout (R4): band 壹 in play on a fresh deck (R1 builds the empty
+  state), keep-out 8u (R1: 4u), RAIN COMING and CLEARING 6 s (R1: 3 and
+  4 s), the stage engineer owns `contract.ts`.
 
 Waiting on the owner, none blocking: the OpenAI key and spending cap, his
 approval of the drafted ready questions, the five resume disagreements,
