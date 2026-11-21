@@ -9,15 +9,17 @@ import { awningPose, createWeather } from './weather'
 import type { WeatherView } from './weather'
 
 // amendment 01 §A5 awning: at rest nothing; the middle rib first, each pair two steps later; four panes flash for one
-// step each, left to right; the edge in three steps; out after 1 step + 0.5 + 0.5 + 0.3 s
-const END = STEP_MS + 1300
-assert.deepEqual(awningPose(0), { rail: false, reach: [0, 0, 0, 0, 0], flash: -1, edge: 0 })
+// step each, left to right, four steps apart (round 3d); the edge in three steps; out after 1 step + 0.5 + 0.67 + 0.3 s
+const END = STEP_MS + 800 + 16 * STEP_MS
+assert.deepEqual(awningPose(0), { rail: false, reach: [0, 0, 0, 0, 0], panes: 0, flash: -1, edge: 0 })
 const early = awningPose(STEP_MS * 2.5).reach
 assert.ok(early[2] > 0 && early[1] === 0 && early[3] === 0)
 const steps = Array.from({ length: Math.ceil(END / STEP_MS) + 1 }, (_, i) => awningPose(i * STEP_MS + 1))
 assert.deepEqual(steps.map((p) => p.flash).filter((f) => f >= 0), [0, 1, 2, 3])
 assert.deepEqual([...new Set(steps.map((p) => p.edge))], [0, 1 / 3, 2 / 3, 1])
-assert.deepEqual(awningPose(END), { rail: true, reach: [1, 1, 1, 1, 1], flash: -1, edge: 1 })
+assert.deepEqual(awningPose(END), { rail: true, reach: [1, 1, 1, 1, 1], panes: 4, flash: -1, edge: 1 })
+// round 3d: a pane, once set, stays: the count never falls on the way out
+assert.deepEqual([...new Set(steps.map((p) => p.panes))], [0, 1, 2, 3, 4])
 
 // the cycle on a 60 Hz clock: CLEAR (the first, 20 s), FOG 25, RAIN COMING 3, RAIN 30, CLEARING 4
 const view = (): WeatherView => ({
@@ -29,6 +31,7 @@ const view = (): WeatherView => ({
   proj: (p) => [888 + p[0], 1080 - p[1]],
   floor: () => null,
   keep: [],
+  zones: [],
   over: false,
   plinth: [0, 0, 0, 0],
   disc: [0, 0, 0, 0],
@@ -45,8 +48,9 @@ const run = (reduced = false) => {
 {
   const { w, sent, go } = run()
   go(83000)
-  assert.deepEqual(sent, [['FOG', false, 20], ['RAIN COMING', false, 45], ['RAIN', false, 48], ['CLEARING', false, 78], ['CLEAR', false, 82]])
+  assert.deepEqual(sent, [['FOG', false, 20], ['RAIN COMING', false, 45], ['RAIN', false, 48], ['CLEARING', false, 78], ['CLEARING', false, 80.8], ['CLEAR', false, 82]]) // round 3d: CLEARING is sent again when the canopy has folded away
   assert.equal(w.info.awning, 0)
+  assert.equal(w.canopy as unknown, null)
   // one control: a named state holds where it is (the clock stands), `auto` lets it go on
   w.set('clear', false)
   go(60000)
@@ -59,6 +63,7 @@ const run = (reduced = false) => {
   go(3000)
   assert.equal(w.info.state, 'RAIN')
   assert.equal(w.info.awning, 1)
+  assert.equal(w.canopy?.length, 4) // the canopy is a solid while rain is coming or falling
   assert.ok(w.info.landedWhenOut !== null && w.info.landedWhenOut <= 3)
   go(60000)
   assert.equal(w.info.state, 'RAIN')

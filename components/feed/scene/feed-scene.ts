@@ -360,13 +360,10 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     const e = camera.matrixWorld.elements
     const frame = frameU()
     const left = size.w / 2 - (BLOCK.w / 2) * size.u
-    // shortcut: a box that the lens cuts (T1: the deck under it) has no true projection; it is taken from its corners
-    // before the lens down to the frame's foot, across the whole frame. Clip the boxes' faces if a shot needs better.
+    // round 3d: a box that the lens cuts (壹: the deck under it) is the box of its faces clipped to the lens
     const boxU = (points: V3[], pad: number): Box => {
-      const b = boxOf(points)
-      if (!b.cut) return [(b.left - left) / size.u - pad, b.top / size.u - pad, (b.right - left) / size.u + pad, b.bottom / size.u + pad]
-      const seen = points.filter(([x, y, z]) => v.set(x, y, z).applyMatrix4(camera.matrixWorldInverse).z < -camera.near)
-      return [frame.x0, seen.length ? Math.min(...seen.map((p) => projU(p)[1])) - pad : 0, frame.x1, frame.h]
+      const b = seenBox(points)
+      return b ? [(b.left - left) / size.u - pad, b.top / size.u - pad, (b.right - left) / size.u + pad, b.bottom / size.u + pad] : [0, 0, 0, 0]
     }
     const corners = (b: { min: V3; max: V3 }) => [b.min[0], b.max[0]].flatMap((x) => [b.min[1], b.max[1]].flatMap((y) => [b.min[2], b.max[2]].map((z): V3 => [x, y, z])))
     const at = deck.platter.position
@@ -390,6 +387,9 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
         boxU(parts((name) => name === 'crate' || name.startsWith('sleeve-')), 4),
         ...(tea ? [boxU(corners(tea.tray), 4)] : []),
       ],
+      // round 3d: the shot's text zone (the one `anchors().zones.text` gives the stage) and the foot strip
+      // (y 1000..1080) within 420u of either edge of the frame
+      zones: [poseNow().zone, [frame.x0, 1000, frame.x0 + 420, BLOCK.h], [frame.x1 - 420, 1000, frame.x1, BLOCK.h]],
       over: steep(poseNow()),
       plinth: boxU(corners({ min: [deck.box.min[0], TOP_Y, deck.box.min[2]], max: [deck.box.max[0], PLATTER.top - PLATTER.h, deck.box.max[2]] }), 0),
       disc: boxU([-1, 1].flatMap((i) => [-1, 1].map((j): V3 => [at.x + i * RECORD.r, top, at.z + j * RECORD.r])), 0),
@@ -749,13 +749,29 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
   }
   /** A rectangle on a wall plane (z), its corners clockwise from the top left as the lens sees them. */
   const wallFace = (x0: number, x1: number, y0: number, y1: number, z: number): V3[] => [[x0, y1, z], [x1, y1, z], [x1, y0, z], [x0, y0, z]]
+  /**
+   * Round 3d: the CSS-px box of boxes given by their corners (eight each, x then y then z, as `cornersOf` writes them),
+   * as far as the lens sees them: a box the lens cuts is clipped face by face. Null when none of it is in the frame.
+   */
+  const FACES = [[0, 1, 3, 2], [4, 5, 7, 6], [0, 1, 5, 4], [2, 3, 7, 6], [0, 2, 6, 4], [1, 3, 7, 5]]
+  const seenBox = (points: V3[]): AnchorBox | null => {
+    let b: AnchorBox & { cut?: boolean } = boxOf(points)
+    if (b.cut) {
+      const seen: { x: number; y: number }[] = []
+      for (let i = 0; i + 8 <= points.length; i += 8) for (const f of FACES) seen.push(...clipFace(f.map((k) => points[i + k])))
+      if (!seen.length) return null
+      b = { left: Math.min(...seen.map((q) => q.x)), top: Math.min(...seen.map((q) => q.y)), right: Math.max(...seen.map((q) => q.x)), bottom: Math.max(...seen.map((q) => q.y)) }
+    }
+    const box = { left: Math.max(0, b.left), top: Math.max(0, b.top), right: Math.min(size.w, b.right), bottom: Math.min(size.h, b.bottom) }
+    return box.right - box.left >= 2 && box.bottom - box.top >= 2 ? box : null
+  }
   /** Block points to CSS px. */
   const zoneCss = ([x0, y0, x1, y1]: Zone): AnchorBox => {
     const left = size.w / 2 - (BLOCK.w / 2) * size.u
     return { left: left + x0 * size.u, top: y0 * size.u, right: left + x1 * size.u, bottom: y1 * size.u }
   }
   /** Amendment 01 §A7: the ribbed panel's visible face (four points) and the named zones, CSS px. */
-  const wallAnchors = (glass: NonNullable<typeof screen>): Pick<Anchors, 'silk' | 'zones'> => {
+  const wallAnchors = (glass: NonNullable<typeof screen>): Pick<Anchors, 'silk' | 'zones' | 'solids'> => {
     const face = clipFace(wallFace(glass.panel.min[0], glass.panel.max[0], glass.panel.min[1], glass.panel.max[1], glass.panel.max[2]))
     // a face cut by the frame's corner has five or six points: the bluntest is dropped until four are left
     const area = (i: number) => {
@@ -765,7 +781,28 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     while (face.length > 4) face.splice(face.reduce((least, _, i) => (area(i) < area(least) ? i : least), 0), 1)
     const core = clipFace(wallFace(glass.core.min[0], glass.core.max[0], glass.core.min[1], glass.core.max[1], glass.core.max[2]))
     const box = core.length < 3 ? null : { left: Math.min(...core.map((p) => p.x)), top: Math.min(...core.map((p) => p.y)), right: Math.max(...core.map((p) => p.x)), bottom: Math.max(...core.map((p) => p.y)) }
-    return { silk: face.length === 4 ? [face] : [], zones: { z1: zoneCss(ZONES.z1), z2: zoneCss(ZONES.z2), core: box, text: zoneCss(poseNow().zone) } }
+    return { silk: face.length === 4 ? [face] : [], zones: { z1: zoneCss(ZONES.z1), z2: zoneCss(ZONES.z2), core: box, text: zoneCss(poseNow().zone) }, solids: solids() }
+  }
+  /** Round 3d: the solid things in the frame as CSS-px boxes, cut to the canvas; one out of the frame is left out. */
+  const solids = (): NonNullable<Anchors['solids']> => {
+    const corners = (b: { min: V3; max: V3 }) => [b.min[0], b.max[0]].flatMap((x) => [b.min[1], b.max[1]].flatMap((y) => [b.min[2], b.max[2]].map((z): V3 => [x, y, z])))
+    const canopy = over(shot) ? null : weather?.canopy
+    const things: [string, V3[]][] = [
+      ['lantern', parts((name) => name === 'lamp')],
+      ['crate', parts((name) => name === 'crate' || name.startsWith('sleeve-'))],
+      ['deck', parts((name) => name === 'deck')],
+      ['tea', tea ? [...corners(tea.tray), ...corners(tea.pot), ...corners(tea.cup)] : []],
+    ]
+    const out: NonNullable<Anchors['solids']> = []
+    for (const [name, points] of things) {
+      const box = points.length ? seenBox(points) : null
+      if (box) out.push({ name, ...box })
+    }
+    // the canopy is one flat face: clipped to the lens exactly
+    const face = canopy ? clipFace(canopy) : []
+    const clamp = (n: number, most: number) => Math.min(most, Math.max(0, n))
+    if (face.length >= 3) out.push({ name: 'canopy', left: clamp(Math.min(...face.map((q) => q.x)), size.w), top: clamp(Math.min(...face.map((q) => q.y)), size.h), right: clamp(Math.max(...face.map((q) => q.x)), size.w), bottom: clamp(Math.max(...face.map((q) => q.y)), size.h) })
+    return out
   }
 
   const anchors = (): Anchors => {

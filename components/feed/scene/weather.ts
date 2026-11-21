@@ -6,7 +6,7 @@
 import * as THREE from 'three'
 
 import { FLOOR_Y } from './desk'
-import { rgb } from './inks'
+import { rgb, wallTone } from './inks'
 import type { Palette, Rgb } from './inks'
 import type { V3 } from './kit'
 import { MARK_ID, STEP_MS, seeded } from './marks'
@@ -26,12 +26,12 @@ const DWELL: Record<Hold, Phase> = { clear: 'CLEAR', fog: 'FOG', rain: 'RAIN' }
 /** §A5 fog: in and out over 4 s; 12 steps a second; 20u a second; the outline re-forms every 6 steps. */
 const FOG = { ramp: 4000, speed: 20, reform: 6 }
 /**
- * §A5 rain. Lines 1.5u wide, 160-520u long, leaning 16 degrees, 24 steps a second (170u a step); 14 on screen at
+ * §A5 rain. Lines 2.5u wide (round 3d; §A5 had 1.5), 160-520u long, leaning 16 degrees, 24 steps a second (170u a step); 14 on screen at
  * 16:9 and 22 on a wider frame at most. Ripples at 12 steps a second, five steps each: on the floor two rings
  * (20 to 90 mm, a 240 degree arc; 10 to 60 mm), on the awning one (12 to 40 mm). `clear`: a landing point is this far
  * outside the desk's footprint, mm.
  */
-const RAIN = { lean: (16 * Math.PI) / 180, u: 1.5, len: [160, 520], speed: 170, cap: [14, 22], floor: 10, awning: 4, drips: 3, drip: 40, clear: 60, life: 5 } as const
+const RAIN = { lean: (16 * Math.PI) / 180, u: 2.5, len: [160, 520], speed: 170, cap: [14, 22], floor: 10, awning: 4, drips: 3, drip: 40, clear: 60, life: 5 } as const
 /**
  * Up a line's path. The rain leans with the wind, which blows the way the fog drifts: across MAIN's line of sight
  * (the floor wash's first axis, passes.ts), so the lean reads on MAIN's frame as it is written.
@@ -39,16 +39,21 @@ const RAIN = { lean: (16 * Math.PI) / 180, u: 1.5, len: [160, 520], speed: 170, 
 const WIND = [0.906, 0.423] as const
 const UP: V3 = [-Math.sin(RAIN.lean) * WIND[0], Math.cos(RAIN.lean), -Math.sin(RAIN.lean) * WIND[1]]
 /**
- * §A5 awning: a clear glass canopy from the wall's rail (screen.ts RAIL), drawn as lines. Its plane runs from the
- * rail (y 1100 at z -450) to the front edge (y 1040 at z 360); the ribs start at the rib ends' tips (z -400).
+ * §A5 awning, round 3d: a glass canopy from the wall's rail (screen.ts RAIL): four flat panes that stay filled, in the
+ * wall's hue at `pane` x jade's luminance (wallTone: between the flank's 0.085 and the core's 0.65), ribs at `dark`,
+ * a jade front edge, and at each rib's root a knuckle with a jade pin (the joint from rail to rib). Its plane runs
+ * from the rail (y 1100 at z -450) to the front edge (y 1040 at z 360); the ribs start at the rib ends' tips (z -400).
+ * An overhead lens draws none of it (it would lie across the text zone and the plinth).
  */
-const AWNING = { x: [RAIL.x[0], RAIL.x[1]], z: [WALL.z, 360], y: [1100, 1040], from: WALL.z + RAIL.deep + RAIL.rib, ribs: 5, rib: 3, edge: 3, rail: 2 } as const
+const AWNING = { x: [RAIL.x[0], RAIL.x[1]], z: [WALL.z, 360], y: [1100, 1040], from: WALL.z + RAIL.deep + RAIL.rib, ribs: 5, rib: 5, edge: 4, rail: 2, pane: 0.22, dark: 0.13, knuckle: [60, 11], pin: 44 } as const
 /**
  * The sequence, ms from its start (24 steps a second): the rail's jade line, 1 step; five ribs, the middle one first
- * and each pair two steps later, 0.5 s; four panes left to right, each flashing wash2 for one step, 0.5 s; the jade
- * front edge in three steps, 0.3 s. Folding back is the same sequence run backward in 0.8 s.
+ * and each pair two steps later, 0.5 s; four panes left to right, four steps apart, each flashing wash2 for one step
+ * and then filled, 0.67 s (round 3d; §A5 had three steps apart, 0.5 s); the jade front edge in three steps, 0.3 s:
+ * 1.51 s in all. Folding back is the same sequence run backward in 0.8 s.
  */
-const SEQ = { ribs: STEP_MS, panes: STEP_MS + 500, edge: STEP_MS + 1000, end: STEP_MS + 1300, fold: 800 }
+const PANE_STEPS = 4
+const SEQ = { ribs: STEP_MS, panes: STEP_MS + 500, edge: STEP_MS + 500 + 4 * PANE_STEPS * STEP_MS, end: STEP_MS + 800 + 4 * PANE_STEPS * STEP_MS, fold: 800 }
 /** RAIN COMING: the awning starts 0.4 s in; the second and third lines fall at these times, ms. CLEARING: it folds from 2 s. */
 const COMING = { awning: 400, lines: [2150, 2600], fold: 2000 }
 const MAX_QUADS = 2048
@@ -67,13 +72,15 @@ export type WeatherView = {
   floor(x: number, y: number): V3 | null
   /** §A5 "never": the boxes of the slab, the shelf, the deck, the crate and the tea tray, block points */
   keep: Box[]
-  /** an overhead shot: no rain lines, no awning ripples over the disc, floor ripples only outside the plinth box */
+  /** round 3d: where no rain mark may stand or pass: the shot's text zone(s) and the foot strip's two ends, block points */
+  zones: Box[]
+  /** an overhead shot: no rain lines, no canopy and no ripples on it, floor ripples only outside the plinth box */
   over: boolean
   plinth: Box
   disc: Box
 }
 
-type Line = { land: V3; awn: boolean; top: number; len: number; s: number; v: number; done: boolean; gap: number }
+type Line = { land: V3; awn: boolean; top: number; len: number; s: number; v: number; done: boolean; gap: number; dry?: boolean }
 type Ripple = { at: V3; awn: boolean; i: number; gap: number }
 type Drip = { x: number; i: number }
 
@@ -82,7 +89,7 @@ const ribX = (i: number) => AWNING.x[0] + RAIL.deep / 2 + (i * (AWNING.x[1] - AW
 const inBox = (q: P2, b: Box, pad = 0) => q[0] > b[0] - pad && q[0] < b[2] + pad && q[1] > b[1] - pad && q[1] < b[3] + pad
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k
 
-/** The awning as it stands `tau` ms into its sequence: each rib's reach (0..1), the pane flashing (-1: none), the edge's share. */
+/** The awning as it stands `tau` ms into its sequence: each rib's reach (0..1), the panes set (0..4), the pane flashing (-1: none), the edge's share. */
 export function awningPose(tau: number) {
   const mid = (AWNING.ribs - 1) / 2
   const run = 500 - 2 * mid * STEP_MS
@@ -90,10 +97,11 @@ export function awningPose(tau: number) {
     const k = (tau - SEQ.ribs - 2 * Math.abs(i - mid) * STEP_MS) / run
     return k <= 0 ? 0 : k >= 1 ? 1 : easeOut(k)
   })
-  const pane = (tau - SEQ.panes) / (3 * STEP_MS)
-  const flash = tau >= SEQ.panes && tau < SEQ.edge && pane - Math.floor(pane) < 1 / 3 ? Math.floor(pane) : -1
+  const pane = (tau - SEQ.panes) / (PANE_STEPS * STEP_MS)
+  const flash = tau >= SEQ.panes && tau < SEQ.edge && pane - Math.floor(pane) < 1 / PANE_STEPS ? Math.floor(pane) : -1
   const edge = tau < SEQ.edge ? 0 : Math.min(1, (Math.floor((tau - SEQ.edge) / STEP_MS) + 1) / 3)
-  return { rail: tau > 0, reach, flash, edge }
+  const panes = tau < SEQ.panes ? 0 : Math.min(AWNING.ribs - 1, Math.floor(pane) + 1)
+  return { rail: tau > 0, reach, panes, flash, edge }
 }
 
 export function createWeather(o: {
@@ -104,7 +112,7 @@ export function createWeather(o: {
   foot: [number, number, number, number][]
   emit(state: Phase, held: boolean): void
 }) {
-  const TOK = { rain: rgb(o.pal.rain), ink: rgb(o.pal.ink), jade: rgb(o.pal.jade), wash2: rgb(o.pal.top) }
+  const TOK = { rain: rgb(o.pal.rain), jade: rgb(o.pal.jade), wash2: rgb(o.pal.top), pane: wallTone(o.pal, AWNING.pane), rib: wallTone(o.pal, AWNING.dark) }
 
   // the ribbons: flat quads in the world, written as marks (MARK_ID: the print pass prints them flat, no line, no glaze)
   const pos = new Float32Array(MAX_QUADS * 18)
@@ -230,7 +238,13 @@ void main() {
   const inFrame = (v: WeatherView, q: P2, pad = 0) => q[0] > v.frame.x0 - pad && q[0] < v.frame.x1 + pad && q[1] > -pad && q[1] < v.frame.h + pad
   const kept = (v: WeatherView, q: P2) => v.keep.some((b) => inBox(q, b))
   /** a point of the world that may carry a rain mark: before the lens and in none of the "never" boxes */
-  const free = (v: WeatherView, p: V3) => depth(v, p) > v.near && !kept(v, v.proj(p))
+  const free = (v: WeatherView, p: V3) => depth(v, p) > v.near && !kept(v, v.proj(p)) && !v.zones.some((b) => inBox(v.proj(p), b, 4))
+  /** round 3d: a floor ripple's place is its own: no other live one, and no line on its way, within two outer rings of it (on the awning, two of its rings) */
+  const crowded = (at: V3, awn: boolean, but?: Line) => {
+    const room = awn ? 90 : 200
+    const close = (p: V3) => Math.hypot(p[0] - at[0], p[2] - at[2]) < room
+    return ripples.some((r) => r.awn === awn && close(r.at)) || lines.some((l) => l !== but && !l.dry && !l.done && l.awn === awn && close(l.land))
+  }
   const onFoot = (p: V3) => o.foot.some(([x0, x1, z0, z1]) => p[0] > x0 - RAIN.clear && p[0] < x1 + RAIN.clear && p[2] > z0 - RAIN.clear && p[2] < z1 + RAIN.clear)
   /** a ring of `r` mm about `at`, on the floor or on the awning's plane */
   const slope = Math.hypot(AWNING.z[1] - AWNING.z[0], AWNING.y[1] - AWNING.y[0])
@@ -264,10 +278,14 @@ void main() {
    */
   const lineTo = (v: WeatherView, land: V3, awn: boolean, force = false): Line | null => {
     const mm = mmPerU(v, land)
-    const ok = depth(v, land) > v.near && inFrame(v, v.proj(land)) && free(v, land) && free(v, path(land, 40 * mm)) && ringFree(v, land, awn)
+    const ok = depth(v, land) > v.near && inFrame(v, v.proj(land)) && free(v, land) && free(v, path(land, 40 * mm)) && ringFree(v, land, awn) && !crowded(land, awn)
     if (!ok && !force) return null
     let top = ok ? 30 * mm : 600 * mm
-    while (ok && top < 1300 * mm && depth(v, path(land, top)) > v.near && inFrame(v, v.proj(path(land, top)), 30)) top += 30 * mm
+    while (ok && top < 1300 * mm && depth(v, path(land, top)) > v.near && inFrame(v, v.proj(path(land, top)), 30)) {
+      // round 3d: a line that would pass through a text zone or a foot strip end does not fall at all
+      if (v.zones.some((b) => inBox(v.proj(path(land, top)), b, 4))) return null
+      top += 30 * mm
+    }
     return { land, awn, top, len: lerp(RAIN.len[0], RAIN.len[1], rnd()) * mm, s: top, v: RAIN.speed * mm, done: false, gap: rnd() * Math.PI * 2 }
   }
   /** the stretch of a line that is on its path now, and whether any of it shows (in the frame, in no "never" box) */
@@ -276,8 +294,31 @@ void main() {
     const [s0, s1] = stretch(l)
     return s1 > s0 && [0, 0.25, 0.5, 0.75, 1].some((k) => { const p = path(l.land, lerp(s0, s1, k)); return free(v, p) && inFrame(v, v.proj(p)) })
   }
+  /**
+   * Round 3d (壹 GROOVE): a lens that sees no floor has nowhere for a line to land in its frame, and all it sees lies
+   * under the canopy. So that the shot shows the rain at all, lines fall between the wall and the desk's back, down
+   * past the frame's foot: no landing, no ripple. shortcut: not physical (the canopy stands over that ground); give
+   * the shot rain it can truly see (a wider lens, or streaks behind the glass) if the look ships.
+   */
+  const backLine = (v: WeatherView): Line | null => {
+    const land: V3 = [v.cam[0] + lerp(-700, 700, rnd()), FLOOR_Y + 1, WALL.z + 115]
+    const mm = mmPerU(v, path(land, 500))
+    let [top, seen] = [0, false]
+    for (; top < 1500; top += 30) {
+      const p = path(land, top)
+      if (depth(v, p) <= v.near) return null
+      const q = v.proj(p)
+      if (v.zones.some((b) => inBox(q, b, 4))) return null
+      if (inFrame(v, q) && free(v, p)) seen = true
+      else if (seen || q[1] < -30) break
+    }
+    return seen ? { land, awn: false, top, len: lerp(RAIN.len[0], RAIN.len[1], rnd()) * mm, s: top, v: RAIN.speed * mm, done: false, gap: 0, dry: true } : null
+  }
   /** One try at a new line: on the awning (`awn`) or on the floor, where the canopy takes it if it stands in the way. */
   const tryLine = (v: WeatherView, awn: boolean): Line | null => {
+    // no floor before the wall under the frame's foot: the lens sees none
+    const foot = v.floor((v.frame.x0 + v.frame.x1) / 2, v.frame.h)
+    if (!foot || foot[2] < WALL.z) return backLine(v)
     if (awn) return lineTo(v, onAwning(lerp(AWNING.x[0] + 20, AWNING.x[1] - 20, rnd()), lerp(AWNING.from, AWNING.z[1] - 20, rnd())), true)
     const f = floorPoint(v)
     if (!f) return null
@@ -285,19 +326,14 @@ void main() {
     return lineTo(v, on ?? f, !!on)
   }
   const count = (awn: boolean) => ripples.reduce((n, r) => n + (r.awn === awn ? 1 : 0), 0)
-  const ripple = (at: V3, awn: boolean, gap: number, i = 0) => {
-    if (count(awn) < (awn ? RAIN.awning : RAIN.floor)) ripples.push({ at, awn, i, gap })
+  const ripple = (at: V3, awn: boolean, gap: number, i = 0, but?: Line) => {
+    if (count(awn) < (awn ? RAIN.awning : RAIN.floor) && !crowded(at, awn, but)) ripples.push({ at, awn, i, gap })
   }
-  /** Overhead shots (§A5): no lines; ripples come by themselves, on the floor outside the plinth box and on the awning off the disc. */
+  /** Overhead shots (§A5): no lines; ripples come by themselves, on the floor outside the plinth box. Round 3d: none on the canopy, which an overhead lens does not draw. */
   const overhead = (v: WeatherView) => {
-    if (rnd() < 0.5) {
-      const f = floorPoint(v)
-      if (f && !caught(f) && ringFree(v, f, false) && ring(f, 90, false, 0, Math.PI * 2, 8).every((p) => !inBox(v.proj(p), v.plinth))) ripple(f, false, rnd() * Math.PI * 2)
-    }
-    if (rnd() < 0.35) {
-      const at = onAwning(lerp(AWNING.x[0] + 20, AWNING.x[1] - 20, rnd()), lerp(AWNING.from, AWNING.z[1] - 20, rnd()))
-      if (depth(v, at) > v.near && inFrame(v, v.proj(at)) && ring(at, 40, true, 0, Math.PI * 2, 8).every((p) => !inBox(v.proj(p), v.disc))) ripple(at, true, 0)
-    }
+    if (rnd() >= 0.5) return
+    const f = floorPoint(v)
+    if (f && !caught(f) && ringFree(v, f, false) && ring(f, 90, false, 0, Math.PI * 2, 8).every((p) => !inBox(v.proj(p), v.plinth))) ripple(f, false, rnd() * Math.PI * 2)
   }
   /** The still (§A5 reduced motion; a cut to RAIN): 10 fixed lines mid-fall and 6 fixed ripples (4 on the floor, 2 on the awning). */
   const still = (v: WeatherView) => {
@@ -314,10 +350,11 @@ void main() {
     }
     for (let i = 0; i < 600 && ripples.length < 6; i++) {
       const awn = ripples.length >= 4
+      if (awn && v.over) break
       const at = awn ? onAwning(lerp(AWNING.x[0] + 20, AWNING.x[1] - 20, rnd()), lerp(AWNING.from, AWNING.z[1] - 20, rnd())) : floorPoint(v)
       if (!at || (!awn && caught(at)) || depth(v, at) <= v.near || !inFrame(v, v.proj(at))) continue
       const clear = v.over ? ring(at, awn ? 40 : 90, awn, 0, Math.PI * 2, 8).every((p) => !inBox(v.proj(p), awn ? v.disc : v.plinth)) && (awn || ringFree(v, at, false)) : ringFree(v, at, awn)
-      if (clear) ripples.push({ at, awn, i: 1 + (ripples.length % 3), gap: rnd() * Math.PI * 2 })
+      if (clear && !crowded(at, awn)) ripples.push({ at, awn, i: 1 + (ripples.length % 3), gap: rnd() * Math.PI * 2 })
     }
   }
   /** One step of the rain, 24 a second; ripples and drips age on every second one. */
@@ -326,8 +363,9 @@ void main() {
       l.s -= l.v
       if (l.done || l.s > 0) continue
       l.done = true
+      if (l.dry) continue
       landed++
-      ripple(l.land, l.awn, l.gap)
+      ripple(l.land, l.awn, l.gap, 0, l)
     }
     lines = lines.filter((l) => l.s + l.len > 0)
     if (even) {
@@ -364,7 +402,7 @@ void main() {
         coming++
       }
     }
-    if (tau >= SEQ.end && drips.length < RAIN.drips && rnd() < 0.2) drips.push({ x: lerp(ribX(0), ribX(AWNING.ribs - 1), rnd()), i: 0 })
+    if (tau >= SEQ.end && !view.over && drips.length < RAIN.drips && rnd() < 0.2) drips.push({ x: lerp(ribX(0), ribX(AWNING.ribs - 1), rnd()), i: 0 })
   }
 
   // -- drawing -------------------------------------------------------------------------------------------------
@@ -405,16 +443,29 @@ void main() {
       const v = view()
       if (fill) still(v)
       fill = false
-      // the awning: the rail's jade line, the ribs, the pane that flashes, the jade front edge
+      // the canopy (not under an overhead lens): the rail's jade line, a knuckle and its jade pin at each rib's root,
+      // the ribs, the panes set so far (the newest flashing wash2), the jade front edge
       const a = awningPose(shown)
       const front = AWNING.z[1]
-      if (a.rail) ribbon(v, [[AWNING.x[0], AWNING.y[0], WALL.z + RAIL.deep + 1], [AWNING.x[1], AWNING.y[0], WALL.z + RAIL.deep + 1]], AWNING.rail, TOK.jade, null)
-      a.reach.forEach((k, i) => {
-        const z = lerp(AWNING.from, front, k)
-        if (k > 0) ribbon(v, [[ribX(i), yAt(AWNING.from), AWNING.from], [ribX(i), yAt(z), z]], AWNING.rib, TOK.ink, null)
-      })
-      if (a.flash >= 0) quad([ribX(a.flash), yAt(AWNING.from), AWNING.from], [ribX(a.flash + 1), yAt(AWNING.from), AWNING.from], [ribX(a.flash + 1), yAt(front), front], [ribX(a.flash), yAt(front), front], TOK.wash2)
-      if (a.edge > 0) ribbon(v, [[ribX(0), yAt(front), front], [lerp(ribX(0), ribX(AWNING.ribs - 1), a.edge), yAt(front), front]], AWNING.edge, TOK.jade, null)
+      /** a point of the canopy's plane; `lift`: mm toward the lens, so lines lie on the panes from above and from below */
+      const on = (x: number, z: number, lift = 0): V3 => {
+        const p: V3 = [x, yAt(z), z]
+        const k = lift / (Math.hypot(v.cam[0] - p[0], v.cam[1] - p[1], v.cam[2] - p[2]) || 1)
+        return [p[0] + (v.cam[0] - p[0]) * k, p[1] + (v.cam[1] - p[1]) * k, p[2] + (v.cam[2] - p[2]) * k]
+      }
+      if (!v.over) {
+        if (a.rail) ribbon(v, [[AWNING.x[0], AWNING.y[0], WALL.z + RAIL.deep + 1], [AWNING.x[1], AWNING.y[0], WALL.z + RAIL.deep + 1]], AWNING.rail, TOK.jade, null)
+        for (let i = 0; i < a.panes; i++) quad(on(ribX(i), AWNING.from), on(ribX(i + 1), AWNING.from), on(ribX(i + 1), front), on(ribX(i), front), i === a.flash ? TOK.wash2 : TOK.pane)
+        a.reach.forEach((k, i) => {
+          if (a.rail) {
+            const [x, z] = [ribX(i), AWNING.from + AWNING.knuckle[0]]
+            ribbon(v, [on(x, AWNING.from, 4), on(x, z, 4)], AWNING.knuckle[1], TOK.rib, null)
+            ribbon(v, [on(x - AWNING.pin / 2, z, 6), on(x + AWNING.pin / 2, z, 6)], AWNING.rail, TOK.jade, null)
+          }
+          if (k > 0) ribbon(v, [on(ribX(i), AWNING.from, 4), on(ribX(i), lerp(AWNING.from, front, k), 4)], AWNING.rib, TOK.rib, null)
+        })
+        if (a.edge > 0) ribbon(v, [on(ribX(0), front, 6), on(lerp(ribX(0), ribX(AWNING.ribs - 1), a.edge), front, 6)], AWNING.edge, TOK.jade, null)
+      }
       const guard = (p: V3) => free(v, p)
       const cap = RAIN.cap[v.frame.x1 - v.frame.x0 > 2000 ? 1 : 0]
       if (!v.over)
@@ -426,10 +477,11 @@ void main() {
         }
       for (const r of ripples) {
         const k = r.i / (RAIN.life - 1)
-        // overhead, a ripple on the awning may stand over the plinth (never over the disc); a floor ripple never in the plinth box
-        const ok = v.over ? (p: V3) => depth(v, p) > v.near && !inBox(v.proj(p), r.awn ? v.disc : v.plinth) && (r.awn || guard(p)) : guard
-        if (r.awn) ribbon(v, ring(r.at, lerp(12, 40, k), true), RAIN.u, TOK.rain, ok)
-        else {
+        // overhead: no ripple on the canopy (it is not drawn), and a floor ripple never in the plinth box
+        const ok = v.over ? (p: V3) => !inBox(v.proj(p), v.plinth) && guard(p) : guard
+        if (r.awn) {
+          if (!v.over) ribbon(v, ring(r.at, lerp(12, 40, k), true).map((p) => on(p[0], p[2], 8)), RAIN.u, TOK.rain, ok)
+        } else {
           ribbon(v, ring(r.at, lerp(10, 60, k), false), RAIN.u, TOK.rain, ok)
           ribbon(v, ring(r.at, lerp(20, 90, k), false, r.gap, (Math.PI * 4) / 3, 19), RAIN.u, TOK.rain, ok)
         }
@@ -438,7 +490,7 @@ void main() {
       for (const d of drips) {
         const y = yAt(front) - 12 * d.i * d.i
         const len = RAIN.drip * (d.i >= 8 ? 1 / 3 : d.i >= 7 ? 2 / 3 : 1)
-        if (y - len > FLOOR_Y) ribbon(v, [[d.x, y, front + 1], [d.x, y - len, front + 1]], RAIN.u, TOK.rain, guard)
+        if (y - len > FLOOR_Y && !v.over) ribbon(v, [[d.x, y, front + 1], [d.x, y - len, front + 1]], RAIN.u, TOK.rain, guard)
       }
     }
     geo.setDrawRange(0, nQuads * 6)
@@ -472,6 +524,10 @@ void main() {
       tau = shown = dir > 0 ? SEQ.end : 0
       dir = 0
       pending = true
+      if (tau <= 0) {
+        sent = ''
+        send()
+      }
     },
     /** The lens moved: the ribbons are laid out again before the next frame (under reduced motion the still is, too). */
     stale() {
@@ -491,6 +547,11 @@ void main() {
         tau = Math.min(SEQ.end, Math.max(0, tau + (dir > 0 ? real : (-real * SEQ.end) / SEQ.fold)))
         if (tau >= SEQ.end && outAt === null) outAt = landed
         if (tau <= 0 || tau >= SEQ.end) dir = 0
+        // round 3d: folded away, the canopy is no solid any more: the stage hears of it (the same state, sent again)
+        if (tau <= 0) {
+          sent = ''
+          send()
+        }
       }
       const step = Math.floor(now / STEP_MS)
       if (step === last) return pending
@@ -523,6 +584,15 @@ void main() {
       const k = phase === 'RAIN' ? 1 : phase === 'RAIN COMING' ? t / LASTS['RAIN COMING'] : phase === 'CLEARING' ? 1 - t / LASTS.CLEARING : 0
       return { mm: 6 + 8 * k, ms: 250 - (250 - 1000 / 6) * k }
     },
+    /**
+     * Round 3d (`Anchors.solids`): the canopy's four corners, mm, from the moment rain is coming until it has folded
+     * away; null otherwise. Its full reach, whatever step of its sequence it stands at: lettering is to leave its place.
+     */
+    get canopy(): V3[] | null {
+      if (tau <= 0 && phase !== 'RAIN COMING' && phase !== 'RAIN') return null
+      const [x0, x1] = [AWNING.x[0] - 10, AWNING.x[1] + 10] // the end ribs' pins stand 7 mm past the rail's ends
+      return [[x0, AWNING.y[0], AWNING.z[0]], [x1, AWNING.y[0], AWNING.z[0]], [x1, AWNING.y[1], AWNING.z[1]], [x0, AWNING.y[1], AWNING.z[1]]]
+    },
     /** `info().weather` (§A7). `lines`: rain lines on the frame; `ripples`: live on the floor. */
     get info() {
       return {
@@ -537,6 +607,9 @@ void main() {
         /** the fog's shapes (five on a round of drift; three fixed ones in the reduced-motion still) and the pane flashing now (-1: none) */
         fogShapes: o.reduced ? 3 : 5,
         flash: awningPose(shown).flash,
+        panes: awningPose(shown).panes,
+        /** round 3d: the least distance between two live floor ripples' centres, mm (null: fewer than two); under 180 their outer rings would cross */
+        rippleGap: ripples.reduce<number | null>((least, r, i) => ripples.slice(i + 1).reduce<number | null>((m, q) => (r.awn || q.awn ? m : Math.min(m ?? Infinity, Math.hypot(r.at[0] - q.at[0], r.at[2] - q.at[2]))), least), null),
         /** s into the state (the clock stands while the scene is busy or the state is held) */
         t: t / 1000,
         hold,

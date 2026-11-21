@@ -30,11 +30,13 @@ export const PANEL = { z: -400, x: [-9000, -515], pitch: 40 } as const
 /** §A1: 1420 x 30 x 30 on the wall, x -820..600, y 1100; five 20 mm rib ends show at rest. The awning it lets out is weather.ts's (§A5). */
 export const RAIL = { x: [-820, 600], y: [1085, 1115], deep: 30, rib: 20 } as const
 /**
- * §A4b, header variant c: 熊浩辰 as a shadow on the wall in the brush face, 620 mm tall, one row: the first character
- * in the left flank (its cell ends where the core's fall begins, x -215; its left half stands behind the ribbed
- * panel), the other two over the core and its fall. Far-layer blur, 0.80 x the local wall.
+ * §A4b, header variant c, round 3d: 熊浩辰 as a shadow on the wall in the brush face, one row of 225 mm cells (§A4b
+ * had 620: at that size it stood behind the ribbed panel, the lantern and the deck). In MAIN at 1920 x 1080 the row
+ * stands at x 484..1049, y 176..369: 71u right of the panel's edge, 44u left of the lantern's mast, over the sleeve
+ * tops and the deck (the canopy's front edge, when it is out, comes down to y 195 at the row's left end).
+ * Mid-layer blur (8u in MAIN), 0.60 x the local wall.
  */
-const NAME = { text: '熊浩辰', x0: CORE.x[0] - CORE.fall[0] - 620, y0: 440, em: 620, pad: 40, px: 0.5 } as const
+const NAME = { text: '熊浩辰', x0: -440, y0: 628, em: 225, pad: 40, px: 1 } as const
 /** §A1 (was the blade): 560 x 300 x 36, ink, unlit. */
 const SPINE = { x: [-290, 270], y: [270, 570], z: [-266, -230] } as const
 /**
@@ -242,7 +244,7 @@ export function buildScreen(kit: Kit) {
     },
     /**
      * §A4b, variant c: the name on the wall in `font` (a CSS font-family the caller has loaded), or none (null). Baked
-     * like the far leaves: sharp glyphs under a gaussian of the far layer's sigma, stretched back to the full range.
+     * like the mid leaves: sharp glyphs under a gaussian of the mid layer's sigma, stretched back to the full range.
      */
     name(font: string | null) {
       if (font === nameOf) return
@@ -268,7 +270,7 @@ export function buildScreen(kit: Kit) {
       soft.height = h
       const ctx = soft.getContext('2d')!
       // shortcut: canvas `filter` is Chromium and Firefox only (as the leaf mask's is)
-      ctx.filter = `blur(${BLUR.far * NAME.px}px)`
+      ctx.filter = `blur(${BLUR.mid * NAME.px}px)`
       ctx.drawImage(sharp, 0, 0)
       const image = ctx.getImageData(0, 0, w, h)
       let peak = 1

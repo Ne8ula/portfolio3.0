@@ -300,7 +300,7 @@ uniform vec3 uFall;     // the width of the fall around it, mm: to the left, to 
 uniform vec3 uLum;      // luminance of the flank and of the core (fractions of jade); z = 1: the leaves are drawn
 uniform vec4 uTile;     // the leaf tile on the wall: x0, y0, width, height (mm)
 uniform vec3 uSize;     // the wall: width, height, y0 (mm)
-uniform sampler2D tName; // §A4b, variant c: the name's shadow, baked at the far layer's blur (screen.ts, name)
+uniform sampler2D tName; // §A4b, variant c: the name's shadow, baked at the mid layer's blur (screen.ts, name)
 uniform vec4 uName;      // where it stands on the wall: x0, y0, width, height (mm); width 0: none
 ${WALL_TONE}`
 /**
@@ -330,10 +330,10 @@ export const WALL_BODY = /* glsl */ `
     vec4 far = texture(tMap, tuv + vec2(uP.z / uTile.z, 0.0));
     float deep = mix(far.b, far.a, clamp(1.6 * (uBlur.x - room) / (uBlur.x - uBlur.y), 0.0, 1.0));
     leaf = min(leaf, 1.0 - 0.15 * clamp(0.5 + (deep - 0.5) * max(1.0, uBlur.y / room), 0.0, 1.0));
-    // §A4b, variant c: the name, a shadow like the far leaves at 0.80 x the local wall; its edge is held to 22u as mid's is
+    // §A4b, variant c, round 3d: the name, a shadow at 0.60 x the local wall, baked at mid's blur (8u in MAIN); its edge is held to 22u as mid's is
     vec2 nuv = (w - uName.xy) / max(uName.zw, vec2(1.0));
     if (uName.z > 0.0 && nuv.x > 0.0 && nuv.x < 1.0 && nuv.y > 0.0 && nuv.y < 1.0)
-      leaf = min(leaf, 1.0 - 0.20 * clamp(0.5 + (textureLod(tName, nuv, 0.0).r - 0.5) * max(1.0, uBlur.x / room), 0.0, 1.0));
+      leaf = min(leaf, 1.0 - 0.40 * clamp(0.5 + (textureLod(tName, nuv, 0.0).r - 0.5) * max(1.0, uBlur.z / room), 0.0, 1.0));
   }
   col = wallTone(k * leaf);
   // a core that is not lit (before the wall comes on, or dropped to mid in ASK) is no lit part
@@ -419,9 +419,6 @@ const vec3 FIELD = ${glsl(pal.bed)};
 const vec3 PAPER = ${glsl(pal.sheet)};
 // §A5, §A6 fog ceilings: opacity of the fill, of the fill and the outline over the deck box, of the 1u outline
 const vec3 FOG_MAX = vec3(0.16, 0.08, 0.45);
-// the fog's five shapes on a 2400u round of drift: centre (x from the frame's centre, y from its top) and half size, u.
-// Widths 360-840u; three or four stand in a 16:9 frame at a time, about 23% of it. The first three are the still's.
-const vec4 FOG_SHAPE[5] = vec4[5](vec4(-560.0, 250.0, 330.0, 95.0), vec4(330.0, 150.0, 260.0, 70.0), vec4(-120.0, 800.0, 420.0, 110.0), vec4(900.0, 620.0, 230.0, 80.0), vec4(-1050.0, 620.0, 180.0, 60.0));
 const vec3 W1 = ${glsl(pal.row)};
 const vec3 W2 = ${glsl(pal.top)};
 const vec3 W3 = ${glsl(pal.topShade)};
@@ -462,20 +459,15 @@ vec3 tone(vec4 cc, float fam, float wt, float sh, float g) {
 }
 bool isWash(vec3 c) { return min(distance(c, W1), min(distance(c, W2), distance(c, W3))) < 0.01; }
 
-// §A5 fog: positive inside a shape. Each shape is three lobes; its coast is a two-octave noise (the line noise), thresholded.
+// §A5 fog, round 3d: positive inside the fog. Ragged masses, not capsules: a wide octave gathers three to five of them
+// in a frame, a warp and three finer octaves tear their coasts and leave islets off them and holes in them. The
+// threshold holds the cover near a fifth of the frame (§A5: 30% at most); uFog.w under 5 (the still) thins it.
 float fogField(vec2 s) {
-  float m = -4.0;
-  for (int i = 0; i < 5; i++) {
-    if (float(i) >= uFog.w) break;
-    vec4 b = FOG_SHAPE[i];
-    vec2 d = s - b.xy;
-    d.x = mod(d.x + 1200.0, 2400.0) - 1200.0;
-    float e = 1.0 - length(d / b.zw);
-    e = max(e, 1.0 - length((d - vec2(0.45, -0.3) * b.zw) / (0.62 * b.zw)));
-    e = max(e, 1.0 - length((d + vec2(0.5, -0.22) * b.zw) / (0.55 * b.zw)));
-    m = max(m, e);
-  }
-  return m + 0.55 * (0.65 * vnoise(s / vec2(150.0, 80.0) + 11.0) + 0.35 * vnoise(s / vec2(46.0, 26.0) + 3.0) - 0.5);
+  // the offsets are not whole: a cell border of the warp never falls on a pixel row (it printed a dashed row there)
+  vec2 w = s + 80.0 * (vec2(vnoise(s / 230.0 + 31.37), vnoise(s / 230.0 + 57.61)) - 0.5);
+  float n = 0.50 * vnoise(w / vec2(520.0, 250.0) + 11.0) + 0.27 * vnoise(w / vec2(170.0, 95.0) + 3.0)
+    + 0.15 * vnoise(w / vec2(58.0, 36.0) + 7.0) + 0.08 * vnoise(w / vec2(19.0, 13.0) + 5.0);
+  return n - 0.625 - 0.012 * (5.0 - uFog.w);
 }
 
 // one tap; q = this pixel in u from the frame's top centre

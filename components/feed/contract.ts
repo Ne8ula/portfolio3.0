@@ -73,6 +73,12 @@ export type Anchors = {
    * wall's lit core as it stands in the frame, null when it is out of it) and `text` (the present shot's text zone).
    */
   zones?: { z1: AnchorBox; z2: AnchorBox; core: AnchorBox | null; text: AnchorBox };
+  /**
+   * Round 3d, ink look: the boxes of the solid things in the frame, CSS px of the canvas: 'lantern' (with its mast
+   * and arm), 'crate' (with its sleeves), 'deck', 'tea', and 'canopy' while the awning is out. A thing out of the
+   * frame is left out. Fresh on every call (shot change, each awning step, resize).
+   */
+  solids?: Array<{ name: string; left: number; top: number; right: number; bottom: number }>;
 };
 
 /**
