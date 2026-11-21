@@ -4,7 +4,7 @@ Read this, AGENTS.md "Active task override — Redesign v4", and
 `docs/redesign-v4/scores.md`. That is enough to continue; do not re-read the
 whole history. Update this file at every round boundary and commit it.
 
-## State (2026-11-21, spike round 4b is built, committed and captured: the camera pulls back to fit the roof, the record column has a hierarchy, Autarchist is the default sans; the two rains and two fogs (scene 4c) are NOT started)
+## State (2026-11-21, spike round 4c is built, committed and captured, and the orchestrator STOPPED there at the owner's word: he finalizes the direction and starts implementation, and the loop to 9 on every axis, from a new prompt)
 
 - Branch `redesign/v4`. Never push, deploy, touch
   `content/portfolio-approvals.json`, the 8A trees, or use Kimi.
@@ -305,9 +305,54 @@ whole history. Update this file at every round boundary and commit it.
    heading is lost on the lit slab, the camera is under the table);
    rain lines cross in front of the roof and a ripple sits on its upper
    plane.
-   NEXT: show the owner. Then scene 4c: B3 rain 1 and 2, B4 fog 1 and 2,
-   `Anchors.fog`, a proper fitted pose or other answer for T1 in rain,
-   rain kept off the roof's planes; and the stage's fog over the name.
+   Owner follow-up after 4b DONE (`owner-direction-04.md`, 008d9f0):
+   "I just need an umbrella, not an entire pagoda. Just 1 layer of
+   awning, same details as the rest of the other objects. The rain
+   should be everywhere"; the small headers' weight is liked, the main
+   header is too bold; then the rain and fog pass; then stop, finalize
+   the direction and continue implementation from a new prompt.
+   Stage 4c DONE (782e034, GPT-6 Astra confirmed, about 190k; lint, tsc,
+   179 tests pass): Autarchist levels at 500, 450, 400 with `?wght=`;
+   the deck title on one line at 0.85 (NYU Welcome 2022, Shanghai Noir
+   and ProcGen Dungeon still wrap); deck index glyphs 21 to 24u with
+   44u targets; fog over the name from `anchors().fog` (31% of the
+   name and 40% of a character at most, on a test shape).
+   Scene 4c DONE (0b7ab4e, Fable 5.2 confirmed, about 300k; lint, tsc,
+   179 tests pass): one shallow canopy on four posts in the desk's
+   tones (`roof.ts`), same three-phase arrival; pull-back 1042 mm in
+   MAIN and 1206 in CRATE; track shots keep their pose and draw no
+   awning; rain across the whole frame in six shots, dry only under the
+   awning and within 16u of lettering rects; `?rain=1` GLYPH (default,
+   18 streams) and `?rain=2` DIAN; `?fog=2` CONTOURS (default, 3
+   islands, 15% of the frame) and `?fog=1` BANDS; `Anchors.fog`.
+   Evidence `captures/d02-motion-r4c/` and `captures/d02-lettering-r4c/`
+   (the latter re-run by the orchestrator on the final scene).
+   Lint and one build pass at 0b7ab4e.
+   Fails kept: in CRATE the lantern is a larger lit thing than the
+   player; fog opacity reads 0.141 against 0.135 on a few pixels in both
+   fogs; the title wraps at `?wght=600`; a fresh DECK has no band
+   pressed; 19 solid clearances under 16u in MAIN RAIN (the awning
+   behind the name).
+   Orchestrator's view of the frames: the awning is a plain flat slab
+   on posts and passes behind the name block in MAIN; it has faint pale
+   smudges on its top plane; glyph rain reads as dashed lines more than
+   as ASCII at this size and is sparse (one constant,
+   `RAIN.glyph.cap`); in DECK rain streams run through the text column
+   between items; contour fog is thin outlines with a very faint fill;
+   T1 in rain is repaired, but its legend overprints the cartridge at
+   the foot; the 500 weight header and the deck column read well.
+   Tokens since direction 04: design 117k + 68k, scene 245k + 176k +
+   300k (Fable); stage 197k + 180k + 190k (Astra).
+   STOPPED HERE at the owner's word. Not judged by him yet: round 4c.
+   Never watched live by any agent: all motion.
+   NEXT (a new prompt from the owner): he gives his verdict on 4c and
+   finalizes the direction. Then step 3 below: `portfolio-design`
+   writes the full direction and the new `DESIGN.md` from
+   `direction-02.md`, both amendments and owner directions 02 to 04; a
+   fresh `portfolio-reviewer` attacks it against rubric 2.3; then the
+   build and the scored loop to 9 on every axis. Still open for that
+   work: everything listed under "Not in 3d" above, the kept fails, and
+   the items in the orchestrator's view.
    Not in 3d, still open from review 10 and the engineers: Arrive, Arm
    cursor, Track to track and Ask read as weak or generic devices; the
    jade model disc does not exist; the wall is more saturated and sparser
