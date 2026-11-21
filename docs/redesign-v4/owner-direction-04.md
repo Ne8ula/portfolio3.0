@@ -137,3 +137,45 @@ Orchestrator's reading:
 
 The kit declares one face, `autarchist-vf`, weight 100 to 800. It is loaded
 only on the two spike pages.
+
+## Follow-up after round 4b (2026-11-21)
+
+The owner watched round 4b live and wrote, with a screenshot of the deck
+column's band list (`refs/owner/d04-4-band-list-weight-liked.png`, local
+only: 壹 `WHAT IT IS`, 贰 `THE PROBLEM`, 叁 `THE WORK`, 肆 `OUTCOMES` in
+Autarchist at its regular weight):
+
+> I just need an umbrella, not an entire pagoda. Just 1 layer of awning,
+> same details as the rest of the other objects. The rain should be
+> everywhere, not just on top of the awning.
+>
+> I like the sans serif for these smaller headers, but I'm not exactly
+> feeling how bold the main header is, I know this a variable font, so
+> please adjust that accordingly.
+>
+> Do the fixes above and then Do the scene engineer for the rain and the fog
+> pass. And then we can finalize this as our direction, and continue
+> implementation. Stop after the scene engineer returns successful before we
+> start a new prompt to continue implementation until the rbric reaches all
+> 9 again.
+
+Orchestrator's reading:
+
+- **The roof becomes one layer.** No upper roof, no lit slabs, no red band:
+  a single awning over the table, drawn with the same details as the desk,
+  the deck and the crate (flat planes, the same outlines and edges). The
+  arrival (blueprint, wireframe, object) and the camera pulling back so the
+  whole of it is seen both stay; he did not withdraw either.
+- **Rain falls across the whole scene,** in every shot, not only on the
+  awning. Read with one limit kept for legibility: rain marks stay off the
+  lettering itself. He has not ruled on that limit.
+- **Autarchist stays as the sans.** The weight of the small headers (the
+  band list) is liked. The main header is too bold; its weight comes down
+  on the variable axis.
+- **Order of work:** these fixes, then the scene engineer's rain and fog
+  pass (amendment 02, B3 and B4). Then stop. He finalizes the direction and
+  starts implementation, and the loop to 9 on every rubric axis, from a new
+  prompt.
+- Taken as accepted because he saw them and did not object: the stacked
+  band list with names; the loop line as his name alone; the track shot in
+  rain keeping its own camera pose (the orchestrator's proposal).
