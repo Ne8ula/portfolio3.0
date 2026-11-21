@@ -16,6 +16,28 @@ const clip = (points: Point[], side: (p: Point) => number) => points.flatMap((p,
   return result
 })
 
+/** Sum overlapping polygons conservatively; clip the lettering, never the scene's fog. */
+export function fogPatches(polygons: Point[][], characters: Box[], name: Box, elapsed: number | null): Point[][][] {
+  const boxArea = (b: Box) => Math.max(0, b.right - b.left) * Math.max(0, b.bottom - b.top)
+  const total = (parts: Point[][]) => parts.reduce((sum, p) => sum + area(p), 0)
+  const limit = Math.min(.6, .35 * boxArea(name) / (characters.reduce((sum, b) => sum + boxArea(b), 0) || 1))
+  return characters.map((b, index) => {
+    // A full clear second every five seconds, even if a scene polygon never leaves.
+    if (elapsed !== null && (elapsed + index * 137) % 5000 >= 4000) return []
+    let parts = polygons.map(p => clip(clip(clip(clip(p, q => q.x - b.left), q => b.right - q.x), q => q.y - b.top), q => b.bottom - q.y))
+    if (total(parts) > boxArea(b) * limit) {
+      let low = b.top, high = b.bottom
+      for (let i = 0; i < 24; i++) {
+        const mid = (low + high) / 2
+        if (total(parts.map(p => clip(p, q => mid - q.y))) > boxArea(b) * limit) high = mid
+        else low = mid
+      }
+      parts = parts.map(p => clip(p, q => low - q.y))
+    }
+    return parts.filter(p => area(p) > .0001)
+  })
+}
+
 /** Keep each cell majority sharp; 熊's dots never enter the soft copy. */
 export function protectSilk(split: SilkSplit, width: number, height: number, text: string): SilkSplit {
   const glyphs = [...text], cw = width / glyphs.length / 3, ch = height / 3

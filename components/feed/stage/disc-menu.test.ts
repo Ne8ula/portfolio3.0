@@ -79,8 +79,13 @@ assert.equal(opening.state.phase, 'flight')
 assert.equal(openingMenu(new URLSearchParams('shot=bad&band=90&bar=-4'), true).shot, 'MAIN')
 assert.equal(openingMenu(new URLSearchParams('shot=T3&track=4&bar=2'), true).shot, 'T5')
 assert.doesNotThrow(() => applyMenuEffects(null, skipped.effects, () => {}))
-import { protectSilk, splitSilk } from './silk'
-import { faceFrom, headFrom, weatherFrom, weatherHan, WEATHER_STATES } from './labels'
+import { fogPatches, protectSilk, splitSilk, type Point } from './silk'
+import { faceFrom, headFrom, weatherFrom, weatherHan, weightFrom, WEATHER_STATES } from './labels'
+
+for (const value of [null, '', ' ', 'bad', 'Infinity']) assert.equal(weightFrom(value), 500)
+for (const value of [100, 400, 500, 600, 800]) assert.equal(weightFrom(String(value)), value)
+assert.equal(weightFrom('99'), 100)
+assert.equal(weightFrom('801'), 800)
 
 assert.equal(faceFrom(null), '4')
 assert.equal(faceFrom('bad'), '4')
@@ -94,6 +99,20 @@ assert.equal(headFrom('c'), 'c')
 assert.equal(weatherFrom('rain'), 'rain')
 assert.equal(weatherFrom('RAIN'), 'auto')
 assert.deepEqual(WEATHER_STATES.map(weatherHan), ['晴', '雾', '雨', '雨', '雨'])
+const fogName = { left: 0, top: 0, right: 300, bottom: 200 }
+const fogCharacters = [0, 100, 200].map(left => ({ ...fogName, left, right: left + 100 }))
+const fogArea = (p: Point[]) => Math.abs(p.reduce((sum, a, i) => { const b = p[(i + 1) % p.length]; return sum + a.x * b.y - b.x * a.y }, 0)) / 2
+const fullFog = [{ x: -100, y: -100 }, { x: 400, y: -100 }, { x: 400, y: 300 }, { x: -100, y: 300 }]
+for (const polygons of [[], [fullFog], [fullFog, fullFog]]) {
+  const samples = Array.from({ length: 101 }, (_, i) => fogPatches(polygons, fogCharacters, fogName, i * 100))
+  for (const sample of samples) {
+    const areas = sample.map(ps => ps.reduce((sum, p) => sum + fogArea(p), 0))
+    assert.ok(areas.every(a => a / 20000 <= .6))
+    assert.ok(areas.reduce((sum, a) => sum + a, 0) / 60000 <= .35)
+  }
+  for (let start = 0; start <= 40; start++) for (let char = 0; char < 3; char++) assert.ok(samples.slice(start, start + 60).some(s => !s[char].length))
+  assert.deepEqual(fogPatches(polygons, fogCharacters, fogName, null), fogPatches(polygons, fogCharacters, fogName, null))
+}
 const fallback = splitSilk(300, 150, [], 3)
 assert.equal(fallback.source, 'patches')
 assert.equal(fallback.line, null)

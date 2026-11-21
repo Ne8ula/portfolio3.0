@@ -129,13 +129,14 @@ export type LetteringProps = {
   onInput: (input: MenuInput) => void
   head: HeadVariant
   face: FaceVariant
+  weight: number
   weather: WeatherEvent
   weatherAvailable: boolean
   onWeather: () => void
   onLayout: (rects: Box[]) => void
 }
 
-export function Lettering({ state, palette, theme, reducedMotion, anchors, onInput, head, face, weather, weatherAvailable, onWeather, onLayout }: LetteringProps) {
+export function Lettering({ state, palette, theme, reducedMotion, anchors, onInput, head, face, weight, weather, weatherAvailable, onWeather, onLayout }: LetteringProps) {
   const project = PROJECTS[state.record ?? SONG], highlighted = PROJECTS[state.highlight], track = state.track ?? 0
   const rect = shotPose(state.shot).rect
   const root = useRef<HTMLDivElement>(null), title = useRef<HTMLSpanElement>(null), textRect = useRef<HTMLElement>(null)
@@ -158,7 +159,7 @@ export function Lettering({ state, palette, theme, reducedMotion, anchors, onInp
     }
     measure(); void document.fonts.ready.then(measure)
     return () => { live = false }
-  }, [head, face, state.shot])
+  }, [head, face, weight, state.shot])
 
   useLayoutEffect(() => {
     const old = previous.current, host = outgoing.current
@@ -234,7 +235,7 @@ export function Lettering({ state, palette, theme, reducedMotion, anchors, onInp
     window.addEventListener('resize', invalidate)
     window.addEventListener('needle-drop:scene', invalidate)
     return () => { live = false; cancelAnimationFrame(frame); window.removeEventListener('resize', invalidate); window.removeEventListener('needle-drop:scene', invalidate) }
-  }, [anchors, onLayout, reducedMotion, state.shot, state.busy, state.bar, state.bars, state.lit, state.highlight, rect, head, face])
+  }, [anchors, onLayout, reducedMotion, state.shot, state.busy, state.bar, state.bars, state.lit, state.highlight, rect, head, face, weight])
 
   const back = state.shot === 'ASK' ? state.returnTo?.shot ?? 'DECK' : isTrack(state.shot) ? 'DECK' : state.shot === 'DECK' ? 'CRATE' : 'MAIN'
   const inputKey = (key: string) => onInput({ type: 'key', key })
@@ -243,6 +244,7 @@ export function Lettering({ state, palette, theme, reducedMotion, anchors, onInp
   const numeralAt = goingBack ? 0 : state.shot === 'CRATE' || isTrack(state.shot) ? duration * .6 : duration
   const titleAt = goingBack ? 0 : state.shot === 'DECK' ? duration * .7 : duration
   const styles = {
+    '--nd-weight-one': weight, '--nd-weight-two': Math.max(400, weight - 50),
     '--nd-field': palette.bed, '--nd-text': theme === 'dark' ? palette.sheet : palette.ink,
     '--nd-wash': palette.top, '--nd-jade': palette.jade, '--nd-warm': palette.warm, '--nd-ink': palette.ink,
     '--nd-numeral-at': `${numeralAt}ms`, '--nd-title-at': `${titleAt}ms`, '--nd-seal-at': `${duration}ms`,
@@ -263,7 +265,7 @@ export function Lettering({ state, palette, theme, reducedMotion, anchors, onInp
     </button>
     <div className="nd-block">
       {state.shot === 'MAIN' && <div key={`main-${state.arrival}`} className="nd-main-arrival">
-        <NameBlock head={head} anchors={anchors} />
+        <NameBlock head={head} anchors={anchors} reducedMotion={reducedMotion} />
         <button ref={cue} className="nd-label nd-cue" onClick={() => onInput({ type: 'scene', event: { type: 'pick', target: 'crate' } })}>{LABELS.cue}</button>
       </div>}
       {state.shot !== 'MAIN' && <section ref={textRect} className="nd-rect" data-text-rect>

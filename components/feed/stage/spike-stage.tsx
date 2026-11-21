@@ -6,7 +6,7 @@ import type { FeedScene } from '../contract'
 import { bindDiscMenu, openingMenu, type DiscMenuState, type MenuInput } from './disc-menu'
 import { Lettering, type LetteringPalette, type LetteringTheme } from './lettering'
 import { spikeFonts } from './fonts'
-import { faceFrom, headFrom, weatherFrom, WEATHER_STATES, type FaceVariant, type HeadVariant, type WeatherChoice, type WeatherEvent } from './labels'
+import { faceFrom, headFrom, weatherFrom, weightFrom, WEATHER_STATES, type FaceVariant, type HeadVariant, type WeatherChoice, type WeatherEvent } from './labels'
 import type { SpikeAnchors } from './han'
 import type { Box } from './silk'
 
@@ -41,6 +41,13 @@ export function SpikeStage({ scene, palette, theme, reducedMotion }: SpikeStageP
     }
   }, [scene])
   const [head, setHead] = useState<HeadVariant>('b')
+  const [weight, setWeight] = useState(500)
+  useLayoutEffect(() => {
+    const update = () => setWeight(weightFrom(new URLSearchParams(location.search).get('wght')))
+    update()
+    window.addEventListener('popstate', update)
+    return () => window.removeEventListener('popstate', update)
+  }, [])
   const [face, setFace] = useState<FaceVariant>('4')
   const [weather, setWeather] = useState<WeatherEvent>({ type: 'weather', state: 'CLEAR', held: false })
   const weatherRef = useRef(weather)
@@ -125,6 +132,6 @@ export function SpikeStage({ scene, palette, theme, reducedMotion }: SpikeStageP
 
   return <div ref={host} className={spikeFonts} data-spike-stage data-track={state.track ?? ''} data-band={state.band ?? ''} data-bar={state.bar} data-bars={state.bars} style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
     <link rel="stylesheet" href="https://use.typekit.net/yoe5igz.css" precedence="default" />
-    <Lettering state={state} palette={palette} theme={theme} reducedMotion={reduced} anchors={anchors} onLayout={keepOut} onInput={onInput} head={head} face={face} weather={weather} onWeather={weatherInput} weatherAvailable={!!(scene as WeatherScene | null)?.setWeather} />
+    <Lettering state={state} palette={palette} theme={theme} reducedMotion={reduced} anchors={anchors} onLayout={keepOut} onInput={onInput} head={head} face={face} weight={weight} weather={weather} onWeather={weatherInput} weatherAvailable={!!(scene as WeatherScene | null)?.setWeather} />
   </div>
 }

@@ -24,6 +24,7 @@ export const controlCounter = (position: number, count: number) => `${position +
 export type HeadVariant = 'a' | 'b' | 'c'
 export type FaceVariant = '1' | '2' | '3' | '4'
 export const faceFrom = (value: string | null): FaceVariant => value === '1' || value === '2' || value === '3' ? value : '4'
+export const weightFrom = (value: string | null): number => value?.trim() && Number.isFinite(Number(value)) ? Math.max(100, Math.min(800, Number(value))) : 500
 export type WeatherChoice = 'auto' | 'clear' | 'fog' | 'rain'
 export type WeatherEvent = { type: 'weather'; state: string; held: boolean }
 export const headFrom = (value: string | null): HeadVariant => value === 'a' || value === 'c' ? value : 'b'

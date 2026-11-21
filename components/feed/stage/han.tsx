@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef } from 'react'
 import type { Anchors } from '../contract'
 import { protectSilk, splitSilk, type Point, type SpikeZones } from './silk'
 
-export type SpikeAnchors = Anchors & { silk?: Point[][]; zones?: SpikeZones; solids?: Array<{ name: string; left: number; top: number; right: number; bottom: number }> }
+export type SpikeAnchors = Anchors & { fog?: Array<{ points: number[] }>; silk?: Point[][]; zones?: SpikeZones; solids?: Array<{ name: string; left: number; top: number; right: number; bottom: number }> }
 export type GetAnchors = () => SpikeAnchors | null
 
 export function Han({ children, className = '', silk = true, anchors }: {

@@ -31,6 +31,23 @@ export function headerSolids(anchors: SpikeAnchors | null, fixed = false): Box[]
 }
 
 export function placeHeader(root: HTMLElement, anchors: SpikeAnchors | null, u: number) {
+  root.style.removeProperty('--nd-level-one')
+  const title = root.querySelector<HTMLElement>('.nd-deck-title h1')
+  if (title && root.dataset.head === 'b' && root.dataset.face === '4') {
+    title.style.fontSize = ''
+    title.style.whiteSpace = 'nowrap'
+    const size = parseFloat(getComputedStyle(title).fontSize)
+    const cap = size * Number(getComputedStyle(root).getPropertyValue('--nd-cap-ratio')) / u
+    const range = document.createRange()
+    range.selectNodeContents(title)
+    for (const scale of [1, .95, .9, .85]) {
+      title.style.fontSize = `${size * scale}px`
+      root.style.setProperty('--nd-level-one', String(cap * scale))
+      title.dataset.scale = String(scale)
+      if (range.getBoundingClientRect().width <= title.getBoundingClientRect().width) break
+    }
+    title.style.whiteSpace = ''
+  }
   const fixed = root.dataset.head === 'b'
   const obstacles = headerSolids(anchors, fixed)
   if (anchors && !anchors.solids && root.dataset.shot === 'MAIN') {
