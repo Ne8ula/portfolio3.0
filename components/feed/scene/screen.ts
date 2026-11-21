@@ -35,14 +35,6 @@ export const PANEL = { z: -400, x: [-9000, -515], pitch: 40 } as const
  * Mid-layer blur (8u in MAIN), 0.60 x the local wall.
  */
 const NAME0 = { text: '熊浩辰', x0: -440, y0: 628, em: 225, pad: 40, px: 1, stack: false, k: 0.4 } as const
-/**
- * Amendment 02 §B6 (round 4a), with header b: 山城 as a brush shadow on the wall's right flank, stacked, by the same
- * mechanism. Two 180 mm cells, 360 mm tall, not §B6's 620: in MAIN the flank right of the kettle shows 395 mm of wall
- * between the record index's rect and the floor line. It stands at x 1190..1370 (MAIN 1920 x 1080: about x 1675..1775,
- * y 190..430): right of the kettle, left of the roof's near-right post. `k`: the shadow takes 0.70 of the flank's
- * tone (the flank is dark: at the name's 0.40 it would stand at 1.24:1).
- */
-const CITY = { text: '山城', x0: 1190, y0: 330, em: 180, pad: 40, px: 1, stack: true, k: 0.7 } as const
 /** §A1 (was the blade): 560 x 300 x 36, ink, unlit. */
 const SPINE = { x: [-290, 270], y: [270, 570], z: [-266, -230] } as const
 /**
@@ -197,7 +189,6 @@ export function buildScreen(kit: Kit) {
   const uName = new THREE.Vector4(0, 0, 0, 0)
   const uNameK = { value: 0.4 }
   let nameOf: string | null = null
-  let spec: typeof NAME0 | typeof CITY = NAME0
   const tokens = {
     uDeep: { value: linear(pal.jadeDeep) },
     uJade: { value: linear(pal.jade) },
@@ -249,15 +240,12 @@ export function buildScreen(kit: Kit) {
      * §A4b, variant c: the name on the wall in `font` (a CSS font-family the caller has loaded), or none (null). Baked
      * like the mid leaves: sharp glyphs under a gaussian of the mid layer's sigma, stretched back to the full range.
      */
-    name(font: string | null, city = false) {
-      const key = font && `${city}|${font}`
-      if (key === nameOf) return
-      nameOf = key
+    name(font: string | null) {
+      if (font === nameOf) return
+      nameOf = font
       uName.set(0, 0, 0, 0)
       if (!font) return
-      // amendment 02 §B6: `city`: 山城, stacked, on the right flank (header b); else the name's row (header c)
-      const NAME = (spec = city ? CITY : NAME0)
-      uNameK.value = NAME.k
+      const NAME = NAME0
       const [cols, rows] = NAME.stack ? [1, NAME.text.length] : [NAME.text.length, 1]
       const [w, h] = [(NAME.em * cols + 2 * NAME.pad) * NAME.px, (NAME.em * rows + 2 * NAME.pad) * NAME.px]
       const sharp = document.createElement('canvas')
@@ -295,8 +283,8 @@ export function buildScreen(kit: Kit) {
     },
     /** the name's cells on the wall, mm (for the capture script), and whether it is drawn */
     get named() {
-      const n = spec.text.length
-      return { on: uName.z > 0, x: [spec.x0, spec.x0 + spec.em * (spec.stack ? 1 : n)], y: [spec.y0, spec.y0 + spec.em * (spec.stack ? n : 1)], em: spec.em, text: spec.text }
+      const n = NAME0.text.length
+      return { on: uName.z > 0, x: [NAME0.x0, NAME0.x0 + NAME0.em * n], y: [NAME0.y0, NAME0.y0 + NAME0.em], em: NAME0.em, text: NAME0.text }
     },
     /** measurement only: the wall without its leaves (the capture script counts clusters on the difference) */
     leaves(on: boolean) {

@@ -24,7 +24,7 @@ export type SceneEvent =
 export type WeatherState = 'auto' | 'clear' | 'fog' | 'rain';
 /** Round 3c: the five states of §A5's cycle as the scene reports them in the `weather` event (the stage's `WEATHER_STATES`). */
 export type WeatherPhase = 'CLEAR' | 'FOG' | 'RAIN COMING' | 'RAIN' | 'CLEARING';
-/** Direction 02 amendment 01 §A4: the header variant; `c` draws the name on the wall, `b` (round 4a) 山城 on its right flank. */
+/** Direction 02 amendment 01 §A4: the header variant; `c` draws the name on the wall; `a` and `b` draw nothing there. */
 export type HeadVariant = 'a' | 'b' | 'c';
 /** A box in CSS px relative to the canvas element's top-left corner. */
 export type AnchorBox = { left: number; top: number; right: number; bottom: number };
@@ -104,7 +104,7 @@ export type PaintCover = (
  */
 export type FeedLook = {
   name: 'ink'; theme: 'dark' | 'light'; hanFont?: string; grain?: boolean;
-  /** Round 3c (amendment 01 §A4b, variant c): the brush face's CSS font-family, loaded by the caller; without it `setHead('c')` draws no name on the wall (and, round 4a, no 山城 with `b`). */
+  /** Round 3c (amendment 01 §A4b, variant c): the brush face's CSS font-family, loaded by the caller; without it `setHead('c')` draws no name on the wall. */
   brushFont?: string;
   /** Round 4a (amendment 02 §B5): `token` (default) the lantern's body prints the `warm` token; `lit` its body alone keeps #F0622E. */
   lantern?: 'token' | 'lit';
@@ -145,7 +145,7 @@ export type FeedScene = {
   burst?(at: { x: number; y: number }, count?: number): void;
   /** Direction 02 amendment 01 §A5: `auto` runs the cycle; a named state holds; `instant` cuts. Built in round 3c (scene/weather.ts); every call is answered with a `weather` event. */
   setWeather?(state: WeatherState, options?: { instant?: boolean }): void;
-  /** Direction 02 amendment 01 §A4: the header variant; `c` draws the name on the wall (in `look.brushFont`); round 4a (amendment 02 §B6): `b` draws 山城 on the wall's right flank; `a` neither. */
+  /** Direction 02 amendment 01 §A4: the header variant; `c` draws the name on the wall (in `look.brushFont`); `a` and `b` draw nothing there. */
   setHead?(variant: HeadVariant): void;
   /**
    * Direction 02 amendment 02 §B3, §B7 (round 4a): where the stage's lettering stands, CSS px of the canvas. No rain

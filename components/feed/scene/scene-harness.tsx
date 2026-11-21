@@ -37,8 +37,8 @@ type Look = { theme: 'dark' | 'light'; reduced: boolean }
 
 /** Every Chinese character the ink look draws (owner-confirmed set); the face is loaded for these before the scene is built. */
 const HAN = '壹贰叁肆伍陆柒捌玖问答渝熊浩辰'
-/** All the scene draws in the brush face (owner-confirmed set): the owner's name (header c) and, round 4a, 山城 (header b). */
-const NAME = '熊浩辰山城'
+/** All the scene draws in the brush face (owner-confirmed set): the owner's name (header c). */
+const NAME = '熊浩辰'
 
 /** `className` carries the `--font-han` variable (app/v4-scene/page.tsx) for the ink look's Chinese characters. */
 export function SceneHarness({ className }: { className?: string }) {

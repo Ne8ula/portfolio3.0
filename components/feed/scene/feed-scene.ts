@@ -29,7 +29,7 @@ import { createPasses } from './passes'
 import { pickSleeve } from './pick'
 import { BAR, BLUR, CORE, PANEL, WALL, buildScreen } from './screen'
 import { SS } from './shaders'
-import { BLOCK, ZONES, cutFor, isShot, shotPose } from './shots'
+import { BLOCK, ZONES, cutFor, fitPose, isShot, shotPose } from './shots'
 import type { Shot, ShotName, Zone } from './shots'
 import { buildSheetStrip } from './sheet-strip'
 import { buildTea } from './tea'
@@ -47,7 +47,7 @@ export type FeedSceneWithInfo = FeedScene & {
   /** Ink look, the harness's `?fx=0` and the Reach measure: draw the marks of the devices (true) or not, at once. */
   fx?(on: boolean): void
   /** Ink look, capture only: stand the roof at `ms` of its 4.8 s arrival, whatever the weather (null: as the weather has it). */
-  roofAt?(ms: number | null): void
+  roofAt?(ms: number | null, back?: boolean): void
 }
 
 /** Direction 02 §2, ink look only: where the deck and the crate stand on the tea table, mm from where the print look builds them. */
@@ -240,7 +240,38 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
   let bar: [number, number] = [0, 1]
   /** `info().frameMs`: the last frames' cost (this tick's script and GL calls) and the time since the frame before, ms */
   const frames = { cost: [] as number[], gap: [] as number[], change: { cost: [] as number[], gap: [] as number[] } }
-  const poseNow = () => trial ?? whip ?? shotPose(shot)
+  /** round 4b: how far the lens stands toward the shot's fitted pose (weather.ts `fit`: 0 the shot's own, 1 fitted to the roof) */
+  let fitK = 0
+  const fits = new Map<string, Shot>()
+  /**
+   * Round 4b (owner direction 04 follow-up): the shot's second, wider pose, used while the roof is up: the same view
+   * direction, backed off until the whole roof stands 24u inside the frame (28 asked: a post and an eave line have
+   * width) and the table, the player, the crate and the lantern 8u. Solved for the frame as wide as it is, 1920u at
+   * most (a wider frame adds field only). A lens that looks up (the track shots) sinks as it backs off, to 60 mm over
+   * the floor at the lowest: 壹's fitted lens stands under the table's top and loses the record's face (held at its own
+   * height instead, the roof fills only the frame's lower half from 4.8 m back). An overhead shot draws no roof and has none.
+   */
+  const fitted = (name: ShotName): Shot => {
+    const a = shotPose(name)
+    if (!weather || steep(a) || !size.u) return a
+    const w = Math.min(1920, Math.round(size.w / size.u))
+    const key = `${name}|${w}`
+    if (!fits.has(key)) {
+      const corners = (b: { min: V3; max: V3 }) => [b.min[0], b.max[0]].flatMap((x) => [b.min[1], b.max[1]].flatMap((y) => [b.min[2], b.max[2]].map((z): V3 => [x, y, z])))
+      const things = [...Object.values(desk.boxes ?? {}), crate.box, deck.box, ...(tea ? [tea.tray] : []), ...(lantern ? [lantern.all] : [])] as { min: V3; max: V3 }[]
+      fits.set(key, fitPose(a, [...weather.bounds.map((p) => ({ p, m: 28 })), ...things.flatMap(corners).map((p) => ({ p, m: 8 }))], w, FLOOR_Y + 60))
+    }
+    return fits.get(key)!
+  }
+  /** the pose a shot rests in as the roof stands: its own, its fitted one, or (while the roof arrives or goes) between the two */
+  const rest = (name: ShotName): Shot => {
+    const a = shotPose(name)
+    if (!fitK) return a
+    const b = fitted(name)
+    const mix = (p: V3, q: V3): V3 => [p[0] + (q[0] - p[0]) * fitK, p[1] + (q[1] - p[1]) * fitK, p[2] + (q[2] - p[2]) * fitK]
+    return b === a ? a : fitK >= 1 ? b : { ...a, c: mix(a.c, b.c), t: mix(a.t, b.t) }
+  }
+  const poseNow = () => trial ?? whip ?? rest(shot)
   let platterRect: { x: number; y: number; w: number; h: number } | null = null
 
   const v = new THREE.Vector3()
@@ -568,6 +599,12 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     return true
   }
 
+  /** Round 4b: the lens follows the roof (a step of its travel, or a cut): laid out anew, so `anchors()` moves with it. A change of shot in flight reads `rest` itself. */
+  const syncFit = (moving = false) => {
+    if (!weather || weather.fit === fitK) return
+    fitK = weather.fit
+    if (!whip && !trial) layout(moving && fitK > 0 && fitK < 1)
+  }
   const print = () => {
     if (weather) {
       weather.draw(weatherView)
@@ -612,6 +649,7 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     }
     // §A5: the weather's clock stands while a change is in flight; its rain, ripples and fog keep stepping
     if (weather?.tick(now, ready && !busy ? dt : 0, dt, weatherView)) dirty = true
+    syncFit(true)
     const sway = weather?.sway ?? { mm: undefined, ms: 250 }
     if (screen && !reduced && Math.abs(now - driftAt) >= sway.ms) {
       driftAt = now
@@ -987,6 +1025,8 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
       calls: renderer.info.render.calls,
       /** amendment 01 §A5, §A7: the weather as it stands (state, awning 0..1, held, lines, ripples; `calls`: its draw calls in this frame) */
       weather: weather?.info ?? null,
+      /** round 4b: the roof's whole reach on the canvas, CSS px (not clipped; `cut`: a point stands behind the lens), and the fitted pose of this shot */
+      roofFit: weather ? { box: boxOf(weather.bounds), pose: fitted(shot) } : null,
       /** §A4b, variant c: the name on the wall (its cells, mm; whether it is drawn) */
       wallName: glass.named,
       /** amendment 01 §A6: the leaf shadows' edges in this shot, u (ceiling 22) */
@@ -1184,7 +1224,7 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     lightWall(3, to === 'ASK') // Ask: the wall's core drops to mid; any other shot: the wall as it stands
     screen?.bar(0, 0)
     still = false
-    const [a, b] = [poseNow(), shotPose(to)]
+    const a = poseNow()
     const mix = (p: V3, q: V3, k: number): V3 => [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k, p[2] + (q[2] - p[2]) * k]
     const end: V3 = [deck.platter.position.x, PLATTER.top + RECORD.h, deck.platter.position.z]
     const clips: Clip[] = []
@@ -1201,6 +1241,7 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     } else applyBand()
     clips.push({ at: 0, dur: plan.ms, group: 'cut', cast: true, run: (k) => {
       const e = easeOut(k)
+      const b = rest(to) // round 4b: the destination's pose for the roof as it stands
       let t = mix(a.t, b.t, e)
       if (plan.kind === 'flight' && !plan.back) {
         // Choose: T rides the flying disc: its offset from the disc goes from what it is in the shot that leaves to
@@ -1361,6 +1402,7 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     setWeather(state, opts) {
       if (!weather || !['auto', 'clear', 'fog', 'rain'].includes(state)) return
       weather.set(state, !!opts?.instant)
+      syncFit()
       invalidate()
     },
     /** Amendment 02 §B3, §B7, ink look: no rain mark and no roof line within 16u of these rects (CSS px of the canvas). */
@@ -1369,10 +1411,10 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
       weather?.stale()
       invalidate()
     },
-    /** Amendment 01 §A4b, ink look: variant `c` draws 熊浩辰 on the wall, in the brush face the caller loaded (`look.brushFont`); amendment 02 §B6: `b` draws 山城 on its right flank; `a` nothing. */
+    /** Amendment 01 §A4b, ink look: variant `c` draws 熊浩辰 on the wall, in the brush face the caller loaded (`look.brushFont`); `a` and `b` nothing (round 4b: 山城 is off the wall). */
     setHead(variant) {
       if (!look || !screen) return
-      screen.name(variant === 'a' ? null : (look.brush ?? null), variant === 'b')
+      screen.name(variant === 'c' ? (look.brush ?? null) : null)
       invalidate()
     },
     /** Direction 02 §5, ink look: a sleeve not yet pressed shakes sideways, six half-swings in 240 ms. */
@@ -1455,12 +1497,15 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
       if (layout()) print()
     },
     /** Ink look, the harness's `?fx=0`: the devices play without their marks (lens and parts move as they do). At once. */
-    roofAt(ms) {
-      weather?.roofAt(ms)
+    roofAt(ms, back) {
+      weather?.roofAt(ms, back)
+      syncFit()
       invalidate()
     },
     fx(on) {
       marks?.setShown(on)
+      weather?.plain(!on) // round 4b: no roof arrival and no lens travel: both cut
+      syncFit()
       if (!on) screen?.bar(0, 0)
       if (size.w) print()
     },

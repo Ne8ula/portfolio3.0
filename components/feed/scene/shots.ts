@@ -2,6 +2,7 @@
 // One composed still per state. Poses are in mm (X right, Y up, Z to the front) and do not depend on the
 // viewport: the frame is 1080u tall about the lens's axis, so 21:9 and 32:9 add field only.
 // No three.js here.
+import { add, cross, dot, unit } from './camera'
 
 export type V3 = [number, number, number]
 export type ShotName = 'MAIN' | 'CRATE' | 'DECK' | 'T1' | 'T2' | 'T3' | 'T4' | 'T5' | 'ASK'
@@ -81,7 +82,41 @@ const STUB: Partial<Record<ShotName, ShotName>> = { T2: 'T1', T4: 'T1', T5: 'T1'
 /** The pose a shot is drawn from. */
 export const shotPose = (name: ShotName): Shot => SHOTS[STUB[name] ?? name]
 
-export const isShot = (name: unknown): name is ShotName => typeof name === 'string' && name in SHOTS
+/**
+ * Round 4b (owner direction 04 follow-up): the shot's second, wider pose, used while the roof is up. The lens keeps its
+ * viewing direction: it backs off along its own axis, and slides in the frame's plane only as far as it must, until
+ * every point stands `m` u or more inside a frame `w` u wide and 1080u tall, and the lens no lower than `minY` (mm).
+ * Solved from the points (the constraints are linear in the lens's place), not by hand; the shot's own pose if it holds.
+ */
+export function fitPose(shot: Shot, points: { p: V3; m: number }[], w: number, minY: number): Shot {
+  const fwd = unit(add(shot.t, shot.c, -1))
+  const right = unit(cross(fwd, shot.up ?? [0, 1, 0]))
+  const up = cross(right, fwd)
+  const f = 540 / Math.tan((shot.fov * Math.PI) / 360)
+  const q = points.map(({ p, m }) => ({ r: add(p, shot.c, -1), a: (w / 2 - m) / f, b: (540 - m) / f }))
+  /** the lens `back` mm behind the shot's: where it may stand in the frame's plane (the nearest place to the shot's own), or null */
+  const at = (back: number): [number, number] | null => {
+    let [x0, x1, y0, y1] = [-Infinity, Infinity, up[1] > 0.1 ? (minY - shot.c[1] + fwd[1] * back) / up[1] : -Infinity, Infinity]
+    for (const { r, a, b } of q) {
+      const [x, y, d] = [dot(r, right), dot(r, up), dot(r, fwd) + back]
+      ;[x0, x1, y0, y1] = [Math.max(x0, x - a * d), Math.min(x1, x + a * d), Math.max(y0, y - b * d), Math.min(y1, y + b * d)]
+    }
+    return x0 <= x1 && y0 <= y1 ? [Math.min(x1, Math.max(x0, 0)), Math.min(y1, Math.max(y0, 0))] : null
+  }
+  if (at(0)?.every((v) => v === 0)) return shot
+  // the room grows as the lens backs off: bisect for the least distance
+  let [near, far] = [0, 40000]
+  for (let i = 0; i < 40; i++) {
+    const mid = (near + far) / 2
+    if (at(mid)) far = mid
+    else near = mid
+  }
+  const [x, y] = at(far) ?? [0, 0]
+  const by = add(add(add([0, 0, 0], fwd, -far), right, x), up, y)
+  return { ...shot, c: add(shot.c, by), t: add(shot.t, by) }
+}
+
+export const isShot =(name: unknown): name is ShotName => typeof name === 'string' && name in SHOTS
 
 /**
  * How one shot gives way to the next, and for how long (amendment 01 §A3). The lens always travels in mm (C, T and up

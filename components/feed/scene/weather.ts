@@ -12,7 +12,7 @@ import type { Palette, Rgb } from './inks'
 import type { V3 } from './kit'
 import { MARK_ID, STEP_MS, seeded } from './marks'
 import type { P2 } from './marks'
-import { ROOF, ROOF_SEQ, buildRoof, roofPlan, roofPose } from './roof'
+import { ROOF, ROOF_SEQ, buildRoof, roofFit, roofPlan, roofPose } from './roof'
 import type { RoofPen, Tint } from './roof'
 import { PANEL, WALL } from './screen'
 
@@ -43,7 +43,7 @@ const UP: V3 = [-Math.sin(RAIN.lean) * WIND[0], Math.cos(RAIN.lean), -Math.sin(R
 /** Amendment 02 §B2, RAIN COMING: the roof starts 0.4 s in (4.8 s: roof.ts); three lines fall at these times, ms, once its lower planes have filled. CLEARING: it goes from 2 s, in 3.2 s. */
 const COMING = { roof: 400, lines: [4400, 5000, 5600], back: 2000 }
 const END = ROOF_SEQ.end
-/** Amendment 02 §B3, §B7: no mark within 16u of a keep-out rect (`WeatherView.zones`); 18, since a drawn stretch is tested at its two ends only. */
+/** Amendment 02 §B3, §B7: no rain mark within 16u of a keep-out rect (`WeatherView.zones`); 18, since a drawn stretch is tested at its two ends only. Round 4b: the roof is never cut for them. */
 const ZPAD = 18
 const MAX_QUADS = 4096
 
@@ -136,6 +136,10 @@ void main() {
   let dir = 0
   let shown = 0
   let frozen: number | null = null
+  /** round 4b: the roof is on its way back, or was last (the lens's travel differs: roof.ts `roofFit`); `plain`: `?fx=0`, the roof cuts in and out */
+  let back = false
+  let frozenBack = false
+  let plain = false
   /** fog: how much of its ceilings (0..1), and its steps since it came on */
   let fogK = 0
   let fogStep = 0
@@ -186,8 +190,21 @@ void main() {
       enter(after())
     }
     t += dt
-    if (phase === 'RAIN COMING' && t >= COMING.roof && tau < END && dir <= 0) dir = 1
-    if (phase === 'CLEARING' && t >= COMING.back && tau > 0 && dir >= 0) dir = -1
+    if (phase === 'RAIN COMING' && t >= COMING.roof && tau < END && dir <= 0) [dir, back] = [1, false]
+    if (phase === 'CLEARING' && t >= COMING.back && tau > 0 && dir >= 0) [dir, back] = [-1, true]
+    if (plain) cutRoof()
+  }
+  /** §A5, amendment 02 §B2: a change that starts while the roof moves cuts it to the end pose it was heading for; nothing half-built is held. */
+  const cutRoof = () => {
+    if (!dir) return
+    if (dir > 0) outAt ??= landed
+    tau = shown = dir > 0 ? END : 0
+    dir = 0
+    pending = true
+    if (tau <= 0) {
+      sent = ''
+      send()
+    }
   }
   /** Cut to a state as it stands at rest. */
   const cut = (to: Hold) => {
@@ -197,6 +214,7 @@ void main() {
     fogK = fogWant()
     tau = shown = to === 'rain' ? END : 0
     dir = 0
+    back = false
     lines = []
     ripples = []
     drips = []
@@ -432,12 +450,12 @@ void main() {
         const k = mm / (Math.hypot(v.cam[0] - p[0], v.cam[1] - p[1], v.cam[2] - p[2]) || 1)
         return [p[0] + (v.cam[0] - p[0]) * k, p[1] + (v.cam[1] - p[1]) * k, p[2] + (v.cam[2] - p[2]) * k]
       }
-      // amendment 02 §B2: the roof. Its lines, bands and slabs keep 16u from the keep-out rects (and, overhead, out of
-      // the plinth box and the disc); its planes may lie behind lettering. A point behind the lens is on no frame.
-      const clear = (p: V3, pad = ZPAD) => {
-        if (depth(v, p) <= v.near) return true
+      // amendment 02 §B2: the roof. Round 4b: it always draws whole and passes behind the lettering uncut; only an
+      // overhead lens's plan marks stay out of the plinth box and the disc. A point behind the lens is on no frame.
+      const clear = (p: V3) => {
+        if (!v.over || depth(v, p) <= v.near) return true
         const q = v.proj(p)
-        return !v.zones.some((b) => inBox(q, b, pad)) && !(v.over && (inBox(q, v.plinth) || inBox(q, v.disc)))
+        return !inBox(q, v.plinth) && !inBox(q, v.disc)
       }
       const mid = (a: V3, b: V3, k: number): V3 => [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)]
       /** a polyline cut so fine (16u) that the guard takes out only what is near lettering */
@@ -452,26 +470,13 @@ void main() {
         })
       const pen: RoofPen = {
         depth: (p) => depth(v, p),
-        face(p, tint, guard) {
-          const [a, b, c, d] = [p[0], p[1], p[2], p[3] ?? p[2]]
-          if (!guard) return quad(a, b, c, d, TOK[tint])
-          const at = (i: number, j: number) => mid(mid(a, b, i / guard[0]), mid(d, c, i / guard[0]), j / guard[1])
-          for (let i = 0; i < guard[0]; i++)
-            for (let j = 0; j < guard[1]; j++) {
-              const piece = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)]
-              // a piece is left out when its box on the frame comes within 16u of a keep-out rect
-              const seen = piece.every((q) => depth(v, q) > v.near)
-              const qs = seen ? piece.map(v.proj) : []
-              const box: Box = [Math.min(...qs.map((q) => q[0])), Math.min(...qs.map((q) => q[1])), Math.max(...qs.map((q) => q[0])), Math.max(...qs.map((q) => q[1]))]
-              if (seen && v.zones.some((z) => box[0] < z[2] + ZPAD && box[2] > z[0] - ZPAD && box[1] < z[3] + ZPAD && box[3] > z[1] - ZPAD)) continue
-              quad(piece[0], piece[1], piece[2], piece[3], TOK[tint])
-            }
+        face(p, tint) {
+          quad(p[0], p[1], p[2], p[3] ?? p[2], TOK[tint])
         },
         line(points, u, tint, o) {
           if (points.length < 2) return
           const wide = o?.mm ? Math.max(1.5, u / mmPerU(v, points[0])) : u
-          // a wide line (a post) keeps its edge, not its middle, 16u away
-          ribbon(v, fine(points).map((q) => (o?.lift ? lift(q, o.lift) : q)), wide, TOK[tint], (q) => clear(q, ZPAD + wide / 2))
+          ribbon(v, fine(points).map((q) => (o?.lift ? lift(q, o.lift) : q)), wide, TOK[tint], clear)
         },
         dash(points, tint) {
           for (let i = 0; i + 1 < points.length; i++) {
@@ -479,7 +484,7 @@ void main() {
             const len = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2])
             const mm = mmPerU(v, mid(a, b, 0.5))
             // 6u on, 4u off (§B2 blueprint), 1u wide
-            for (let s = 0, n = 0; s < len && n < 240; s += 10 * mm, n++) ribbon(v, [mid(a, b, s / len), mid(a, b, Math.min(len, s + 6 * mm) / len)], 1, TOK[tint], (q) => clear(q))
+            for (let s = 0, n = 0; s < len && n < 240; s += 10 * mm, n++) ribbon(v, [mid(a, b, s / len), mid(a, b, Math.min(len, s + 6 * mm) / len)], 1, TOK[tint], clear)
           }
         },
       }
@@ -520,7 +525,7 @@ void main() {
   return {
     /** §A5: `auto` runs the cycle; a named state holds (the way there plays, or `instant` cuts). Under reduced motion there is no cycle: every call is a cut, and `auto` is CLEAR. */
     set(state: 'auto' | Hold, instant: boolean) {
-      if (dir) this.cutRoof() // amendment 02 §B2: `W` while the roof moves cuts it to the pose it was heading for
+      if (dir) cutRoof() // amendment 02 §B2: `W` while the roof moves cuts it to the pose it was heading for
       if (o.reduced) {
         hold = state === 'auto' ? null : state
         const to = hold ?? 'clear'
@@ -537,18 +542,18 @@ void main() {
     restart() {
       if (phase === 'CLEAR' && first) t = 0
     },
-    /** §A5, amendment 02 §B2: a change that starts while the roof moves cuts it to the end pose it was heading for; nothing half-built is held. */
-    cutRoof() {
-      if (!dir) return
-      if (dir > 0) outAt ??= landed
-      tau = shown = dir > 0 ? END : 0
-      dir = 0
-      pending = true
-      if (tau <= 0) {
-        sent = ''
-        send()
-      }
+    cutRoof,
+    /** Round 4b, `?fx=0`: the roof cuts to its end pose the moment it would start, both ways (the lens cuts with it). */
+    plain(on: boolean) {
+      plain = on
+      if (on) cutRoof()
     },
+    /** Round 4b: how far the lens stands from the shot's pose toward its fitted one (0..1), on the roof's stepped clock. */
+    get fit() {
+      return frozen === null ? roofFit(shown, back) : roofFit(frozen, frozenBack)
+    },
+    /** Round 4b: every point the roof reaches, mm: what the fitted pose holds in the frame. */
+    bounds: roof.bounds,
     /** The lens moved: the ribbons are laid out again before the next frame (under reduced motion the still is, too). */
     stale() {
       pending = true
@@ -611,9 +616,10 @@ void main() {
     get roofSolids() {
       return tau <= 0 && frozen === null && phase !== 'RAIN COMING' && phase !== 'RAIN' ? null : roof.solids
     },
-    /** Capture only: stand the roof at `ms` of its arrival, whatever the weather (null: as the weather has it). */
-    roofAt(ms: number | null) {
+    /** Capture only: stand the roof at `ms` of its arrival, whatever the weather (null: as the weather has it); `back`: the lens as on the way back. */
+    roofAt(ms: number | null, back = false) {
       frozen = ms === null ? null : Math.min(END, Math.max(0, ms))
+      frozenBack = back
       pending = true
     },
     /** `info().weather` (§A7). `lines`: rain lines on the frame; `ripples`: live on the floor. */
@@ -622,6 +628,9 @@ void main() {
         state: phase,
         /** the roof's share of its arrival (the canopy's old key, kept for the stage and the capture scripts) */
         awning: tau / END,
+        /** round 4b: the lens's share of its way to the fitted pose, and whether the roof is (or was last) on its way back */
+        fit: frozen === null ? roofFit(shown, back) : roofFit(frozen, frozenBack),
+        back,
         held: hold !== null,
         lines: seen,
         ripples: count(false),

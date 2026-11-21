@@ -11,15 +11,16 @@ type Rect = { x: [number, number]; z: [number, number] }
 export type Tint = 'plane' | 'shade' | 'rib' | 'sheet' | 'jade' | 'jadeDeep' | 'warm'
 
 /**
- * mm. `eave`: the lower eave's top edge. MAIN's lens stands at y 1358 and its frame's top edge looks 8 degrees down:
- * at 1100 the near eave crosses the frame whole and its band's foot passes 7 mm over the sight line to the lantern's
- * cap; higher, the near-left tip leaves the frame; lower, the eave stands on the lantern's body. `out`: the eave past
+ * mm. `eave`: the lower eave's top edge. Round 4b: the lens pulls back to fit the roof (`roofFit`, shots.ts `fitPose`), so the
+ * eave no longer answers to MAIN's frame: at 1200 the lit stack's foot (1080) stands 56 mm over the lantern's rod (1024) and off MAIN's sight line to the
+ * lantern's shade. `step` (x, z): 57 in z shows MAIN's lens 3, 7 and 10 mm of the three slabs' near faces (at 23 degrees down a
+ * slab hides behind the eave above it from 64 mm), which keeps the stack's lit area under the platter's. `out`: the eave past
  * the table's footprint (§B2: 120 a side, more to windward; see `roofPlan` for what gave way). `kick`: the eave
  * facet's depth and rise; `rise`: the lower roof's height at its flat top, whose plan is `top` of the eave's. `upper`:
  * the upper roof's plan (§B2: 0.45), its kick and its height. `tip`: a corner rib's last 15% rises this much to a
  * point, this far out. `slab`: thickness; `step`: each lit slab under the roof stands this much further in (x, z).
  */
-export const ROOF = { eave: 1100, band: 30, out: 120, wind: 140, kick: [160, 45], rise: 300, top: 0.4, upper: 0.45, upperKick: [60, 18], upperRise: 190, tip: [100, 34], slab: 30, mid: 40, step: [150, 130], post: 12, inset: 60, ribs: 3 } as const
+export const ROOF = { eave: 1200, band: 30, out: 120, wind: 140, kick: [160, 45], rise: 300, top: 0.4, upper: 0.45, upperKick: [60, 18], upperRise: 190, tip: [100, 34], slab: 30, mid: 40, step: [80, 57], post: 12, inset: 60, ribs: 3 } as const
 
 /** §B2 arrival, ms: blueprint to 1600, wireframe to 3000, object to 4800; CLEARING runs it backward in 3200. */
 export const ROOF_SEQ = { wire: 1600, object: 3000, end: 4800, back: 3200, step: 1000 / 12 } as const
@@ -34,6 +35,15 @@ const T = {
 
 const share = (tau: number, [a, b]: readonly [number, number]) => Math.min(1, Math.max(0, (tau - a) / (b - a)))
 /** `tau` on the 12-a-second grid. */
+/**
+ * Round 4b: how far the lens has come from the shot's pose to its fitted one (0..1), `tau` ms into the arrival, on the
+ * roof's stepped clock: from the blueprint's first step to the object phase's (3.0 s), eased; `back` (CLEARING): over
+ * the whole reverse, ending with the fold.
+ */
+export function roofFit(tau: number, back: boolean) {
+  const k = Math.min(1, stepped(tau) / (back ? ROOF_SEQ.end : ROOF_SEQ.object))
+  return k * k * (3 - 2 * k)
+}
 const stepped = (tau: number) => (tau >= ROOF_SEQ.end ? ROOF_SEQ.end : Math.max(0, Math.floor(tau / ROOF_SEQ.step + 1e-6) * ROOF_SEQ.step))
 
 /** The roof `tau` ms into its arrival: the phase, and how far each part has come (shares 0..1, counts of 8 planes and 4 slabs). */
@@ -63,15 +73,14 @@ export function roofPose(tau: number) {
 }
 
 /**
- * The lower eave's plan over the table's footprint (rectangles x0, x1, z0, z1). §B2 asks for the footprint plus 120 mm
- * a side and more to windward (the rain leans from -x, -z). What gave way, for §B2's bounds in MAIN: the back stops
- * 10 mm before the wall (`wallZ`), and the left side stands 20 mm past the footprint, not 260: further out the
- * near-left corner and its tip leave MAIN's frame on the left ("the frame cuts the roof at the top only").
+ * The lower eave's plan over the table's footprint (rectangles x0, x1, z0, z1): §B2's footprint plus 120 mm a side and
+ * 140 more to windward on the left (the rain leans from -x, -z). Round 4b: the frame fits the roof, so the left side no
+ * longer gives way. Still giving way: the back stops 10 mm before the wall (`wallZ`).
  */
 export function roofPlan(foot: [number, number, number, number][], wallZ: number): Rect {
   const b = foot.reduce((m, f) => [Math.min(m[0], f[0]), Math.max(m[1], f[1]), Math.min(m[2], f[2]), Math.max(m[3], f[3])], [Infinity, -Infinity, Infinity, -Infinity])
   if (!foot.length) return { x: [-800, 600], z: [wallZ + 10, 430] }
-  return { x: [b[0] - 20, b[1] + ROOF.out], z: [Math.max(wallZ + 10, b[2] - ROOF.out - ROOF.wind / 2), b[3] + ROOF.out] }
+  return { x: [b[0] - ROOF.out - ROOF.wind, b[1] + ROOF.out], z: [Math.max(wallZ + 10, b[2] - ROOF.out - ROOF.wind / 2), b[3] + ROOF.out] }
 }
 
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k
@@ -154,9 +163,9 @@ function slab(r: Rect, y0: number, y1: number) {
 }
 
 export type RoofPen = {
-  /** a flat face; `guard`: cut into n x m pieces, and a piece within the keep-out is left out (bands and slabs) */
-  face(p: V3[], tint: Tint, guard?: [number, number]): void
-  /** a line `u` wide (`mm`: that many mm wide instead), kept out of the keep-out; `lift`: mm toward the lens */
+  /** a flat face */
+  face(p: V3[], tint: Tint): void
+  /** a line `u` wide (`mm`: that many mm wide instead); `lift`: mm toward the lens */
   line(points: V3[], u: number, tint: Tint, o?: { mm?: boolean; lift?: number }): void
   /** the same as 6u dashes 4u apart */
   dash(points: V3[], tint: Tint): void
@@ -181,9 +190,8 @@ export function buildRoof(plan: Rect, floorY: number) {
   const under = [1, 2, 3].map((k) => slab(inset(plan, ROOF.step[0] * k, ROOF.step[1] * k), E - ROOF.band - ROOF.slab * k, E - ROOF.band - ROOF.slab * (k - 1)))
   // lit bottom to top: the lowest slab under the roof first, the one between the roofs last
   const slabs = [under[2], under[1], under[0], mid]
-  // posts: on the floor inside the eave's corners, the far pair first. The left pair stands under the eave line itself:
-  // the eave is only 20 mm past the footprint there (roofPlan), and 60 further in a post would stand in the crate shelf
-  const feet = ring({ x: [plan.x[0], plan.x[1] - ROOF.inset], z: [plan.z[0] + ROOF.inset, plan.z[1] - ROOF.inset] }, floorY + 1)
+  // posts: on the floor 60 mm inside the eave's corners (outside the table's: the eave stands 120 or more past it), the far pair first
+  const feet = ring(inset(plan, ROOF.inset), floorY + 1)
   const posts = feet.map((f): [V3, V3] => [f, [f[0], E, f[2]]])
   const floor = ring(plan, floorY + 1)
   const eaveRing = ring(plan, E)
@@ -204,17 +212,20 @@ export function buildRoof(plan: Rect, floorY: number) {
     return h >= ROOF.rise ? 'top' : E + h
   }
 
+  const solids = {
+    eave: [...lower.eaves, ...upper.eaves].map((e) => [...e, ...e.map((p) => down(p, ROOF.band))]),
+    stack: slabs.map((s) => s.box),
+    post: posts.map((p) => [...p]),
+  }
   return {
     plan,
     height,
+    /** round 4b: every point the roof reaches (eaves, tips, slabs, posts, ridge): what the fitted pose holds in the frame */
+    bounds: [...solids.eave.flat(), ...solids.stack.flat(), ...solids.post.flat(), ...ridge],
     /** the near eave's foot: where drips leave it */
     drip: { x: [lerp(plan.x[0], plan.x[1], 0.14), lerp(plan.x[0], plan.x[1], 0.86)] as [number, number], y: E - ROOF.band, z: plan.z[1] },
     /** `Anchors.solids`: per eave side the band's and the tips' points; per slab its eight corners; per post its two ends */
-    solids: {
-      eave: [...lower.eaves, ...upper.eaves].map((e) => [...e, ...e.map((p) => down(p, ROOF.band))]),
-      stack: slabs.map((s) => s.box),
-      post: posts.map((p) => [...p]),
-    },
+    solids,
     /** An overhead lens (§B2): no faces: the eave's plan on the floor with corner ticks and post marks, 1u jadeDeep. */
     drawPlan(pen: RoofPen, tau: number) {
       const a = roofPose(tau)
@@ -273,11 +284,11 @@ export function buildRoof(plan: Rect, floorY: number) {
       }
       fill(lower, a.fillLower, 4)
       fill(upper, a.fillUpper, 3)
-      if (a.bandLower) lower.band.forEach((b) => pen.face(b, 'jade', [48, 1]))
-      if (a.bandUpper) upper.band.forEach((b) => pen.face(b, 'warm', [24, 1]))
+      if (a.bandLower) lower.band.forEach((b) => pen.face(b, 'jade'))
+      if (a.bandUpper) upper.band.forEach((b) => pen.face(b, 'warm'))
       slabs.slice(0, a.slabs).forEach((s) => {
-        s.sides.forEach((f) => pen.face(f, 'sheet', [48, 1]))
-        pen.face(s.under, 'sheet', [24, 12])
+        s.sides.forEach((f) => pen.face(f, 'sheet'))
+        pen.face(s.under, 'sheet')
       })
     },
   }

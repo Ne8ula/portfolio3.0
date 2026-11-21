@@ -2709,8 +2709,203 @@ async function round4a() {
   console.log(`wrote ${checks.files.length} files to ${OUT6}`);
 }
 
-// Round 2 (the default): node docs/redesign-v4/spikes/capture-d02-motion.cjs      round 1's stills: ... r1      round 3a: ... r3a      round 3b: ... r3b      round 3c: ... r3c      round 3d: ... r3d      round 4a: ... r4a
-(process.argv[2] === 'r1' ? round1 : process.argv[2] === 'r3a' ? round3a : process.argv[2] === 'r3b' ? round3b : process.argv[2] === 'r3c' ? round3c : process.argv[2] === 'r3d' ? round3d : process.argv[2] === 'r4a' ? round4a : round2)().catch((e) => {
+// Round 4b (owner direction 04 follow-up): the lens pulls back to fit the whole roof and travels there as it arrives;
+// 山城 is off the wall; the roof draws whole.   node docs/redesign-v4/spikes/capture-d02-motion.cjs r4b
+// Writes stills (head b, the stage on), the arrival and reverse strips (stood with roofAt, the lens with them) and
+// checks.json into captures/d02-motion-r4b/. A measured fail stays a fail.
+async function round4b() {
+  const OUT7 = path.join(__dirname, '..', 'captures', 'd02-motion-r4b');
+  fs.mkdirSync(OUT7, { recursive: true });
+  const P = { rain: rgb('#C3F1DD'), warm: rgb('#BE2A1F'), sheet: rgb('#CFCBB8'), jade: rgb('#58D9A0'), jadeDeep: rgb('#0F7F5A'), top: rgb('#2F4439'), topShade: rgb('#1B2A24') };
+  const browser = await chromium.launch({ channel: 'chromium', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
+  const checks = { round: '4b', spec: 'owner-direction-04.md follow-up after round 4a; the round 4b brief (items 1 to 5)', renderer: null, viewport: V16, files: [], errors: [], tests: {} };
+  const [W, H] = V16;
+  const open = async (query) => {
+    const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(`${query}: ${e.message}`));
+    await page.goto(`${BASE}/v4-scene${query}`, { waitUntil: 'load', timeout: 120000 });
+    await page.waitForFunction(() => window.__feedScene && window.__feedScene.ready, null, { timeout: 60000 });
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForTimeout(1200);
+    const info = () => page.evaluate(() => window.__feedScene.info());
+    const first = await info();
+    if (SOFTWARE.test(first.renderer)) throw new Error(`software or absent WebGL renderer: ${first.renderer}`);
+    checks.renderer = first.renderer;
+    const run = (js) => page.evaluate(`{ const s = window.__feedScene.scene; ${js} }`);
+    const png = async (file) => { const b = await page.screenshot({ type: 'png', style: HIDE, ...(file ? { path: path.join(OUT7, file) } : {}) }); if (file) checks.files.push(file); return b; };
+    const anchors = () => page.evaluate(() => window.__feedScene.scene.anchors());
+    return { page, info, run, png, anchors, close: async () => { checks.errors.push(...errors); await ctx.close(); } };
+  };
+  const strip = async (frames, file, cols) => {
+    const [w, h] = [640, 360];
+    const tiles = await Promise.all(frames.map((f) => sharp(f).resize(w, h).png().toBuffer()));
+    await sharp({ create: { width: w * cols, height: h * Math.ceil(tiles.length / cols), channels: 3, background: '#000' } }).composite(tiles.map((input, i) => ({ input, left: (i % cols) * w, top: Math.floor(i / cols) * h }))).png().toFile(path.join(OUT7, file));
+    checks.files.push(file);
+  };
+  const inRect = (x, y, r, pad = 0) => x >= r.left - pad && x < r.right + pad && y >= r.top - pad && y < r.bottom + pad;
+  const count = (f, test) => { let n = 0; for (let y = 0; y < f.h; y++) for (let x = 0; x < f.w; x++) if (test((y * f.w + x) * 3, x, y)) n++; return n; };
+  const differs = (a, b, i) => Math.abs(a.data[i] - b.data[i]) + Math.abs(a.data[i + 1] - b.data[i + 1]) + Math.abs(a.data[i + 2] - b.data[i + 2]) > 6;
+  const pct = (n) => round((100 * n) / (W * H), 3);
+  const box = (b) => [b.left, b.top, b.right, b.bottom].map((v) => Math.round(v));
+  const margin = (b) => round(Math.min(b.left, b.top, W - b.right, H - b.bottom), 1);
+  const KEYS = { MAIN: [], CRATE: ['Enter'], DECK: ['Enter', '1'], T1: ['Enter', '1', '1', 'Enter'] };
+  const stage = async (weather, shot) => {
+    const v = await open(`?look=ink&head=b&rm=1&grain=0&weather=${weather}`);
+    for (const k of KEYS[shot]) { await v.page.keyboard.press(k); await v.page.waitForTimeout(1300); }
+    await v.page.waitForTimeout(600);
+    const [state, a] = [await v.info(), await v.anchors()];
+    const rects = await v.page.evaluate(() => { const h = document.querySelector('[data-keep-out-calls]'); return h ? JSON.parse(h.dataset.keepOutRects || '[]') : []; });
+    await v.png(`still-${shot}-${weather.toUpperCase()}.png`);
+    await v.page.addStyleTag({ content: '[data-keep-out-calls]{opacity:0!important}' });
+    await v.page.waitForTimeout(150);
+    const f = await raw(await v.png());
+    await v.close();
+    return { state, a, rects, f };
+  };
+  const fit = { name: 'item 2: in the fitted pose the whole roof stands 24u inside the frame; table, player, crate, lantern wholly in frame; the red band and the lit slabs show; the player the largest lit thing', shots: {} };
+  const whole = { name: 'item 4: the roof draws whole and passes behind lettering; rain keeps 16u from the keep-out rects', shots: {} };
+  const moved = { name: 'item 5: non-roof solids, CLEAR pose against the fitted pose, and those that stand under a keep-out rect in the fitted pose', shots: {} };
+  const cr = (a, b) => { const [x, y] = [lum(...a), lum(...b)].sort((p, q) => q - p); return round((x + 0.05) / (y + 0.05)); };
+  whole.letteringContrast = { paperOnPlane: cr(P.sheet, P.top), paperOnShadedPlane: cr(P.sheet, P.topShade), paperOnJadeBand: cr(P.sheet, P.jade), paperOnPost: cr(P.sheet, P.jadeDeep), paperOnRedBand: cr(P.sheet, P.warm), paperOnLitSlab: 1 };
+  for (const shot of ['MAIN', 'CRATE', 'T1']) {
+    const clear = await stage('clear', shot);
+    const rain = await stage('rain', shot);
+    const roofParts = rain.a.solids.filter((s) => s.name.startsWith('roof-'));
+    const things = rain.a.solids.filter((s) => !s.name.startsWith('roof-'));
+    const whole0 = rain.state.roofFit.box;
+    const deck = things.find((s) => s.name === 'deck');
+    // the roof alone: the same lens (the fitted pose, stood with tryPose) on a clear frame, without and with the finished roof
+    const v = await open(`?look=ink&labels=0&rm=1&grain=0&weather=clear&shot=${shot}${shot === 'T1' ? '&record=0&band=0' : ''}`);
+    const pose = rain.state.roofFit.pose;
+    await v.run(`s.tryPose(${JSON.stringify(pose.c)}, ${JSON.stringify(pose.t)})`);
+    await v.page.waitForTimeout(300);
+    const a = await raw(await v.png());
+    await v.run('s.roofAt(4800)');
+    await v.page.waitForTimeout(300);
+    const b = await raw(await v.png(`roof-alone-${shot}.png`));
+    await v.close();
+    const roofPx = (i) => differs(a, b, i);
+    const red = count(b, (i) => roofPx(i) && near(b.data, i, P.warm, 12));
+    const lit = count(b, (i) => roofPx(i) && near(b.data, i, P.sheet, 12));
+    const playerLit = deck ? count(rain.f, (i, x, y) => inRect(x, y, deck) && near(rain.f.data, i, P.jade, 12)) : 0;
+    const partMargins = roofParts.map((s) => ({ name: s.name, box: box(s), marginU: margin(s) }));
+    const inFrame = things.map((s) => ({ name: s.name, box: box(s), marginU: margin(s) }));
+    fit.shots[shot] = {
+      shot: rain.state.shot, fit: rain.state.weather.fit, pose: { fittedC: pose.c.map((n) => Math.round(n)), fittedT: pose.t.map((n) => Math.round(n)) },
+      roofWholeBox: box(whole0), roofWholeMarginU: margin(whole0), roofBehindLens: whole0.cut, parts: partMargins.length, leastPartMarginU: Math.min(...partMargins.map((p) => p.marginU)), partsUnder24u: partMargins.filter((p) => p.marginU < 24),
+      things: inFrame, thingsWhollyInFrame: ['lantern', 'crate', 'deck', 'tea'].every((n) => inFrame.some((t) => t.name === n && t.marginU >= 1)),
+      roofPct: pct(count(b, roofPx)), redBandPct: pct(red), litSlabsPct: pct(lit), playerLitPct: pct(playerLit), playerLargestLit: playerLit > lit,
+      result: verdict(!whole0.cut && margin(whole0) >= 24 && partMargins.length === 16 && partMargins.every((p) => p.marginU >= 24) && ['lantern', 'crate', 'deck', 'tea'].every((n) => inFrame.some((t) => t.name === n && t.marginU >= 1)) && red > 0 && lit > 0 && playerLit > lit),
+    };
+    const isRain = (i) => near(rain.f.data, i, P.rain, 4);
+    const lineTok = (i) => [P.jade, P.jadeDeep, P.sheet, P.warm].some((c) => near(b.data, i, c, 12));
+    whole.shots[shot] = {
+      rects: rain.rects.length, rainPixels: count(rain.f, isRain), rainWithin16uOfRects: count(rain.f, (i, x, y) => isRain(i) && rain.rects.some((r) => inRect(x, y, r, 16))),
+      roofPixelsBehindLettering: count(b, (i, x, y) => roofPx(i) && rain.rects.some((r) => inRect(x, y, r))), ofWhichLines: count(b, (i, x, y) => roofPx(i) && lineTok(i) && rain.rects.some((r) => inRect(x, y, r))),
+      rectsWithRoofLinesBehind: rain.rects.map((r) => ({ rect: box(r), jadeBand: count(b, (i, x, y) => roofPx(i) && inRect(x, y, r) && near(b.data, i, P.jade, 12)), post: count(b, (i, x, y) => roofPx(i) && inRect(x, y, r) && near(b.data, i, P.jadeDeep, 12)), litSlab: count(b, (i, x, y) => roofPx(i) && inRect(x, y, r) && near(b.data, i, P.sheet, 12)), redBand: count(b, (i, x, y) => roofPx(i) && inRect(x, y, r) && near(b.data, i, P.warm, 12)) })).filter((r) => r.jadeBand + r.post + r.litSlab + r.redBand > 0),
+    };
+    const overlap = (s, r) => s.left < r.right && s.right > r.left && s.top < r.bottom && s.bottom > r.top;
+    moved.shots[shot] = {
+      solids: things.map((s) => { const was = clear.a.solids.find((c) => c.name === s.name); return { name: s.name, clear: was ? box(was) : null, fitted: box(s), movedPx: was ? box(s).map((n, i) => n - box(was)[i]) : null }; }),
+      underLetteringInFittedPose: things.flatMap((s) => rain.rects.filter((r) => overlap(s, r)).map((r) => ({ solid: s.name, rect: box(r) }))),
+      underLetteringInClearPose: clear.a.solids.filter((s) => !s.name.startsWith('roof-')).flatMap((s) => clear.rects.filter((r) => overlap(s, r)).map((r) => ({ solid: s.name, rect: box(r) }))),
+      rects: { clear: clear.rects.map(box), fitted: rain.rects.map(box) },
+      rectsMovedBetweenWeathers: clear.rects.length !== rain.rects.length || clear.rects.some((r, i) => box(r).some((n, k) => Math.abs(n - box(rain.rects[i])[k]) > 1)),
+    };
+  }
+  {
+    // DECK, overhead: no fitted pose
+    const rain = await stage('rain', 'DECK');
+    const isRain = (i) => near(rain.f.data, i, P.rain, 4);
+    fit.shots.DECK = { shot: rain.state.shot, fit: rain.state.weather.fit, note: 'overhead: no fitted pose; the lens is the shot\'s own', roofSolids: rain.a.solids.filter((s) => s.name.startsWith('roof-')).length };
+    whole.shots.DECK = { rects: rain.rects.length, rainPixels: count(rain.f, isRain), rainWithin16uOfRects: count(rain.f, (i, x, y) => isRain(i) && rain.rects.some((r) => inRect(x, y, r, 16))) };
+  }
+  fit.result = verdict(['MAIN', 'CRATE', 'T1'].every((s) => fit.shots[s].result === 'pass'));
+  whole.result = verdict(Object.values(whole.shots).every((s) => s.rainWithin16uOfRects === 0 && s.rects > 0));
+  Object.assign(checks.tests, { fit, whole, moved });
+
+  // -- item 1: 山城. Header b against header a, MAIN, clear, no lettering: the wall is the same frame
+  {
+    const frames = {};
+    let named = null;
+    for (const head of ['a', 'b']) {
+      const v = await open(`?look=ink&labels=0&rm=1&grain=0&weather=clear&head=${head}`);
+      frames[head] = await raw(await v.png(head === 'b' ? 'wall-head-b.png' : undefined));
+      if (head === 'b') named = (await v.info()).wallName;
+      await v.close();
+    }
+    const px = count(frames.a, (i) => differs(frames.a, frames.b, i));
+    const flank = count(frames.a, (i, x) => x >= W * 0.6 && differs(frames.a, frames.b, i));
+    checks.tests.city = { name: 'item 1: 0 pixels of 山城: with header b the wall equals the wall without a name', wallNameOn: named ? named.on : null, differingPixels: px, onTheRightFlank: flank, result: verdict(px === 0 && named && named.on === false) };
+  }
+
+  // -- item 3 and 5: the travel, live. Every frame: the roof's ms, the lens's share and place, two anchors
+  {
+    const v = await open('?look=ink&labels=0&grain=0&weather=clear&shot=MAIN');
+    const record = (ms) => v.page.evaluate((ms) => new Promise((done) => {
+      const out = []; const t0 = performance.now();
+      const tick = () => { const i = window.__feedScene.info(); const a = window.__feedScene.scene.anchors(); out.push({ t: Math.round(performance.now() - t0), state: i.weather.state, ms: Math.round(i.weather.roof.ms), phase: i.weather.roof.phase, fit: i.weather.fit, platter: [a.objects.platter.x, a.objects.platter.y], crate: a.solids.find((s) => s.name === 'crate') });
+        if (performance.now() - t0 < ms) requestAnimationFrame(tick); else done(out); };
+      requestAnimationFrame(tick);
+    }), ms);
+    const rest0 = await v.anchors();
+    await v.run("s.setWeather('rain')");
+    const out = await record(7500);
+    const rest1 = await v.anchors();
+    await v.run("s.setWeather('clear')");
+    const back = await record(8500);
+    const rest2 = await v.anchors();
+    await v.close();
+    const steps = (log) => new Set(log.filter((q) => q.fit > 0 && q.fit < 1).map((q) => q.platter.map((n) => n.toFixed(2)).join())).size;
+    const first = (log, test) => log.find(test) || null;
+    const brief = (q) => q && { tMs: q.t, state: q.state, roofMs: q.ms, phase: q.phase, fit: round(q.fit, 3) };
+    const [o0, o1] = [first(out, (q) => q.fit > 0), first(out, (q) => q.fit >= 1)];
+    const [b0, b1] = [first(back, (q) => q.fit < 1), first(back, (q) => q.fit <= 0)];
+    const at = (a) => a.objects.platter;
+    checks.tests.travel = {
+      name: 'item 3: the lens travels with the roof: out from the blueprint\'s first step to the object phase (3.0 s), back over the reverse, ending with the fold; item 5: anchors move with it every step',
+      arrival: { starts: brief(o0), ends: brief(o1), lastFrameBefore: brief(out[out.indexOf(o1) - 1]), framesLogged: out.length, anchorPlacesDuringTravel: steps(out) },
+      reverse: { starts: brief(b0), ends: brief(b1), roofGoneAt: brief(first(back, (q) => q.state === 'CLEARING' && q.ms <= 0) || first(back, (q) => q.state === 'CLEAR')), framesLogged: back.length, anchorPlacesDuringTravel: steps(back) },
+      platterAnchorPx: { clear: at(rest0), rain: at(rest1), clearAgain: at(rest2) },
+      note: 'the first run asked for the lens to rest only once the raw clock of the roof read 0 ms and failed (it rested at 48 ms, 20 ms of real time earlier: the roof and the lens both step 12 times a second, and on that step the roof already draws nothing). `strict` keeps that rule; `result` asks for the lens to rest on the step the roof shows nothing.',
+      strict: verdict(!!b1 && b1.ms <= 0),
+      result: verdict(!!o0 && !!o1 && o0.ms > 0 && o0.ms <= 2 * 84 && o0.phase === 'blueprint' && o1.ms >= 3000 && o1.ms < 3000 + 2 * 84 && !!b0 && !!b1 && b1.phase === 'none' && b1.ms < 84 && steps(out) >= 30 && steps(back) >= 30 && Math.hypot(at(rest0).x - at(rest2).x, at(rest0).y - at(rest2).y) < 0.5 && Math.hypot(at(rest0).x - at(rest1).x, at(rest0).y - at(rest1).y) > 20),
+    };
+    // fx=0 and a load in RAIN: no travel
+    const p = await open('?look=ink&labels=0&grain=0&weather=clear&shot=MAIN&fx=0');
+    await p.run("s.setWeather('rain')");
+    const fits = await p.page.evaluate(() => new Promise((done) => { const seen = new Set(); const t0 = performance.now(); const tick = () => { seen.add(window.__feedScene.info().weather.fit); if (performance.now() - t0 < 2500) requestAnimationFrame(tick); else done([...seen]); }; requestAnimationFrame(tick); }));
+    await p.close();
+    const r = await open('?look=ink&labels=0&grain=0&weather=rain&shot=MAIN');
+    const loaded = (await r.info()).weather.fit;
+    await r.close();
+    checks.tests.cuts = { name: 'item 3: ?fx=0 cuts (the lens is at 0 or 1 only); a load with ?weather=rain starts fitted', fitValuesSeenWithFx0: fits, fitOnLoadInRain: loaded, result: verdict(fits.every((k) => k === 0 || k === 1) && fits.includes(1) && loaded === 1) };
+  }
+
+  // -- the strips: twelve moments across the 4.8 s, the roof stood with roofAt and the lens with it (the stage on)
+  {
+    const v = await open('?look=ink&head=b&grain=0&weather=clear');
+    const AT = Array.from({ length: 12 }, (_, i) => (i + 1) * 400);
+    const frames = [];
+    for (const ms of AT) { await v.run(`s.roofAt(${ms})`); await v.page.waitForTimeout(350); frames.push(await v.png()); }
+    await strip(frames, 'strip-arrival.png', 4);
+    const BACK = Array.from({ length: 12 }, (_, i) => 4800 - (i + 1) * 400);
+    const rev = [];
+    for (const ms of BACK) { await v.run(`s.roofAt(${ms}, true)`); await v.page.waitForTimeout(350); rev.push(await v.png()); }
+    await strip(rev, 'strip-reverse.png', 4);
+    await v.close();
+    checks.strips = { arrivalAtMs: AT, reverseAtRoofMs: BACK, note: 'stood with roofAt (a live screenshot takes about 0.7 s); the lens stands where the travel has it at that moment; the reverse plays 4.8 s of roof in 3.2 s' };
+  }
+  await browser.close();
+  fs.writeFileSync(path.join(OUT7, 'checks.json'), JSON.stringify(checks, null, 2));
+  const t = checks.tests;
+  console.log(JSON.stringify({ renderer: checks.renderer, errors: checks.errors, results: Object.fromEntries(Object.entries(t).map(([k, v]) => [k, v.result ?? 'reported'])), fit: Object.fromEntries(Object.entries(t.fit.shots).map(([k, s]) => [k, s.result ? [s.result, s.roofWholeMarginU, s.leastPartMarginU, s.redBandPct, s.litSlabsPct, s.playerLitPct, s.roofPct, s.thingsWhollyInFrame] : s.note])), travelStrict: t.travel.strict, moved: Object.fromEntries(Object.entries(t.moved.shots).map(([k, s]) => [k, s.rects.clear.map((r, i) => [r.join(), (s.rects.fitted[i] || []).join()]).filter(([a, b]) => a !== b)])) }));
+}
+
+// Round 2 (the default): node docs/redesign-v4/spikes/capture-d02-motion.cjs      round 1's stills: ... r1      round 3a: ... r3a      round 3b: ... r3b      round 3c: ... r3c      round 3d: ... r3d      round 4a: ... r4a      round 4b: ... r4b
+(process.argv[2] === 'r1' ? round1 : process.argv[2] === 'r3a' ? round3a : process.argv[2] === 'r3b' ? round3b : process.argv[2] === 'r3c' ? round3c : process.argv[2] === 'r3d' ? round3d : process.argv[2] === 'r4a' ? round4a : process.argv[2] === 'r4b' ? round4b : round2)().catch((e) => {
   console.error(e);
   process.exit(1);
 });

@@ -302,7 +302,7 @@ uniform vec4 uTile;     // the leaf tile on the wall: x0, y0, width, height (mm)
 uniform vec3 uSize;     // the wall: width, height, y0 (mm)
 uniform sampler2D tName; // §A4b, variant c: the name's shadow, baked at the mid layer's blur (screen.ts, name)
 uniform vec4 uName;      // where it stands on the wall: x0, y0, width, height (mm); width 0: none
-uniform float uNameK;    // how much of the local wall the shadow takes away (0.40: the name; 0.70: round 4a's 山城 on the dark flank)
+uniform float uNameK;    // how much of the local wall the shadow takes away (0.40: the name)
 ${WALL_TONE}`
 /**
  * The glass wall (amendment 01 §A1): a luminance-only fall from the core (behind the deck) through the mid ring to the
