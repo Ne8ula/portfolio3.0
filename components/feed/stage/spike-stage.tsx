@@ -6,14 +6,9 @@ import type { FeedScene } from '../contract'
 import { bindDiscMenu, openingMenu, type DiscMenuState, type MenuInput } from './disc-menu'
 import { Lettering, type LetteringPalette, type LetteringTheme } from './lettering'
 import { spikeFonts } from './fonts'
-import { faceFrom, headFrom, weatherFrom, weightFrom, WEATHER_STATES, type FaceVariant, type HeadVariant, type WeatherChoice, type WeatherEvent } from './labels'
+import { weatherFrom, weightFrom, WEATHER_STATES, type WeatherEvent } from './labels'
 import type { SpikeAnchors } from './han'
 import type { Box } from './silk'
-
-type WeatherScene = FeedScene & {
-  setHead?: (variant: HeadVariant) => void
-  setWeather?: (state: WeatherChoice, options?: { instant?: boolean }) => void
-}
 
 export type SpikeStageProps = {
   scene: FeedScene | null
@@ -40,7 +35,6 @@ export function SpikeStage({ scene, palette, theme, reducedMotion }: SpikeStageP
       host.current.dataset.keepOutCalls = String(Number(host.current.dataset.keepOutCalls ?? 0) + 1)
     }
   }, [scene])
-  const [head, setHead] = useState<HeadVariant>('b')
   const [weight, setWeight] = useState(500)
   useLayoutEffect(() => {
     const update = () => setWeight(weightFrom(new URLSearchParams(location.search).get('wght')))
@@ -48,24 +42,19 @@ export function SpikeStage({ scene, palette, theme, reducedMotion }: SpikeStageP
     window.addEventListener('popstate', update)
     return () => window.removeEventListener('popstate', update)
   }, [])
-  const [face, setFace] = useState<FaceVariant>('4')
   const [weather, setWeather] = useState<WeatherEvent>({ type: 'weather', state: 'CLEAR', held: false })
   const weatherRef = useRef(weather)
   const weatherInput = useCallback(() => {
-    const live = scene as WeatherScene | null
-    if (!live?.setWeather) return
+    if (!scene?.setWeather) return
     onInput({ type: 'press' })
     const current = weatherRef.current
-    const choice = reduced ? (current.state === 'CLEAR' ? 'fog' : current.state === 'FOG' ? 'rain' : 'clear')
-      : current.held ? 'auto' : current.state.includes('RAIN') ? 'rain' : current.state === 'FOG' ? 'fog' : 'clear'
-    live.setWeather(choice, { instant: reduced })
+    const choice = reduced ? (current.state === 'CLEAR' ? 'rain' : 'clear')
+      : current.held ? 'auto' : current.state.includes('RAIN') ? 'rain' : 'clear'
+    scene.setWeather(choice, { instant: reduced })
   }, [scene, reduced, onInput])
 
   useLayoutEffect(() => {
-    const query = new URLSearchParams(location.search), variant = headFrom(query.get('head'))
-    setHead(variant)
-    setFace(faceFrom(query.get('face')))
-    const live = scene as WeatherScene | null
+    const query = new URLSearchParams(location.search)
     const receive = (event: Event) => {
       const value = (event as CustomEvent<WeatherEvent>).detail
       if (value.type !== 'weather' || !WEATHER_STATES.includes(value.state.toUpperCase() as typeof WEATHER_STATES[number])) return
@@ -78,8 +67,7 @@ export function SpikeStage({ scene, palette, theme, reducedMotion }: SpikeStageP
     }
     window.addEventListener('needle-drop:scene', receive)
     window.addEventListener('keydown', keyboard)
-    live?.setHead?.(variant)
-    live?.setWeather?.(weatherFrom(query.get('weather')), { instant: reduced })
+    scene?.setWeather?.(weatherFrom(query.get('weather')), { instant: reduced })
     return () => { window.removeEventListener('needle-drop:scene', receive); window.removeEventListener('keydown', keyboard) }
   }, [scene, reduced, weatherInput])
 
@@ -132,6 +120,6 @@ export function SpikeStage({ scene, palette, theme, reducedMotion }: SpikeStageP
 
   return <div ref={host} className={spikeFonts} data-spike-stage data-track={state.track ?? ''} data-band={state.band ?? ''} data-bar={state.bar} data-bars={state.bars} style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
     <link rel="stylesheet" href="https://use.typekit.net/yoe5igz.css" precedence="default" />
-    <Lettering state={state} palette={palette} theme={theme} reducedMotion={reduced} anchors={anchors} onLayout={keepOut} onInput={onInput} head={head} face={face} weight={weight} weather={weather} onWeather={weatherInput} weatherAvailable={!!(scene as WeatherScene | null)?.setWeather} />
+    <Lettering state={state} palette={palette} theme={theme} reducedMotion={reduced} anchors={anchors} onLayout={keepOut} onInput={onInput} weight={weight} weather={weather} onWeather={weatherInput} weatherAvailable={!!scene?.setWeather} />
   </div>
 }

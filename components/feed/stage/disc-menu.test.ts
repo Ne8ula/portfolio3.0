@@ -79,40 +79,19 @@ assert.equal(opening.state.phase, 'flight')
 assert.equal(openingMenu(new URLSearchParams('shot=bad&band=90&bar=-4'), true).shot, 'MAIN')
 assert.equal(openingMenu(new URLSearchParams('shot=T3&track=4&bar=2'), true).shot, 'T5')
 assert.doesNotThrow(() => applyMenuEffects(null, skipped.effects, () => {}))
-import { fogPatches, protectSilk, splitSilk, type Point } from './silk'
-import { faceFrom, headFrom, weatherFrom, weatherHan, weightFrom, WEATHER_STATES } from './labels'
+import { protectSilk, splitSilk } from './silk'
+import { weatherFrom, weatherHan, weightFrom, WEATHER_STATES } from './labels'
 
 for (const value of [null, '', ' ', 'bad', 'Infinity']) assert.equal(weightFrom(value), 500)
 for (const value of [100, 400, 500, 600, 800]) assert.equal(weightFrom(String(value)), value)
 assert.equal(weightFrom('99'), 100)
 assert.equal(weightFrom('801'), 800)
 
-assert.equal(faceFrom(null), '4')
-assert.equal(faceFrom('bad'), '4')
-for (const face of ['1', '2', '3', '4']) assert.equal(faceFrom(face), face)
-
-assert.equal(headFrom('b'), 'b')
-assert.equal(headFrom('invalid'), 'b')
-assert.equal(headFrom(null), 'b')
-assert.equal(headFrom('a'), 'a')
-assert.equal(headFrom('c'), 'c')
 assert.equal(weatherFrom('rain'), 'rain')
 assert.equal(weatherFrom('RAIN'), 'auto')
-assert.deepEqual(WEATHER_STATES.map(weatherHan), ['晴', '雾', '雨', '雨', '雨'])
-const fogName = { left: 0, top: 0, right: 300, bottom: 200 }
-const fogCharacters = [0, 100, 200].map(left => ({ ...fogName, left, right: left + 100 }))
-const fogArea = (p: Point[]) => Math.abs(p.reduce((sum, a, i) => { const b = p[(i + 1) % p.length]; return sum + a.x * b.y - b.x * a.y }, 0)) / 2
-const fullFog = [{ x: -100, y: -100 }, { x: 400, y: -100 }, { x: 400, y: 300 }, { x: -100, y: 300 }]
-for (const polygons of [[], [fullFog], [fullFog, fullFog]]) {
-  const samples = Array.from({ length: 101 }, (_, i) => fogPatches(polygons, fogCharacters, fogName, i * 100))
-  for (const sample of samples) {
-    const areas = sample.map(ps => ps.reduce((sum, p) => sum + fogArea(p), 0))
-    assert.ok(areas.every(a => a / 20000 <= .6))
-    assert.ok(areas.reduce((sum, a) => sum + a, 0) / 60000 <= .35)
-  }
-  for (let start = 0; start <= 40; start++) for (let char = 0; char < 3; char++) assert.ok(samples.slice(start, start + 60).some(s => !s[char].length))
-  assert.deepEqual(fogPatches(polygons, fogCharacters, fogName, null), fogPatches(polygons, fogCharacters, fogName, null))
-}
+assert.equal(weatherFrom('invalid'), 'auto')
+assert.deepEqual(WEATHER_STATES, ['CLEAR', 'RAIN COMING', 'RAIN', 'CLEARING'])
+assert.deepEqual(WEATHER_STATES.map(weatherHan), ['晴', '雨', '雨', '晴'])
 const fallback = splitSilk(300, 150, [], 3)
 assert.equal(fallback.source, 'patches')
 assert.equal(fallback.line, null)
@@ -140,7 +119,7 @@ assert.equal(transitionMenu(state, { type: 'scene', event: { type: 'hover', targ
 const pressed = transitionMenu(state, { type: 'press' }, false).state
 assert.equal(pressed.busy, false)
 assert.equal(key(pressed, 'ArrowRight', false).state.busy, true)
-import { boxesMeet, clearPosition, headerSolids } from './header-layout'
+import { boxesMeet, cartridgeBox, clearPosition, headerSolids, titleScale } from './header-layout'
 const viewport = { left: 12, top: 12, right: 1908, bottom: 1068 }
 const label = { left: 120, top: 20, right: 520, bottom: 64 }
 const hardware = { left: 300, top: 0, right: 600, bottom: 400 }
@@ -152,8 +131,21 @@ assert.equal(clearPosition(label, [viewport], viewport, 16), null)
 assert.deepEqual(headerSolids(null), [])
 const solids = ['deck', 'roof-eave', 'roof-stack', 'roof-post', 'canopy'].map(name => ({ name, ...hardware }))
 const sceneAnchors = { solids, objects: {}, foldY: 0, sheetLeft: 0, sheetRight: 0, rows: { H: 14, F: 4 } }
-assert.deepEqual(headerSolids(sceneAnchors, true), [solids[0]])
-assert.deepEqual(headerSolids(sceneAnchors), solids)
+assert.deepEqual(headerSolids(sceneAnchors), [solids[0]])
+assert.equal(cartridgeBox(null, 1), null)
+const tip = { x: 400, y: 900 }
+assert.deepEqual(cartridgeBox({ ...sceneAnchors, objects: { stylus: tip } }, 2), { left: 280, top: 780, right: 520, bottom: 1020 })
+const cartridge = { name: 'cartridge', ...hardware }
+assert.deepEqual(cartridgeBox({ ...sceneAnchors, solids: [cartridge], objects: { stylus: tip } }, 1), cartridge)
+assert.equal(titleScale(600, 500), 1)
+assert.equal(titleScale(600, 1000), .7)
+assert.ok(titleScale(600, 800) >= .7 && titleScale(600, 800) * 800 < 600)
+import { PROJECTS } from '@/lib/projects/catalog'
+PROJECTS.forEach((project, index) => assert.equal(openingMenu(new URLSearchParams(`shot=DECK&record=${project.slug}`), true).record, index))
+assert.equal(openingMenu(new URLSearchParams('shot=DECK&record=invalid'), true).record, SONG)
+assert.equal(deck.band, null)
+assert.equal(deck.lit, null)
+assert.equal(key(deck, 'Enter').state.shot, 'T1')
 // Ready is synchronous when bound, and is not lost when it precedes the React handle binding.
 const events = Object.assign(new EventTarget(), { history: { state: {}, replaceState() {}, pushState() {} }, location: { href: 'http://localhost:3000/v4-lettering' } })
 Object.defineProperty(globalThis, 'window', { value: events, configurable: true })

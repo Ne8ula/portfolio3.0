@@ -62,8 +62,10 @@ export function openingMenu(query = new URLSearchParams(), reduced = false): Dis
   if (track !== null) shot = trackShot(track)
   const bar = Math.max(0, Math.min(999, Math.floor(number('bar')) || 0))
   const at = track ?? (validBand(band) ? band : null)
+  const requestedRecord = PROJECTS.findIndex(project => project.slug === query.get('record'))
+  const record = requestedRecord < 0 ? SONG : requestedRecord
   return {
-    shot, record: shot === 'MAIN' || shot === 'CRATE' ? null : SONG,
+    shot, record: shot === 'MAIN' || shot === 'CRATE' ? null : record,
     band: at, lit: at, track,
     bar: track === null ? 0 : bar, bars: track === null ? 1 : bar + 1, highlight: SONG,
     returnTo: null, busy: !reduced, instant: reduced, arrival: 0,

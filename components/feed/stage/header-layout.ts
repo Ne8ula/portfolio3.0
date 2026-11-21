@@ -20,45 +20,72 @@ export function clearPosition(box: Box, obstacles: Box[], bounds: Box, gap: numb
   return best
 }
 
-export function headerSolids(anchors: SpikeAnchors | null, fixed = false): Box[] {
+export function cartridgeBox(anchors: SpikeAnchors | null, u: number): Box | null {
+  const solid = anchors?.solids?.find(s => s.name === 'cartridge')
+  if (solid) return solid
+  const tip = anchors?.objects.stylus
+  return tip ? { left: tip.x - 60 * u, top: tip.y - 60 * u, right: tip.x + 60 * u, bottom: tip.y + 60 * u } : null
+}
+
+export function headerSolids(anchors: SpikeAnchors | null): Box[] {
   if (!anchors) return []
-  if (anchors.solids) return anchors.solids.filter(s => !fixed || (!s.name.startsWith('roof') && s.name !== 'canopy'))
-  // shortcut: older scenes expose only these three boxes; use solids for the canopy and tea bounds when available.
+  if (anchors.solids) return anchors.solids.filter(s => !s.name.startsWith('roof') && s.name !== 'canopy')
+  // shortcut: older scenes expose only these three boxes; use projected solids when available.
   return ['crate', 'deck', 'lamp'].flatMap(name => {
     const min = anchors.objects[`${name}Min`], max = anchors.objects[`${name}Max`]
     return min && max ? [{ left: min.x, top: min.y, right: max.x, bottom: max.y }] : []
   })
 }
 
+/** Native line fragments, trimmed to font ink rather than em-box leading. */
+export function letteringLines(root: HTMLElement): Box[] {
+  const boxes: Box[] = [], walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+  const context = document.createElement('canvas').getContext('2d')
+  let text: Node | null
+  while ((text = walker.nextNode())) {
+    const node = text.parentElement
+    if (!node || !text.textContent?.trim() || node.closest('.nd-han-copy,svg')) continue
+    const css = getComputedStyle(node)
+    if (css.visibility !== 'visible' || !node.getClientRects().length) continue
+    const range = document.createRange()
+    range.selectNodeContents(text)
+    const clip = node.closest('.nd-bars,.nd-outgoing')?.getBoundingClientRect()
+    if (context) context.font = `${css.fontStyle} ${css.fontWeight} ${css.fontSize} ${css.fontFamily}`
+    const metrics = context?.measureText(css.textTransform === 'uppercase' ? text.textContent.toUpperCase() : text.textContent)
+    for (const r of range.getClientRects()) {
+      const scale = metrics ? r.height / (metrics.fontBoundingBoxAscent + metrics.fontBoundingBoxDescent) : 1
+      const top = metrics ? r.top + (metrics.fontBoundingBoxAscent - metrics.actualBoundingBoxAscent) * scale : r.top
+      const bottom = metrics ? r.bottom - (metrics.fontBoundingBoxDescent - metrics.actualBoundingBoxDescent) * scale : r.bottom
+      const box = { left: Math.max(0, r.left, clip?.left ?? 0), top: Math.max(0, top, clip?.top ?? 0), right: Math.min(innerWidth, r.right, clip?.right ?? innerWidth), bottom: Math.min(innerHeight, bottom, clip?.bottom ?? innerHeight) }
+      if (box.right > box.left && box.bottom > box.top) boxes.push(box)
+    }
+  }
+  return boxes
+}
+
+export const titleScale = (available: number, natural: number) => Math.max(.7, Math.min(1, (available - .5) / Math.max(1, natural)))
+
 export function placeHeader(root: HTMLElement, anchors: SpikeAnchors | null, u: number) {
   root.style.removeProperty('--nd-level-one')
   const title = root.querySelector<HTMLElement>('.nd-deck-title h1')
-  if (title && root.dataset.head === 'b' && root.dataset.face === '4') {
+  if (title) {
     title.style.fontSize = ''
     title.style.whiteSpace = 'nowrap'
     const size = parseFloat(getComputedStyle(title).fontSize)
     const cap = size * Number(getComputedStyle(root).getPropertyValue('--nd-cap-ratio')) / u
     const range = document.createRange()
     range.selectNodeContents(title)
-    for (const scale of [1, .95, .9, .85]) {
-      title.style.fontSize = `${size * scale}px`
-      root.style.setProperty('--nd-level-one', String(cap * scale))
-      title.dataset.scale = String(scale)
-      if (range.getBoundingClientRect().width <= title.getBoundingClientRect().width) break
-    }
-    title.style.whiteSpace = ''
+    const scale = titleScale(title.getBoundingClientRect().width, range.getBoundingClientRect().width)
+    title.style.fontSize = `${size * scale}px`
+    root.style.setProperty('--nd-level-one', String(cap * scale))
+    title.dataset.scale = String(scale)
+    const balanced = range.getBoundingClientRect().width > title.getBoundingClientRect().width
+    title.style.whiteSpace = balanced ? 'normal' : 'nowrap'
+    title.dataset.setting = balanced ? 'balanced' : 'single'
   }
-  const fixed = root.dataset.head === 'b'
-  const obstacles = headerSolids(anchors, fixed)
-  if (anchors && !anchors.solids && root.dataset.shot === 'MAIN') {
-    // shortcut: measured MAIN envelopes for pre-solids scenes; replace these only if the frozen MAIN shot changes.
-    const left = root.querySelector('.nd-block')!.getBoundingClientRect().left
-    const known = [[1020, 20, 1300, 448], [1220, 316, 1628, 620]]
-    if (!fixed && /RAIN|CLEARING/.test(root.dataset.weather ?? '')) known.push([-32, 0, 1776, 260])
-    for (const [x1, y1, x2, y2] of known) obstacles.push({ left: left + x1 * u, top: y1 * u, right: left + x2 * u, bottom: y2 * u })
-  }
+  const obstacles = headerSolids(anchors)
   const bounds = { left: 12 * u, top: 12 * u, right: innerWidth - 12 * u, bottom: innerHeight - 12 * u }
-  const overhead = fixed && ['DECK', 'ASK', 'T3'].includes(root.dataset.shot ?? '')
+  const overhead = ['DECK', 'ASK', 'T3'].includes(root.dataset.shot ?? '')
   const blockLeft = root.querySelector('.nd-block')!.getBoundingClientRect().left
   // The CLEAR envelope is a layout rail, not a moving camera projection.
   const clearPlinth = { left: blockLeft + (root.dataset.shot === 'T3' ? 445 : 767) * u, top: 32 * u, right: blockLeft + 1720 * u, bottom: innerHeight + 100 * u }
@@ -66,43 +93,39 @@ export function placeHeader(root: HTMLElement, anchors: SpikeAnchors | null, u: 
   root.dataset.plinth = overhead ? JSON.stringify(plinth) : ''
   const text = root.querySelector<HTMLElement>('.nd-rect')
   if (text) obstacles.push(text.getBoundingClientRect())
-  const nodes = ['.nd-weather', '.nd-key-legend', '.nd-site-nav', '.nd-record-nav', '.nd-name-block', '.nd-cue', '.nd-back'].flatMap(selector => {
+  const nodes = ['.nd-weather', '.nd-key-legend', '.nd-site-nav', '.nd-record-nav', '.nd-name-block', '.nd-cue', '.nd-back', '.nd-stage > .nd-loop'].flatMap(selector => {
     const node = root.querySelector<HTMLElement>(selector)
     return node ? [node] : []
   })
-  for (const node of nodes) { node.style.translate = 'none'; delete node.dataset.dock }
-  if (fixed) {
-    // Header b stays on its CLEAR rails; only the crate's cue follows live geometry.
-    const weather = root.querySelector<HTMLElement>('.nd-weather')!
-    const legend = root.querySelector<HTMLElement>('.nd-key-legend')
-    if (overhead) {
-      const box = weather.getBoundingClientRect(), right = Math.min(bounds.right, clearPlinth.left - 16 * u)
-      const left = right - box.width
-      const foot = root.querySelector<HTMLElement>('.nd-loop') ?? legend
-      const top = legend && left < legend.getBoundingClientRect().right + 24 * u
-        ? (foot?.getBoundingClientRect().top ?? box.top) - 16 * u - box.height : box.top
-      weather.style.translate = `${left - box.left}px ${top - box.top}px`
-    }
-    const cue = root.querySelector<HTMLElement>('.nd-cue')
-    if (cue) {
-      const box = cue.getBoundingClientRect()
-      const reserved = nodes.filter(node => node !== cue).map(node => node.getBoundingClientRect())
-      const next = clearPosition(box, [...obstacles, ...reserved], bounds, 16 * u)
-      if (next) cue.style.translate = `${next.left - box.left}px ${next.top - box.top}px`
-    }
-    for (const node of nodes) delete node.dataset.clear
-    root.dataset.solids = String(anchors?.solids !== undefined)
-    return
+  for (const node of nodes) { node.style.translate = 'none'; delete node.dataset.clear }
+  const weather = root.querySelector<HTMLElement>('.nd-weather')!
+  const legend = root.querySelector<HTMLElement>('.nd-key-legend')
+  if (overhead) {
+    const box = weather.getBoundingClientRect(), right = Math.min(bounds.right, clearPlinth.left - 16 * u)
+    const left = right - box.width
+    const foot = root.querySelector<HTMLElement>('.nd-loop') ?? legend
+    const top = legend && left < legend.getBoundingClientRect().right + 24 * u
+      ? (foot?.getBoundingClientRect().top ?? box.top) - 16 * u - box.height : box.top
+    weather.style.translate = `${left - box.left}px ${top - box.top}px`
   }
-  for (const node of nodes) {
-    // A blocked glass identity moves to the floor, not into the table's transparent front edge.
-    if (anchors && node.matches('.nd-name-block') && root.dataset.head !== 'a' && obstacles.some(b => boxesMeet(node.getBoundingClientRect(), b, 16 * u))) node.dataset.dock = 'floor'
-    const limit = overhead && node.matches('.nd-weather,.nd-record-nav') ? { ...bounds, right: Math.min(bounds.right, plinth.left - 16 * u) } : bounds
-    const box = node.getBoundingClientRect(), next = clearPosition(box, obstacles, limit, 16 * u)
+  const cue = root.querySelector<HTMLElement>('.nd-cue')
+  if (cue) {
+    const box = cue.getBoundingClientRect()
+    const reserved = nodes.filter(node => node !== cue).map(node => node.getBoundingClientRect())
+    const next = clearPosition(box, [...obstacles, ...reserved], bounds, 16 * u)
+    if (next) cue.style.translate = `${next.left - box.left}px ${next.top - box.top}px`
+  }
+  const cartridge = /^T[1-5]$/.test(root.dataset.shot ?? '') ? cartridgeBox(anchors, u) : null
+  if (cartridge) for (const node of nodes) {
+    const box = node.getBoundingClientRect()
+    if (!boxesMeet(box, cartridge, 16 * u)) continue
+    const reserved = nodes.filter(other => other !== node).map(other => other.getBoundingClientRect())
+    const next = clearPosition(box, [cartridge, ...reserved, ...(text ? [text.getBoundingClientRect()] : [])], bounds, 16 * u)
     node.dataset.clear = String(!!next)
-    if (next) node.style.translate = `${next.left - box.left}px ${next.top - box.top}px`
-    const placed = next ?? box, reserve = node.matches('.nd-weather,.nd-key-legend') ? 8 * u : 0
-    obstacles.push({ left: placed.left - reserve, top: placed.top - reserve, right: placed.right + reserve, bottom: placed.bottom + reserve })
+    if (next) {
+      const shift = getComputedStyle(node).translate.split(' ').map(parseFloat)
+      node.style.translate = `${(shift[0] || 0) + next.left - box.left}px ${(shift[1] || 0) + next.top - box.top}px`
+    }
   }
   root.dataset.solids = String(anchors?.solids !== undefined)
 }

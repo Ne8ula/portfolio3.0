@@ -6,9 +6,10 @@ req('tsx/cjs');
 const { PROJECTS } = req(root + '/lib/projects/catalog.ts');
 const { PROFILE } = req(root + '/lib/portfolio/profile.ts');
 const fs = require('node:fs');
-const out = root + '/docs/redesign-v4/captures/d02-lettering-' + (process.argv.includes('r4c') ? 'r4c' : process.argv.includes('r4b') ? 'r4b' : process.argv.includes('r4') ? 'r4' : process.argv.includes('r3d') ? 'r3d' : process.argv.includes('r3') ? 'r3' : 'r1');
+const out = root + '/docs/redesign-v4/captures/d02-lettering-' + (process.argv.includes('r5') ? 'r5' : process.argv.includes('r4c') ? 'r4c' : process.argv.includes('r4b') ? 'r4b' : process.argv.includes('r4') ? 'r4' : process.argv.includes('r3d') ? 'r3d' : process.argv.includes('r3') ? 'r3' : 'r1');
 fs.mkdirSync(out, { recursive: true });
 (async () => {
+ if (process.argv.includes('r5')) return runR5();
  if (process.argv.includes('r4c')) return runR4c();
  if (process.argv.includes('r4b')) return runR4b();
  if (process.argv.includes('r4')) return runR4();
@@ -117,6 +118,154 @@ fs.mkdirSync(out, { recursive: true });
  console.log(JSON.stringify({...report,results:results.map(m=>({...m,barBox:undefined,barContent:undefined}))},null,2));await browser.close();
  if(failures.length)process.exitCode=1;
 })().catch(e=>{console.error(e);process.exitCode=1;});
+
+async function runR5() {
+ const { TRACK_NAMES, WEATHER_STATES } = req(root + '/components/feed/stage/labels.ts');
+ const browser = await chromium.launch({channel:'chromium',headless:true,args:['--use-angle=d3d11','--enable-gpu','--ignore-gpu-blocklist']});
+ const prior = fs.existsSync(out+'/checks.json') ? JSON.parse(fs.readFileSync(out+'/checks.json','utf8')) : null;
+ const report = {at:new Date().toISOString(),results:[],errors:[],requests:[],failures:[],previousRuns:prior?[...(prior.previousRuns||[]),{...prior,previousRuns:undefined}]:[]};
+ const save = () => fs.writeFileSync(out+'/checks.json',JSON.stringify(report,null,2));
+ try {
+  const page = await browser.newPage({viewport:{width:1920,height:1080}});
+  page.on('pageerror',e=>report.errors.push({url:page.url(),message:e.message}));
+  page.on('request',r=>{if(r.resourceType()==='font'||r.url().includes('use.typekit.net'))report.requests.push({type:r.resourceType(),url:r.url()});});
+  const cdp = await page.context().newCDPSession(page); await cdp.send('DOM.enable'); await cdp.send('CSS.enable');
+  const platform = async selector => {
+   const {root:doc}=await cdp.send('DOM.getDocument');
+   const {nodeId}=await cdp.send('DOM.querySelector',{nodeId:doc.nodeId,selector});
+   return nodeId?(await cdp.send('CSS.getPlatformFontsForNode',{nodeId})).fonts:[];
+  };
+  const frame=()=>page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+  const open=async(scene,shot='MAIN',extra='rm=1')=>{
+   const response=await page.goto(`http://localhost:3000/${scene?'v4-scene?look=ink&':'v4-lettering?'}shot=${shot}&weather=clear&${extra}`,{waitUntil:'networkidle',timeout:120000});
+   if(!response.ok())throw Error(`HTTP ${response.status()}: ${page.url()}`);
+   await page.waitForSelector('[data-spike-stage][data-ready="true"]',{timeout:30000});
+   if(scene)await page.waitForFunction(()=>window.__feedScene?.ready,{},{timeout:30000});
+   await page.evaluate(()=>document.fonts.ready); await frame();
+   await page.evaluate(()=>Promise.all([...document.querySelectorAll('.nd-display,.nd-nav-ink,.nd-body,.nd-label,.nd-han')].map(e=>{const c=getComputedStyle(e);return document.fonts.load(`${c.fontWeight} ${c.fontSize} ${c.fontFamily}`,e.textContent);})));
+   await page.evaluate(()=>{window.dispatchEvent(new Event('resize'));});
+   await frame();
+   await page.addStyleTag({content:'nextjs-portal{display:none!important}'});
+  };
+  const measure=()=>page.evaluate(({projects,profile,names})=>{
+   const root=document.querySelector('.nd-stage'),host=document.querySelector('[data-spike-stage]'),a=window.__feedScene?.scene?.anchors(),u=innerHeight/1080;
+   const box=e=>{const {left,top,right,bottom}=e.getBoundingClientRect();return {left,top,right,bottom};};
+   const gap=(a,b)=>Math.hypot(Math.max(0,a.left-b.right,b.left-a.right),Math.max(0,a.top-b.bottom,b.top-a.bottom))/u;
+   const meets=(a,b)=>Math.min(a.right,b.right)-Math.max(a.left,b.left)>.5&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>.5;
+   const size=e=>parseFloat(getComputedStyle(e).fontSize);
+   const title=root.querySelector('.nd-deck-title h1'),range=document.createRange();if(title)range.selectNodeContents(title);
+   const titleInfo=title?{text:title.textContent,scale:Number(title.dataset.scale),setting:title.dataset.setting,lines:range.getClientRects().length,size:size(title),width:box(title).right-box(title).left,fragments:[...range.getClientRects()].map(r=>({left:r.left,top:r.top,right:r.right,bottom:r.bottom})),count:root.querySelectorAll('[data-fact="title"]').length}:null;
+   const elements=[...root.querySelectorAll('.nd-nav-word,.nd-current-title,.nd-records-word,.nd-index-slot,.nd-display,.nd-name-han,.nd-role,.nd-numeral,.nd-seal,.nd-meta,.nd-loop,.nd-back,.nd-key-legend,.nd-weather,.nd-answer-label,.nd-answer,.nd-field,.nd-bar-controls,.nd-track,.nd-cue,.nd-empty-band')].filter(e=>!e.closest('.nd-outgoing'));
+   const rects=elements.map(e=>({cls:e.className,text:(e.querySelector('.nd-han-real')||e).textContent,...box(e)})),overlaps=[];
+   for(let i=0;i<rects.length;i++)for(let j=i+1;j<rects.length;j++)if(!elements[i].contains(elements[j])&&!elements[j].contains(elements[i])&&meets(rects[i],rects[j]))overlaps.push([rects[i],rects[j]]);
+   const lines=[],walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT),ctx=document.createElement('canvas').getContext('2d');let text;
+   while(text=walker.nextNode()){
+    const node=text.parentElement;if(!text.textContent.trim()||node.closest('.nd-han-copy,svg')||getComputedStyle(node).visibility!=='visible'||!node.getClientRects().length)continue;
+    const r=document.createRange();r.selectNodeContents(text);
+    const clip=node.closest('.nd-bars,.nd-outgoing')?.getBoundingClientRect(),css=getComputedStyle(node);
+    ctx.font=`${css.fontStyle} ${css.fontWeight} ${css.fontSize} ${css.fontFamily}`;
+    const m=ctx.measureText(css.textTransform==='uppercase'?text.textContent.toUpperCase():text.textContent);
+    for(const b of r.getClientRects()){
+     const scale=b.height/(m.fontBoundingBoxAscent+m.fontBoundingBoxDescent),top=b.top+(m.fontBoundingBoxAscent-m.actualBoundingBoxAscent)*scale,bottom=b.bottom-(m.fontBoundingBoxDescent-m.actualBoundingBoxDescent)*scale;
+     const line={text:text.textContent,cls:node.className,left:Math.max(0,b.left,clip?.left??0),top:Math.max(0,top,clip?.top??0),right:Math.min(innerWidth,b.right,clip?.right??innerWidth),bottom:Math.min(innerHeight,bottom,clip?.bottom??innerHeight)};
+     if(line.right>line.left&&line.bottom>line.top)lines.push(line);
+    }
+   }
+   const keep=JSON.parse(host.dataset.keepOutRects||'[]'),diff=(a,b)=>Math.max(...['left','top','right','bottom'].map(k=>Math.abs(a[k]-b[k])));
+   const missing=lines.filter(l=>!keep.some(k=>diff(l,k)<.1)),loose=keep.filter(k=>!lines.some(l=>diff(l,k)<.1));
+   const cartridge=a?.solids?.find(s=>s.name==='cartridge')??(a?.objects.stylus?{left:a.objects.stylus.x-60*u,top:a.objects.stylus.y-60*u,right:a.objects.stylus.x+60*u,bottom:a.objects.stylus.y+60*u}:null);
+   const cartridgeDistances=cartridge?rects.map(r=>({cls:r.cls,text:r.text,gap:gap(r,cartridge)})):[];
+   const lit=root.querySelector('.nd-track[data-lit="true"] .nd-band-name'),other=root.querySelector('.nd-track:not([data-lit="true"]) .nd-band-name');
+   const bands=[...root.querySelectorAll('.nd-band-list button')].map(e=>({name:e.querySelector('.nd-band-name').textContent,numeral:e.querySelector('.nd-han-real').textContent,pressed:e.getAttribute('aria-pressed'),lit:e.dataset.lit,...box(e)}));
+   const empty=root.querySelector('[data-empty-band]');
+   const displayRules=[...root.querySelectorAll('.nd-display')].filter(e=>{const c=getComputedStyle(e,'::after');return c.content!=='none'&&c.content!=='normal'&&c.display!=='none';}).map(e=>e.className);
+   const fonts=[...root.querySelectorAll('.nd-display,.nd-current-title,.nd-nav-ink,.nd-body,.nd-label,.nd-han')].filter(e=>!e.closest('.nd-outgoing')).map(e=>{const c=getComputedStyle(e),expectedWeight=e.matches('.nd-display')?(e.matches('.nd-band-name')?(e.closest('[data-lit="true"]')?450:400):e.matches('.nd-record-title')?400:500):null;return{cls:e.className,family:c.fontFamily,weight:c.fontWeight,expectedWeight,loaded:document.fonts.check(`${c.fontWeight} ${c.fontSize} ${c.fontFamily}`,e.textContent)};});
+   const header=Object.fromEntries(['.nd-site-nav','.nd-record-nav','.nd-name-block','.nd-weather','.nd-key-legend','.nd-back'].flatMap(s=>{const e=root.querySelector(s);return e?[[s,box(e)]]:[];}));
+   const facts=[];for(const e of root.querySelectorAll('[data-fact],[data-profile]')){
+    if(e.closest('.nd-outgoing'))continue;
+    const key=e.dataset.fact||e.dataset.profile,source=e.dataset.profile?profile:projects.find(p=>p.slug===(e.closest('[data-record]')?.dataset.record||'songofmaka'));
+    const expected=key.split('.').reduce((v,k)=>v?.[k],source);
+    if(e.textContent!==expected)facts.push({key,actual:e.textContent,expected});
+   }
+   const invalidHan=[...new Set([...root.textContent].filter(c=>/\p{Script=Han}/u.test(c)&&!'壹贰叁肆伍陆柒捌玖问答渝熊浩辰晴雨唱片联系'.includes(c)))];
+   const bear=root.querySelector('.nd-name-han'),cells=JSON.parse(bear?.dataset.cellSoft||'[]');
+   return {shot:root.dataset.shot,weather:root.dataset.weather,head:root.dataset.head,face:root.dataset.face??null,title:titleInfo,fonts,header,rects,lines,overlaps,facts,invalidHan,cartridge,cartridgeSource:a?.solids?.some(s=>s.name==='cartridge')?'solid':'stylus + 60u',cartridgeDistances,cartridgeFailures:cartridgeDistances.filter(r=>r.gap<15.99),keepOut:{available:host.dataset.keepOutAvailable,calls:Number(host.dataset.keepOutCalls),count:keep.length,lineCount:lines.length,missing,loose,maxError:Math.max(0,...lines.map(l=>Math.min(Infinity,...keep.map(k=>diff(l,k))))),pass:keep.length===lines.length&&!missing.length&&!loose.length},bands,bandNamesPass:bands.length===5&&bands.every((b,i)=>b.name===names[i]),empty:empty?{text:empty.textContent,family:getComputedStyle(empty).fontFamily,...box(empty)}:null,ratios:lit&&other&&title?{active:size(lit)/size(title),other:size(other)/size(lit)}:null,displayRules,bear:bear?{cells,bottomThirdSharp:cells.length===27&&cells.slice(6,9).every(n=>n===0),silk:bear.dataset.silk}:null,fog:{nodes:root.querySelectorAll('[class*="fog"],[data-fog]').length,text:/雾|\bFOG\b/.test(root.textContent)},chongqing:/CHONGQING/i.test(root.textContent),edges:rects.filter(r=>r.left<-.5||r.top<-.5||r.right>innerWidth+.5||r.bottom>innerHeight+.5)};
+  },{projects:PROJECTS,profile:PROFILE,names:TRACK_NAMES});
+  const record=async(name,scene,still=true)=>{
+   await page.evaluate(()=>document.fonts.ready);await frame();
+   const m=await measure();report.results.push({name,scene,...m});
+   if(still)await page.screenshot({path:`${out}/${name}.png`});
+   save();console.log(name,JSON.stringify({title:m.title&&{text:m.title.text,lines:m.title.lines,scale:m.title.scale},overlaps:m.overlaps.length,cartridgeFailures:m.cartridgeFailures.length,keepOut:m.keepOut.pass}));return m;
+  };
+  // Flat stills first. Catalogue records are real menu state, not text replacements.
+  await open(false);await record('flat-MAIN',false);
+  report.platformFonts={english:await platform('.nd-name'),chinese:await platform('.nd-name-han .nd-han-real'),mono:await platform('.nd-weather > span')};
+  report.fontFaces=await page.evaluate(()=>[...document.fonts].map(f=>({family:f.family,status:f.status,weight:f.weight})));
+  report.flatRenderer=await page.evaluate(()=>{const gl=document.createElement('canvas').getContext('webgl'),ext=gl?.getExtension('WEBGL_debug_renderer_info');return ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):gl?.getParameter(gl.RENDERER);});
+  const first=await page.locator('.nd-stage').screenshot();await page.waitForTimeout(1000);report.reducedStill=first.equals(await page.locator('.nd-stage').screenshot());
+  await page.keyboard.press('Enter');await frame();const crate=await page.locator('.nd-stage').getAttribute('data-shot');
+  await page.keyboard.press(String(PROJECTS.findIndex(p=>p.slug==='songofmaka')+1));await frame();const deck=await page.locator('.nd-stage').getAttribute('data-shot');
+  report.freshDeck=await record('flat-DECK-fresh',false);
+  await page.keyboard.press('Enter');await frame();report.menu={crate,deck,track:await page.locator('.nd-stage').getAttribute('data-shot')};
+  for(const project of PROJECTS){await open(false,'DECK',`rm=1&band=2&record=${project.slug}`);await record(`flat-DECK-${project.slug}`,false);}
+  await open(false,'T1');await record('flat-T1',false);
+  for(const shot of ['T2','T3','T4','T5','ASK']){await open(false,shot);await record(`flat-${shot}`,false,false);}
+  report.ignoredVariants=[];for(const q of ['head=a&face=1','head=c&face=2','face=3']){await open(false,'MAIN',`rm=1&${q}`);report.ignoredVariants.push({query:q,head:await page.locator('.nd-stage').getAttribute('data-head'),face:await page.locator('.nd-stage').getAttribute('data-face'),family:await page.locator('.nd-name').evaluate(e=>getComputedStyle(e).fontFamily)});}
+  // Observe a resize and live content change; both must republish tight line boxes.
+  await open(false,'T3');const before=await measure();await page.setViewportSize({width:1800,height:1080});await frame();const resized=await measure();
+  await page.keyboard.press('ArrowDown');await frame();const bar=await measure();
+  report.invalidations={before:before.keepOut.calls,resize:resized.keepOut.calls,bar:bar.keepOut.calls,pass:resized.keepOut.calls>before.keepOut.calls&&bar.keepOut.calls>resized.keepOut.calls&&resized.keepOut.pass&&bar.keepOut.pass};
+  await page.setViewportSize({width:1920,height:1080});
+  report.weatherDeltas=[];report.fallback=[];
+  try {
+   await open(true,'MAIN','');await page.waitForTimeout(2200);
+   report.travel=await page.evaluate(async()=>{
+    const read=()=>Object.fromEntries(['.nd-site-nav','.nd-record-nav','.nd-name-block','.nd-weather'].map(s=>{const r=document.querySelector(s).getBoundingClientRect();return[s,{left:r.left,top:r.top,right:r.right,bottom:r.bottom}];}));
+    const base=read(),samples=[],start=performance.now();window.__feedScene.scene.setWeather('rain',{instant:false});
+    while(performance.now()-start<6500){await new Promise(r=>setTimeout(r,100));const rects=read();samples.push({ms:performance.now()-start,maxPx:Math.max(...Object.keys(base).flatMap(k=>['left','top','right','bottom'].map(v=>Math.abs(base[k][v]-rects[k][v]))))});}
+    return {maxPx:Math.max(...samples.map(s=>s.maxPx)),samples};
+   });
+   report.weatherTags=[];for(const state of WEATHER_STATES){await page.evaluate(state=>window.dispatchEvent(new CustomEvent('needle-drop:scene',{detail:{type:'weather',state,held:false}})),state);await frame();report.weatherTags.push({state,text:await page.locator('.nd-weather-state').textContent()});}
+   // Every track, both published solid and missing-solid fallback, not just the required T1 still.
+   for(const shot of ['T1','T2','T3','T4','T5']){
+    await open(true,shot);await record(`measure-${shot}-CLEAR`,true,false);
+    await page.evaluate(()=>{const s=window.__feedScene.scene,original=s.anchors.bind(s);s.anchors=()=>{const a=original();return {...a,solids:a.solids?.filter(s=>s.name!=='cartridge')};};window.dispatchEvent(new Event('resize'));});
+    await frame();report.fallback.push({shot,...await measure()});
+   }
+   // All final scene frames are taken last, after the flat evidence and motion probes.
+   for(const shot of ['MAIN','DECK','T1','T2','T3','T4','T5']){
+    await open(true,shot,`rm=1${shot==='DECK'?'&band=2':''}`);let clear;
+    for(const weather of ['clear','rain']){
+     await page.evaluate(w=>window.__feedScene.scene.setWeather(w,{instant:true}),weather);await frame();
+     const m=await record(`scene-${shot}-${weather.toUpperCase()}`,true,['MAIN','DECK','T1'].includes(shot));
+     if(weather==='clear')clear=m.header;else report.weatherDeltas.push({shot,maxPx:Math.max(...Object.keys(clear).flatMap(k=>['left','top','right','bottom'].map(v=>Math.abs(clear[k][v]-m.header[k][v]))))});
+    }
+   }
+   report.renderer=await page.evaluate(()=>window.__feedScene.info().renderer);
+  }catch(error){report.sceneUnavailable=error.message;report.failures.push('Scene evidence incomplete: '+error.message);}
+  const results=report.results,titles=results.filter(r=>r.name.startsWith('flat-DECK-')&&r.name!=='flat-DECK-fresh');
+  report.twoLineTitles=titles.filter(r=>r.title.lines!==1).map(r=>r.title);
+  const empty=report.freshDeck;
+  report.tests={
+   1:{pass:results.every(r=>!r.fog.nodes&&!r.fog.text),scope:'No fog node, 雾 or FOG in rendered lettering'},
+   2:{pass:results.every(r=>r.fonts.every(f=>f.loaded&&(f.expectedWeight===null||Number(f.weight)===f.expectedWeight)))&&report.platformFonts.english.some(f=>/autarchist/i.test(f.familyName)&&f.isCustomFont)&&report.platformFonts.chinese.some(f=>/zcool/i.test(f.familyName)&&f.isCustomFont)&&report.ignoredVariants.every(r=>r.head==='b'&&r.face===null&&r.family.includes('autarchist')),scope:'Rendered spike families; requests and inherited root font faces recorded separately'},
+   3:{pass:!report.sceneUnavailable&&results.filter(r=>r.scene&&/^T[1-5]$/.test(r.shot)).every(r=>r.cartridge&&!r.cartridgeFailures.length)&&report.fallback.length===5&&report.fallback.every(r=>r.cartridge&&!r.cartridgeFailures.length),minimumU:Math.min(Infinity,...results.filter(r=>r.scene&&/^T[1-5]$/.test(r.shot)).flatMap(r=>r.cartridgeDistances.map(d=>d.gap)))},
+   4:{pass:titles.length===6&&titles.every(r=>r.title.scale>=.7&&r.title.scale<=1&&r.title.count===1&&(r.title.lines===1||r.title.scale===.7&&r.title.setting==='balanced'&&r.title.lines===2)),allSingleLine:titles.every(r=>r.title.lines===1),titles:titles.map(r=>r.title)},
+   5:{pass:!!empty.empty&&empty.empty.family.toLowerCase().includes('mono')&&empty.bandNamesPass&&empty.bands.every(b=>b.pressed==='false'&&b.lit==='false')&&empty.displayRules.length===1&&empty.bands[0].top>=empty.empty.bottom,rows:empty.bands,cue:empty.empty},
+   6:{pass:!report.sceneUnavailable&&report.invalidations.pass&&results.every(r=>r.keepOut.pass&&(!r.scene||r.keepOut.available==='true')),scope:'One native Range fragment per visible text line, trimmed to measured font ink (no em leading); scene adds its own 4u margin, not measured as rain pixels'},
+   7:{pass:!report.sceneUnavailable&&results.every(r=>!r.invalidHan.length&&!r.chongqing&&(!r.bear||r.bear.bottomThirdSharp&&r.bear.silk==='true'))&&report.weatherDeltas.every(d=>d.maxPx===0)&&report.travel?.maxPx===0,scope:'Silk cells preserve all four dots; headers pinned in weather/travel; confirmed Han only'},
+   overlaps:{pass:results.every(r=>!r.overlaps.length),count:results.reduce((n,r)=>n+r.overlaps.length,0)},
+   facts:{pass:results.every(r=>!r.facts.length)},
+   menu:{pass:report.menu.crate==='CRATE'&&report.menu.deck==='DECK'&&report.menu.track==='T1'&&report.reducedStill},
+  };
+  for(const [item,test]of Object.entries(report.tests))if(!test.pass)report.failures.push(`item ${item}`);
+  for(const r of results){if(r.overlaps.length)report.failures.push(`${r.name}: ${r.overlaps.length} lettering overlaps`);if(r.edges.length)report.failures.push(`${r.name}: ${r.edges.length} viewport overflows`);if(r.cartridgeFailures.length&&/^T[1-5]$/.test(r.shot))report.failures.push(`${r.name}: ${r.cartridgeFailures.length} cartridge clearances`);}
+  if(report.errors.length)report.failures.push('browser errors');
+  report.fontRequestNote='app/layout.tsx still preloads global Archivo for the unchanged old print site; outside stage ownership. No retired face remains in stage/fonts.ts.';
+  save();console.log(JSON.stringify({renderer:report.renderer,tests:Object.fromEntries(Object.entries(report.tests).map(([k,v])=>[k,v.pass])),titles:report.tests[4].titles,failures:report.failures},null,2));
+  if(report.failures.length)process.exitCode=1;
+ }catch(error){report.fatal=error.message;report.failures.push(error.message);throw error;}finally{save();await browser.close();}
+}
 
 async function runR3() {
  const { CONTROL_NAMES } = req(root + '/components/feed/stage/labels.ts');

@@ -8,10 +8,10 @@ export const LABELS = {
   crateKeys: '↑↓ RECORD · ENTER PICK · ESC BACK',
   deckKeys: '↑↓ BAND · ENTER DROP · ESC BACK',
   trackKeys: 'LEFT/RIGHT TRACK · ↑↓ BAR · ESC BACK', askKeys: 'ESC BACK',
-  previous: '↑', next: '↓',
+  previous: '↑', next: '↓', dropNeedle: 'DROP THE NEEDLE',
 } as const
-export const WEATHER_STATES = ['CLEAR', 'FOG', 'RAIN COMING', 'RAIN', 'CLEARING'] as const
-export const weatherHan = (state: string) => state === 'CLEAR' ? '晴' : state === 'FOG' ? '雾' : '雨'
+export const WEATHER_STATES = ['CLEAR', 'RAIN COMING', 'RAIN', 'CLEARING'] as const
+export const weatherHan = (state: string) => state === 'CLEAR' || state === 'CLEARING' ? '晴' : '雨'
 export const BACK_LABELS = {
   MAIN: 'BACK TO THE DESK · ESC', CRATE: 'BACK TO THE CRATE · ESC', DECK: 'BACK TO THE DECK · ESC',
   T1: 'BACK TO THE TRACK · ESC', T2: 'BACK TO THE TRACK · ESC', T3: 'BACK TO THE TRACK · ESC',
@@ -21,11 +21,7 @@ export const FIELD_LABELS = ['title', 'category', 'date', 'status', 'tagline', '
 export const CONTROL_NAMES = [...Object.values(LABELS), ...Object.values(BACK_LABELS), ...TRACK_NAMES, ...WEATHER_STATES, ...FIELD_LABELS]
 // Counters are menu position, never claimed project metrics.
 export const controlCounter = (position: number, count: number) => `${position + 1}/${count}`
-export type HeadVariant = 'a' | 'b' | 'c'
-export type FaceVariant = '1' | '2' | '3' | '4'
-export const faceFrom = (value: string | null): FaceVariant => value === '1' || value === '2' || value === '3' ? value : '4'
 export const weightFrom = (value: string | null): number => value?.trim() && Number.isFinite(Number(value)) ? Math.max(100, Math.min(800, Number(value))) : 500
-export type WeatherChoice = 'auto' | 'clear' | 'fog' | 'rain'
+export type WeatherChoice = 'auto' | 'clear' | 'rain'
 export type WeatherEvent = { type: 'weather'; state: string; held: boolean }
-export const headFrom = (value: string | null): HeadVariant => value === 'a' || value === 'c' ? value : 'b'
-export const weatherFrom = (value: string | null): WeatherChoice => value === 'clear' || value === 'fog' || value === 'rain' ? value : 'auto'
+export const weatherFrom = (value: string | null): WeatherChoice => value === 'clear' || value === 'rain' ? value : 'auto'

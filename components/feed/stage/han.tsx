@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef } from 'react'
 import type { Anchors } from '../contract'
 import { protectSilk, splitSilk, type Point, type SpikeZones } from './silk'
 
-export type SpikeAnchors = Anchors & { fog?: Array<{ points: number[] }>; silk?: Point[][]; zones?: SpikeZones; solids?: Array<{ name: string; left: number; top: number; right: number; bottom: number }> }
+export type SpikeAnchors = Anchors & { silk?: Point[][]; zones?: SpikeZones; solids?: Array<{ name: string; left: number; top: number; right: number; bottom: number }> }
 export type GetAnchors = () => SpikeAnchors | null
 
 export function Han({ children, className = '', silk = true, anchors }: {
@@ -34,7 +34,7 @@ export function Han({ children, className = '', silk = true, anchors }: {
         }
       }
       const original = splitSilk(box.width, box.height, edges, [...children].length)
-      const split = node.closest('[data-head="b"]') ? protectSilk(original, box.width, box.height, children) : original
+      const split = protectSilk(original, box.width, box.height, children)
       const path = (points: Point[]) => `M${points.map(p => `${p.x},${p.y}`).join('L')}Z`
       const patches = split.patches.map(path).join(' ')
       node.style.setProperty('--nd-front', `path(evenodd, "M0,0H${box.width}V${box.height}H0Z ${patches}")`)
