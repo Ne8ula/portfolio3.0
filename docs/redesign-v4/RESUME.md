@@ -24,9 +24,20 @@ marked DONE. Steps R1 and R2 touch different files and run in parallel.
 
 - **R1. Spike round 5: the decided fixes** (no design pass; scene on
   `portfolio-engineer`, stage on `portfolio-engineer-astra`, disjoint
-  files, neither builds). IN PROGRESS (launched 2026-11-21, session
-  41112dfe; both engineers running; see "Assumptions taken in the
-  automated run" below).
+  files, neither builds). IN PROGRESS. Stage DONE (d8cf4b2, GPT-6 Astra
+  confirmed from the session log, 232k tokens; lint, tsc and 179 unit
+  tests pass by its report; not built yet). Evidence
+  `captures/d02-lettering-r5/` (15 frames, `checks.json`; the scene
+  frames were taken on a half-edited scene and are to be re-run).
+  Fail kept: `NYU Welcome 2022` and `ProcGen Dungeon` do not fit one
+  line at the 0.70 floor and are set on two balanced lines. Seen in the
+  frames by the orchestrator: the band numerals in the deck list are
+  about 10 px and hard to read; on a two-line title the 渝 seal stays
+  at the first line; the weather tag sits left of centre in DECK and at
+  the right in T1; the meta line still has square brackets (direction
+  03 drops them). The per-frame field `bandNamesPass` reads false on
+  frames that have no band list; it is not one of the seven tests.
+  Scene: still running.
   Scene: remove fog entirely (the FOG state, both fog treatments,
   `?fog`, `Anchors.fog`; the cycle is clear, rain coming, rain,
   clearing); keep only the glyph rain, its characters large enough to
