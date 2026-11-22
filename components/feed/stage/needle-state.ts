@@ -1,0 +1,43 @@
+import { PROJECTS } from '@/lib/projects/catalog'
+import type { ShotName } from '../contract'
+
+export type NeedleState = {
+  shot: ShotName; record: number | null; raised: number; band: number; bar: number; question: number | null
+}
+export const MAIN: NeedleState = { shot: 'MAIN', record: null, raised: 0, band: 0, bar: 0, question: null }
+const index = (value: unknown, max: number, fallback = 0) => typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < max ? value : fallback
+
+/** URL owns the level; history may restore only the cursor within that level. */
+export function readNeedle(search: string, saved?: Partial<NeedleState> | null, last = 0): NeedleState {
+  const q = new URLSearchParams(search)
+  const state = { ...MAIN, raised: index(saved?.raised, 9, index(last, 6)), band: index(saved?.band, 5), bar: index(saved?.bar, 1000) }
+  const record = PROJECTS.findIndex(p => p.slug === q.get('record'))
+  if (q.has('record') && record < 0) return { ...state, shot: 'CRATE' }
+  if (record >= 0) { state.record = record; state.raised = record; state.shot = 'DECK' }
+  else if (q.get('view') === 'crate') state.shot = 'CRATE'
+  if (record >= 0 && q.has('track') && /^[1-5]$/.test(q.get('track') ?? '')) {
+    state.shot = `T${q.get('track')}` as ShotName
+    state.band = Number(q.get('track')) - 1
+  }
+  if (q.has('ask')) {
+    state.shot = 'ASK'
+    const id = Number(q.get('q'))
+    if (Number.isInteger(id) && (record >= 0 ? id >= 6 && id <= 8 : id >= 1 && id <= 5)) state.question = id
+  }
+  return state
+}
+export function needleHref(s: NeedleState): string {
+  const q = new URLSearchParams()
+  if (s.shot === 'ASK') q.set('ask', '1')
+  if (s.record !== null) q.set('record', PROJECTS[s.record].slug)
+  if (s.shot === 'CRATE') q.set('view', 'crate')
+  if (/^T[1-5]$/.test(s.shot)) q.set('track', s.shot[1])
+  if (s.shot === 'ASK' && s.question !== null) q.set('q', String(s.question))
+  return q.size ? `/?${q}` : '/'
+}
+export function parentNeedle(s: NeedleState): NeedleState {
+  if (s.shot === 'ASK') return { ...s, shot: s.record === null ? 'MAIN' : 'DECK', question: null, bar: 0 }
+  if (/^T[1-5]$/.test(s.shot)) return { ...s, shot: 'DECK', bar: 0 }
+  if (s.shot === 'DECK') return { ...s, shot: 'CRATE', raised: s.record ?? s.raised, record: null, bar: 0 }
+  return { ...MAIN, raised: s.raised }
+}

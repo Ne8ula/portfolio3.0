@@ -141,6 +141,8 @@ export type FeedScene = {
   arrive?(): void;
   /** Direction-02.md §4: a change is in flight. The scene's clock leads; it also sends `busy` events on every turn of this. */
   busy?(): boolean;
+  /** The platter's actual clock; no GPU readback for the stage's now-playing line. */
+  turn?(): { count: number; phase: number; angle: number };
   /** Direction-02.md §5: sleeve `index` shakes ±8 mm three times in 240 ms (a record not yet pressed). */
   shake?(index: number): void;
   /**

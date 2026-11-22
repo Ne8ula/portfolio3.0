@@ -1,0 +1,32 @@
+import { describe, expect, it } from 'vitest'
+import { PROJECTS } from '@/lib/projects/catalog'
+import { MAIN, needleHref, parentNeedle, readNeedle } from './needle-state'
+
+describe('Needle Drop URL state', () => {
+  it('round trips every record, band and Ask scope', () => {
+    for (const [record, project] of PROJECTS.entries()) {
+      expect(readNeedle(`?record=${project.slug}`).band).toBe(0)
+      for (let track = 1; track <= 5; track++) {
+        const state = readNeedle(`?record=${project.slug}&track=${track}`)
+        expect(state.record).toBe(record)
+        expect(state.shot).toBe(`T${track}`)
+        expect(readNeedle(needleHref(state).slice(1))).toEqual(state)
+        expect(parentNeedle(state).shot).toBe('DECK')
+      }
+      expect(readNeedle(`?ask=1&record=${project.slug}&q=7`).question).toBe(7)
+    }
+  })
+  it('rejects untrusted slugs, tracks and history cursors', () => {
+    expect(needleHref(readNeedle('?record=7'))).toBe('/?view=crate')
+    for (const track of ['0', '6', '1.5', '01', 'NaN']) expect(readNeedle(`?record=${PROJECTS[0].slug}&track=${track}`).shot).toBe('DECK')
+    expect(readNeedle('', { raised: 100, band: -1, bar: NaN })).toEqual(MAIN)
+    expect(readNeedle('?ask=1&q=7').question).toBeNull()
+  })
+  it('returns level by level with the selected sleeve and band', () => {
+    const track = readNeedle(`?record=${PROJECTS[3].slug}&track=4`, { bar: 2 })
+    const deck = parentNeedle(track), crate = parentNeedle(deck), main = parentNeedle(crate)
+    expect(deck.band).toBe(3)
+    expect(crate).toMatchObject({ shot: 'CRATE', raised: 3, record: null })
+    expect(main).toMatchObject({ shot: 'MAIN', raised: 3 })
+  })
+})

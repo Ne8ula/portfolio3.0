@@ -222,6 +222,8 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
   let frame = 0
   let last = 0
   let spun = 0
+  let turns = 0
+  const turn = () => ({ count: turns, phase: -deck.platter.rotation.y / (Math.PI * 2), angle: -deck.platter.rotation.y })
   let dirty = true
   let bake = true
   let disposed = false
@@ -744,7 +746,9 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       dirty = true
     }
     spun = still ? 0 : spun + dt
+    const priorAngle = deck.platter.rotation.y
     const turned = !still && (dirty || spun >= SPIN_MS) && vinyl.spin(spun)
+    if (turned && deck.platter.rotation.y > priorAngle) turns++
     if (turned) spun = 0
     if (dirty) print()
     else if (turned && platterRect) {
@@ -1391,6 +1395,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     }
     return {
       renderer: rendererString,
+      turn: turn(),
       canvas: size,
       camera: { fovDeg, pitchDeg, yawDeg, position: pose?.pos, joinDepthMm: pose?.d, focalU: pose?.f },
       rows: a.rows,
@@ -1748,6 +1753,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     },
     anchors,
     info,
+    turn,
     /** Ink look, measurement only: stand the lens at another C and T (mm; and FOV, and up) in the current shot, until the next `setShot`. */
     tryPose(c, t, fov, up) {
       if (!look) return
