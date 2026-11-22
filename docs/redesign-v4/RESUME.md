@@ -339,15 +339,47 @@ marked DONE. Steps R1 and R2 touch different files and run in parallel.
   one engineer builds all three on a specimen route; one fresh
   reviewer reads every crop cold; the winner is rolled out. No fifth
   single design goes through design, build and review.
-- IN PROGRESS: the bake-off spec (`portfolio-design`), and the scene's
-  remaining defects (`portfolio-engineer-astra`, scene files only):
-  CRATE re-posed, MAIN in rain, the rest of G2 and G3, the floor
-  pool, the kept fails; evidence to `captures/d03b-scene/`.
-  NEXT: commit each; brief the specimen build (new `app/v4-notes/**`
-  and `components/notes/**`, crops to `captures/d03c-bakeoff/`, the
-  Next.js development indicator hidden); one build; the reviewer on
-  the specimen's crops; then roll the winner onto `/summary` with the
-  two collision fixes, and only then pass 2.
+- Bake-off spec DONE (`9e9ad07`, `direction-03-amendment-02.md`,
+  Fable 5.2 confirmed, 151k tokens, unrendered): A LABEL SIDE (records
+  with printed labels, the tonearm as the place mark), B CRATE ROW
+  (dividers, a sleeve, spine piles), C DESK SET (whole desk objects;
+  kettle for `ABOUT` and cup for `CONTACT` are the design lead's own
+  pairings, and four cups and a bamboo culm extend the scene); fixes
+  F1 (one pinned band, H 172u) and F2 (16u from the viewport's top)
+  hold whatever wins.
+- Specimen DONE (`afad198`, GPT-6 Astra confirmed, 222k tokens):
+  `/v4-bakeoff`, crops in `captures/d03b-crops/` (42 crops, six
+  contact sheets, state strips, `checks.json` with every departure
+  from the spec). Re-run with `node
+  docs/redesign-v4/spikes/capture-d03b-bakeoff.cjs`.
+- Scene after review 13 DONE (`007e2c8`, GPT-6 Astra confirmed, 211k
+  tokens), evidence `captures/d03b-scene/`. CRATE whole with the top
+  band clear; a smaller darker awning; wall core and halo inside
+  their ceilings; creases removed, flat shadows, a two-tone kettle;
+  plates re-rendered. Strict fails kept: CRATE sleeve-and-deck share
+  9% (30), light canopy 1.66 × the disc (0.35), the visible pool's
+  hull 0.63 (0.97; it still reads as a mat and the engineer says the
+  amendment's construction cannot fix it), MAIN deck share 28.8%,
+  DECK disc to plinth 0.83, the crate absent at V21, several G3 line
+  and two-tone checks. Seen by the orchestrator: the platter record
+  in MAIN is a blank jade ellipse (no grooves, no label); the lit
+  wall is a hard rectangle; the look is flat cut paper more than ink;
+  CRATE's left 45% is empty wall. Follow-up for the chrome owner:
+  `--nd-glass` in `components/notes/tokens.css` is `#679E84`, the
+  scene's is now `#4C7B64`.
+- Bar at `afad198`, the orchestrator's runs: lint, tsc, 179 of 179
+  unit tests, one build (20 routes, `/v4-bakeoff` among them).
+- Bake-off cold read IN PROGRESS (fresh `portfolio-reviewer`; 21 dark
+  crops one at a time, the three light sheets, no intentions given).
+  NEXT: record it as `reviews/14-…`; if one candidate wins, its named
+  redraws go to `portfolio-design` only if they are design questions,
+  otherwise straight to the chrome engineer with F1 and F2 for the
+  rollout onto `/summary`, then a crop check on the real sheet, then
+  pass 2 (liner notes, listing, about, Ask without canvas, phones)
+  and pass 3 (the stage on `/`, the old print site deleted), then
+  the first full scored round (R5). If none wins, the strongest
+  crops' common trait goes back to design for one more bake-off.
+
 - For the capture owner before R5: hide the Next.js development
   indicator (the `N` badge) in every capture; the reviewer counted it
   as a device with no source.
