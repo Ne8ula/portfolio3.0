@@ -210,9 +210,17 @@ marked DONE. Steps R1 and R2 touch different files and run in parallel.
   (reads as 能; the phone layout is right); the Tencent Games cover is
   two flat blocks and NYU's looks blank; the dark plate's warm pool
   still reads as a brown stain.
-- Chrome turn 3 IN PROGRESS (`portfolio-engineer-astra`): the name
-  overprint with a check on the composed block, the unit test, the six
-  covers at 100%. Evidence to `captures/d03-chrome-r3/`.
+- Chrome turn 3 DONE (GPT-6 Astra confirmed, 125k tokens; lint, tsc
+  and 179 of 179 unit tests by its report). Evidence
+  `captures/d03-chrome-r3/`. The name block no longer overprints at
+  desktop widths (four dots counted on the composed screenshot at
+  1920, 3440 and 1024 in both themes); the navigation test asserts
+  `Ask`; Tencent's typographic cover is back. Strict fails kept: 17
+  (14 of 103), 20 (nine blobs under the old rule), 21, 34, 45. Seen
+  by the orchestrator in three images: the name block is right; the
+  叁 tab covers the first letters of `TENCENT` on its cover; Chu Yu
+  Hong and Shanghai Noir are very dim at row size in the dark theme.
+
 - R3 capture script DONE (`c6b5032`, GPT-6 Astra confirmed, 228k
   tokens). `node docs/redesign-v4/capture-v4.cjs <name>
   [--allow-absent] [--only=E3,E9] [--base=<url>]`. Dry run
