@@ -181,8 +181,7 @@ function leafMask() {
 }
 
 export function buildScreen(kit: Kit) {
-  const { mesh, mat, span } = kit
-  const { INK } = kit.ink
+  const { mesh, mat } = kit
   const { pal, theme } = kit.look!
   const tone = (k: number, m = 1): Ink => ({ fam: FAM_WALL, weight: 0, col: wallTone(pal, theme, k, m) })
   const ends = wallEnds(pal, theme)
@@ -226,9 +225,6 @@ export function buildScreen(kit: Kit) {
     ...tokens,
   })
   const panelInk = [(panel.material as THREE.ShaderMaterial).uniforms.uCol.value as THREE.Vector3, (panel.material as THREE.ShaderMaterial).uniforms.uRib.value as THREE.Vector3]
-
-  // the spine (amendment 02 §B2: the awning rail and its rib ends are gone; at rest nothing of the roof shows)
-  span([...SPINE.x], [...SPINE.y], [...SPINE.z], INK)
 
   // the reflection: one flat band on the floor under the core, 300 mm deep from the base line; no outline, no shadow.
   // The wall's own tone, a third of the way to `glass` by night; by day `glass` itself.

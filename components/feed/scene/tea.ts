@@ -8,21 +8,19 @@ import type { Kit, V3 } from './kit'
 import { TOP_Y } from './path'
 import { NOISE, STEAM_BODY } from './shaders'
 
-// shortcut: §2's tray is 280 x 190 at x 250..530, z 100..290, which cannot hold a r100 pot beside a r48 cup;
-// built 300 x 210 so both stand on it. Shrink it back if the pot or the cup shrinks.
-const TRAY = { x: [250, 550] as [number, number], z: [90, 300] as [number, number], h: 10 }
-const POT = { x: 450, z: 190 }
-const CUP = { x: 300, z: 250 }
-/** the first spike's set, scaled to §1's sizes: pot r 62.5 x 80 -> r100 x 128, cup r 30 x 36.25 -> r48 x 58 */
-const S = 1.6
-/** §1: three strokes rising 190 mm or more; two from the spout, one from the cup */
-const STEAM = { ribbons: [2, 1], segs: 12, tall: 215, wide: 22, sway: 24, phases: 8 }
+// D03a E1: the tray occupies .30 of the 750 mm slab; the set shrinks with it.
+const TRAY = { x: [277.5, 502.5] as [number, number], z: [70, 227.5] as [number, number], h: 10 }
+const POT = { x: 427.5, z: 145 }
+const CUP = { x: 315, z: 190 }
+const S = 1.2
+/** Three steam strokes, two from the spout and one from the cup. */
+const STEAM = { ribbons: [2, 1], segs: 12, tall: 162, wide: 16.5, sway: 18, phases: 8 }
 const RAD = Math.PI / 180
 
 /** `yawDeg`: the yaw of the lens the steam ribbons face. */
 export function buildTea(kit: Kit, yawDeg: number) {
   const { span, mesh } = kit
-  const { INK, SHEET, TOP_SHADE, JADE_LIT } = kit.ink
+  const { INK, SHEET, TOP_SHADE, JADE_DEEP } = kit.ink
   const y0 = TOP_Y + TRAY.h
   const lathe = (pts: number[][]) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r * S, y * S)), 48)
   const both = { side: THREE.DoubleSide }
@@ -41,7 +39,7 @@ export function buildTea(kit: Kit, yawDeg: number) {
 
   // teacup, paper; tea, jade
   mesh(lathe([[18, 0], [19, 3], [26, 22], [30, 36.25]]), SHEET, [CUP.x, y0, CUP.z], both)
-  mesh(new THREE.CircleGeometry(26 * S, 48).rotateX(-Math.PI / 2), JADE_LIT, [CUP.x, y0 + 27 * S, CUP.z], { cast: false })
+  mesh(new THREE.CircleGeometry(26 * S, 48).rotateX(-Math.PI / 2), JADE_DEEP, [CUP.x, y0 + 27 * S, CUP.z], { cast: false })
 
   // steam: paper in dark, wash3 in light; no outline (negative id), no shadow (layer 2)
   const right: V3 = [Math.cos(yawDeg * RAD), 0, -Math.sin(yawDeg * RAD)]
@@ -99,6 +97,9 @@ export function buildTea(kit: Kit, yawDeg: number) {
         s.params.x = k % STEAM.phases
       }
     },
+    steamBox: { min: [tip[0] - 45, y0 + 30 * S, tip[2] - 45] as V3, max: [CUP.x + 45, tip[1] + STEAM.tall, CUP.z + 45] as V3 },
+    /** the teapot including its spout and bail */
+    all: { min: [tip[0] - 10, y0, POT.z - 62.5 * S] as V3, max: [POT.x + 62.5 * S, y0 + 119 * S, POT.z + 62.5 * S] as V3 },
     /** what was built, mm: for the box report and the stroke count */
     built: { potR: 62.5 * S, potH: 80 * S, cupR: 30 * S, cupH: 36.25 * S, strokes: STEAM.ribbons[0] + STEAM.ribbons[1], steamRise: STEAM.tall * 0.95 },
     /** §A3 Arrive: where the three steam ribbons rise from: the spout twice, the cup */

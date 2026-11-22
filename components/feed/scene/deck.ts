@@ -13,15 +13,15 @@ import { TOP_Y } from './path'
 import { COVER_BODY, COVER_HEAD, RECORD_BODY } from './shaders'
 
 const PLINTH_TOP = TOP_Y + 8 + 54
-export const PLATTER = { x: -70, z: -90, r: 158, h: 14, top: PLINTH_TOP + 14 }
-export const RECORD = { r: 151, h: 3, label: 59 }
+export const PLATTER = { x: -70, z: -90, r: 164.5, h: 14, top: PLINTH_TOP + 14 }
+export const RECORD = { r: 157.5, h: 3, label: 59 }
 /**
  * The tonearm stands on the plinth's left margin and parks along it, pointing +Z (stage 4). On the old
  * back right pivot the playing arm pointed almost straight at the lens (yaw -33) and showed 45 px of
  * itself. From here it swings in over the record's near left quarter: two thirds of its length lie on
  * the disc, 56 degrees off the line of sight, and it never crosses the label.
  */
-const PIVOT = { x: -241, z: -200, r: 13, h: 24 }
+const PIVOT = { x: -223, z: -200, r: 13, h: 24 }
 const ARM_LEN = 200
 /** The arm plays 24 degrees inward of its park (toward +X, onto the record). */
 export const ARM_IN = (24 * Math.PI) / 180
@@ -86,7 +86,7 @@ export function buildDeck(kit: Kit, dx = 0, dz = 0) {
 
   span([dx - 245, dx + 185], [TOP_Y, TOP_Y + 8], [dz - 260, dz + 80], INK, { object }) // inset base 430 x 8 x 340
   // plinth 450 x 54 x 360: lit end bare paper, front one tint down, top the top's shade
-  span([dx - 255, dx + 195], [TOP_Y + 8, PLINTH_TOP], [dz - 270, dz + 90], { py: TOP_SHADE, nx: END, pz: RULE, rest: INK }, { object })
+  span([dx - 255, dx + 210], [TOP_Y + 8, PLINTH_TOP], [dz - 270, dz + 90], { py: TOP_SHADE, nx: END, pz: RULE, rest: INK }, { object })
 
   // platter and mat dia 316 x 14: ink side, jade top, one 8 x 44 radial sheet notch
   const platter = new THREE.Group()
@@ -158,6 +158,10 @@ export function buildDeck(kit: Kit, dx = 0, dz = 0) {
     /** ink look: light band 0..4 on the records (flat jade), or none (null) */
     setBand(band: number | null) {
       for (const r of records) r.band.x = band ?? -1
+      if (kit.look) {
+        const col = records.some(r => r.group.visible) ? kit.ink.JADE_DEEP.col : JADE_LIT.col
+        for (const m of (disc.material as THREE.ShaderMaterial[]).slice(0, 2)) m.uniforms.uCol.value.set(...col)
+      }
     },
     /** ink look: record `i`'s label (§6 Loop), painted once; null without a look */
     label(i: number) {
@@ -167,6 +171,6 @@ export function buildDeck(kit: Kit, dx = 0, dz = 0) {
     },
     dispose: () => labels.forEach((t) => t?.dispose()),
     anchor: [PLATTER.x + dx, PLATTER.top, PLATTER.z + dz] as V3,
-    box: { min: [dx - 255, TOP_Y, dz - 270] as V3, max: [dx + 195, PLINTH_TOP + 60, dz + 90] as V3 },
+    box: { min: [dx - 255, TOP_Y, dz - 270] as V3, max: [dx + 210, PLINTH_TOP + 60, dz + 90] as V3 },
   }
 }

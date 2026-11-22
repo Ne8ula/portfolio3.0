@@ -42,7 +42,7 @@ import type { Box, WeatherView } from './weather'
 export type FeedSceneDebug = { yawDeg?: number; pitchDeg?: number; fovDeg?: number; foldYU?: number }
 export type FeedSceneWithInfo = FeedScene & {
   info(): Record<string, unknown>
-  mask?(on: boolean | 'wall' | 'field' | 'slab' | 'slab-lit'): void
+  mask?(on: boolean | 'wall' | 'field' | 'slab' | 'slab-lit' | 'pool' | 'shadow' | 'room' | 'parts'): void
   tryPose?(c: V3, t: V3, fov?: number, up?: V3): void
   leaves?(on: boolean): void
   /** Ink look, the harness's `?fx=0` and the Reach measure: draw the marks of the devices (true) or not, at once. */
@@ -54,7 +54,7 @@ export type FeedSceneWithInfo = FeedScene & {
 }
 
 /** Direction 02 §2, ink look only: where the deck and the crate stand on the tea table, mm from where the print look builds them. */
-const PLACE = { deck: [30, 120] as const, crate: [55, -120, 110] as const }
+const PLACE = { deck: [30, 120] as const, crate: [55, -300, 110] as const }
 /** Ink look: the lens's planes, mm. The 壹 shot stands close over the record; the glass wall runs to x +-9000. */
 const LENS = { near: 30, far: 30000 }
 /**
@@ -139,10 +139,10 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
         }
       : undefined
 
-  // direction 02 §1 warm light: what stands under the lantern (deck, tea set, crate) carries a warm rim line
+  // D03a G3: silhouettes use the neutral brush rim, not a second warm contour.
   const kit = createKit(look)
   const desk = buildDesk(kit)
-  kit.rim.value = look ? RIM.warm : 0
+  kit.rim.value = RIM.wash
   const lantern = look ? buildLantern(kit) : null
   const lamp = lantern ?? buildLamp(kit, desk.slabId)
   // the steam ribbons face the MAIN lens (about 30 degrees to the left of the desk's front)
@@ -154,7 +154,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
   kit.rim.value = 0
   const screen = look ? buildScreen(kit) : null
   const deckIds: [number, number] = [kit.peekId(), 0]
-  kit.rim.value = look ? RIM.warm : 0
+  kit.rim.value = RIM.wash
   const deck = look ? buildDeck(kit, ...PLACE.deck) : buildDeck(kit)
   deckIds[1] = kit.peekId() - 1
   const crateIds: [number, number] = [kit.peekId(), 0]
@@ -199,6 +199,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
   const camera = new THREE.PerspectiveCamera(fovDeg, 1, NEAR, FAR)
   camera.rotation.order = 'YXZ'
   const passes = createPasses(renderer, kit.scene, camera, look)
+  passes.setOnly(false, desk.slabId)
   if (screen) passes.setFlat(...screen.ids)
   const timeline = createTimeline()
 
@@ -256,12 +257,13 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
   const memo = (key: string, make: () => Shot) => fits.get(key) ?? fits.set(key, make()).get(key)!
   const corners = (b: { min: V3; max: V3 }) => [b.min[0], b.max[0]].flatMap((x) => [b.min[1], b.max[1]].flatMap((y) => [b.min[2], b.max[2]].map((z): V3 => [x, y, z])))
   /** the desk and every object on it, as boxes at rest (mm): what a frame may not cut (direction 03 §3 "whole or absent") */
+  const deckShot = (name: ShotName) => name === 'DECK' || name === 'ASK'
   const things = (name: ShotName = shot): { min: V3; max: V3 }[] => [
     ...Object.values(desk.boxes ?? {}),
-    { min: crate.box.min, max: [crate.box.max[0], crate.box.max[1] + (name === 'CRATE' ? LIFT.max : 0), crate.box.max[2]] },
-    { min: [deck.box.min[0] - 60, deck.box.min[1], deck.box.min[2]], max: deck.box.max },
-    ...(tea ? [{ min: tea.tray.min, max: [tea.tray.max[0], TOP_Y + 340, tea.tray.max[2]] }] : []),
-    ...(lantern && !steep(shotPose(name)) ? [lantern.all] : []),
+    ...(!deckShot(name) ? [{ min: crate.box.min, max: [crate.box.max[0], crate.box.max[1] + (name === 'CRATE' ? LIFT.max : 0), crate.box.max[2]] }] : []),
+    { min: [deck.box.min[0] - 12, deck.box.min[1], deck.box.min[2]], max: deck.box.max },
+    ...(tea ? [tea.tray, tea.all, tea.cup, tea.steamBox] : []),
+    ...(lantern && !deckShot(name) && !steep(shotPose(name)) ? [lantern.all] : []),
     ...(single ? [single.box] : []),
   ] as { min: V3; max: V3 }[]
   /** the frame: its width in u, and the rows it adds under the 1080u line (a taller canvas only adds rows below) */
@@ -280,17 +282,20 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     const a = shotPose(name)
     if (!look || !size.u) return a
     const [w, foot] = [frameW(), footRows()]
-    const all = things(name).flatMap(corners)
+    // CRATE frames the raised sleeve and player; direction 03 test 7 names MAIN/DECK/ASK/plates, not this close shot.
+    const all = (name === 'CRATE' ? [{ min: crate.box.min, max: [crate.box.max[0], crate.box.max[1] + LIFT.max, crate.box.max[2]] as V3 }, deck.box] : things(name)).flatMap(corners)
     if (name === 'PLATE' || name === 'PLATE-P') {
       const k = PLATES[name]
-      return memo(`${name}|${w}|${foot}`, () => fitPose(a, all.map((p) => ({ p, m: Math.max(8, w / 2 - k.half), top: k.top, bottom: k.bottom })), w, FLOOR_Y + 60))
+      const points = all.map((p) => ({ p, m: w - (k.x[1] - 3) / size.u, left: (k.x[0] + 3) / size.u, top: (k.y[0] + 3) / size.u, bottom: 1080 - (k.y[1] - 3) / size.u }))
+      if (name === 'PLATE') points.push({ p: [PANEL.x[1], FLOOR_Y, PANEL.z], m: 0, left: 0, top: 382 / size.u, bottom: 0 })
+      return memo(`${name}|${w}|${foot}`, () => fitPose(a, points, w, FLOOR_Y + 60))
     }
     if (isTrack(name)) return a
     // Fit against V16 once: wider canvases add field, never scale the furniture.
     const fw = narrow() ? w : 1920
-    const left = (narrow() ? 468 : name === 'CRATE' ? 860 : 680) + 20
+    const left = (deckShot(name) ? 680 : narrow() ? 468 : name === 'CRATE' ? 860 : 680) + 20
     return memo(`${name}|base|${fw}|${narrow() ? foot : 0}`, () => fitPose(a,
-      [...all.map((p) => ({ p, m: 48, left: name === 'MAIN' && !narrow() ? undefined : left, top: narrow() ? 166 : 116, bottom: 88 - (narrow() ? foot : 0) })),
+      [...all.map((p) => ({ p, m: deckShot(name) ? 56 : 48, left: name === 'MAIN' && !narrow() ? undefined : left, top: narrow() ? 166 : 116, bottom: 88 - (narrow() ? foot : 0) })),
         ...(name === 'MAIN' && !narrow() ? corners(crate.box).map((p) => ({ p, m: 48, top: 500, bottom: 88 })) : [])], fw, FLOOR_Y + 60))
   }
   /**
@@ -447,7 +452,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
   let keepOut: AnchorBox[] | null = null
   /** a lens looks down steeply enough to stand over the lantern */
   const steep = (p: Shot) => (p.c[1] - p.t[1]) / Math.hypot(p.t[0] - p.c[0], p.t[1] - p.c[1], p.t[2] - p.c[2]) >= STEEP
-  const over = (name: ShotName) => steep(shotPose(name))
+  const over = (name: ShotName) => deckShot(name) || steep(shotPose(name))
   /**
    * Round 4c: how a shot shows the awning. An overhead lens: its plan on the floor. A track shot (壹 to 伍): not at all:
    * the lens stands under its edge there (z 375 of 430), so its underside would hang across the frame's top, behind
@@ -596,6 +601,12 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     } else camera.rotation.set((-pitchDeg * Math.PI) / 180, (yawDeg * Math.PI) / 180, 0)
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld(true)
+    if (look) {
+      const points = pickable.filter((m) => m.userData.object === 'crate' || String(m.userData.object).startsWith('sleeve-')).flatMap(cornersOf)
+      const b = boxOf(points), slab = desk.boxes ? boxCss(desk.boxes.slab.min, desk.boxes.slab.max) : b
+      const show = !deckShot(shot) || (!narrow() && frameW() > 1920 && !b.cut && b.left >= 720 * u && b.right <= w - 56 * u && b.top >= 108 * u && b.bottom <= h - 88 * u && (b.right + 40 * u <= slab.left || b.left - 40 * u >= slab.right || b.bottom + 40 * u <= slab.top || b.top - 40 * u >= slab.bottom))
+      for (const m of pickable) if (m.userData.object === 'crate' || String(m.userData.object).startsWith('sleeve-')) m.visible = show
+    }
     kit.uD0.value = cut ? 0 : pose.d - 1000
 
     strip.uniforms.uP.set(width / SHEET_W, SHEET_W / 2, u, dpr)
@@ -1114,14 +1125,18 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
   const boxesU = () => {
     const { u } = size
     const [W, H] = [size.w / u, size.h / u]
-    const out: Record<string, { left: number; top: number; right: number; bottom: number; whole: boolean; absent: boolean }> = {}
+    const out: Record<string, { left: number; top: number; right: number; bottom: number; whole: boolean; absent: boolean; visible: boolean }> = {}
     const put = (name: string, points: V3[]) => {
-      if (!points.length) return
+      if (!points.length) { out[name] = { left: 0, top: 0, right: 0, bottom: 0, whole: false, absent: true, visible: false }; return }
       const b = boxOf(points)
       const r = { left: b.left / u, top: b.top / u, right: b.right / u, bottom: b.bottom / u }
-      out[name] = { ...r, whole: !b.cut && r.left >= 8 && r.top >= 8 && r.right <= W - 8 && r.bottom <= H - 8, absent: !b.cut && (r.right <= 0 || r.left >= W || r.bottom <= 0 || r.top >= H) }
+      out[name] = { ...r, visible: true, whole: !b.cut && r.left >= 8 && r.top >= 8 && r.right <= W - 8 && r.bottom <= H - 8, absent: !b.cut && (r.right <= 0 || r.left >= W || r.bottom <= 0 || r.top >= H) }
     }
     for (const [name, b] of Object.entries(desk.boxes ?? {})) put(name, corners(b as { min: V3; max: V3 }))
+    const at = deck.platter.position
+    for (const [name, radius, y, depth] of [['disc', vinyl.loaded !== null ? RECORD.r : PLATTER.r, PLATTER.top + (vinyl.loaded !== null ? RECORD.h : 0), vinyl.loaded !== null ? RECORD.h : PLATTER.h], ['platter', PLATTER.r, PLATTER.top, PLATTER.h]] as const) {
+      put(name, [y, y - depth].flatMap(level => Array.from({ length: 96 }, (_, i): V3 => [at.x + radius * Math.cos(i * Math.PI / 48), level, at.z + radius * Math.sin(i * Math.PI / 48)])))
+    }
     put('plinth', corners({ min: [deck.box.min[0], TOP_Y, deck.box.min[2]], max: [deck.box.max[0], PLATTER.top - PLATTER.h, deck.box.max[2]] }))
     put('deck', parts((name) => name === 'deck'))
     put('arm', deck.arm.children.flatMap(cornersOf))
@@ -1129,15 +1144,20 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     put('crate', parts((name) => name === 'crate' || name.startsWith('sleeve-')))
     if (lantern?.shown) put('lantern', parts((name) => name === 'lamp'))
     // the tea set to the top of the pot's bail (tea.ts: 119 x 1.6 over the tray's top)
-    if (tea) put('tea', corners({ min: tea.tray.min, max: [tea.tray.max[0], tea.tray.max[1] + 119 * 1.6, tea.tray.max[2]] }))
+    if (tea) {
+      put('tea', [tea.tray, tea.all, tea.cup].flatMap(corners))
+      for (const [name, b] of Object.entries({ tray: tea.tray, pot: tea.all, cup: tea.cup, steam: tea.steamBox })) put(name, corners(b))
+    }
     if (single) put('single', corners(single.box))
     if (weather && weather.info.awning > 0 && awningIn(shot) === 'object') put('awning', weather.outline)
     return out
   }
   /** Direction 03 §3: the disc's size on the frame, u: the record's long axis (the platter's mat where no record lies). */
-  const discU = () => {
+  const discShape = () => {
     const pts = vinyl.loaded !== null ? ringCss(RECORD.r, PLATTER.top + RECORD.h) : ringCss(PLATTER.r, PLATTER.top)
-    return Math.max(Math.max(...pts.map((p) => p.x)) - Math.min(...pts.map((p) => p.x)), Math.max(...pts.map((p) => p.y)) - Math.min(...pts.map((p) => p.y))) / size.u
+    const major = Math.max(...pts.flatMap((p, i) => pts.slice(i + 1).map((q) => Math.hypot(p.x - q.x, p.y - q.y)))) / size.u
+    const area = Math.abs(pts.reduce((sum, p, i) => { const q = pts[(i + 1) % pts.length]; return sum + p.x * q.y - p.y * q.x }, 0)) / (2 * size.u ** 2)
+    return { major, minor: 4 * area / (Math.PI * major), area }
   }
   /** What a pose fit asks besides the boxes: the platter's mat, the front sleeve's cover as it stands, the awning's solid parts, the wall's core (clipped to the frame), u from the left edge. */
   const fitInfo = (glass: NonNullable<typeof screen>) => {
@@ -1199,7 +1219,16 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       /** direction 03 §14: the slab, the plinth and every object on the frame (u from the left edge), whole, absent or cut */
       boxes: boxesU(),
       /** direction 03 §3: the disc's size on the frame, u */
-      discU: discU(),
+      discU: discShape().major,
+      discShape: discShape(),
+      partIds: { plinth: [deckIds[0], deckIds[0] + 1], disc: deck.records.map(r => r.label.userData.id as number) },
+      geometry: { slab: desk.boxes?.slab, plinth: deck.box, recordDiameter: 2 * RECORD.r, tray: tea?.tray, single: single?.box, mast: lantern?.all, fitBounds: things(shot) },
+      room: { wallFoot: WALL.x.map(x => toCss(x, FLOOR_Y, WALL.z)), panelFoot: PANEL.x.map(x => toCss(x, FLOOR_Y, PANEL.z)) },
+      crateCandidateCssPx: report(boxOf(pickable.filter(m => m.userData.object === 'crate' || String(m.userData.object).startsWith('sleeve-')).flatMap(cornersOf))).px,
+      floor: {
+        pool: { centre: [470, 106], radii: [825, 525], shown: look!.theme === 'dark' && lampOn },
+        feet: Object.fromEntries(Object.entries({ ...(desk.boxes ? { supportL: desk.boxes.supportL, supportR: desk.boxes.supportR, base: desk.boxes.base } : {}), ...(pickable.some((m) => m.userData.object === 'crate' && m.visible) ? { crate: crate.box } : {}) }).map(([name, b]) => [name, report(boxCss([b.min[0], FLOOR_Y, b.min[2]], [b.max[0], FLOOR_Y + 2, b.max[2]])).px])),
+      },
       /** direction 03: the layout the frame is in, and the pose's fit numbers (shots.ts) */
       narrow: narrow(),
       fit: fitInfo(glass),
@@ -1509,6 +1538,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
      */
     setShot(next, opts) {
       if (!look || !isShot(next)) return
+      if (deckShot(next) && band === null) band = 0
       if (opts?.instant || reduced || !ready) {
         const landed = land()
         if (next !== shot || trial || landed) {

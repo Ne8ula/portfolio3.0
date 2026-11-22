@@ -3467,7 +3467,7 @@ async function round5() {
 
 // Round 2 (the default): node docs/redesign-v4/spikes/capture-d02-motion.cjs      round 1's stills: ... r1      round 3a: ... r3a      round 3b: ... r3b      round 3c: ... r3c      round 3d: ... r3d      round 4a: ... r4a      round 4b: ... r4b      round 4c: ... r4c      round 5: ... r5
 // Direction 03 pass 1. Strict failures are evidence, never an excuse to narrow a predicate.
-async function sceneD03Audit(browser, checks, dir) {
+async function sceneD03Audit(browser, checks, dir, vinylOnly = false) {
   const assert = require('node:assert/strict');
   // Evaluate the actual seeded layout, not a second copy of its generator.
   const source = fs.readFileSync(path.join(root, 'components/feed/scene/screen.ts'), 'utf8');
@@ -3498,6 +3498,7 @@ async function sceneD03Audit(browser, checks, dir) {
     } catch(e) { checks.vinyl[reduced?'reduced':'animated']={result:'FAIL',error:e.message}; }
     finally { await page.close(); }
   }
+  if (vinylOnly) return;
   const page=await browser.newPage({viewport:{width:1920,height:1080}});
   try {
     await page.goto(`${BASE}/v4-scene?look=ink&weather=clear&labels=0`,{waitUntil:'networkidle'});
@@ -3653,7 +3654,7 @@ async function sceneD03() {
     for(const theme of ['dark','light']) for(const shot of ['MAIN','CRATE','DECK','ASK']) await capture(shot,theme,1920,1080,'rain');
     for(const theme of ['dark','light']) for(const shot of ['MAIN','CRATE','DECK','ASK']) await capture(shot,theme,1920,1080,'clear',true);
     for(const theme of ['dark','light']) for(const shot of ['MAIN','CRATE']) await capture(shot,theme,1920,1080,'rain',true);
-    checks.plates = await require('./make-plate.cjs').renderPlates(browser);
+    checks.plates = await require('./make-plate.cjs').renderPlates(browser, dir);
     checks.files.push(...Object.keys(checks.plates));
     checks.poseParity = Object.fromEntries(['MAIN','CRATE','DECK','ASK'].map(s => {
       const rows=[1920,3440,3840].map(w=>checks.frames[`${s}-dark-${w}x${w===3440?1440:1080}-clear`].pose);
@@ -3687,7 +3688,135 @@ async function sceneD03AuditOnly() {
   console.log(JSON.stringify({vinyl:checks.vinyl,weatherTiming:checks.weatherTiming,leafLayout:checks.leafLayout,floorRain:Object.fromEntries(Object.entries(checks.floorRain??{}).map(([k,v])=>[k,{empty:v.emptyFloorTiles,result:v.result}]))},null,2));
 }
 
-(process.argv[2] === 'd03-scene-r1-audit' ? sceneD03AuditOnly : process.argv[2] === 'd03-scene-r1' ? sceneD03 : process.argv[2] === 'r1' ? round1 : process.argv[2] === 'r3a' ? round3a : process.argv[2] === 'r3b' ? round3b : process.argv[2] === 'r3c' ? round3c : process.argv[2] === 'r3d' ? round3d : process.argv[2] === 'r4a' ? round4a : process.argv[2] === 'r4b' ? round4b : process.argv[2] === 'r4c' ? round4c : process.argv[2] === 'r5' ? round5 : round2)().catch((e) => {
+// Direction-03 regressions remain explicit alongside the amendment's checks.
+function d03aRegressions(info) {
+  const b=info.boxes,H=info.fit.frame.h,intrusions=Object.entries(b).filter(([,b])=>b.visible!==false&&!b.absent&&(b.top<(info.narrow?150:100)||b.bottom>H-80)).map(([n])=>n);
+  const out={chromeBands:{intrusions,result:verdict(!intrusions.length)}};
+  if(info.shot==='MAIN'&&info.weather.state==='CLEAR') {
+    const c=info.fit.core,s=b.single,overlaps=['deck','pot'].filter(n=>s.left<b[n].right&&s.right>b[n].left&&s.top<b[n].bottom&&s.bottom>b[n].top);
+    const p=info.look.pose,d=p.c.map((v,i)=>v-p.t[i]),pitch=Math.atan2(d[1],Math.hypot(d[0],d[2]))*180/Math.PI;
+    out.mainCore={box:c,result:verdict(c.left>=720&&c.right<=1320)};
+    out.singleClear={box:s,overlaps,result:verdict(s.whole&&!overlaps.length)};
+    out.mainPitch={degrees:pitch,result:verdict(pitch>=20&&pitch<=26)};
+  }
+  if(info.shot==='CRATE')out.cratePlayer={box:b.disc,result:verdict(b.disc.whole)};
+  return out;
+}
+
+// D03 amendment 01: separate evidence, never rewrite the previous round.
+async function sceneD03a() {
+  const assert = require('node:assert/strict');
+  const { renderPlates, toneCheck, tokens } = require('./make-plate.cjs');
+  const deckMode = process.argv[2] === 'd03a-deck';
+  const dir = path.join(__dirname, '../captures', deckMode ? 'd03a-deck' : 'd03a-scene');
+  fs.mkdirSync(dir, { recursive: true });
+  const checks = { when: new Date().toISOString(), frames: {}, errors: [], deferred: ['G2', 'G3 brush-line variation, halo ellipse fit, all-object two-tone count'] };
+  const save = () => fs.writeFileSync(path.join(dir, 'checks.json'), JSON.stringify(checks, null, 2));
+  const inside = (b, z) => b?.visible !== false && b && b.left >= z[0] && b.top >= z[1] && b.right <= z[2] && b.bottom <= z[3];
+  const clear = (a,b,pad) => a.right+pad<=b.left || b.right+pad<=a.left || a.bottom+pad<=b.top || b.bottom+pad<=a.top;
+  const area = points => Math.abs(points.reduce((sum,p,i)=>{const q=points[(i+1)%points.length];return sum+p[0]*q[1]-p[1]*q[0]},0))/2;
+  const hullArea = points => {
+    if (points.length < 3) return 0;
+    points.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+    const cross=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+    const half=ps=>{const h=[];for(const p of ps){while(h.length>1&&cross(h.at(-2),h.at(-1),p)<=0)h.pop();h.push(p)}return h};
+    const lo=half(points),hi=half([...points].reverse());lo.pop();hi.pop();return area([...lo,...hi]);
+  };
+  const convexity = (frame, predicate) => {
+    const boundary=[];let pixels=0;
+    for(let y=0;y<frame.h;y++){let lo=frame.w,hi=-1;for(let x=0;x<frame.w;x++)if(predicate((y*frame.w+x)*3)){pixels++;lo=Math.min(lo,x);hi=x}if(hi>=0)boundary.push([lo,y],[hi+1,y],[lo,y+1],[hi+1,y+1])}
+    const hull=hullArea(boundary);return {pixels,hullArea:hull,ratio:hull?pixels/hull:0};
+  };
+  assert.equal(hullArea([[0,0],[10,0],[10,10],[0,10],[5,5]]),100);
+  assert.equal(hullArea([]),0);assert.equal(verdict(false),'FAIL');
+  assert(!inside({visible:false,left:0,top:0,right:1,bottom:1},[0,0,2,2]));
+  const browser=await chromium.launch({channel:'chromium',headless:true,args:['--use-angle=d3d11','--enable-gpu','--ignore-gpu-blocklist']});
+  const capture=async (name,theme,w,h,size,labels=false)=>{
+    const shot=name==='MAIN-R'?'MAIN':name,weather=name==='MAIN-R'?'rain':'clear';
+    const key=`${name}-${theme}-${size}${labels?'-lettered':''}`;
+    const page=await browser.newPage({viewport:{width:w,height:h},deviceScaleFactor:1});
+    page.on('pageerror',e=>checks.errors.push({key,message:e.message}));
+    page.on('console',m=>{if(m.type()==='error')checks.errors.push({key,message:m.text().slice(0,400)})});
+    try {
+      const response=await page.goto(`${BASE}/v4-scene?look=ink&theme=${theme}&weather=${weather}&rm=1&grain=0&labels=${labels?1:0}&shot=${shot}`,{waitUntil:'networkidle',timeout:120000});
+      assert.equal(response.status(),200);await page.waitForFunction(()=>window.__feedScene?.ready);await page.evaluate(()=>document.fonts.ready);
+      if(!labels)await page.evaluate(shot=>{const s=window.__feedScene.scene;s.setShot('MAIN',{instant:true});s.setFan(shot==='CRATE');s.setHighlight(shot==='CRATE'?0:null);s.setState({view:shot==='CRATE'?'crate':'desk',record:['DECK','ASK'].includes(shot)?0:null},{instant:true});s.setBand(null);s.setShot(shot,{instant:true})},shot);
+      await page.waitForTimeout(weather==='rain'?5500:250);
+      const info=await page.evaluate(()=>window.__feedScene.info());assert(!SOFTWARE.test(info.renderer),info.renderer);checks.renderer=info.renderer;
+      const png=await page.screenshot({path:path.join(dir,key+'.png'),style:HIDE});
+      fs.writeFileSync(path.join(dir,key+'.json'),JSON.stringify(info,null,2));
+      if(labels)return;
+      const f=await raw(png),pal=tokens(theme),u=Math.min(h/1080,w/1500),W=w/u,H=h/u,b=info.boxes;
+      const mask=async kind=>{await page.evaluate(k=>window.__feedScene.scene.mask(k),kind);const png=await page.locator('main > canvas').screenshot({style:HIDE});fs.writeFileSync(path.join(dir,`${key}-${kind}.png`),png);return raw(png)};
+      const room=await mask('room'),shadow=await mask('shadow'),pool=await mask('pool'),field=await mask('field'),parts=await mask('parts');
+      await page.evaluate(()=>window.__feedScene.scene.mask(false));
+      let edgeMiss=0;
+      for(let x=0;x<w;x++)for(const y of [0,h-1])if(room.data[(y*w+x)*3]<=127)edgeMiss++;
+      for(let y=1;y<h-1;y++)for(const x of [0,w-1])if(room.data[(y*w+x)*3]<=127)edgeMiss++;
+      const feet=Object.fromEntries(Object.entries(info.floor.feet).map(([n,b])=>{let pixels=0;for(let y=Math.max(0,Math.floor(b.top));y<Math.min(h,Math.ceil(b.bottom));y++)for(let x=Math.max(0,Math.floor(b.left));x<Math.min(w,Math.ceil(b.right));x++)if(shadow.data[(y*w+x)*3]>127)pixels++;return[n,{boxCssPx:b,shadowPixels:pixels,result:verdict(pixels>0)}]}));
+      const g=info.geometry,tableW=g.slab.max[0]-g.slab.min[0],ratios={depth:(g.slab.max[2]-g.slab.min[2])/tableW,plinthWidth:(g.plinth.max[0]-g.plinth.min[0])/tableW,plinthDepth:(g.plinth.max[2]-g.plinth.min[2])/tableW,inset:(g.plinth.min[0]-g.slab.min[0])/tableW,disc:g.recordDiameter/tableW,tray:(g.tray.max[0]-g.tray.min[0])/tableW};
+      const targets={depth:.6,plinthWidth:.6,plinthDepth:.48,inset:.03,disc:.42,tray:.3};
+      const compact={widthMm:tableW,ratios,targets,tolerance:.02,result:verdict(Object.entries(targets).every(([n,v])=>Math.abs(ratios[n]-v)<=.020000001))};
+      const r=checks.frames[key]={compact,size:[w,h],pose:info.look.pose,discU:info.discU,discShape:info.discShape,boxes:b,band:info.band,
+        E3:{edgePixels:2*w+2*h-4,nonRoomPixels:edgeMiss,result:verdict(!edgeMiss)},
+        zone:{flatShare:info.zone,result:verdict(info.zone>=.97)},
+        wholeOrAbsent:{cuts:Object.entries(b).filter(([,b])=>b.visible!==false&&!b.whole&&!b.absent).map(([n])=>n)},
+        discRule:{wallToDiscLum:info.glass.lum/info.disc.lum,lanternToDiscArea:info.lantern.share/info.disc.share,crateToDiscLum:info.crate.lum/info.disc.lum,result:verdict(info.glass.lum<=.55*info.disc.lum&&(!['MAIN','CRATE'].includes(shot)||info.lantern.share<info.disc.share)&&info.crate.lum<=info.disc.lum)},
+        discOverOnePercent:{share:info.disc.share,result:verdict(info.disc.share>.01)}};
+      r.wholeOrAbsent.result=verdict(!r.wholeOrAbsent.cuts.length);
+      Object.assign(r,d03aRegressions(info));
+      if(shot==='DECK'){
+        const z=[688,108,W-56,H-88],required=['slab','supportL','supportR','base','plinth','platter','disc','arm','counterweight','tray','pot','cup','steam','single'];
+        let discPixels=0,plinthPixels=0;
+        for(let i=0;i<parts.data.length;i+=3){const id=parts.data[i]+256*parts.data[i+1];if(info.partIds.disc.includes(id))discPixels++;if(info.partIds.plinth.includes(id))plinthPixels++}
+        const major=info.discShape.major,diameter=info.narrow?major>=300:major>=440&&major<=500,ratio=major/(b.slab.right-b.slab.left),share=(b.slab.right-b.slab.left)/(W-48-680),ellipse=info.discShape.minor/major;
+        r.E1={majorU:major,diameter:{result:verdict(diameter)},discToSlab:ratio,discToSlabResult:verdict(ratio>=.4),slabZoneShare:share,slabZoneResult:size==='V16'?verdict(share>=.92&&share<=.98):'not V16',minorToMajor:ellipse,ellipseResult:verdict(ellipse>=.76),arrivalBand:{index:info.band,result:verdict(info.band===0)},area:{discPixels,plinthPixels,ratio:discPixels/plinthPixels,result:discPixels<2*plinthPixels?'FAIL':'UNVERIFIED',method:'Visible pixels from the centre-sample part-ID buffer. The plinth alone disproves twice every other object; if it passes, other objects still require measurement.'},result:verdict(diameter&&ratio>=.4&&(size!=='V16'||share>=.92&&share<=.98)&&ellipse>=.76&&info.band===0&&discPixels>=2*plinthPixels)};
+        const invalid=required.filter(n=>!inside(b[n],z)),crate=b.crate,expected=['V21','V32'].includes(size),crateValid=crate.visible===false||inside(crate,[720,108,W-56,H-88])&&clear(crate,b.slab,40);
+        r.E2={zone:z,invalid,crate:{visible:crate.visible,expectedVisible:expected,candidateCssPx:info.crateCandidateCssPx,wholeAndClearOrAbsent:verdict(crateValid),expectedVisibility:verdict(crate.visible===expected)},lanternAbsent:!b.lantern,result:verdict(!invalid.length&&crateValid&&crate.visible===expected&&!b.lantern)};
+        r.E4={feet,supports:Object.fromEntries(['supportL','supportR'].map(n=>[n,{heightU:b[n].bottom-b[n].top,result:verdict(b[n].bottom-b[n].top>=40&&feet[n]?.result==='pass')}]))};r.E4.result=verdict(Object.values(r.E4.supports).every(c=>c.result==='pass'));
+        const p=info.look.pose,d=p.c.map((v,i)=>v-p.t[i]),pitch=Math.atan2(d[1],Math.hypot(d[0],d[2]))*180/Math.PI,yaw=Math.atan2(d[0],d[2])*180/Math.PI;
+        r.E5={pitch,yaw,result:verdict(pitch>=50&&pitch<=62&&Math.abs(yaw)<=25)};
+        const ask=await page.evaluate(()=>{const s=window.__feedScene.scene;s.setShot('ASK',{instant:true});const pose=window.__feedScene.info().look.pose;s.setShot('DECK',{instant:true});return pose});
+        r.askPose={pose:ask,result:verdict(JSON.stringify(ask)===JSON.stringify(info.look.pose))};
+      }
+      if(shot==='MAIN'&&weather==='clear'){
+        const share=(b.deck.right-b.deck.left)/W,centre=(b.deck.right+b.deck.left)/2/W,platter=(info.fit.platter.bottom-info.fit.platter.top)/(info.fit.platter.right-info.fit.platter.left);
+        r.mainFit={deckShare:share,centre,platterRatio:platter,result:verdict(share>=.3&&share<=.33&&centre>=.53&&centre<=.6&&platter>=.36)};
+        r.F3=await toneCheck(png,b,theme,u);
+      }
+      if(shot==='CRATE'){const height=info.fit.cover.bottom-info.fit.cover.top;r.raisedCover={heightU:height,result:verdict(height>=440)}}
+      let warm=0,warmOutside=0,jade=0,jadeOutside=0,warmFloor=0,visiblePool=0;
+      const inBox=(b,x,y)=>b?.visible!==false&&b&&x>=b.left*u&&x<=b.right*u&&y>=b.top*u&&y<=b.bottom*u;
+      const visibleNeutral=i=>field.data[i]>127&&pool.data[i]>127&&shadow.data[i]<=127&&(near(f.data,i,pal.topShade,4)||near(f.data,i,pal.top,4));
+      for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+        const i=(y*w+x)*3;
+        if(near(f.data,i,pal.warm,4)){warm++;if(![b.lantern,b.arm,b.disc].some(b=>inBox(b,x,y)))warmOutside++}
+        if(near(f.data,i,pal.jade,4)){jade++;if(!inBox(b.disc,x,y))jadeOutside++}
+        if(visibleNeutral(i))visiblePool++;
+        if(field.data[i]>127){const c=[f.data[i],f.data[i+1],f.data[i+2]].map(v=>v/255),mx=Math.max(...c),mn=Math.min(...c),delta=mx-mn,sat=delta/(1-Math.abs(mx+mn-1));let hue=delta===0?0:mx===c[0]?60*((c[1]-c[2])/delta%6):mx===c[1]?60*((c[2]-c[0])/delta+2):60*((c[0]-c[1])/delta+4);if(hue<0)hue+=360;if(hue<=50&&sat>.2)warmFloor++}
+      }
+      const underlying=convexity(pool,i=>pool.data[i]>127),visible=convexity(f,visibleNeutral);
+      r.G1={floorWarmPixels:warmFloor,pool:info.floor.pool,underlyingEllipse:underlying,visiblePool:visible,visiblePoolPixels:visiblePool,feet,method:'Underlying ellipse and actual visible neutral ink are both retained; strict area/hull verdict uses visible pixels, with shadow knockouts included.',result:theme==='dark'?verdict(!warmFloor&&visible.ratio>=.97&&Object.values(feet).every(v=>v.result==='pass')):verdict(!info.floor.pool.shown)};
+      r.G3First={warmPixels:warm,warmShare:warm/(w*h),warmOutsideAllowedBoxes:warmOutside,jadePixels:jade,jadeOutsideDiscBox:jadeOutside,method:'Palette-token distance <=4 RGB units; allowed object boxes, not a silhouette exemption.',result:verdict(warm/(w*h)<=.006&&!warmOutside&&!jadeOutside)};
+      console.log(key,'disc',round(info.discU,2),'E1',r.E1?.result,'E2',r.E2?.result,'main',r.mainFit?.result,'F3',r.F3?.result,'G1',r.G1.result,'G3',r.G3First.result);
+    }finally{await page.close();save()}
+  };
+  try {
+    if(deckMode){
+      for(const theme of ['dark','light'])for(const [size,w,h] of [['V16',1920,1080],['V21',3440,1440],['V32',3840,1080],['1024',1024,768]])await capture('DECK',theme,w,h,size);
+      checks.poseParity=Object.fromEntries(['dark','light'].map(theme=>{const poses=['V16','V21','V32'].map(size=>checks.frames[`DECK-${theme}-${size}`].pose);return[theme,{poses,result:verdict(poses.every(p=>JSON.stringify(p)===JSON.stringify(poses[0])))}]}));
+    }else{
+      for(const theme of ['dark','light'])for(const name of ['MAIN','CRATE','DECK','MAIN-R'])await capture(name,theme,1920,1080,'1920');
+      for(const name of ['MAIN','CRATE'])await capture(name,'dark',1920,1080,'1920',true);
+      await capture('MAIN','dark',3840,1080,'3840');
+      checks.plates=await renderPlates(browser,dir);
+      await sceneD03Audit(browser,checks,dir,true);
+    }
+  }finally{await browser.close();save()}
+  console.log('Evidence:',dir,'Renderer:',checks.renderer);
+}
+
+(['d03a-deck','d03a-scene'].includes(process.argv[2]) ? sceneD03a : process.argv[2] === 'd03-scene-r1-audit' ? sceneD03AuditOnly : process.argv[2] === 'd03-scene-r1' ? sceneD03 : process.argv[2] === 'r1' ? round1 : process.argv[2] === 'r3a' ? round3a : process.argv[2] === 'r3b' ? round3b : process.argv[2] === 'r3c' ? round3c : process.argv[2] === 'r3d' ? round3d : process.argv[2] === 'r4a' ? round4a : process.argv[2] === 'r4b' ? round4b : process.argv[2] === 'r4c' ? round4c : process.argv[2] === 'r5' ? round5 : round2)().catch((e) => {
   console.error(e);
   process.exit(1);
 });

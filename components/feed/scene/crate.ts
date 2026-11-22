@@ -218,7 +218,7 @@ export function buildCrate(kit: Kit, anisotropy: number, dx = 0, dy = 0, dz = 0)
     textures,
     /** the callout's dot: middle of the tray's outer left wall */
     anchor: [x0, topY + 110, (z0 + z1) / 2 + 40] as V3,
-    box: { min: [x0, topY, z0] as V3, max: [x1, baseTop + SLEEVE.size, z1] as V3 },
+    box: { min: [x0, topY, Math.min(z0, z1 - WALL - 6 - (SLEEVE.count - 1) * PITCH - SLEEVE.size * Math.sin(LEAN) - SLEEVE.thick / 2)] as V3, max: [x1, baseTop + SLEEVE.size * Math.cos(LEAN) + SLEEVE.thick / 2, z1] as V3 },
     /** world X of the deck-side lip's outer face */
     lipX: x1,
     dispose: () => textures.forEach((t) => t?.dispose()),

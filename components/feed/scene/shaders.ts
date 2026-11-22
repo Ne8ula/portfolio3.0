@@ -366,7 +366,7 @@ export const REFLECT_BODY = /* glsl */ `
  * others stand in its shade, `jadeDeep`. vUv is the cap's (rim at 0.5).
  */
 export const RECORD_BODY = /* glsl */ `
-  float r = length(vUv - 0.5) * 302.0;
+  float r = length(vUv - 0.5) * 315.0;
   float k = (146.0 - r) / 16.0;
   if (k > 0.0 && k < 5.0) { col = uP.x < -0.5 || abs(floor(k) - uP.x) < 0.5 ? C_JADE : C_JADE_DEEP; fam = 5.0; }
   if (k > -0.04 && k < 5.04 && abs(fract(k + 0.5) - 0.5) * 16.0 < 0.5) { col = C_INK; fam = 2.0; }
@@ -413,8 +413,7 @@ uniform vec3 uCam;        // the floor point under a pixel: uCam + t * (uRay0 + 
 uniform vec3 uRay0;
 uniform vec3 uRayX;
 uniform vec3 uRayY;
-uniform vec4 uFloor[2];    // the warm floor wash: [0] centre xz and radii, mm; [1] its two axes on the floor (xz each)
-uniform vec4 uFloorCol[2]; // [0] rgb, kmax
+uniform vec4 uFloor; // neutral ellipse: centre xz and semiaxes, mm
 uniform vec2 uFlat;        // part ids (a range) that never outline themselves: the glass wall, seen edge-on from overhead
 uniform float uWall;       // 1: the glass wall is on (0 only before it comes on, §A3 Arrive)
 uniform vec4 uPool;        // round 5, the lantern's light on what stands under it: its axis x, z (mm), the pool's radius (mm; 0: none), the shade's foot over the floor (mm)
@@ -546,13 +545,13 @@ vec3 tap(vec2 uv, vec2 q, float sh, float g, vec2 gk, vec2 fk, float pk) {
   // the glaze: field and washes only, so ink, paper and the lit faces keep hard silhouettes
   bool wall = fam > 5.5;
   if (fam < 0.5 || (wash && !dry) || wall) {
-    if (fam < 0.5) c = mix(c, uFloorCol[0].rgb, uFloorCol[0].a * fk.x * uLamp);
-    // the pool under the lantern: the wash a step lighter, then a little of the glow (night only)
-    if (wash) c = mix(mix(c, lighter(c), POOL.x * pk), GLOW, POOL.y * pk * uDark * uLamp);
-    // direction 03 §2: the lantern's halo, two flat steps (k and k/2) from the blurred silhouette mask, on the field, the washes and the wall (night only)
-    c = mix(c, GLOW, (wash ? GLAZE.y : GLAZE.x) * gk.x * uDark * uLamp);
-    // the lit disc's own light on the field and the washes about it
-    if (!wall) c = mix(c, JADE, (fam < 0.5 ? 0.30 : 0.12) * uGlowK * gk.y);
+    if (fam < 0.5) {
+      c = fk.x > 0.5 && uDark * uLamp > 0.5 ? (fk.y > 0.5 ? W2 : W3) : FIELD;
+      if (g > 0.5) c = uDark > 0.5 ? FIELD : W3;
+    }
+    // The lantern's rim stays on the slab top, not its legs or the floor.
+    if (top && nd.w == uMeasureId) c = mix(c, GLOW, POOL.y * pk * uDark * uLamp);
+    if (fam > 0.5) c = mix(c, GLOW, (wash ? GLAZE.y : GLAZE.x) * gk.x * uDark * uLamp);
   }
   return c;
 }
@@ -561,6 +560,24 @@ void main() {
   vec2 p = floor(gl_FragCoord.xy);
   vec2 q = (p - vec2(0.5 * uRes.x, uRes.y)) / uU;
   vec2 c0 = (p + 0.5) / uRes;
+  vec3 dir = uRay0 + uRayX * gl_FragCoord.x + uRayY * gl_FragCoord.y;
+  vec2 fk = vec2(0.0);
+  if (dir.y < -1e-4) {
+    vec2 f = uCam.xz - dir.xz * (uCam.y / dir.y);
+    float e = length((f - uFloor.xy) / uFloor.zw);
+    float line = fwidth(e) * (1.0 + 2.2 * smoothstep(0.2, 0.8, vnoise(q / 200.0)));
+    fk = vec2(e <= 1.0 ? 1.0 : 0.0, e > 1.0 - line ? 1.0 : 0.0);
+  }
+  float g = step(0.4, textureLod(tGround, c0, 0.0).a);
+  if (uOnly > 8.5) {
+    float id = max(0.0, floor(textureLod(tND, c0, 0.0).w + 0.5));
+    gl_FragColor = vec4(mod(id, 256.0), floor(id / 256.0), 0.0, 255.0) / 255.0;
+    return;
+  }
+  if (uOnly > 5.5 && uOnly < 7.5) {
+    gl_FragColor = vec4(vec3(uOnly < 6.5 ? fk.x : g), 1.0);
+    return;
+  }
   if (uOnly > 0.5) {
     // the family asked for: 3 a desk top, 6 the wall (flank, panel, mid and core), 0 the bare field
     float want = uOnly > 3.5 || uOnly < 1.5 ? 3.0 : uOnly < 2.5 ? 6.0 : 0.0;
@@ -568,30 +585,28 @@ void main() {
     for (int i = 0; i < SS * SS; i++) {
       vec2 o = (vec2(float(i % SS), float(i / SS)) + 0.5) / float(SS);
       float code = floor(textureLod(tCol, (p + o) / uRes, 0.0).a * 255.0 + 0.5);
-      if (abs(mod(code, 8.0) - want) > 0.5) miss = 1.0;
-      if (uOnly > 3.5 && abs(textureLod(tND, (p + o) / uRes, 0.0).w - uMeasureId) > 0.5) miss = 1.0;
-      if (uOnly > 4.5 && textureLod(tLit, (p + o) / uRes, 0.0).a > 0.05) miss = 1.0;
+      if (uOnly > 7.5) { if (min(abs(mod(code, 8.0)), abs(mod(code, 8.0) - 6.0)) > 0.5) miss = 1.0; }
+      else {
+        if (abs(mod(code, 8.0) - want) > 0.5) miss = 1.0;
+        if (uOnly > 3.5 && abs(textureLod(tND, (p + o) / uRes, 0.0).w - uMeasureId) > 0.5) miss = 1.0;
+        if (uOnly > 4.5 && textureLod(tLit, (p + o) / uRes, 0.0).a > 0.05) miss = 1.0;
+      }
     }
     gl_FragColor = vec4(vec3(1.0 - miss), 1.0);
     return;
   }
   // cast shadow on tops bled over 6 px, floor shadow over 10u: smoothstep on the filtered masks
   float sh = textureLod(tLit, c0, 0.0).a;
-  float g = textureLod(tGround, c0, 0.0).a;
   for (int i = 0; i < 8; i++) {
     float ang = float(i) * 0.7853982;
     vec2 d = vec2(cos(ang), sin(ang)) / uRes;
     sh += textureLod(tLit, c0 + d * 3.0 * uPx, 0.0).a;
-    g += textureLod(tGround, c0 + d * 5.0 * uU, 0.0).a + textureLod(tGround, c0 + d * 2.5 * uU, 0.0).a;
   }
   sh = smoothstep(0.15, 0.85, sh / 9.0) * uLamp;
-  g = 0.0; // direction-02.md §2: the floor is the foot's contact shadow and the warm wash, no cast shadow
   // glaze steps: the glow mask read 12u aside by the noise, so no edge of a glow runs straight; 1 near a lit part, 0.5 further
   vec2 gd = (vec2(vnoise(q / 30.0 + 3.0), vnoise(q / 30.0 + 19.0)) - 0.5) * 24.0 * uU;
   vec2 gm = textureLod(tGlow, (gl_FragCoord.xy + gd) / uRes, 0.0).rg;
   vec2 gk = step(vec2(0.07), gm) * 0.5 + step(vec2(0.28), gm) * 0.5;
-  vec2 fk = vec2(0.0);
-  vec3 dir = uRay0 + uRayX * gl_FragCoord.x + uRayY * gl_FragCoord.y;
   // round 5 (owner: the lantern's glow "is light"): what stands under the lantern within the pool's radius takes the
   // same glaze, in the same two flat steps (the washes only, as every glaze: tap). Found in the world, from the depth:
   // a lit shade seen against the glass wall has no field or wash about it on the frame to glaze.
@@ -602,13 +617,6 @@ void main() {
     vec3 at = uCam + dir * (nd0.z * 1000.0 / uFocal);
     float e = length(at.xz - uPool.xy) / uPool.z;
     if (at.y < uPool.w) pk = e < 0.6 ? 1.0 : e < 1.0 ? 0.5 : 0.0;
-  }
-  if (dir.y < -1e-4) {
-    vec2 f = uCam.xz - dir.xz * (uCam.y / dir.y);
-    // the warm wash under the desk: two flat steps, the edge displaced by the line noise
-    vec2 df = f - uFloor[0].xy;
-    float e = length(vec2(dot(df, uFloor[1].xy), dot(df, uFloor[1].zw)) / uFloor[0].zw) + (vnoise(q / 36.0 + 5.0) - 0.5) * 0.05;
-    fk.x = e < 0.7 ? 1.0 : e < 1.0 ? 0.5 : 0.0;
   }
   vec3 acc = vec3(0.0);
   for (int jy = 0; jy < SS; jy++) {

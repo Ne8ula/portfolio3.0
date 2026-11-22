@@ -6,21 +6,16 @@ import * as THREE from 'three'
 
 import { FLOOR_Y } from './desk'
 import type { InkTheme, Palette } from './inks'
-import { rgb } from './inks'
+import { LANTERN } from './lantern'
 import { GLOW_FRAG, PRINT_FRAG, PRINT_VERT, SS, WALL_MEASURE_FRAG, inkPrintFrag } from './shaders'
 
 /** Toward the key light (§5): upper left front. Shadows fall to +X and -Z. */
 export const KEY = new THREE.Vector3(-0.55, 0.75, 0.37).normalize()
-/** Ink look, dark (direction-02-spike.md §5): the shadow light stands on the lantern's side; shadows fall toward the viewer's left. */
-const KEY_LANTERN = new THREE.Vector3(0.45, 0.8, -0.4).normalize()
 /** Ink look, light (direction 03 §2 one light): by day the light is the wall: every cast shadow falls toward the camera. */
 const KEY_WALL = new THREE.Vector3(0, 0.8, -0.6).normalize()
 
-/**
- * Ink look, direction 02 §2: the warm wash on the floor under the desk: centre x, z and radii across and along MAIN's
- * line of sight, mm.
- */
-export const FLOOR_WASH = [-25, -185, 720, 340] as const
+/** D03a G1: neutral floor ellipse, centre x/z and semiaxes in mm (1.1W, .7W). */
+export const FLOOR_WASH = [470, 106, 825, 525] as const
 
 /** What the ink look's glazes need from the camera and the lit parts (set at every layout). */
 export type InkView = {
@@ -66,14 +61,15 @@ export function createPasses(
   ground.layers.set(1)
   scene.add(ground)
 
-  const key = new THREE.DirectionalLight(0xffffff, 1)
-  key.target.position.set(200, 300, -200)
-  key.position.copy(key.target.position).addScaledVector(dark ? KEY_LANTERN : look ? KEY_WALL : KEY, 6000)
+  const key = dark ? new THREE.SpotLight(0xffffff, 1, 0, 1.45, 0, 0) : new THREE.DirectionalLight(0xffffff, 1)
+  key.target.position.set(dark ? 470 : 200, dark ? FLOOR_Y : 300, dark ? 106 : -200)
+  if (dark) key.position.set(LANTERN.x, LANTERN.y, LANTERN.z)
+  else key.position.copy(key.target.position).addScaledVector(look ? KEY_WALL : KEY, 6000)
   key.castShadow = true
   key.shadow.mapSize.set(4096, 4096)
-  Object.assign(key.shadow.camera, { left: -2600, right: 2600, top: 2600, bottom: -2600, near: 1000, far: 12000 })
-  key.shadow.bias = -0.0003
-  key.shadow.normalBias = 3
+  Object.assign(key.shadow.camera, dark ? { near: 1, far: 6000 } : { left: -2600, right: 2600, top: 2600, bottom: -2600, near: 1000, far: 12000 })
+  key.shadow.bias = -0.00005
+  key.shadow.normalBias = look ? 0 : 3
   key.layers.enableAll() // the ground bake's camera sees layer 1 only and still needs the light
   scene.add(key, key.target)
 
@@ -107,11 +103,7 @@ export function createPasses(
         uRay0: { value: new THREE.Vector3() },
         uRayX: { value: new THREE.Vector3() },
         uRayY: { value: new THREE.Vector3() },
-        // direction 02 §2: the warm wash on the floor under the desk: centre xz and radii, mm, then its axes (across and
-        // along MAIN's line of sight, yaw -25). Amendment 01 §A2 keeps it out of zone Z2: on MAIN its near end stands
-        // at block y 899, above the zone's top (940).
-        uFloor: { value: [new THREE.Vector4(...FLOOR_WASH), new THREE.Vector4(0.906, 0.423, 0.423, -0.906)] },
-        uFloorCol: { value: [new THREE.Vector4(...rgb(look.pal.glow), dark ? 0.14 : 0), new THREE.Vector4()] },
+        uFloor: { value: new THREE.Vector4(...FLOOR_WASH) },
         uFlat: { value: new THREE.Vector2(-1, -1) },
         uWall: { value: 1 },
         uPool: { value: new THREE.Vector4(0, 0, 0, 0) },
@@ -217,11 +209,12 @@ export function createPasses(
    */
   const setPool = (x: number, z: number, radius: number, foot: number) => {
     printMat.uniforms.uPool?.value.set(x, z, radius, foot)
+    if (printMat.uniforms.uFloor) { printMat.uniforms.uFloor.value.x = x; printMat.uniforms.uFloor.value.y = z }
   }
   /** Ink look only, measurement: print the desk-top mask, the glass wall's or the bare field's instead of the picture. */
-  const setOnly = (on: boolean | 'wall' | 'field' | 'slab' | 'slab-lit', slabId = 0) => {
+  const setOnly = (on: boolean | 'wall' | 'field' | 'slab' | 'slab-lit' | 'pool' | 'shadow' | 'room' | 'parts', slabId = 0) => {
     if (printMat.uniforms.uOnly) {
-      printMat.uniforms.uOnly.value = on === 'slab-lit' ? 5 : on === 'slab' ? 4 : on === 'field' ? 3 : on === 'wall' ? 2 : on ? 1 : 0
+      printMat.uniforms.uOnly.value = on === 'parts' ? 9 : on === 'room' ? 8 : on === 'shadow' ? 7 : on === 'pool' ? 6 : on === 'slab-lit' ? 5 : on === 'slab' ? 4 : on === 'field' ? 3 : on === 'wall' ? 2 : on ? 1 : 0
       printMat.uniforms.uMeasureId.value = slabId
     }
   }

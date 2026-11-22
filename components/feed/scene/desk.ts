@@ -34,44 +34,29 @@ export const CARRIAGE = { left: -705, right: 705, width: 100 }
 /** Direction 02 §2, ink look only: the floor under the tea table. `TOP_Y` stays 570, so deck, crate and flight maths are untouched. */
 export const FLOOR_Y = 270
 
-/**
- * Direction 02 §2: the ink look's desk, a tea table. One lit glass blade (screen.ts) and two cantilevers stepping
- * down from it: the slab on two fins, and the crate shelf hung from the slab's end. The lantern rod is lantern.ts.
- */
+/** D03a E1/F3: a compact slab, two modelled end supports and a low stretcher. */
 function buildTeaTable(kit: Kit) {
-  const { span, decal, mesh, quads, scene } = kit
-  const { INK, TOP_FLAT, TOP3, GROUND } = kit.ink
-  type P = [number, number, number]
-  kit.rim.value = RIM.jade
-  // slab 890 x 16 x 540, its back edge let into the blade: ink edges (jade rim line), wash3 top
-  const slab = span([-330, 560], [TOP_Y - 16, TOP_Y], [-230, 310], { py: TOP3, rest: INK })
-  // the lacquer's one flat reflection of the glass, wash2
-  decal(560, 170, [-10, TOP_Y + 0.4, -145], TOP_FLAT, slab.userData.id as number)
+  const { span, scene } = kit
+  const { INK, TOP_FLAT, TOP_SHADE, TOP3 } = kit.ink
   kit.rim.value = RIM.wash
-  // brackets: triangular fins 12 thick, 280 along Z from the blade's face, 120 deep at the blade
-  const [y1, y0, z0, z1] = [TOP_Y - 16, TOP_Y - 136, -230, 50]
-  for (const x of [-200, 180]) {
-    const [a, b] = [x - 6, x + 6]
-    const tri = (x: number, flip: boolean): [P, P, P, P] => (flip ? [[x, y1, z0], [x, y1, z1], [x, y0, z0], [x, y0, z0]] : [[x, y1, z0], [x, y0, z0], [x, y1, z1], [x, y1, z1]])
-    quads([{ p: tri(a, false), ink: INK }, { p: tri(b, true), ink: INK }, { p: [[a, y0, z0], [b, y0, z0], [b, y1, z1], [a, y1, z1]], ink: INK }])
-  }
-  // foot 700 x 20 x 420 and its contact shadow, let out 22 all round (no outline, no cast)
-  span([-360, 340], [FLOOR_Y, FLOOR_Y + 20], [-330, 90], INK)
-  mesh(new THREE.PlaneGeometry(744, 464).rotateX(-Math.PI / 2), GROUND, [-10, FLOOR_Y + 0.3, -120], { id: -kit.newId(), cast: false })
-  // crate shelf 470 x 12 x 360, tucked 20 under the slab's end, on two hangers 20 x 104 x 20
-  span([-780, -310], [438, 450], [-190, 170], { py: TOP3, rest: INK })
-  for (const z of [-150, 130]) span([-330, -310], [450, TOP_Y - 16], [z - 10, z + 10], INK)
+  // D03a E1: W=750; depth .60W, plinth .62W × .48W, left inset .03W, disc .42W.
+  const faces = { py: TOP_FLAT, nx: TOP_FLAT, pz: TOP_SHADE, ny: INK, rest: TOP_SHADE }
+  const slab = span([-247.5, 502.5], [TOP_Y - 24, TOP_Y], [-180, 270], { ...faces, py: TOP3 })
+  type Bounds = { min: [number, number, number]; max: [number, number, number] }
+  const supportL: Bounds = { min: [-210, FLOOR_Y, -100], max: [-130, TOP_Y - 24, 230] }
+  const supportR: Bounds = { min: [385, FLOOR_Y, -100], max: [475, TOP_Y - 24, 230] }
+  const base: Bounds = { min: [-220, FLOOR_Y, -140], max: [475, FLOOR_Y + 24, 20] }
+  for (const b of [supportL, supportR, base]) span([b.min[0], b.max[0]], [b.min[1], b.max[1]], [b.min[2], b.max[2]], b === base ? faces : { ...faces, pz: TOP_FLAT, nx: TOP_SHADE })
+  // The crate stands on the floor beside the compact table, not on an overhanging shelf.
   // no print bridge in this look; the scene's API still names the carriage
   const carriage = new THREE.Group()
   carriage.visible = false
   scene.add(carriage)
   // amendment 01 §A2: what may not stand in a text zone (mm boxes: x, y, z spans)
-  const boxes = {
-    slab: { min: [-330, TOP_Y - 16, -230], max: [560, TOP_Y, 310] },
-    shelf: { min: [-780, 438, -190], max: [-310, 450, 170] },
-    foot: { min: [-360, FLOOR_Y, -330], max: [340, FLOOR_Y + 20, 90] },
-    contact: { min: [-382, FLOOR_Y, -352], max: [362, FLOOR_Y, 112] },
-  } satisfies Record<string, { min: [number, number, number]; max: [number, number, number] }>
+  const boxes: Record<string, Bounds> = {
+    slab: { min: [-247.5, TOP_Y - 24, -180], max: [502.5, TOP_Y, 270] },
+    supportL, supportR, base,
+  }
   return { slabId: slab.userData.id as number, carriage, boxes }
 }
 

@@ -10,13 +10,8 @@ import type { Kit, V3 } from './kit'
 import { TOP_Y } from './path'
 import { SHADE_BODY } from './shaders'
 
-/**
- * §2: the shade, on a 44 cord from the end of a 14 x 14 x 290 rod at y 1010 (amendment 01 §A1: on a 14 x 14 mast, y
- * 570..1010). Round 5 (owner: "the lantern out-shining the player in CRATE"; the brief: shrink the lantern's lit area,
- * do not hide it): r44 x 78, centre (200, 921, 40); it was r80 x 120 at y 900, three times the platter's lit area as
- * CRATE's level lens sees the two. Its top hangs where it did. Its two ends are ink collars (shaders.ts SHADE_BODY).
- */
-export const LANTERN = { x: 200, y: 921, z: 40, r: 44, h: 78, rodY: 1010 }
+/** D03a E1: the mast and shade sit over the tea side, not behind the plinth. */
+export const LANTERN = { x: 470, y: 781, z: 106, r: 44, h: 78, rodY: 870 }
 const HANG = { cord: 44, cap: 6, ring: 8, tassel: 56, block: 40 }
 
 
@@ -26,7 +21,7 @@ export function buildLantern(kit: Kit) {
   const object = 'lamp'
   const { x, y, z, r, h, rodY } = LANTERN
 
-  // §A1 mast: on the slab's back edge (z -230), under the rod's back end. It stands; the rod turns on it.
+  // The mast's foot stands at the compact slab's back edge; the rod turns on it.
   const mastZ = z - 276
   const mast = span([x - 7, x + 7], [TOP_Y, rodY], [mastZ - 7, mastZ + 7], INK, { object })
   /** the rod and what hangs from it, about the mast's axis; the shade's centre stands `reach` mm out along the rod */
@@ -35,7 +30,7 @@ export function buildLantern(kit: Kit) {
   kit.scene.add(arm)
   const reach = z - mastZ
   const parent = arm
-  // shortcut: the rod runs z -243..47, not §2's -266..24, so its end stands over the shade's centre (z 40); 290 long as written
+  // The 290mm rod ends over the shade's centre.
   span([-7, 7], [rodY, rodY + 14], [-7, reach + 7], INK, { object, parent, id: mast.userData.id as number })
   mesh(new THREE.CylinderGeometry(2, 2, HANG.cord, 8), INK, [0, rodY - HANG.cord / 2, reach], { object, parent, cast: false }) // cord
   // the cap is as wide as the shade's mouth (0.36 r), the foot ring 5 mm wider
@@ -71,6 +66,8 @@ export function buildLantern(kit: Kit) {
     return { min: [cx - r, lo, cz - r] as V3, max: [cx + r, hi, cz + r] as V3 }
   }
 
+  // The printed source cannot occlude its own shadow light from inside its closed shade.
+  kit.scene.traverse(o => { if (o.userData.object === object) o.castShadow = false })
   return {
     chain,
     chainY: under,

@@ -1,7 +1,7 @@
 // Redesign v4, direction 03 §2 (objects), §4 "The jade single": the language model is one more record on the desk.
 // A 7-inch disc of jade glass (r 89), label 问, upright in a low ink cradle on the slab between the deck and the tea
-// tray, facing MAIN's lens. At rest it is `jadeDeep` with one `jade` rim line (jade in shade: it is not "this one,
-// now" until it is asked). Its flight to the spindle and Ask's shot come in a later pass.
+// tray, facing MAIN's lens. At rest it is `jadeDeep` with the neutral brush rim; only hover outlines it in jade.
+// Its flight to the spindle and Ask's shot come in a later pass.
 import * as THREE from 'three'
 
 import { RIM } from './inks'
@@ -10,7 +10,7 @@ import { TOP_Y } from './path'
 import { GLYPH_BODY } from './shaders'
 
 /** mm: the disc, its cradle, where the cradle stands on the slab, and the yaw that turns its face to MAIN's lens. */
-export const SINGLE = { r: 89, h: 3, label: 30, x: 360, z: -90, yawDeg: -25, cradle: [124, 16, 36] as const, sunk: 6 }
+export const SINGLE = { r: 89, h: 3, label: 30, x: 365, z: -110, yawDeg: -25, cradle: [124, 16, 36] as const, sunk: 6 }
 
 export function buildSingle(kit: Kit) {
   const { INK, JADE_DEEP, SHEET } = kit.ink
@@ -25,7 +25,7 @@ export function buildSingle(kit: Kit) {
   kit.box(cradle[0], cradle[1], cradle[2], [0, cradle[1] / 2, 0], INK, { parent: group, object })
   const cy = cradle[1] - sunk + r
   const was = kit.rim.value
-  kit.rim.value = RIM.line // every line of the disc is jade: its one rim line
+  kit.rim.value = RIM.wash // jade is reserved for the playing disc and hover, not the resting single
   const disc = kit.mesh(new THREE.CylinderGeometry(r, r, h, 64).rotateX(Math.PI / 2), JADE_DEEP, [0, cy, 0], { parent: group, object })
   kit.rim.value = was
   const id = disc.userData.id as number

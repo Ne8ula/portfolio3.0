@@ -16,7 +16,7 @@ export type Shot = {
   t: V3
   /** vertical field of view over the 1080u frame, degrees */
   fov: number
-  /** which way is up on screen (default +Y); DECK/ASK look straight down with -Z up */
+  /** which way is up on screen (default +Y); the overhead track shot uses -X */
   up?: V3
   /** §A2: the shot's text zone in block points: real ground the lettering stands on (wall flank, floor, slab top) */
   zone: Zone
@@ -57,30 +57,24 @@ export const zoneOf = (name: ShotName, narrow = false): Zone => {
   const z = TEXT[name] ?? [48, 110, 700, 930]
   return narrow && z[2] ? [48, z[1] + 50, 468, z[3] + 50] : z
 }
-/**
- * Direction 03 §9, §11: the stills. In a frame 1080u tall the whole desk stands within `half` u of the frame's middle,
- * `top` u under its top and `bottom` u over the 1080u line. PLATE (3840 x 560 px: 1 px is 1.929u): the desk inside
- * plate x 1380..2460, y 40..520 (1041u, 77u, 77u; 4 px kept in hand). PLATE-P (1560 x 1170 px: 1 px is 0.962u): inside
- * x 125..1435, y 140..1030 (630u, 135u, 90u; 4 px in hand).
- */
-export const PLATES = { PLATE: { half: 1033, top: 85, bottom: 85 }, 'PLATE-P': { half: 626, top: 139, bottom: 94 } } as const
+/** D03a F: whole-desk rectangles in native CSS pixels; the fit holds 3px inside them. */
+export const PLATES = { PLATE: { x: [1809, 2569], y: [60, 520] }, 'PLATE-P': { x: [125, 1435], y: [140, 1030] } } as const
 
 /**
  * §A2, solved against the rendered frame at 1920 x 1080 (boxes in block u, measured; `capture-d02-motion.cjs r3a`
  * writes them to checks.json). 贰, 肆 and 伍 reuse 壹's pose in this spike; their §3 poses looked at the blade and are void.
  */
 const GROOVE = shot([-25, 675, 375], [-88, 770, -112], 34, [48, 110, 700, 930])
-const OVER = shot([-42.1, 1712.8, -40], [-42.1, 649, -40], 30, [48, 110, 640, 970], [0, 0, -1])
-const MAIN = shot([-825, 1358, 1670], [-85, 586, 8], 30, ZONES.z1)
+// D03a E2: 57.3° down, yaw -5°; the V16 fit is reused in mm at V21/V32.
+const OVER = shot([-74, 1550, 672], [-15, 500, 0], 30, [48, 110, 640, 970])
+const MAIN = shot([-321.44, 976.74, 890.42], [-85, 570, 8], 30, ZONES.z1)
 export const SHOTS: Record<ShotName, Shot> = {
   // Direction 03 seeds are fitted against whole objects and lettering at a fixed 1920u width in feed-scene.ts.
   // d03-scene-r1: deck share 24.74% (30–33% target FAIL); the name zone is clear.
   MAIN,
-  // Raised cover 314.17u (440u target FAIL); the oblique seed keeps shelf, deck and tea whole.
-  CRATE: shot([-1500, 1100, 1500], [-200, 650, 0], 30, [48, 110, 860, 970]),
-  // d03-scene-r1: fitted DECK disc 248.83u wide (208.70u at 1024×768), not the cropped predecessor's 572u.
-  // The fit keeps slab, shelf, crate, arm travel and steam inside the frame; lantern and mast are absent.
-  // shortcut: maximal fit for this orientation, not an exhaustive camera-roll search; revisit for a larger disc.
+  // The close shot prioritizes the raised cover and player; its cropped tea-side boxes remain in the capture report.
+  CRATE: shot([-1200, 950, 950], [-300, 500, 0], 30, [48, 110, 860, 970]),
+  // D03a E: a high three-quarter of the whole table; conditional crate visibility is fitted without moving this pose.
   DECK: OVER,
   // Low over the record (26 mm), looking 11 up at the wall: flank left, core right. Zone 98.2% flank; the arm
   // and the counterweight (top at y 866) stand in its foot: with them under y 930 the label leaves the frame.
@@ -93,9 +87,9 @@ export const SHOTS: Record<ShotName, Shot> = {
   T5: GROOVE,
   // §A2: DECK's framing
   ASK: OVER,
-  // direction 03 §9, §11: the stills are MAIN's view; the scene draws them back until the desk stands in the plate's box (`PLATES`)
-  PLATE: MAIN,
-  'PLATE-P': MAIN,
+  // D03a F: nearly square to the wall; PLATE's fit also holds the panel under the name's full 380px height.
+  PLATE: shot([-134.77, 879.02, 957.75], [-85, 570, 8], 30, [0, 0, 0, 0]),
+  'PLATE-P': shot([-133, 977, 920], [-85, 570, 8], 30, [0, 0, 0, 0]),
 }
 
 /** Direction 03 §5: the rain poses (MAIN-R, CRATE-R) where the shot's own, drawn back, cannot hold §5's tests; the scene holds either to the frame and the lettering. */
