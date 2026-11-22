@@ -3846,8 +3846,9 @@ async function sceneD03a() {
   const assert = require('node:assert/strict');
   const { renderPlates, toneCheck, tokens } = require('./make-plate.cjs');
   const deckMode = process.argv[2] === 'd03a-deck';
-  const bMode = process.argv[2] === 'd03b-scene';
-  const dir = path.join(__dirname, '../captures', bMode ? 'd03b-scene' : deckMode ? 'd03a-deck' : 'd03a-scene');
+  const dMode = process.argv[2] === 'd03d-scene';
+  const bMode = dMode || process.argv[2] === 'd03b-scene';
+  const dir = path.join(__dirname, '../captures', dMode ? 'd03d-scene' : bMode ? 'd03b-scene' : deckMode ? 'd03a-deck' : 'd03a-scene');
   fs.mkdirSync(dir, { recursive: true });
   const checks = { when: new Date().toISOString(), frames: {}, errors: [], deferred: bMode ? ['G2 rib pitch: raster samples recorded, world-space pitch and dry-break segmentation unverified', 'G2 canopy piping width and edge-only top attribution unverified', 'G3 per-object shadow attribution on each receiving surface unverified; aggregate flat floor-shadow check retained'] : ['G2', 'G3 brush-line variation, halo ellipse fit, all-object two-tone count'] };
   const save = () => fs.writeFileSync(path.join(dir, 'checks.json'), JSON.stringify(checks, null, 2));
@@ -3879,7 +3880,7 @@ async function sceneD03a() {
     try {
       const response=await page.goto(`${BASE}/v4-scene?look=ink&theme=${theme}&weather=${weather}&rm=1&grain=0&labels=${labels?1:0}&shot=${shot}`,{waitUntil:'networkidle',timeout:120000});
       assert.equal(response.status(),200);await page.waitForFunction(()=>window.__feedScene?.ready);await page.evaluate(()=>document.fonts.ready);
-      if(!labels)await page.evaluate(shot=>{const s=window.__feedScene.scene;s.setShot('MAIN',{instant:true});s.setFan(shot==='CRATE');s.setHighlight(shot==='CRATE'?0:null);s.setState({view:shot==='CRATE'?'crate':'desk',record:['DECK','ASK','PLATE','PLATE-P'].includes(shot)?0:null},{instant:true});s.setBand(null);s.setShot(shot,{instant:true})},shot);
+      if(!labels)await page.evaluate(shot=>{const s=window.__feedScene.scene;s.setShot('MAIN',{instant:true});s.setFan(shot==='CRATE');s.setHighlight(shot==='CRATE'?0:null);s.setState({view:shot==='CRATE'?'crate':'desk',record:['DECK','ASK','PLATE','PLATE-P'].includes(shot)||/^T[1-5]$/.test(shot)?0:null},{instant:true});s.setBand(/^T[1-5]$/.test(shot)?Number(shot[1])-1:null);s.setShot(shot,{instant:true})},shot);
       await page.waitForTimeout(weather==='rain'?5500:250);
       const info=await page.evaluate(()=>window.__feedScene.info());assert(!SOFTWARE.test(info.renderer),info.renderer);checks.renderer=info.renderer;
       const png=await page.screenshot({path:path.join(dir,key+'.png'),style:HIDE});
@@ -3938,11 +3939,19 @@ async function sceneD03a() {
       r.G1={floorWarmPixels:warmFloor,pool:info.floor.pool,underlyingEllipse:underlying,visiblePool:visible,visiblePoolPixels:visiblePool,feet,method:'Underlying ellipse and actual visible neutral ink are both retained; strict area/hull verdict uses visible pixels, with shadow knockouts included.',result:theme==='dark'?verdict(!warmFloor&&visible.ratio>=.97&&Object.values(feet).every(v=>v.result==='pass')):verdict(!info.floor.pool.shown)};
       r.G3First={warmPixels:warm,warmShare:warm/(w*h),warmOutsideAllowedBoxes:warmOutside,jadePixels:jade,jadeOutsideDiscBox:jadeOutside,method:'Palette-token distance <=4 RGB units; allowed object boxes, not a silhouette exemption.',result:verdict(warm/(w*h)<=.006&&!warmOutside&&!jadeOutside)};
       if(bMode)Object.assign(r,d03bChecks(f,parts,field,shadow,info,pal,u));
+      if(dMode)Object.assign(r,d03dChecks(f,parts,info,pal,u));
       console.log(key,'disc',round(info.discU,2),'E1',r.E1?.result,'E2',r.E2?.result,'main',r.mainFit?.result,'F3',r.F3?.result,'G1',r.G1.result,'G3',r.G3First.result);
     }finally{await page.close();save()}
   };
   try {
-    if(deckMode){
+    if(dMode){
+      for(const name of ['MAIN','CRATE','DECK','ASK','T1','T2','T3','T4','T5'])await capture(name,'dark',1920,1080,'1920');
+      for(const name of ['T1','ASK'])for(const theme of ['dark','light'])for(const [w,h] of [[1920,1080],[3840,1080],[1024,768]])if(theme!=='dark'||w!==1920)await capture(name,theme,w,h,String(w));
+      for(const [w,h] of [[3440,1440],[3840,1080],[1024,768]])await capture('DECK','dark',w,h,String(w));
+      await capture('MAIN-R','dark',1920,1080,'1920');
+      await d03dDevices(browser,checks,dir);
+      checks.plates=await renderPlates(browser,dir);
+    }else if(deckMode){
       for(const theme of ['dark','light'])for(const [size,w,h] of [['V16',1920,1080],['V21',3440,1440],['V32',3840,1080],['1024',1024,768]])await capture('DECK',theme,w,h,size);
       checks.poseParity=Object.fromEntries(['dark','light'].map(theme=>{const poses=['V16','V21','V32'].map(size=>checks.frames[`DECK-${theme}-${size}`].pose);return[theme,{poses,result:verdict(poses.every(p=>JSON.stringify(p)===JSON.stringify(poses[0])))}]}));
     }else{
@@ -3970,7 +3979,126 @@ async function sceneD03a() {
   console.log('Evidence:',dir,'Renderer:',checks.renderer);
 }
 
-(['d03b-scene','d03a-deck','d03a-scene'].includes(process.argv[2]) ? sceneD03a : process.argv[2] === 'd03-scene-r1-audit' ? sceneD03AuditOnly : process.argv[2] === 'd03-scene-r1' ? sceneD03 : process.argv[2] === 'r1' ? round1 : process.argv[2] === 'r3a' ? round3a : process.argv[2] === 'r3b' ? round3b : process.argv[2] === 'r3c' ? round3c : process.argv[2] === 'r3d' ? round3d : process.argv[2] === 'r4a' ? round4a : process.argv[2] === 'r4b' ? round4b : process.argv[2] === 'r4c' ? round4c : process.argv[2] === 'r5' ? round5 : round2)().catch((e) => {
+function d03dChecks(frame, parts, info, pal, u) {
+  const b=info.boxes,ids=new Set(info.partIds.objects.disc),label=info.shot==='ASK'?b.single:b.label;
+  if(info.shot==='ASK')for(const id of info.partIds.objects.single)ids.add(id);
+  const inBox=(box,x,y)=>box&&x>=box.left*u&&x<=box.right*u&&y>=box.top*u&&y<=box.bottom*u;
+  let labelPixels=0,groovePixels=0;
+  for(let y=0;y<frame.h;y++)for(let x=0;x<frame.w;x++){
+    const i=(y*frame.w+x)*3,id=parts.data[i]+256*parts.data[i+1];
+    if(!ids.has(id)||!inBox(b.disc,x,y))continue;
+    if(inBox(label,x,y)&&near(frame.data,i,pal.sheet,5))labelPixels++;
+    if(!inBox(b.label,x,y)&&near(frame.data,i,pal.ink,5))groovePixels++;
+  }
+  const empty=info.state.record===null&&info.shot!=='ASK';
+  const out={recordDrawing:{labelPixels,groovePixels,emptyPlatter:empty,method:'Sheet-tone label pixels and ink groove pixels inside the disc box, gated by rendered part IDs. Bare platter states deliberately fail the literal label check; they contain no record.',result:verdict(labelPixels>=20&&groovePixels>=20)}};
+  if(/^T[1-5]$/.test(info.shot)){
+    const c=b.cartridge,foot=info.fit.frame.h-80;
+    out.test42={widthU:c.right-c.left,footClearanceU:foot-c.bottom,whole:c.whole,leftU:c.left,result:verdict(c.whole&&c.right-c.left>=300&&c.bottom<=foot),T1leftResult:info.shot==='T1'?verdict(c.left>=info.fit.frame.w*.55):'not T1'};
+    const working=['arm','cartridge','label',...(info.shot==='T4'?['lantern']:[]),...(info.shot==='T5'?['pot','cup','steam']:[])];
+    out.workingParts={cuts:working.filter(n=>b[n]&&!b[n].whole&&!b[n].absent),result:verdict(working.every(n=>!b[n]||b[n].whole||b[n].absent))};
+    if(info.shot==='T4'){
+      const shade=info.look.boxes.shade.px,heightU=(shade.bottom-shade.top)/u;
+      out.lanternSubject={heightU,result:verdict(heightU>=300&&b.lantern.whole)};
+    }
+  }
+  if(info.shot==='ASK'){
+    const s=b.single,p=info.anchors.objects.platter,singleIds=new Set(info.partIds.objects.single);
+    const centreErrorPx=Math.hypot((s.left+s.right)*u/2-p.x,(s.top+s.bottom)*u/2-p.y);
+    let x0=Infinity,x1=-Infinity;
+    for(let y=0;y<parts.h;y++)for(let x=0;x<parts.w;x++){const i=(y*parts.w+x)*3;if(inBox(s,x,y)&&singleIds.has(parts.data[i]+256*parts.data[i+1])){x0=Math.min(x0,x);x1=Math.max(x1,x+1)}}
+    const diameterU=(x1-x0)/u,diameterErrorU=Math.abs(diameterU-info.discU*.59);
+    out.singleOnSpindle={box:s,platter:p,flight:info.ask.flight,centreErrorPx,diameterRatio:(s.right-s.left)/(b.disc.right-b.disc.left),renderedDiameterU:diameterU,diameterErrorU,result:verdict(info.ask.flight===1&&s.whole&&centreErrorPx<=10&&diameterErrorU<=10)};
+  }
+  return out;
+}
+
+async function d03dDevices(browser, checks, dir) {
+  const assert=require('node:assert/strict');
+  const open=async reduced=>{
+    const page=await browser.newPage({viewport:{width:1920,height:1080},deviceScaleFactor:1});
+    page.on('pageerror',e=>checks.errors.push({device:true,message:e.message}));
+    // Install before any native RAF is queued; switching clocks mid-loop can complete the first flight early.
+    await page.clock.install();
+    await page.goto(`${BASE}/v4-scene?labels=0&grain=0&weather=clear&record=0&shot=DECK&rm=${reduced?1:0}`,{waitUntil:'networkidle',timeout:120000});
+    await page.waitForFunction(()=>window.__feedScene?.events.some(e=>e.type==='ready'));
+    await page.clock.pauseAt((await page.evaluate(()=>Date.now()))+50);
+    return page;
+  };
+  const page=await open(false);
+  const frame=async(page,key)=>{
+    const info=await page.evaluate(()=>window.__feedScene.info());
+    fs.writeFileSync(path.join(dir,key+'.json'),JSON.stringify(info,null,2));
+    const png=await page.screenshot({path:path.join(dir,key+'.png'),style:HIDE});return {png,info};
+  };
+  checks.devices={};
+  try {
+    const strip=async(name,ms,fire)=>{
+      await fire();let elapsed=0;const tiles=[],states=[];
+      for(let i=0;i<5;i++){
+        const at=Math.round(ms*i/4);await page.clock.runFor(at-elapsed+ (i===4?20:0));elapsed=at;
+        const {png,info}=await frame(page,`${name}-${i}`);states.push(info);
+        tiles.push({input:await sharp(png).resize(768,432).toBuffer(),left:i*768,top:0});
+      }
+      await sharp({create:{width:3840,height:432,channels:3,background:'#0A1310'}}).composite(tiles).png().toFile(path.join(dir,`strip-${name}.png`));
+      const values=states.map(s=>name.startsWith('ask')?s.ask.flight:s.sleeveTurn.amount),reverse=/close|return/.test(name);
+      checks.devices[name]={timesMs:[0,ms/4,ms/2,ms*.75,ms+20],values,states:states.map(s=>({ask:s.ask,sleeveTurn:s.sleeveTurn,busy:s.busy,cover:s.anchors.cover})),result:verdict(values[0]===(reverse?1:0)&&values[4]===(reverse?0:1)&&values.slice(1,4).every(k=>k>0&&k<1))};
+    };
+    await strip('ask-open',600,()=>page.evaluate(()=>window.__feedScene.scene.setShot('ASK')));
+    await page.evaluate(()=>{const s=window.__feedScene.scene;s.setQuestion(1);s.setAnswering(true)});
+    await page.clock.runFor(220);await frame(page,'ask-answer-middle');await page.clock.runFor(300);await frame(page,'ask-answer-end');
+    await page.evaluate(()=>window.__feedScene.scene.setBlankBand('cut'));await page.clock.runFor(30);await frame(page,'ask-blank-cut');
+    await page.evaluate(()=>window.__feedScene.scene.setBlankBand('uncut'));await page.clock.runFor(160);await frame(page,'ask-blank');
+    await strip('ask-close',400,()=>page.evaluate(()=>window.__feedScene.scene.setShot('DECK')));
+    await strip('sleeve-turn',500,()=>page.evaluate(()=>window.__feedScene.scene.turnSleeve(0,{cover:{left:120,top:180,right:520,bottom:580}})));
+    const info=await page.evaluate(()=>window.__feedScene.info());
+    await page.evaluate(()=>window.__feedScene.scene.mask('parts'));
+    const mask=await raw(await page.screenshot({style:HIDE}));
+    await page.evaluate(()=>window.__feedScene.scene.mask(false));
+    const rendered={left:Infinity,top:Infinity,right:-Infinity,bottom:-Infinity};
+    for(let y=0;y<mask.h;y++)for(let x=0;x<mask.w;x++){const i=(y*mask.w+x)*3;if(mask.data[i]+256*mask.data[i+1]!==info.sleeveTurn.id)continue;rendered.left=Math.min(rendered.left,x);rendered.top=Math.min(rendered.top,y);rendered.right=Math.max(rendered.right,x+1);rendered.bottom=Math.max(rendered.bottom,y+1)}
+    const a=info.anchors.cover,error=Math.max(...Object.keys(rendered).map(k=>Math.abs(rendered[k]-a[k])));
+    const targetError=Math.max(...Object.keys(rendered).map(k=>Math.abs(a[k]-info.sleeveTurn.target[k])));
+    checks.sleeveBox={published:a,rendered,target:info.sleeveTurn.target,maxPixelError:error,targetPixelError:targetError,result:verdict(error<=2&&targetError<=2)};
+    await strip('sleeve-return',400,()=>page.evaluate(()=>window.__feedScene.scene.turnSleeve(null)));
+    await page.evaluate(()=>{const s=window.__feedScene.scene;s.setState({view:'desk',record:null},{instant:true});s.setShot('MAIN',{instant:true});s.setMark(2)});
+    await page.clock.runFor(200);const marked=await frame(page,'main-last-record');
+    checks.mark={index:2,liftMm:marked.info.sleeves[2].lift,result:verdict(marked.info.sleeves[2].lift===20)};
+  }finally{await page.close()}
+  const reduced=await open(true);
+  try {
+    await reduced.evaluate(()=>{const s=window.__feedScene.scene;s.setAsk(true,{over:0});s.setShot('ASK',{instant:true});s.setAnswering(true);s.turnSleeve(0)});
+    await reduced.clock.runFor(50);const a=await frame(reduced,'reduced-device-instant');await reduced.clock.runFor(1000);const b=await frame(reduced,'reduced-device-held');
+    const A=await raw(a.png),B=await raw(b.png);assert.equal(A.data.length,B.data.length);let changed=0;for(let i=0;i<A.data.length;i+=3)if(A.data[i]!==B.data[i]||A.data[i+1]!==B.data[i+1]||A.data[i+2]!==B.data[i+2])changed++;
+    checks.reduced={changedPixels:changed,askFlight:b.info.ask.flight,sleeveAmount:b.info.sleeveTurn.amount,result:verdict(changed===0&&b.info.ask.flight===1&&b.info.sleeveTurn.amount===1)};
+    await reduced.evaluate(()=>{const s=window.__feedScene.scene;s.turnSleeve(null,{instant:true});s.setQuestion(2);s.setShot('ASK',{instant:true})});
+    await reduced.clock.runFor(50);const retained=await frame(reduced,'ask-question-retained');
+    await reduced.evaluate(()=>window.__feedScene.scene.setAsk(true,{over:null,instant:true}));
+    await reduced.clock.runFor(50);const bare=await frame(reduced,'ask-explicit-null');
+    checks.askState={retainedQuestion:retained.info.ask.question,explicitNull:bare.info.ask.over,result:verdict(retained.info.ask.question===2&&bare.info.ask.over===null)};
+  }finally{await reduced.close()}
+  checks.stage={};
+  for(const [name,query] of [['MAIN',''],['DECK','?record=songofmaka'],['T1','?record=songofmaka&track=1'],['ASK','?ask=1']]){
+    const p=await browser.newPage({viewport:{width:1920,height:1080},deviceScaleFactor:1,reducedMotion:'reduce'});
+    const errors=[];p.on('pageerror',e=>errors.push(e.message));
+    try{await p.goto(BASE+'/'+query,{waitUntil:'networkidle',timeout:120000});await p.waitForFunction(()=>window.__nd?.scene);await p.waitForTimeout(500);
+      const info=await p.evaluate(()=>window.__nd.scene.info());fs.writeFileSync(path.join(dir,`stage-${name}.json`),JSON.stringify(info,null,2));
+      await p.screenshot({path:path.join(dir,`stage-${name}.png`),style:HIDE});checks.stage[name]={shot:info.shot,renderer:info.renderer,errors,result:verdict(info.shot===name&&!errors.length)};
+      if(name==='MAIN'){
+        checks.inputWalk=[];
+        for(const [key,expected] of [['Enter','CRATE'],['1','DECK'],['Enter','T1'],['q','ASK'],['Escape','T1'],['Escape','DECK'],['Escape','CRATE'],['Escape','MAIN']]){
+          await p.keyboard.press(key);await p.waitForTimeout(150);
+          const state=await p.evaluate(()=>window.__nd.scene.info()),step=checks.inputWalk.length;
+          fs.writeFileSync(path.join(dir,`stage-input-${step}.json`),JSON.stringify(state,null,2));
+          await p.screenshot({path:path.join(dir,`stage-input-${step}.png`),style:HIDE});
+          checks.inputWalk.push({key,expected,shot:state.shot,record:state.state.record,url:p.url(),result:verdict(state.shot===expected)});
+        }
+      }
+    }finally{await p.close()}
+  }
+}
+
+(['d03d-scene','d03b-scene','d03a-deck','d03a-scene'].includes(process.argv[2]) ? sceneD03a : process.argv[2] === 'd03-scene-r1-audit' ? sceneD03AuditOnly : process.argv[2] === 'd03-scene-r1' ? sceneD03 : process.argv[2] === 'r1' ? round1 : process.argv[2] === 'r3a' ? round3a : process.argv[2] === 'r3b' ? round3b : process.argv[2] === 'r3c' ? round3c : process.argv[2] === 'r3d' ? round3d : process.argv[2] === 'r4a' ? round4a : process.argv[2] === 'r4b' ? round4b : process.argv[2] === 'r4c' ? round4c : process.argv[2] === 'r5' ? round5 : round2)().catch((e) => {
   console.error(e);
   process.exit(1);
 });

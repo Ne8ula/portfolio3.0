@@ -1,63 +1,92 @@
-// Redesign v4, direction 03 §2 (objects), §4 "The jade single": the language model is one more record on the desk.
-// A 7-inch disc of jade glass (r 89), label 问, upright in a low ink cradle on the slab between the deck and the tea
-// tray, facing MAIN's lens. At rest it is `jadeDeep` with the neutral brush rim; only hover outlines it in jade.
-// Its flight to the spindle and Ask's shot come in a later pass.
+// Direction 03 §4/§10: the single, its cradle, question bands and travelling light patch.
 import * as THREE from 'three'
 
-import { RIM } from './inks'
+import { PLATTER, RECORD } from './deck'
 import type { Kit, V3 } from './kit'
 import { TOP_Y } from './path'
 import { GLYPH_BODY } from './shaders'
 
-/** mm: the disc, its cradle, where the cradle stands on the slab, and the yaw that turns its face to MAIN's lens. */
-export const SINGLE = { r: 89, h: 3, label: 30, x: 365, z: -110, yawDeg: -25, cradle: [124, 16, 36] as const, sunk: 6 }
+export const SINGLE = { r: RECORD.r * .59, h: 3, label: 30, x: 365, z: -110, yawDeg: -25, cradle: [124, 16, 36] as const, sunk: 6 }
+export const questionRadius = (band: number, count: number, progress = 0) => SINGLE.r - 9 - (band + .5) * (SINGLE.r - 45) / count - progress * 3
 
 export function buildSingle(kit: Kit) {
-  const { INK, JADE_DEEP, SHEET } = kit.ink
-  const object = 'single'
+  const { INK, JADE, JADE_DEEP, SHEET } = kit.ink
   const { r, h, label, x, z, cradle, sunk } = SINGLE
-  const yaw = (SINGLE.yawDeg * Math.PI) / 180
+  const object = 'single'
+  const stand = new THREE.Group()
+  stand.position.set(x, TOP_Y, z)
+  stand.rotation.y = SINGLE.yawDeg * Math.PI / 180
+  kit.scene.add(stand)
+  kit.box(...cradle, [0, cradle[1] / 2, 0], INK, { parent: stand, object })
   const group = new THREE.Group()
-  group.position.set(x, TOP_Y, z)
-  group.rotation.y = yaw
   kit.scene.add(group)
-
-  kit.box(cradle[0], cradle[1], cradle[2], [0, cradle[1] / 2, 0], INK, { parent: group, object })
-  const cy = cradle[1] - sunk + r
-  const was = kit.rim.value
-  kit.rim.value = RIM.wash // jade is reserved for the playing disc and hover, not the resting single
-  const disc = kit.mesh(new THREE.CylinderGeometry(r, r, h, 64).rotateX(Math.PI / 2), JADE_DEEP, [0, cy, 0], { parent: group, object })
-  kit.rim.value = was
+  const home = new THREE.Vector3(x, TOP_Y + cradle[1] - sunk + r, z)
+  const upright = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, stand.rotation.y, 0, 'YXZ'))
+  const flat = new THREE.Quaternion()
+  const params = new THREE.Vector4(0, -1, 5, 0) // open, question, ready bands, answer progress
+  const blank = { value: 0 }
+  const disc = kit.mesh(new THREE.CylinderGeometry(r, r, h, 96), JADE_DEEP, [0, 0, 0], { parent: group, object })
   const id = disc.userData.id as number
-  // the label, paper, and 问 on it in ink (the scene's only lettering: a mark of the record, as a label's is)
-  kit.mesh(new THREE.CircleGeometry(label, 48), SHEET, [0, cy, h / 2 + 0.3], { parent: group, object, id, cast: false })
-  const han = kit.look?.han
+  const body = `
+    float r = length(vUv - .5) * ${2 * r};
+    float k = (${r - 9} - r) / ((${r - 45}) / uP.z);
+    if (uP.x > 0.0) {
+      col = C_JADE_DEEP;
+      if (k >= 0.0 && k < uP.z) {
+        if (uP.y < -.5 || abs(floor(k) - uP.y) < .5) col = C_JADE;
+        if (abs(fract(k) - .5) < .035) col = C_INK;
+        if (abs(floor(k) - uP.y) < .5 && fract(k) > .2 + .6 * uP.w) col = C_JADE_DEEP;
+      }
+      if (r < 45.0 && r > 32.0) {
+        col = uBlank > .5 ? C_JADE_DEEP : C_RULE;
+        if (uBlank > .5 && abs(r - 39.0) < .7) col = C_INK;
+      }
+    }
+  `
+  disc.material = [kit.mat(JADE_DEEP, id), kit.mat(JADE_DEEP, id, THREE.FrontSide, body, params, 'uniform float uBlank;', { uBlank: blank }), kit.mat(INK, id)]
+  kit.mesh(new THREE.CircleGeometry(label, 48).rotateX(-Math.PI / 2), SHEET, [0, h / 2 + .3, 0], { parent: group, object, id, cast: false })
   let tex: THREE.CanvasTexture | null = null
-  if (han && typeof document !== 'undefined') {
+  if (kit.look?.han) {
     const canvas = document.createElement('canvas')
     canvas.width = canvas.height = 128
     const ctx = canvas.getContext('2d')
     if (ctx) {
       ctx.fillStyle = '#fff'
-      ctx.textAlign = 'center'
-      ctx.textBaseline = 'middle'
-      ctx.font = `104px ${han}`
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+      ctx.font = `104px ${kit.look.han}`
       ctx.fillText('问', 64, 68)
       tex = new THREE.CanvasTexture(canvas)
-      const glyph = kit.mesh(new THREE.PlaneGeometry(label * 1.5, label * 1.5), INK, [0, cy, h / 2 + 0.6], { parent: group, object, id, cast: false })
+      const glyph = kit.mesh(new THREE.PlaneGeometry(label * 1.5, label * 1.5).rotateX(-Math.PI / 2), INK, [0, h / 2 + .6, 0], { parent: group, object, id, cast: false })
       glyph.material = kit.mat(INK, id, THREE.FrontSide, GLYPH_BODY, new THREE.Vector4(), 'uniform sampler2D tMap;', { tMap: { value: tex } })
     }
   }
-  kit.mesh(new THREE.CircleGeometry(3.6, 16), INK, [0, cy, h / 2 + 0.9], { parent: group, object, id, cast: false }) // the spindle hole
-
-  // its box in the world: the turned disc's reach along X and Z, the cradle's corners
-  const [c, s] = [Math.abs(Math.cos(yaw)), Math.abs(Math.sin(yaw))]
-  const reach = Math.max(r, cradle[0] / 2)
-  const [bx, bz] = [reach * c + (cradle[2] / 2) * s, reach * s + (cradle[2] / 2) * c]
+  kit.mesh(new THREE.CircleGeometry(3.6, 16).rotateX(-Math.PI / 2), INK, [0, h / 2 + .9, 0], { parent: group, object, id, cast: false })
+  const patch = kit.mesh(new THREE.RingGeometry(r + 8, r + 17, 64).rotateX(-Math.PI / 2), JADE, [x, TOP_Y + .7, z], { cast: false })
+  patch.visible = false
+  let k = 0
+  const place = (progress: number, over: boolean, marks: boolean) => {
+    k = Math.min(1, Math.max(0, progress))
+    const end = new THREE.Vector3(PLATTER.x + 30, PLATTER.top + (over ? RECORD.h : 0) + h / 2 + 1, PLATTER.z + 120)
+    group.position.copy(home).lerp(end, k)
+    group.position.y += Math.sin(Math.PI * k) * 160
+    group.quaternion.copy(upright).slerp(flat, k)
+    params.x = k
+    patch.position.set(group.position.x, k === 1 ? PLATTER.top + .7 : TOP_Y + .7, group.position.z)
+    patch.scale.setScalar(k === 1 ? (PLATTER.r + 8) / (r + 8) : 1)
+    patch.visible = marks && k > 0
+    group.updateMatrixWorld(true)
+  }
+  place(0, false, false)
   return {
-    /** the label's centre, for the anchor */
-    anchor: [x, TOP_Y + cy, z] as V3,
-    box: { min: [x - bx, TOP_Y, z - bz] as V3, max: [x + bx, TOP_Y + cy + r, z + bz] as V3 },
+    group, place,
+    blank(cut: boolean) { blank.value = cut ? 1 : 0 },
+    question(band: number | null, count: number, progress = 0) { params.y = band ?? -1; params.z = count; params.w = progress },
+    get progress() { return k },
+    get anchor(): V3 { return group.position.toArray() },
+    get box() {
+      const box = new THREE.Box3().setFromObject(group)
+      return { min: box.min.toArray() as V3, max: box.max.toArray() as V3 }
+    },
     dispose: () => tex?.dispose(),
   }
 }

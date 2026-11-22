@@ -1,25 +1,17 @@
-// Redesign v4 — FEED TABLE scene (direction.md §4, §5; amendment 01 §A2, §A3, §A6-§A8).
-// Imperative three.js, WebGL2. `three` is imported only in this folder.
-//
-// One camera, never moved. The stage owns the tape (it paints `options.printed`
-// and calls `reprint()`); the scene owns the objects: fan, lift, record, arm,
-// platter, carriage, lamp plate, picking. Frames are printed on invalidation and
-// while something moves; the turning platter re-prints only its own box, and the
-// shadows are baked only when a caster moved.
+// Needle Drop: imperative WebGL scene. The ink room is the only construction path.
 import * as THREE from 'three'
 
 import type { AnchorBox, Anchors, FeedScene, FeedSceneOptions, FeedState, SceneTarget } from '@/components/feed/contract'
 
-import { FOV_DEG, FRAME_U, PITCH_DEG, SHEET_U, SHEET_W, YAW_DEG, add, solvePose } from './camera'
+import { FOV_DEG, FRAME_U, PITCH_DEG, SHEET_U, YAW_DEG, add } from './camera'
 import type { V3 } from './camera'
-import { buildCrate, REST, SLEEVE, face } from './crate'
+import { buildCrate, SLEEVE, face } from './crate'
 import type { SleevePose } from './crate'
 import { BANDS, armYaw, buildDeck, PLATTER, RECORD } from './deck'
-import { buildDesk, CARRIAGE, FLOOR_Y, TOP_Y } from './desk'
+import { buildDesk, FLOOR_Y, TOP_Y } from './desk'
 import { createDevices } from './devices'
 import { INK_DARK, INK_LIGHT, RIM } from './inks'
 import { createKit } from './kit'
-import { buildLamp } from './lamp'
 import { buildLantern } from './lantern'
 import { STEP_MS, createMarks } from './marks'
 import type { Fx, P2 } from './marks'
@@ -31,8 +23,8 @@ import { BAR, BLUR, CORE, PANEL, SPRIG_AT, WALL, buildScreen } from './screen'
 import { SS } from './shaders'
 import { BLOCK, NAME_CLEAR, PLATES, RAIN_POSES, ZONES, cutFor, fitPose, isShot, shotPose, zoneOf } from './shots'
 import type { Shot, ShotName, Zone } from './shots'
-import { buildSheetStrip } from './sheet-strip'
-import { buildSingle } from './single'
+import { buildSingle, questionRadius } from './single'
+import { buildSleeveTurn } from './sleeve-turn'
 import { buildTea } from './tea'
 import { FAN, LIFT, createVinyl } from './vinyl'
 import { createWeather, hull, inHull } from './weather'
@@ -86,16 +78,6 @@ const LIN = Float32Array.from({ length: 256 }, (_, i) => (i <= 10 ? i / 3294.6 :
 const SHAKE = { mm: 8, ms: 240 }
 const isTrack = (s: ShotName) => /^T\d$/.test(s)
 
-const NEAR = 1500
-const FAR = 12000
-/** Join J in u from the top of the frame: where the DOM sheet takes over (§A0: 834-840). */
-const FOLD_YU = 838
-/** The DOM sheet's cut edge is a 1.5 px box; Chrome snaps both of its sides to device pixels. */
-const DOM_EDGE_PX = 1.5
-/** §A2: a sleeve lifted by the highlight while the fan is down keeps its top this far from the frame's top. */
-const LIFT_CLEAR_U = 90
-/** §B5: the fanned back sleeve's top corners stay 16 px under the 48 px bail (CSS px from the canvas's top, which is the page's). */
-const FAN_CLEAR_PX = 48 + 16
 /** The platter alone is re-printed about 12 times a second. */
 const SPIN_MS = 1000 / 12
 /** §A7: the bead's dip. */
@@ -122,34 +104,29 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
   const yawDeg = debug.yawDeg ?? YAW_DEG
   const pitchDeg = debug.pitchDeg ?? PITCH_DEG
   const fovDeg = debug.fovDeg ?? FOV_DEG
-  const foldYU = debug.foldYU ?? FOLD_YU
   const reduced = options.reducedMotion
 
-  // direction 02 spike: the ink look. Off (no `options.look`), everything below is the print look as it was.
-  const look =
-    options.look?.name === 'ink'
-      ? {
-          theme: options.look.theme,
-          pal: options.look.theme === 'light' ? INK_LIGHT : INK_DARK,
-          han: options.look.hanFont,
-          // the Latin face of the record labels, as the page sets it
-          sans: getComputedStyle(canvas).getPropertyValue('--font-sans').trim() || 'sans-serif',
-          grain: options.look.grain,
-          lantern: options.look.lantern,
-        }
-      : undefined
+  const look = {
+    theme: options.look?.theme ?? 'dark',
+    pal: options.look?.theme === 'light' ? INK_LIGHT : INK_DARK,
+    han: options.look?.hanFont,
+    sans: getComputedStyle(canvas).getPropertyValue('--font-sans').trim() || 'sans-serif',
+    grain: options.look?.grain,
+    lantern: options.look?.lantern,
+  }
 
   // D03a G3: silhouettes use the neutral brush rim, not a second warm contour.
   const kit = createKit(look)
   const desk = buildDesk(kit)
   kit.rim.value = RIM.wash
-  const lantern = look ? buildLantern(kit) : null
-  const lamp = lantern ?? buildLamp(kit, desk.slabId)
+  const lantern = buildLantern(kit)
+  const lamp = lantern
   // the steam ribbons face the MAIN lens (about 30 degrees to the left of the desk's front)
   const tea = look ? buildTea(kit, -30) : null
   // direction 03 §2: the jade single, in its cradle on the slab between the deck and the tea tray
   const singleIds: [number, number] = [kit.peekId(), 0]
   const single = look ? buildSingle(kit) : null
+  const singleHome = single?.box
   singleIds[1] = kit.peekId() - 1
   kit.rim.value = 0
   const screen = look ? buildScreen(kit) : null
@@ -161,27 +138,6 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
   const crate = look ? buildCrate(kit, renderer.capabilities.getMaxAnisotropy(), ...PLACE.crate) : buildCrate(kit, renderer.capabilities.getMaxAnisotropy())
   kit.rim.value = 0
   crateIds[1] = kit.peekId() - 1
-  const strip = buildSheetStrip(kit, yawDeg, pitchDeg)
-
-  // the tape: the stage's canvas, row for row on the fall and the floor run
-  let printed: THREE.CanvasTexture | null = null
-  let printedSize = ''
-  const upload = () => {
-    const source = options.printed
-    if (!source || !source.width || !source.height) return
-    const key = `${source.width}x${source.height}`
-    if (!printed || key !== printedSize) {
-      printed?.dispose() // storage is immutable: a resized canvas takes a new texture
-      printed = new THREE.CanvasTexture(source)
-      printed.flipY = false
-      printed.anisotropy = renderer.capabilities.getMaxAnisotropy()
-      printedSize = key
-      strip.print(printed)
-    }
-    printed.needsUpdate = true
-  }
-  upload()
-
   // what the plate box frames: the desk and what stands on it at rest, as each part's own box (world corners)
   const plateCorners: THREE.Vector3[] = []
   const pickable: THREE.Mesh[] = []
@@ -190,14 +146,16 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     const m = o as THREE.Mesh
     if (!m.isMesh) return
     if (m.userData.object) pickable.push(m)
-    if (m === strip.mesh || (m.userData.id as number) < 0 || !m.parent?.visible || !m.visible) return
+    if ((m.userData.id as number) < 0 || !m.parent?.visible || !m.visible) return
     m.geometry.computeBoundingBox()
     const { min, max } = m.geometry.boundingBox!
     for (const x of [min.x, max.x]) for (const y of [min.y, max.y]) for (const z of [min.z, max.z]) plateCorners.push(new THREE.Vector3(x, y, z).applyMatrix4(m.matrixWorld))
   })
 
-  const camera = new THREE.PerspectiveCamera(fovDeg, 1, NEAR, FAR)
+  const camera = new THREE.PerspectiveCamera(fovDeg, 1, LENS.near, LENS.far)
   camera.rotation.order = 'YXZ'
+  const sleeveTurn = buildSleeveTurn(kit, crate, camera)
+  let coverTarget: AnchorBox | null = null
   const passes = createPasses(renderer, kit.scene, camera, look)
   passes.setOnly(false, desk.slabId)
   if (screen) passes.setFlat(...screen.ids)
@@ -216,7 +174,6 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
   let prints = 0
   /** the device last played, for `info().fx` */
   let device = { kind: 'none', back: false }
-  let fold = { y: 0, left: 0, right: 0 }
   /** round 5, `info().arrive`: when the first frame was printed (`ready`) and when `arrive()` was first called, ms */
   const stamps: { ready: number | null; arrive: number | null } = { ready: null, arrive: null }
   let frame = 0
@@ -236,6 +193,11 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
   // ink look (direction 02 §3, §5): the shot the lens stands in, and the band under the stylus
   let shot: ShotName = 'MAIN'
   let band: number | null = null
+  let ask = false, answering = false, answerProgress = 0
+  let askOver: number | null = null
+  let question: number | null = 0
+  let blankBand: 'cut' | 'uncut' = 'uncut'
+  const questionCount = () => askOver === null ? 5 : 3
   /** measurement only (`tryPose`): a pose that stands in for the shot's until the next `setShot` */
   let trial: Shot | null = null
   // direction 02 §4: the change in flight. The scene's clock leads: `busy` is true for exactly its length, and
@@ -266,7 +228,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     { min: [deck.box.min[0] - 12, deck.box.min[1], deck.box.min[2]], max: deck.box.max },
     ...(tea ? [tea.tray, tea.all, tea.cup, tea.steamBox] : []),
     ...(lantern && !deckShot(name) && !steep(shotPose(name)) ? [lantern.all] : []),
-    ...(single ? [single.box] : []),
+    ...(singleHome ? [singleHome] : []),
   ] as { min: V3; max: V3 }[]
   /** the frame: its width in u, and the rows it adds under the 1080u line (a taller canvas only adds rows below) */
   const frameW = () => Math.round(size.w / size.u)
@@ -292,7 +254,13 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       if (name === 'PLATE') points.push({ p: [PANEL.x[1], FLOOR_Y, PANEL.z], m: 0, left: 0, top: 382 / size.u, bottom: 0 })
       return memo(`${name}|${w}|${foot}`, () => fitPose(a, points, w, FLOOR_Y + 60))
     }
-    if (isTrack(name)) return a
+    if (isTrack(name)) {
+      const subject = name === 'T2' ? deck.arm.children.flatMap(cornersOf)
+        : name === 'T4' && lantern ? [...corners(lantern.glow), ...corners({ min: [-99, 649, -29], max: [19, 650, 89] })]
+        : name === 'T5' && tea ? [tea.all, tea.cup, tea.steamBox].flatMap(corners)
+        : narrow() ? [...deck.cartridge.flatMap(cornersOf), ...corners({ min: [-99, 649, -29], max: [19, 650, 89] })] : []
+      return subject.length ? fitPose(a, subject.map(p => ({ p, m: 48, left: narrow() ? 500 : 740, top: narrow() ? 166 : 116, bottom: 100 - (narrow() ? foot : 0) })), narrow() ? w : 1920, FLOOR_Y + 60) : a
+    }
     // Fit against V16 once: wider canvases add field, never scale the furniture.
     const fw = narrow() ? w : 1920
     const left = (deckShot(name) ? 680 : narrow() ? 468 : name === 'CRATE' ? 860 : 680) + 20
@@ -528,15 +496,16 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     still = false
   }
   /** The arm's yaw now due: parked, over the band's middle, or (§5 bars) 14/n mm further in per bar of n. */
-  const yawDue = () => (band === null ? 0 : armYaw(BANDS[band] + (bar[1] > 1 ? ARM.band / 2 - ((bar[0] + 0.5) * ARM.band) / bar[1] : 0)))
+  const yawDue = () => ask ? question === null ? 0 : armYaw(question === questionCount() ? 39 : questionRadius(question, questionCount(), answerProgress)) : (band === null ? 0 : armYaw(BANDS[band] + (bar[1] > 1 ? ARM.band / 2 - ((bar[0] + 0.5) * ARM.band) / bar[1] : 0)))
   /** Ink look: the arm over the band (or parked) and that band lit, at once. In a track the stylus rests on the record. */
   const applyBand = () => {
     if (!look) return
     deck.arm.rotation.order = 'YXZ'
     deck.arm.rotation.y = yawDue()
-    deck.arm.rotation.x = band !== null && isTrack(shot) ? DIP : 0
+    deck.arm.rotation.x = ask ? -.025 : band !== null && isTrack(shot) ? DIP : 0
     deck.arm.updateMatrixWorld(true)
     deck.setBand(band)
+    single?.question(question, questionCount(), answerProgress)
   }
   const syncBusy = () => {
     const on = timeline.active('cut')
@@ -580,7 +549,6 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     const u = Math.min(h / FRAME_U, w / 1500)
     // backing store = device pixels exactly, so the screen period is whole device rows
     const dpr = window.devicePixelRatio || 1
-    const snap = (px: number) => Math.round(px * dpr) / dpr
     size = { w, h, u, dpr }
     // travel lays the lens out every frame: the buffer is not reallocated (and cleared) while its size stands
     if (!moving || canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
@@ -591,12 +559,9 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     // J on a whole device row; the sheet exactly as wide as the DOM sheet and where it is
     const width = sheet.width > 0 ? sheet.width : SHEET_U * u
     const left = sheet.left >= 0 ? sheet.left : (w - width) / 2
-    fold = { y: snap(foldYU * u), left, right: left + width }
     // ink look: the pose is the shot's (the same mm at every viewport) and the lens is not shifted
-    const cut = look ? poseNow() : null
-    pose = cut
-      ? { pos: cut.c, d: Math.hypot(cut.t[0] - cut.c[0], cut.t[1] - cut.c[1], cut.t[2] - cut.c[2]), f: FRAME_U / 2 / Math.tan((cut.fov * Math.PI) / 360) }
-      : solvePose({ yawDeg, pitchDeg, fovDeg, join: strip.join, foldYU: fold.y / u, sheetU: width / u })
+    const cut = poseNow()
+    pose = { pos: cut.c, d: Math.hypot(cut.t[0] - cut.c[0], cut.t[1] - cut.c[1], cut.t[2] - cut.c[2]), f: FRAME_U / 2 / Math.tan((cut.fov * Math.PI) / 360) }
 
     // FOV over a 1080u frame whose principal point is (50% x, 540u); a taller canvas only adds rows below.
     // The lens shifts sideways by whatever the DOM sheet's centre is off the canvas centre (sub-pixel as a rule).
@@ -620,38 +585,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     }
     kit.uD0.value = cut ? 0 : pose.d - 1000
 
-    strip.uniforms.uP.set(width / SHEET_W, SHEET_W / 2, u, dpr)
-    strip.uniforms.uE.set(
-      snap(left) - left,
-      snap(left + DOM_EDGE_PX) - left,
-      left + width - snap(left + width),
-      left + width - snap(left + width - DOM_EDGE_PX),
-    )
-    // Chrome paints the DOM sheet's 28u x 24u hole tile and its 1 px tear line on whole device pixels
-    strip.uniforms.uH.set(snap(28 * u) / 2, snap(24 * u), 5 * u, snap(28 * u))
-
-    // §B5: the fan's rise is the most, 30 mm down to 16, that keeps the back sleeve's top corners 16 px under the
-    // bail at its seat (drawn out by the highlight its far corner stands about 2 px higher). §A2: the highlight's
-    // lift while the fan is down, 150 mm down to 110, keeps a sleeve's top 90u from the frame's top.
-    const clear = (k: number, pose: SleevePose, y: number) => sleeveTop(k, pose).every((p) => p.y >= y)
-    const back = SLEEVE.count - 1
-    let rise = FAN.rise
-    while (!look && rise > FAN.floor && !clear(back, { lift: rise * back, x: FAN.slide * back }, FAN_CLEAR_PX)) rise = Math.max(FAN.floor, rise - 0.5)
-    // ink look: no bail to clear and the shots are fixed, so the fan and the lift are as written
-    if (!look)
-      vinyl.setFit(
-        rise,
-        crate.sleeves.map((_, k) => {
-          let mm = LIFT.max
-          while (mm > LIFT.min && !clear(k, { lift: mm, x: 0 }, LIFT_CLEAR_U * u)) mm -= 2
-          return mm
-        }),
-      )
-    // the covers are painted at the size the front sleeve is drawn at in the supersampled buffer
-    const [l, r] = sleeveTop(0, REST)
-    // ink look: one size for every shot (the raised cover in CRATE needs it). Painting six covers takes about
-    // 250 ms: done per shot it froze the first frame of every change of shot and the frame a change landed on.
-    if (!moving) crate.repaint(look ? 1024 : Math.hypot(r.x - l.x, r.y - l.y) * dpr * SS)
+    if (!moving) crate.repaint(1024)
     // the platter's own box, device px from the bottom-left: all that is re-printed while only it turns
     const at = deck.platter.position
     const b = boxCss([at.x - PLATTER.r, PLATTER.top - PLATTER.h, at.z - PLATTER.r], [at.x + PLATTER.r, PLATTER.top + 6, at.z + PLATTER.r])
@@ -739,7 +673,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     if (weather?.tick(now, ready && !busy ? dt : 0, dt, weatherView)) dirty = true
     syncFit(true)
     const sway = weather?.sway ?? { mm: undefined, ms: 250 }
-    if (screen && !reduced && Math.abs(now - driftAt) >= sway.ms) {
+    if (screen && !reduced && (!ask || answering) && Math.abs(now - driftAt) >= (answering ? 125 : sway.ms)) {
       driftAt = now
       driftStep = (driftStep + 1) % 24
       screen.drift(driftStep, sway.mm)
@@ -844,7 +778,6 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
   // The context is back (three.js has rebuilt its GL state on this same event, registered before this one):
   // nothing of the old frame exists, so print a whole one, tape and shadows included.
   const onRestored = () => {
-    upload()
     invalidate(true)
   }
   canvas.addEventListener('pointermove', onMove)
@@ -858,12 +791,6 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     if (visible) schedule()
   })
   watcher.observe(canvas)
-
-  /** A point on one of the sheet's cut edges (side -1 left, 1 right) at strip section `i`. */
-  const edge = (i: number, side: number): V3 => {
-    const { c, r } = strip.secs[i]
-    return [c[0] + (r[0] * side * SHEET_W) / 2, c[1], c[2] + (r[2] * side * SHEET_W) / 2]
-  }
 
   /** A flat face's part inside the frame, CSS px: its corners (in order) clipped to the lens's five near planes. */
   const clipFace = (corners: V3[]) => {
@@ -955,7 +882,6 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       crate: toCss(...crate.anchor),
       deck: toCss(...deck.anchor),
       lamp: mid(lamp.box),
-      sheet: toCss(...strip.anchor),
       // the middle of the carriage's top face (its head stands 46 high on the bridge), where it is now
       carriage: toCss(desk.carriage.position.x, desk.carriage.position.y + 46, desk.carriage.position.z),
     }
@@ -989,10 +915,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       plate.top = Math.min(plate.top, p.y)
       plate.bottom = Math.max(plate.bottom, p.y)
     }
-    // the head panel on the straight fall: both cut edges at the bridge lip (tape row 0) and the landing perforation (row H)
-    const { lip, floor } = strip.marks
-    const head = { tl: toCss(...edge(lip, -1)), tr: toCss(...edge(lip, 1)), bl: toCss(...edge(floor, -1)), br: toCss(...edge(floor, 1)) }
-    return { foldY: fold.y, sheetLeft: fold.left, sheetRight: fold.right, objects, plate, rows: { ...strip.rows }, head, ...(screen ? wallAnchors(screen) : {}) }
+    return { cover: sleeveTurn.amount > 0 ? boxOf(cornersOf(sleeveTurn.cover)) : null, foldY: 0, sheetLeft: 0, sheetRight: 0, objects, plate, rows: { H: 0, F: 0 }, ...(screen ? wallAnchors(screen) : {}) }
   }
 
   /**
@@ -1154,6 +1077,8 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     put('plinth', corners({ min: [deck.box.min[0], TOP_Y, deck.box.min[2]], max: [deck.box.max[0], PLATTER.top - PLATTER.h, deck.box.max[2]] }))
     put('deck', parts((name) => name === 'deck'))
     put('arm', deck.arm.children.flatMap(cornersOf))
+    put('cartridge', deck.cartridge.flatMap(cornersOf))
+    put('label', Array.from({ length: 96 }, (_, i): V3 => [at.x + RECORD.label * Math.cos(i * Math.PI / 48), PLATTER.top + RECORD.h + .6, at.z + RECORD.label * Math.sin(i * Math.PI / 48)]))
     put('counterweight', cornersOf(deck.weight))
     put('crate', parts((name) => name === 'crate' || name.startsWith('sleeve-')))
     if (lantern?.shown) put('lantern', parts((name) => name === 'lamp'))
@@ -1221,6 +1146,8 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     const base = (z: number, x0: number, x1: number) => clipFace([[x0, WALL.y[0], z], [x1, WALL.y[0], z]]).map(block)
     return {
       shot,
+      sleeveTurn: { index: sleeveTurn.index, amount: sleeveTurn.amount, target: coverTarget, id: sleeveTurn.cover.userData.id },
+      ask: { on: ask, over: askOver, question, answering, progress: answerProgress, blankBand, flight: single?.progress ?? 0 },
       /**
        * Direction 03 §14: the disc on the platter, the lantern (shade and halo), the crate and the wall's glass: each
        * one's share of the frame and median relative luminance (`glass`: its core; `mid`: the fall's share; `sprigs`:
@@ -1374,47 +1301,13 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
 
   /** Solved numbers for the harness and the capture script; u = CSS px / u unless named otherwise. */
   const info = () => {
-    const { w, u } = size
-    const pu = (p: V3) => {
-      const c = toCss(...p)
-      return { x: (c.x - w / 2) / u, y: c.y / u } // x from the frame centre
-    }
-    const dist = (a: V3, b: V3) => Math.hypot(pu(a).x - pu(b).x, pu(a).y - pu(b).y)
-    // on-screen angle from horizontal of an edge, degrees
-    const angle = (a: V3, b: V3) => {
-      const [p, q] = [pu(a), pu(b)]
-      const deg = Math.abs((Math.atan2(q.y - p.y, q.x - p.x) * 180) / Math.PI)
-      return Math.min(deg, 180 - deg)
-    }
     const a = anchors()
-    const { secs, marks } = strip
-    // the name's baseline: across the fall, 60% of the way down the head panel
-    const across = (side: number): V3 => {
-      const [a, b] = [edge(marks.lip, side), edge(marks.floor - 1, side)]
-      return [a[0], a[1] + (b[1] - a[1]) * 0.6, a[2]]
-    }
     return {
       renderer: rendererString,
       turn: turn(),
       canvas: size,
       camera: { fovDeg, pitchDeg, yawDeg, position: pose?.pos, joinDepthMm: pose?.d, focalU: pose?.f },
       rows: a.rows,
-      sheetWidthMm: SHEET_W,
-      deskTopY: TOP_Y,
-      fold: { yU: fold.y / u, widthU: (fold.right - fold.left) / u },
-      deskTopFrontEdgeU: dist([-900, TOP_Y, 310], [900, TOP_Y, 310]),
-      deskTopFrontEdgeDeg: angle([-900, TOP_Y, 310], [900, TOP_Y, 310]),
-      nameBaselineDeg: angle(across(-1), across(1)),
-      perforationDeg: angle(edge(marks.floor, -1), edge(marks.floor, 1)),
-      plateU: { left: (a.plate!.left - w / 2) / u, right: (a.plate!.right - w / 2) / u, top: a.plate!.top / u, bottom: a.plate!.bottom / u },
-      sheetU: {
-        lip: [pu(edge(marks.lip, -1)), pu(edge(marks.lip, 1))],
-        perforation: [pu(edge(marks.floor, -1)), pu(edge(marks.floor, 1))],
-        roll: [pu(edge(marks.roll, -1)), pu(edge(marks.roll, 1))],
-        // each cut edge from the landing perforation to J, for the single-arc check
-        near: secs.slice(marks.floor, marks.join + 1).map((_, i) => pu(edge(marks.floor + i, -1))),
-        far: secs.slice(marks.floor, marks.join + 1).map((_, i) => pu(edge(marks.floor + i, 1))),
-      },
       // Each sleeve as it stands, in CSS px, for the capture script's M3 (§B10): its top face (front edge `left`,
       // `right`; back edge `backLeft`, `backRight`), its cover's bottom right corner, and the spine label's cap
       // line and baseline at the label's left end (0.022 and 0.022 + 0.06 x 0.698 of the cover under the top edge).
@@ -1448,18 +1341,9 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
         top: toCss(-880, TOP_Y, 150),
         light: toCss(430, TOP_Y + 1, -150),
         jade: toCss(deck.platter.position.x - 120, PLATTER.top, deck.platter.position.z + 30),
-        sheet: toCss(strip.join[0], strip.join[1] + 12, strip.join[2]),
         ink: toCss(-860, 18, 300),
       },
     }
-  }
-
-  /** Amendment 02 §B9: a place on the bridge (0 parked right, 1 the left end) and nothing else; the stage's stepper owns the timing. */
-  const carriageAt = (t: number) => {
-    const x = CARRIAGE.right + (CARRIAGE.left - CARRIAGE.right) * Math.min(1, Math.max(0, t))
-    if (x === desk.carriage.position.x) return
-    desk.carriage.position.x = x
-    invalidate(true)
   }
 
   /** The change has landed: the lens in its shot. */
@@ -1547,7 +1431,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     if (devices && plan.kind === 'drop') fx.push(...devices.drop(t0, plan.back))
     // the disc is in the air from 200 to 600 ms of Choose (vinyl.ts: out 200, over 400); on the way back it is home by 250 ms
     if (devices && plan.kind === 'flight') fx.push(...devices.flight(t0, plan.ms, plan.back ? 250 : 400, plan.back))
-    if (devices && plan.kind === 'leaf') fx.push(...devices.leaf(t0, plan.ms, plan.back))
+    // Ask's moving single supplies its own patch; no screen-wide leaf wipe.
     marks?.add(fx)
     clips.push({ at: plan.ms, dur: 0, group: 'cut', run: endCut })
     timeline.add(t0, clips)
@@ -1555,12 +1439,77 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     schedule()
   }
 
+  const setAsk = (on: boolean, opts?: { over: number | null; instant?: boolean }) => {
+    const over = opts ? opts.over : state.record
+    const changed = on !== ask || over !== askOver
+    if (!changed && !opts?.instant) return
+    askOver = over
+    ask = on
+    if (changed) {
+      answering = false
+      answerProgress = 0
+      question = 0
+    }
+    const from = single?.progress ?? 0
+    const run = (k: number) => {
+      single?.place(from + ((on ? 1 : 0) - from) * k, askOver !== null, !reduced)
+      if (k === 1) applyBand()
+    }
+    lightWall(3, on)
+    if (reduced || opts?.instant || !ready) { timeline.drop('single'); run(1); invalidate(true); return }
+    device = { kind: 'single', back: !on }
+    timeline.add(performance.now(), [{ at: 0, dur: on ? 600 : 400, key: 'single', group: 'cut', cast: true, steps: 14, run }])
+    syncBusy(); schedule()
+  }
+  const setQuestion = (next: number | null) => {
+    question = next !== null && Number.isInteger(next) && next >= 0 && next <= questionCount() ? next : null
+    answerProgress = 0
+    stepArm(false)
+    single?.question(question, questionCount(), 0)
+    invalidate(true)
+  }
+
   layout()
   schedule()
 
   return {
+    setAsk,
+    turnSleeve(index, opts) {
+      if (index !== null && !sleeveTurn.select(index)) return
+      if (index === null && sleeveTurn.index === null) return
+      if (opts?.cover && Object.values(opts.cover).every(Number.isFinite) && opts.cover.right > opts.cover.left && opts.cover.bottom > opts.cover.top) coverTarget = { ...opts.cover }
+      coverTarget ??= { left: 120 * size.u, top: 180 * size.u, right: 520 * size.u, bottom: 580 * size.u }
+      timeline.drop('sleeve-turn')
+      const from = sleeveTurn.amount
+      const run = (k: number) => sleeveTurn.place(from + ((index === null ? 0 : 1) - from) * k, coverTarget!, size.w, size.h)
+      if (opts?.instant || reduced || !ready) { run(1); invalidate(true); return }
+      begin('sleeve-turn', index === null)
+      timeline.add(performance.now(), [{ at: 0, dur: index === null ? 400 : 500, key: 'sleeve-turn', group: 'cut', steps: 4, cast: true, run }])
+      syncBusy(); schedule()
+    },
+    setQuestion,
+    setAnswering(on) {
+      answering = on
+      timeline.drop('answer')
+      const run = (k: number) => { answerProgress = k; applyBand(); if (k === 1) answering = false }
+      if (!on || reduced) { run(1); invalidate(true); return }
+      device = { kind: 'answer', back: false }
+      timeline.add(performance.now(), [{ at: 0, dur: 400, key: 'answer', group: 'fx', steps: 4, cast: true, run }])
+      schedule()
+    },
+    setBlankBand(next) {
+      blankBand = next
+      single?.blank(next === 'cut')
+      if (next !== 'uncut' || !ask) { invalidate(true); return }
+      question = questionCount()
+      const run = (k: number) => { question = k < 1 ? questionCount() : 0; answerProgress = k; applyBand() }
+      if (reduced) { run(1); invalidate(true); return }
+      timeline.add(performance.now(), [{ at: 0, dur: 120, key: 'answer', group: 'fx', steps: 3, cast: true, run }]); schedule()
+    },
+    setMark(index) { vinyl.setMark(index); invalidate(true) },
     setState(next, opts) {
       state = next
+      if (next.record !== null) vinyl.setMark(next.record)
       vinyl.setRecord(next.record, !!opts?.instant || !ready)
     },
     /**
@@ -1572,6 +1521,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       if (deckShot(next) && band === null) band = 0
       if (opts?.instant || reduced || !ready) {
         const landed = land()
+        setAsk(next === 'ASK', { over: state.record, instant: true })
         if (next !== shot || trial || landed) {
           shot = next
           trial = null
@@ -1588,9 +1538,11 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       const yawWas = deck.arm.rotation.y // a band set just before this (the stage does) has not moved the arm yet
       land('cut') // `busy` is not reported between the two: the arm's step and the cut it leads into are one span
       startCut(next, yawWas)
+      setAsk(next === 'ASK', { over: state.record })
     },
     /** Direction 02 §5, ink look: 0..4 stands the arm over that band (in three steps, §4) and lights it flat jade; null parks the arm. */
     setBand(next) {
+      if (ask) { setQuestion(next); return }
       const to = next !== null && next >= 0 && next < BANDS.length ? Math.floor(next) : null
       if (!look || to === band) return
       band = to
@@ -1722,28 +1674,10 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       timeline.add(performance.now(), [{ at: 0, dur: BEAD.ms, key: 'bead', group: 'fx', run }])
       schedule()
     },
-    reprint() {
-      upload()
-      invalidate()
-    },
-    carriage(step) {
-      // Alternating crossings from the park at the right end, about one per four steps, in two legs that each
-      // end parked: the head's H steps (the entry's name: four crossings, §A5) and the rest of a feed
-      // (D - H steps, D = H + F + 11: four more). So the last step of either run is the park, and
-      // `carriage(0)` after it moves nothing. Each crossing turns on a whole step.
-      const { H, F } = strip.rows
-      const s = Math.max(0, Math.floor(step))
-      const [from, n] = s <= H ? [0, H] : [H, F + 11]
-      let k = 0
-      for (let j = 0; j < 4; j++) {
-        const [a, b] = [Math.round((j * n) / 4), Math.round(((j + 1) * n) / 4)]
-        if (s - from <= a || s - from > b) continue
-        const along = (s - from - a) / (b - a)
-        k = j % 2 ? 1 - along : along
-      }
-      carriageAt(k)
-    },
-    carriageAt,
+    // Compatibility only: the old stage can call these, but no paper or bridge exists.
+    reprint() {},
+    carriage() {},
+    carriageAt() {},
     resize(widthPx, leftPx) {
       const next = { width: widthPx, left: leftPx ?? -1 }
       const same = next.width === sheet.width && next.left === sheet.left
@@ -1806,7 +1740,6 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       screen?.dispose()
       single?.dispose()
       weather?.dispose()
-      printed?.dispose()
       kit.scene.traverse((o) => {
         const m = o as THREE.Mesh
         if (!m.isMesh) return
@@ -1820,7 +1753,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
 }
 
 /** What a rebuilt scene is told again, in this order (`setTheme`): the last call of each. */
-const REPLAY = ['setState', 'setFan', 'setHighlight', 'setBand', 'setBar', 'setShot', 'setKeepOut', 'setHover'] as const
+const REPLAY = ['setState', 'setFan', 'setHighlight', 'setBand', 'setBar', 'setShot', 'setAsk', 'setQuestion', 'setAnswering', 'setBlankBand', 'setMark', 'turnSleeve', 'setKeepOut', 'setHover'] as const
 
 /**
  * The scene (direction.md §14). Ink look, direction 03 §12 `setTheme`: the same room by day or by night, re-toned
@@ -1831,15 +1764,14 @@ const REPLAY = ['setState', 'setFan', 'setHighlight', 'setBand', 'setBar', 'setS
  * through uniforms when §4's theme change (the lantern going out over time) is built.
  */
 export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, debug: FeedSceneDebug = {}): FeedSceneWithInfo {
-  if (options.look?.name !== 'ink') return buildFeedScene(canvas, options, debug)
   type Call = (...args: unknown[]) => unknown
-  let theme = options.look.theme
+  let theme = options.look?.theme ?? 'dark'
   let ready = false
   let fx = true
   let sheet: unknown[] | null = null
   const told = new Map<string, unknown[]>()
   const make = () =>
-    buildFeedScene(canvas, { ...options, look: { ...options.look!, theme }, onEvent: (e) => {
+    buildFeedScene(canvas, { ...options, look: { ...options.look, name: 'ink', theme }, onEvent: (e) => {
       // the stage hears `ready` once: a rebuilt scene is the same scene to it
       if (e.type === 'ready' && ready) return
       if (e.type === 'ready') ready = true

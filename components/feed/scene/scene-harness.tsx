@@ -1,34 +1,12 @@
 'use client'
 
-// Redesign v4 — throwaway harness for /v4-scene: the scene alone, full viewport,
-// on the bed colour, printing the stage's own head panels (stage/tape.ts).
-// Query: ?record=2 (catalogue index loaded at once), ?lip=1 (mock DOM sheet from
-// join J down), ?debug=1 (numbers), ?rm=1 (reduced motion), ?yaw= ?pitch= ?fov=
-// ?fold= (camera comparisons), ?tape=blank (the desk at rest with blank paper: no name,
-// no role, no record; for the print engineer's plate script). `window.__feedScene` exposes the scene, its info,
-// the events it sent and `panel(record)` to repaint the tape, for capture scripts.
-// Direction 02 spike: ?look=ink switches the scene to the ink look (default off); with it ?theme=light
-// (dark is the default) and ?grain=0 (paper grain off, for the token count).
-// Direction 02 motion spike (direction-02.md §3, §5), ink look: ?shot=MAIN|CRATE|DECK|T1..T5|ASK and ?band=0..4 set
-// the opening shot and band; ?labels=0 hides the DOM lettering; ?fx=0 plays every change without its marks (amendment 01
-// §A3: lens and parts move; what the Reach measure compares against). With the lettering on, the stage (stage/spike-stage.tsx)
-// owns shot, band, track and bar and drives the scene; the scene's events are forwarded to it, not subscribed to twice.
-// Round 3c (amendment 01 §A5), ink look: ?weather=auto|clear|rain (a named state starts held, cut to at once; auto, the
-// default, runs the cycle). The harness reads it itself, with or without the lettering; the stage's own calls then
-// find the scene already there. Round 5: no fog, no words on the wall (?head, ?fog and ?rain are gone).
-// Round 4a (amendment 02 §B5, §B2), ink look: ?lantern=token|lit (default token: the lantern's body prints the `warm`
-// token; lit: its body alone keeps #F0622E); `__feedScene.scene.roofAt(ms)` stands the roof at a moment of its
-// arrival (capture only).
-// Round 5: with the lettering on, the harness itself calls `arrive()` in the frame the scene is ready in. The stage
-// cannot: its tree commits only once its stylesheet has loaded (31 ms after `ready` in round 4c, 130 ms with the Adobe
-// kit), so it is handed a scene whose `arrive` does nothing. ?shot is read here in both cases, so the opening is the shot's.
+// Needle Drop harness: ink only, with the legacy capture bridge kept callable.
 import { useEffect, useRef, useState } from 'react'
 
 import type { SceneEvent } from '@/components/feed/contract'
 import { forwardSpikeSceneEvent } from '@/components/feed/stage/disc-menu'
 import { SpikeStage } from '@/components/feed/stage/spike-stage'
-import { createPrinted, DEFAULT_ROWS, paintRest, ROW_U, SCALE, setCoverPainter } from '@/components/feed/stage/tape'
-import { paintCover, prepareCovers } from '@/components/print/covers'
+import { prepareCovers } from '@/components/print/covers'
 
 import { createFeedScene } from './feed-scene'
 import type { FeedSceneWithInfo } from './feed-scene'
@@ -54,8 +32,8 @@ export function SceneHarness({ className }: { className?: string }) {
     const q = new URLSearchParams(window.location.search)
     const num = (k: string) => (q.has(k) ? Number(q.get(k)) : undefined)
     const labels = q.get('labels') !== '0'
-    setFlags({ debug: q.get('debug') === '1', lip: q.get('lip') === '1', labels })
-    const ink = q.get('look') === 'ink'
+    setFlags({ debug: q.get('debug') === '1', lip: false, labels })
+    const ink = true
     const theme = q.get('theme') === 'light' ? 'light' : 'dark'
     const hanFont = getComputedStyle(canvas).getPropertyValue('--font-han').trim()
     if (ink) setLook({ theme, reduced: q.get('rm') === '1' })
@@ -82,8 +60,7 @@ export function SceneHarness({ className }: { className?: string }) {
       .then(() => (ink && hanFont ? document.fonts.load(`900 64px ${hanFont}`, HAN).catch(() => {}) : undefined))
       .then(() => {
         if (disposed) return
-        setCoverPainter(paintCover)
-        const printed = createPrinted(DEFAULT_ROWS)
+        const printed = document.createElement('canvas')
         const live = createFeedScene(
           canvas,
           {
@@ -101,16 +78,8 @@ export function SceneHarness({ className }: { className?: string }) {
           { yawDeg: num('yaw'), pitchDeg: num('pitch'), fovDeg: num('fov'), foldYU: num('fold') },
         )
         scene = live
-        const rows = live.anchors().rows
-        printed.height = (rows.H + rows.F) * ROW_U * SCALE
-        const panel = (record: number | null | undefined) => {
-          paintRest(printed, rows, record)
-          live.reprint()
-        }
-        // tape=blank: S0 before the name feeds out (amendment 03 C1); it wins over ?record
-        const blank = q.get('tape') === 'blank'
-        const record = blank ? null : (num('record') ?? null)
-        panel(blank ? undefined : record)
+        const panel = () => {} // compatibility: no tape is constructed or painted
+        const record = num('record') ?? null
         live.setState({ view: 'desk', record }, { instant: true })
         if (ink && q.has('shot')) live.setShot?.(q.get('shot') as Parameters<NonNullable<typeof live.setShot>>[0], { instant: true })
         if (ink && !labels && q.has('band')) live.setBand?.(Number(q.get('band')))
@@ -132,24 +101,9 @@ export function SceneHarness({ className }: { className?: string }) {
   }, [])
 
   return (
-    <main className={className} style={{ position: 'fixed', inset: 0, background: look ? (look.theme === 'light' ? INK_LIGHT : INK_DARK).bed : HEX.bed, overflow: 'hidden' }}>
+    <main className={className} style={{ position: 'fixed', inset: 0, background: look ? (look.theme === 'light' ? INK_LIGHT : INK_DARK).bed : INK_DARK.bed, overflow: 'hidden' }}>
       <canvas ref={canvasRef} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block' }} />
       {look && live && <SpikeStage scene={live} palette={look.theme === 'light' ? INK_LIGHT : INK_DARK} theme={look.theme} reducedMotion={look.reduced} />}
-      {view && flags.lip && (
-        <div
-          style={{
-            position: 'absolute',
-            boxSizing: 'border-box',
-            left: view.left,
-            width: view.right - view.left,
-            top: view.foldY,
-            bottom: 0,
-            background: HEX.sheet,
-            borderLeft: `1.5px solid ${HEX.ink}`,
-            borderRight: `1.5px solid ${HEX.ink}`,
-          }}
-        />
-      )}
       {view && flags.debug && (
         <pre style={{ position: 'absolute', left: 12, top: 12, margin: 0, font: '11px/1.35 ui-monospace, Consolas, monospace', color: HEX.ink }}>
           {view.text}

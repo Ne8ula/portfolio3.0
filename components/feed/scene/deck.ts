@@ -81,7 +81,7 @@ function labelTexture(pal: Palette, font: string, upper: string, lower: string) 
 /** `dx`, `dz`: the whole deck moved on the desk top (direction 02 spike Â§2: +30, +120); the platter's place is `platter.position`. */
 export function buildDeck(kit: Kit, dx = 0, dz = 0) {
   const { span, box, mesh, decal, scene, mat } = kit
-  const { INK, JADE_LIT, RULE, SHEET, TOP_SHADE, END, WARM } = kit.ink
+  const { INK, RULE, SHEET, TOP_SHADE, END, WARM } = kit.ink
   const object = 'deck'
 
   span([dx - 245, dx + 185], [TOP_Y, TOP_Y + 8], [dz - 260, dz + 80], INK, { object }) // inset base 430 x 8 x 340
@@ -94,7 +94,7 @@ export function buildDeck(kit: Kit, dx = 0, dz = 0) {
   scene.add(platter)
   // CylinderGeometry groups: side, top cap, bottom cap. Ink look, round 5 (the brief: "light the player more"): the
   // platter's rim is lit with its mat, so a level lens (CRATE) sees the player lit, not the mat's sliver alone.
-  const disc = mesh(new THREE.CylinderGeometry(PLATTER.r, PLATTER.r, PLATTER.h, 128), [kit.look ? JADE_LIT : INK, JADE_LIT, INK], [0, PLATTER.h / 2, 0], {
+  const disc = mesh(new THREE.CylinderGeometry(PLATTER.r, PLATTER.r, PLATTER.h, 128), [INK, RULE, INK], [0, PLATTER.h / 2, 0], {
     parent: platter,
     object,
   })
@@ -159,7 +159,7 @@ export function buildDeck(kit: Kit, dx = 0, dz = 0) {
     setBand(band: number | null) {
       for (const r of records) r.band.x = band ?? -1
       if (kit.look) {
-        const col = records.some(r => r.group.visible) ? kit.ink.JADE_DEEP.col : JADE_LIT.col
+        const col = records.some(r => r.group.visible) ? kit.ink.JADE_DEEP.col : RULE.col
         for (const m of (disc.material as THREE.ShaderMaterial[]).slice(0, 2)) m.uniforms.uCol.value.set(...col)
       }
     },

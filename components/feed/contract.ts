@@ -34,6 +34,8 @@ export type AnchorBox = { left: number; top: number; right: number; bottom: numb
  * `foldY` is fold line J; `sheetLeft`/`sheetRight` are the 3D sheet's edges at J.
  */
 export type Anchors = {
+  /** Turned sleeve's actual cover bounds, canvas-relative CSS px; null at rest. */
+  cover?: AnchorBox | null;
   foldY: number;
   sheetLeft: number;
   sheetRight: number;
@@ -126,6 +128,13 @@ export type FeedSceneOptions = {
 
 /** Handle returned by A's `createFeedScene`. The scene never reads the URL or touches DOM outside its canvas. */
 export type FeedScene = {
+  setAsk?(on: boolean, options?: { over: number | null; instant?: boolean }): void;
+  setQuestion?(band: number | null): void;
+  setAnswering?(on: boolean): void;
+  setBlankBand?(state: 'cut' | 'uncut'): void;
+  /** Null returns the sleeve; optional destination is the DOM cover's canvas-relative box. */
+  turnSleeve?(index: number | null, options?: { cover?: AnchorBox; instant?: boolean }): void;
+  setMark?(index: number | null): void;
   /**
    * Direction 03 §12: the same room by day or by night, re-toned token by token: same geometry, poses and state.
    * Rollout pass 1: always one cut (`instant` is accepted and changes nothing yet; §4's device comes later).

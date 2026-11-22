@@ -60,11 +60,8 @@ export const zoneOf = (name: ShotName, narrow = false): Zone => {
 /** D03a F: whole-desk rectangles in native CSS pixels; the fit holds 3px inside them. */
 export const PLATES = { PLATE: { x: [1809, 2569], y: [60, 520] }, 'PLATE-P': { x: [125, 1435], y: [140, 1030] } } as const
 
-/**
- * §A2, solved against the rendered frame at 1920 x 1080 (boxes in block u, measured; `capture-d02-motion.cjs r3a`
- * writes them to checks.json). 贰, 肆 and 伍 reuse 壹's pose in this spike; their §3 poses looked at the blade and are void.
- */
-const GROOVE = shot([-25, 675, 375], [-88, 770, -112], 34, [48, 110, 700, 930])
+// D03d: groove-side seed; the track poses no longer alias this one.
+const GROOVE = shot([-311.9, 781.3, 342.8], [-212.76, 675.28, 69.09], 34, [48, 110, 700, 930])
 // D03a E2: 57.3° down, yaw -5°; the V16 fit is reused in mm at V21/V32.
 const OVER = shot([-74, 1550, 672], [-15, 500, 0], 30, [48, 110, 640, 970])
 const MAIN = shot([-321.44, 976.74, 890.42], [-85, 570, 8], 30, ZONES.z1)
@@ -76,15 +73,13 @@ export const SHOTS: Record<ShotName, Shot> = {
   CRATE: shot([-780.75, 624.75, 336.62], [-300, 500, 0], 30, [48, 110, 860, 970]),
   // D03a E: a high three-quarter of the whole table; conditional crate visibility is fitted without moving this pose.
   DECK: OVER,
-  // Low over the record (26 mm), looking 11 up at the wall: flank left, core right. Zone 98.2% flank; the arm
-  // and the counterweight (top at y 866) stand in its foot: with them under y 930 the label leaves the frame.
-  // Label 730..1368 (638u) at y 1001..1052; record 979..1135, cropped by the frame's foot by 55u.
+  // D03d: whole headshell and label above the foot; the record surface dominates the right field.
   T1: GROOVE,
-  T2: GROOVE,
-  // §3's pose, 1 mm to the back: the plinth's edge stands at x 783, clear of the zone (780). P at (1505, 899).
-  T3: shot([-129, 1149, 183], [-129, 649, 183], 30, [48, 110, 780, 970], DOWN),
-  T4: GROOVE,
-  T5: GROOVE,
+  T2: shot([-380, 730, 630], [-240, 730, -40], 34, [48, 110, 700, 930]),
+  // Overhead keeps the label whole above the foot band while the record runs out of frame.
+  T3: shot([-84, 1149, 183], [-84, 649, 183], 30, [48, 110, 780, 970], DOWN),
+  T4: shot([-400, 710, 800], [-200, 800, 0], 34, [48, 110, 700, 930]),
+  T5: shot([800, 920, 700], [210, 650, 120], 34, [48, 110, 700, 930]),
   // §A2: DECK's framing
   ASK: OVER,
   // D03a F: nearly square to the wall; PLATE's fit also holds the panel under the name's full 380px height.
@@ -95,11 +90,8 @@ export const SHOTS: Record<ShotName, Shot> = {
 /** Direction 03 §5: the rain poses (MAIN-R, CRATE-R) where the shot's own, drawn back, cannot hold §5's tests; the scene holds either to the frame and the lettering. */
 export const RAIN_POSES: Partial<Record<ShotName, Shot>> = {}
 
-/** §A2: 贰, 肆 and 伍 are not built yet and show 壹's shot. */
-const STUB: Partial<Record<ShotName, ShotName>> = { T2: 'T1', T4: 'T1', T5: 'T1' }
-
-/** The pose a shot is drawn from. */
-export const shotPose = (name: ShotName): Shot => SHOTS[STUB[name] ?? name]
+/** The pose a shot is drawn from; every track has its own pose. */
+export const shotPose = (name: ShotName): Shot => SHOTS[name]
 
 /**
  * Round 4b (owner direction 04 follow-up): the shot's second, wider pose, used while the roof is up. The lens keeps its
