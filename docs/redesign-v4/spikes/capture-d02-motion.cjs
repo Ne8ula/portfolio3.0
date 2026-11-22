@@ -3703,14 +3703,153 @@ function d03aRegressions(info) {
   return out;
 }
 
+// D03b: measurements are additive; none replaces or relaxes a D03a verdict.
+function d03bChecks(f, parts, field, shadow, info, pal, u) {
+  const {w,h,data}=f,b=info.boxes,N=w*h;
+  const idAt=i=>parts.data[i]+256*parts.data[i+1];
+  const inside=(x,y,z)=>x>=z.left*u&&x<=z.right*u&&y>=z.top*u&&y<=z.bottom*u;
+  const polygon=(x,y,ps)=>{let sign=0;for(let j=0;j<ps.length;j++){const a=ps[j],b=ps[(j+1)%ps.length],c=(b.x-a.x)*(y-a.y)-(b.y-a.y)*(x-a.x);if(Math.abs(c)<1e-6)continue;const s=Math.sign(c);if(sign&&sign!==s)return false;sign=s}return ps.length>=3};
+  const mean=()=>({pixels:0,total:0});const regions={core:mean(),outside:mean(),panel:mean(),disc:mean(),canopy:mean(),halo:mean()};
+  const objects=Object.fromEntries(Object.keys(info.partIds.objects).map(n=>[n,{counts:new Map(),pixels:0}]));
+  const owners=new Map();for(const [n,ids] of Object.entries(info.partIds.objects))for(const id of new Set(ids.map(Math.abs))){if(!owners.has(id))owners.set(id,[]);owners.get(id).push(n)}
+  const hull = pts => {
+    const p=[...pts].sort((a,b)=>a.x-b.x||a.y-b.y),turn=(o,a,b)=>(a.x-o.x)*(b.y-o.y)-(a.y-o.y)*(b.x-o.x);
+    const half=list=>{const out=[];for(const q of list){while(out.length>1&&turn(out.at(-2),out.at(-1),q)<=0)out.pop();out.push(q)}return out.slice(0,-1)};
+    return [...half(p),...half([...p].reverse())];
+  };
+  const square=hull([{x:0,y:0},{x:10,y:10},{x:5,y:5},{x:0,y:10},{x:10,y:0}]);
+  require('node:assert/strict').deepEqual([square.length,polygon(5,5,square),polygon(12,5,square)],[4,true,false]);
+  const canopy=hull(info.awningShape?.canopy??[]),halo=info.haloCssPx;
+  const panelColors=new Map();
+  const haloColors=[.16,.3].map(k=>pal.topShade.map((v,j)=>Math.round(v+(pal.glow[j]-v)*k)));
+  const haloMask=new Uint8Array(N);let rain=0,rainDry=0,rainEdge=0,warmShadow=0,shadowPixels=0,shadowFlat=0;
+  const hardware=Object.entries(b).filter(([n,v])=>n!=='awning'&&v.visible!==false&&!v.absent).map(([,v])=>v);
+  const dry={left:Math.min(...hardware.map(v=>v.left))-60,top:Math.min(...hardware.map(v=>v.top))-60,right:Math.max(...hardware.map(v=>v.right))+60,bottom:Math.max(...hardware.map(v=>v.bottom))+60};
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const i=(y*w+x)*3,id=idAt(i),L=lum(data[i],data[i+1],data[i+2]);
+    const add=n=>{regions[n].pixels++;regions[n].total+=L};
+    if(id===info.partIds.wall||id===info.partIds.panel){
+      if(id===info.partIds.panel){add('panel');const key=data[i]*65536+data[i+1]*256+data[i+2];panelColors.set(key,(panelColors.get(key)??0)+1)}
+      add(id===info.partIds.wall&&polygon(x+.5,y+.5,info.corePolygon)?'core':'outside');
+      if(info.look.theme==='dark')for(let k=0;k<2;k++)if(near(data,i,haloColors[k],3)){haloMask[y*w+x]=k+1;add('halo');break}
+    }
+    if(info.partIds.objects.disc.includes(id))add('disc');
+    if(canopy.length&&polygon(x+.5,y+.5,canopy)&&id!==info.partIds.wall&&id!==info.partIds.panel)add('canopy');
+    if(near(data,i,pal.rain,3)){rain++;if(inside(x,y,dry))rainDry++;if(x===0||x===w-1||y===0||y===h-1)rainEdge++}
+    for(const n of owners.get(id)??[]){if(!b[n]||!inside(x,y,b[n]))continue;const row=objects[n],key=data[i]*65536+data[i+1]*256+data[i+2];row.counts.set(key,(row.counts.get(key)??0)+1);row.pixels++}
+    if(field.data[i]>127&&shadow.data[i]>127){shadowPixels++;if(near(data,i,info.look.theme==='dark'?pal.bed:pal.topShade,4))shadowFlat++;if(near(data,i,pal.glow,4)||near(data,i,pal.warm,4))warmShadow++}
+  }
+  for(const r of Object.values(regions)){r.mean=r.pixels?r.total/r.pixels:0;delete r.total}
+  const tones=Object.fromEntries(Object.entries(objects).map(([n,r])=>{
+    const box=b[n];if(!box||box.visible===false||box.absent)return[n,{result:'absent'}];
+    const boxPixels=(box.right-box.left)*(box.bottom-box.top)*u*u;
+    const flat=[...r.counts].sort((a,b)=>b[1]-a[1]).slice(0,4).map(([c,pixels])=>({rgb:[c>>16,(c>>8)&255,c&255],pixels,boxShare:pixels/boxPixels}));
+    return[n,{pixels:r.pixels,boxPixels,flat,tonesAt12:flat.filter(t=>t.boxShare>=.12).length,result:verdict(flat.filter(t=>t.boxShare>=.12).length>=2)}]
+  }));
+  const lineColor=info.look.theme==='dark'?pal.row:pal.ink,points=info.brushFront;
+  const dx=points.at(-1).x-points[0].x,dy=points.at(-1).y-points[0].y,len=Math.hypot(dx,dy),normal=[-dy/len,dx/len];
+  const samples=points.map(p=>{let width=0,runs=0,held=false;for(let k=-24;k<=24;k++){const x=Math.round(p.x+normal[0]*k/4),y=Math.round(p.y+normal[1]*k/4),hit=x>=0&&x<w&&y>=0&&y<h&&near(data,(y*w+x)*3,lineColor,24);if(hit){width+=.25;if(!held)runs++}held=hit}return{at:p,widthPx:width,runsWithin6Px:runs}});
+  const widths=samples.map(s=>s.widthPx),ratio=Math.max(...widths)/Math.min(...widths);
+  const ellipse=halo.slice(2).every(v=>v>0)&&info.look.theme==='dark'?[1,.75].map((scale,k)=>{
+    const rx=halo[2]*scale,ry=halo[3]*scale;let count=0,max=0;
+    const has=(x,y)=>haloMask[y*w+x]>=(k?2:1);
+    for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++)if(has(x,y)){
+      const neighbors=[[x-1,y],[x+1,y],[x,y-1],[x,y+1]];
+      if(!neighbors.some(([a,b])=>!has(a,b)))continue;
+      // Ignore hardware occlusions including their <=3.2px brush; they are not a halo boundary.
+      let occluded=false;
+      for(let dy=-4;dy<=4&&!occluded;dy++)for(let dx=-4;dx<=4;dx++){
+        const a=x+dx,b=y+dy;if(a<0||a>=w||b<0||b>=h){occluded=true;break}
+        const id=idAt((b*w+a)*3);if(id!==info.partIds.wall&&id!==info.partIds.panel){occluded=true;break}
+      }
+      if(occluded)continue;
+      const X=x+.5-halo[0],Y=y+.5-halo[1],e=Math.hypot(X/rx,Y/ry),error=Math.hypot(X-X/e,Y-Y/e);
+      if(k===0&&haloMask[y*w+x]===2)continue;
+      count++;max=Math.max(max,error);
+    }
+    return{centre:halo.slice(0,2),radii:[rx,ry],boundaryPixels:count,maxErrorPx:max,result:verdict(count>20&&max<=2)}
+  }):[];
+  const boxArea=z=>z?(z.right-z.left)*(z.bottom-z.top):0;
+  const c=info.fit.core,d=b.deck,coreWidth=c?(c.right-c.left)/(d.right-d.left):0,centre=c?Math.abs((c.right+c.left-d.right-d.left)/2)/(d.right-d.left):0;
+  const cover=info.fit.cover,overlap=cover?Math.max(0,Math.min(cover.right,d.right)-Math.max(cover.left,d.left))*Math.max(0,Math.min(cover.bottom,d.bottom)-Math.max(cover.top,d.top)):0;
+  const subjectShare=(boxArea(cover)+boxArea(d)-overlap)/(N/u/u);
+  const cb=canopy.length?{left:Math.min(...canopy.map(p=>p.x)),right:Math.max(...canopy.map(p=>p.x)),top:Math.min(...canopy.map(p=>p.y)),bottom:Math.max(...canopy.map(p=>p.y))}:null;
+  const dark=info.look.theme==='dark',disc=regions.disc.mean;
+  const panelMode=[...panelColors].sort((a,b)=>b[1]-a[1])[0]?.[0],baseRgb=panelMode===undefined?null:[panelMode>>16,(panelMode>>8)&255,panelMode&255];
+  const ribRows=[];
+  if(baseRgb)for(const fraction of [.1,.2,.3,.4]){
+    const y=Math.floor(h*fraction),runs=[];let start=-1,peak=0;
+    for(let x=4;x<w-4;x++){
+      const i=(y*w+x)*3,same=[-4,0,4].every(dx=>idAt((y*w+x+dx)*3)===info.partIds.panel);
+      const L=lum(data[i],data[i+1],data[i+2]),B=lum(...baseRgb),ratio=(Math.max(L,B)+.05)/(Math.min(L,B)+.05);
+      const hit=same&&(dark?L>B+.001:L<B-.001);
+      if(hit){if(start<0)start=x;peak=Math.max(peak,ratio)}
+      if(!hit&&start>=0){runs.push({centre:(start+x-1)/2,width:x-start,contrast:peak});start=-1;peak=0}
+    }
+    const pitch=runs.slice(1).map((r,i)=>r.centre-runs[i].centre),sorted=[...pitch].sort((a,b)=>a-b),median=sorted[Math.floor(sorted.length/2)];
+    ribRows.push({y,runs,pitchPx:pitch,pitchToMedian:pitch.map(p=>p/median),contrast:Math.max(0,...runs.map(r=>r.contrast))});
+  }
+  const ribCount=ribRows.reduce((n,r)=>n+r.runs.length,0),ribContrast=Math.max(0,...ribRows.map(r=>r.contrast));
+  const G2={regions,
+    ribs:{rows:ribRows,maximumContrast:ribContrast,result:ribCount?verdict(ribContrast<=1.12):'unverified: no ribs resolved',pitchResult:'unverified: raster pitches recorded; perspective and dry gaps are not separated',dryBreakResult:'unverified: no world-space stroke-gap segmentation'},
+    core:{widthToDeck:coreWidth,centreOffsetToDeck:centre,meanToDisc:regions.core.mean/disc,meanToFlank:regions.core.mean/regions.outside.mean,result:verdict(dark?coreWidth<=1.3&&centre<=.1&&regions.core.mean<=.45*disc:regions.core.mean/regions.outside.mean<=1.2)},
+    wallOutside:{meanToDisc:regions.outside.mean/disc,result:dark?verdict(regions.outside.mean<=.2*disc):'day: core/flank check'},
+    panel:{share:regions.panel.pixels/N,result:info.shot==='CRATE'?verdict(regions.panel.pixels/N<=.25):'not CRATE'},
+    crateSubject:{boxUnionShare:subjectShare,raisedHeightU:cover.bottom-cover.top,raisedWidthU:cover.right-cover.left,result:info.shot==='CRATE'?verdict(subjectShare>=.3):'not CRATE'},
+    rain:{pixels:rain,share:rain/N,dryBoxU:dry,dryPixels:rainDry,edgePixels:rainEdge,result:info.weather.state==='RAIN'?verdict(rain/N>=.012&&rain/N<=.025&&!rainDry):'clear'},
+    canopy:{boxToSlab:cb?boxArea(cb)/(boxArea(b.slab)*u*u):0,meanToDisc:regions.canopy.mean/disc,result:cb?verdict(boxArea(cb)<=2*boxArea(b.slab)*u*u&&regions.canopy.mean<=.35*disc):'absent'},
+    halo:{diameterToDisc:2*Math.max(...halo.slice(2))/(info.discU*u),meanToDisc:regions.halo.mean/disc,result:halo[2]&&dark?verdict(2*Math.max(...halo.slice(2))<=.6*info.discU*u&&regions.halo.mean<=.6*disc):'absent'},
+  };
+  const G3={line:{samples,maxToMin:Number.isFinite(ratio)?ratio:null,result:verdict(Math.min(...widths)>0&&ratio>=2&&samples.every(s=>s.runsWithin6Px<=1))},ellipse:{steps:ellipse,result:ellipse.length?verdict(ellipse.every(e=>e.result==='pass')):'absent'},twoTones:{objects:tones,result:verdict(Object.values(tones).every(t=>t.result!=='FAIL'))},shadow:{floorPixels:shadowPixels,flatPixels:shadowFlat,warmPixels:warmShadow,result:verdict(shadowPixels>0&&shadowFlat===shadowPixels&&!warmShadow),method:'All visible shadow-mask floor pixels must be the one receiving tone; no antialias allowance.'}};
+  const awning=info.boxes.awning;
+  const awningChecks=awning?{wholeWith40U:verdict(awning.left>=40&&awning.top>=40&&awning.right<=w/u-40&&awning.bottom<=h/u-40),deckShare:(d.right-d.left)/(w/u),deckScale:verdict((d.right-d.left)/(w/u)>=.22),textClear:verdict(awning.left>=((info.shot==='CRATE'?860:680)+16)),topBand:verdict(awning.top>=116),rainFrameEdge:verdict(!rainEdge)}:null;
+  return {G2,G3,awningChecks};
+}
+
 // D03 amendment 01: separate evidence, never rewrite the previous round.
+async function summaryD03b(browser, checks, dir) {
+  checks.summary={};
+  for(const theme of ['dark','light'])for(const [width,height] of [[1920,1080],[3440,1440],[3840,1080],[1024,768]]){
+    const page=await browser.newPage({viewport:{width,height},reducedMotion:'reduce'});
+    try{
+      await page.addInitScript(t=>localStorage.setItem('nd-theme',t),theme);
+      await page.goto('http://localhost:3000/summary');
+      await page.evaluate(()=>document.fonts.ready);
+      const rects=await page.evaluate(async theme=>{
+        document.documentElement.dataset.theme=theme;
+        const image=document.querySelector(`[data-plate-theme="${theme}"] img`);await image.decode();
+        const box=e=>{const r=e.getBoundingClientRect();return {left:r.left,top:r.top,right:r.right,bottom:r.bottom,width:r.width,height:r.height}};
+        return {image:box(image),band:box(image.parentElement),name:box(document.querySelector('.notes-summary-name'))};
+      },theme);
+      const key=`SUMMARY-${theme}-${width}`;
+      await page.screenshot({path:path.join(dir,`${key}.png`),style:HIDE});
+      const png=await page.screenshot({path:path.join(dir,`${key}-ground.png`),style:HIDE+' body * { visibility:hidden !important } .notes-plate,.notes-plate * { visibility:visible !important }'}),f=await raw(png);
+      const mask=await raw(path.join(dir,`PLATE-${theme}-3840-parts.png`));
+      const info=JSON.parse(fs.readFileSync(path.join(dir,`PLATE-${theme}-3840.json`),'utf8')),u=560/1080;
+      const image=rects.image,sx=mask.w/image.width,sy=mask.h/image.height;
+      const columns=[0,width-1].map(x=>{
+        const px=Math.floor((x-image.left)*sx);let wallRows=0;
+        if(px>=0&&px<mask.w)for(let y=0;y<mask.h;y++){const i=(y*mask.w+px)*3,id=mask.data[i]+256*mask.data[i+1];if(id===info.partIds.wall||id===info.partIds.panel)wallRows++}
+        return {x,sourceX:px,wallShare:wallRows/mask.h};
+      });
+      const values=[],n=rects.name;
+      for(let y=Math.max(0,Math.ceil(n.top));y<Math.min(height,n.bottom);y++)for(let x=Math.max(0,Math.ceil(n.left));x<Math.min(width,n.right);x++){const i=(y*width+x)*3;values.push(lum(f.data[i],f.data[i+1],f.data[i+2]))}
+      values.sort((a,b)=>a-b);const median=values[Math.floor(values.length/2)],flatShare=values.filter(v=>Math.abs(v-median)<=.04).length/values.length;
+      const sourceName={left:(n.left-image.left)*sx,right:(n.right-image.left)*sx,top:(n.top-image.top)*sy,bottom:(n.bottom-image.top)*sy};
+      const objectHits=Object.entries(info.boxes).filter(([,b])=>b.visible!==false&&!b.absent&&b.left*u<sourceName.right&&b.right*u>sourceName.left&&b.top*u<sourceName.bottom&&b.bottom*u>sourceName.top).map(([n])=>n);
+      checks.summary[key]={rects,F2:{columns,result:verdict(columns.every(c=>c.wallShare>=.28))},F4:{sourceName,median,flatShare,objectHits,result:verdict(flatShare>=.97&&!objectHits.length)},method:'Actual summary image and name rects; F2 maps the wall mask through the displayed image crop; F4 samples the screenshot with lettering hidden.'};
+    }finally{await page.close()}
+  }
+}
+
 async function sceneD03a() {
   const assert = require('node:assert/strict');
   const { renderPlates, toneCheck, tokens } = require('./make-plate.cjs');
   const deckMode = process.argv[2] === 'd03a-deck';
-  const dir = path.join(__dirname, '../captures', deckMode ? 'd03a-deck' : 'd03a-scene');
+  const bMode = process.argv[2] === 'd03b-scene';
+  const dir = path.join(__dirname, '../captures', bMode ? 'd03b-scene' : deckMode ? 'd03a-deck' : 'd03a-scene');
   fs.mkdirSync(dir, { recursive: true });
-  const checks = { when: new Date().toISOString(), frames: {}, errors: [], deferred: ['G2', 'G3 brush-line variation, halo ellipse fit, all-object two-tone count'] };
+  const checks = { when: new Date().toISOString(), frames: {}, errors: [], deferred: bMode ? ['G2 rib pitch: raster samples recorded, world-space pitch and dry-break segmentation unverified', 'G2 canopy piping width and edge-only top attribution unverified', 'G3 per-object shadow attribution on each receiving surface unverified; aggregate flat floor-shadow check retained'] : ['G2', 'G3 brush-line variation, halo ellipse fit, all-object two-tone count'] };
   const save = () => fs.writeFileSync(path.join(dir, 'checks.json'), JSON.stringify(checks, null, 2));
   const inside = (b, z) => b?.visible !== false && b && b.left >= z[0] && b.top >= z[1] && b.right <= z[2] && b.bottom <= z[3];
   const clear = (a,b,pad) => a.right+pad<=b.left || b.right+pad<=a.left || a.bottom+pad<=b.top || b.bottom+pad<=a.top;
@@ -3740,7 +3879,7 @@ async function sceneD03a() {
     try {
       const response=await page.goto(`${BASE}/v4-scene?look=ink&theme=${theme}&weather=${weather}&rm=1&grain=0&labels=${labels?1:0}&shot=${shot}`,{waitUntil:'networkidle',timeout:120000});
       assert.equal(response.status(),200);await page.waitForFunction(()=>window.__feedScene?.ready);await page.evaluate(()=>document.fonts.ready);
-      if(!labels)await page.evaluate(shot=>{const s=window.__feedScene.scene;s.setShot('MAIN',{instant:true});s.setFan(shot==='CRATE');s.setHighlight(shot==='CRATE'?0:null);s.setState({view:shot==='CRATE'?'crate':'desk',record:['DECK','ASK'].includes(shot)?0:null},{instant:true});s.setBand(null);s.setShot(shot,{instant:true})},shot);
+      if(!labels)await page.evaluate(shot=>{const s=window.__feedScene.scene;s.setShot('MAIN',{instant:true});s.setFan(shot==='CRATE');s.setHighlight(shot==='CRATE'?0:null);s.setState({view:shot==='CRATE'?'crate':'desk',record:['DECK','ASK','PLATE','PLATE-P'].includes(shot)?0:null},{instant:true});s.setBand(null);s.setShot(shot,{instant:true})},shot);
       await page.waitForTimeout(weather==='rain'?5500:250);
       const info=await page.evaluate(()=>window.__feedScene.info());assert(!SOFTWARE.test(info.renderer),info.renderer);checks.renderer=info.renderer;
       const png=await page.screenshot({path:path.join(dir,key+'.png'),style:HIDE});
@@ -3770,8 +3909,8 @@ async function sceneD03a() {
         let discPixels=0,plinthPixels=0;
         for(let i=0;i<parts.data.length;i+=3){const id=parts.data[i]+256*parts.data[i+1];if(info.partIds.disc.includes(id))discPixels++;if(info.partIds.plinth.includes(id))plinthPixels++}
         const major=info.discShape.major,diameter=info.narrow?major>=300:major>=440&&major<=500,ratio=major/(b.slab.right-b.slab.left),share=(b.slab.right-b.slab.left)/(W-48-680),ellipse=info.discShape.minor/major;
-        r.E1={majorU:major,diameter:{result:verdict(diameter)},discToSlab:ratio,discToSlabResult:verdict(ratio>=.4),slabZoneShare:share,slabZoneResult:size==='V16'?verdict(share>=.92&&share<=.98):'not V16',minorToMajor:ellipse,ellipseResult:verdict(ellipse>=.76),arrivalBand:{index:info.band,result:verdict(info.band===0)},area:{discPixels,plinthPixels,ratio:discPixels/plinthPixels,result:discPixels<2*plinthPixels?'FAIL':'UNVERIFIED',method:'Visible pixels from the centre-sample part-ID buffer. The plinth alone disproves twice every other object; if it passes, other objects still require measurement.'},result:verdict(diameter&&ratio>=.4&&(size!=='V16'||share>=.92&&share<=.98)&&ellipse>=.76&&info.band===0&&discPixels>=2*plinthPixels)};
-        const invalid=required.filter(n=>!inside(b[n],z)),crate=b.crate,expected=['V21','V32'].includes(size),crateValid=crate.visible===false||inside(crate,[720,108,W-56,H-88])&&clear(crate,b.slab,40);
+        r.E1={majorU:major,diameter:{result:verdict(diameter)},discToSlab:ratio,discToSlabResult:verdict(ratio>=.4),slabZoneShare:share,slabZoneResult:(size==='V16'||bMode&&w===1920)?verdict(share>=.92&&share<=.98):'not V16',minorToMajor:ellipse,ellipseResult:verdict(ellipse>=.76),arrivalBand:{index:info.band,result:verdict(info.band===0)},area:{discPixels,plinthPixels,ratio:discPixels/plinthPixels,result:discPixels<2*plinthPixels?'FAIL':'UNVERIFIED',method:'Visible pixels from the centre-sample part-ID buffer. The plinth alone disproves twice every other object; if it passes, other objects still require measurement.'},result:verdict(diameter&&ratio>=.4&&(!(size==='V16'||bMode&&w===1920)||share>=.92&&share<=.98)&&ellipse>=.76&&info.band===0&&discPixels>=2*plinthPixels)};
+        const invalid=required.filter(n=>!inside(b[n],z)),crate=b.crate,expected=['V21','V32'].includes(size)||bMode&&w>1920,crateValid=crate.visible===false||inside(crate,[720,108,W-56,H-88])&&clear(crate,b.slab,40);
         r.E2={zone:z,invalid,crate:{visible:crate.visible,expectedVisible:expected,candidateCssPx:info.crateCandidateCssPx,wholeAndClearOrAbsent:verdict(crateValid),expectedVisibility:verdict(crate.visible===expected)},lanternAbsent:!b.lantern,result:verdict(!invalid.length&&crateValid&&crate.visible===expected&&!b.lantern)};
         r.E4={feet,supports:Object.fromEntries(['supportL','supportR'].map(n=>[n,{heightU:b[n].bottom-b[n].top,result:verdict(b[n].bottom-b[n].top>=40&&feet[n]?.result==='pass')}]))};r.E4.result=verdict(Object.values(r.E4.supports).every(c=>c.result==='pass'));
         const p=info.look.pose,d=p.c.map((v,i)=>v-p.t[i]),pitch=Math.atan2(d[1],Math.hypot(d[0],d[2]))*180/Math.PI,yaw=Math.atan2(d[0],d[2])*180/Math.PI;
@@ -3798,6 +3937,7 @@ async function sceneD03a() {
       const underlying=convexity(pool,i=>pool.data[i]>127),visible=convexity(f,visibleNeutral);
       r.G1={floorWarmPixels:warmFloor,pool:info.floor.pool,underlyingEllipse:underlying,visiblePool:visible,visiblePoolPixels:visiblePool,feet,method:'Underlying ellipse and actual visible neutral ink are both retained; strict area/hull verdict uses visible pixels, with shadow knockouts included.',result:theme==='dark'?verdict(!warmFloor&&visible.ratio>=.97&&Object.values(feet).every(v=>v.result==='pass')):verdict(!info.floor.pool.shown)};
       r.G3First={warmPixels:warm,warmShare:warm/(w*h),warmOutsideAllowedBoxes:warmOutside,jadePixels:jade,jadeOutsideDiscBox:jadeOutside,method:'Palette-token distance <=4 RGB units; allowed object boxes, not a silhouette exemption.',result:verdict(warm/(w*h)<=.006&&!warmOutside&&!jadeOutside)};
+      if(bMode)Object.assign(r,d03bChecks(f,parts,field,shadow,info,pal,u));
       console.log(key,'disc',round(info.discU,2),'E1',r.E1?.result,'E2',r.E2?.result,'main',r.mainFit?.result,'F3',r.F3?.result,'G1',r.G1.result,'G3',r.G3First.result);
     }finally{await page.close();save()}
   };
@@ -3807,16 +3947,30 @@ async function sceneD03a() {
       checks.poseParity=Object.fromEntries(['dark','light'].map(theme=>{const poses=['V16','V21','V32'].map(size=>checks.frames[`DECK-${theme}-${size}`].pose);return[theme,{poses,result:verdict(poses.every(p=>JSON.stringify(p)===JSON.stringify(poses[0])))}]}));
     }else{
       for(const theme of ['dark','light'])for(const name of ['MAIN','CRATE','DECK','MAIN-R'])await capture(name,theme,1920,1080,'1920');
-      for(const name of ['MAIN','CRATE'])await capture(name,'dark',1920,1080,'1920',true);
+      for(const name of bMode?['MAIN','CRATE','MAIN-R']:['MAIN','CRATE'])await capture(name,'dark',1920,1080,'1920',true);
       await capture('MAIN','dark',3840,1080,'3840');
+      if(bMode){
+        await capture('MAIN','dark',3440,1440,'3440');
+        for(const [w,h] of [[3840,1080],[3440,1440]])await capture('DECK','dark',w,h,String(w));
+        for(const theme of ['dark','light'])await capture('DECK',theme,1024,768,'1024');
+        for(const [w,h] of [[1024,768],[3440,1440],[3840,1080]])await capture('CRATE','dark',w,h,String(w));
+        await capture('MAIN','dark',1024,768,'1024');
+        for(const theme of ['dark','light']){
+          await sharp(path.join(dir,`MAIN-${theme}-1920.png`)).resize({width:320}).toFile(path.join(dir,`MAIN-${theme}-320.png`));
+          await capture('PLATE',theme,3840,560,'3840');
+        }
+        const poses=['1920','3440','3840'].map(size=>checks.frames[`DECK-dark-${size}`].pose);
+        checks.poseParity={poses,result:verdict(poses.every(p=>JSON.stringify(p)===JSON.stringify(poses[0])))};
+      }
       checks.plates=await renderPlates(browser,dir);
+      if(bMode)await summaryD03b(browser,checks,dir);
       await sceneD03Audit(browser,checks,dir,true);
     }
   }finally{await browser.close();save()}
   console.log('Evidence:',dir,'Renderer:',checks.renderer);
 }
 
-(['d03a-deck','d03a-scene'].includes(process.argv[2]) ? sceneD03a : process.argv[2] === 'd03-scene-r1-audit' ? sceneD03AuditOnly : process.argv[2] === 'd03-scene-r1' ? sceneD03 : process.argv[2] === 'r1' ? round1 : process.argv[2] === 'r3a' ? round3a : process.argv[2] === 'r3b' ? round3b : process.argv[2] === 'r3c' ? round3c : process.argv[2] === 'r3d' ? round3d : process.argv[2] === 'r4a' ? round4a : process.argv[2] === 'r4b' ? round4b : process.argv[2] === 'r4c' ? round4c : process.argv[2] === 'r5' ? round5 : round2)().catch((e) => {
+(['d03b-scene','d03a-deck','d03a-scene'].includes(process.argv[2]) ? sceneD03a : process.argv[2] === 'd03-scene-r1-audit' ? sceneD03AuditOnly : process.argv[2] === 'd03-scene-r1' ? sceneD03 : process.argv[2] === 'r1' ? round1 : process.argv[2] === 'r3a' ? round3a : process.argv[2] === 'r3b' ? round3b : process.argv[2] === 'r3c' ? round3c : process.argv[2] === 'r3d' ? round3d : process.argv[2] === 'r4a' ? round4a : process.argv[2] === 'r4b' ? round4b : process.argv[2] === 'r4c' ? round4c : process.argv[2] === 'r5' ? round5 : round2)().catch((e) => {
   console.error(e);
   process.exit(1);
 });

@@ -28,16 +28,15 @@ const FIRST_CLEAR = 20000
 const DWELL: Record<Hold, Phase> = { clear: 'CLEAR', rain: 'RAIN' }
 /**
  * The rain, on streams that lean 16 degrees: 6 to 14 mono cells of `cell` u on a `pitch` u pitch, one cell a step at 12
- * steps a second. Round 5 (owner: "large enough to read as characters, about twice the streams"): cells of 24u (were
- * 16), 36 streams at 16:9 and 56 wider (were 18 and 28), spread by eighths of the frame's width. `han`: one stream in
- * twelve is led by 雨, 32u. `life`: a landing's steps (12 a second).
+ * steps a second. D03b: 24u cells, up to 84 streams at 16:9 and 128 wider, spread by eighths; the desk +60u stays dry.
+ * `han`: one visible stream is led by 雨, 40u. `life`: a landing's steps (12 a second).
  */
 const RAIN = {
   lean: (16 * Math.PI) / 180,
   n: [6, 14],
   cell: 24,
   pitch: 24,
-  cap: [36, 56],
+  cap: [84, 128],
   cols: 8,
   han: 40,
   life: 5,
@@ -128,6 +127,8 @@ export function createWeather(o: {
   reduced: boolean
   /** the desk's footprint on the floor: rectangles, mm (x0, x1, z0, z1) */
   foot: [number, number, number, number][]
+  /** The canopy covers the table, not the freestanding crate beside it. */
+  roofFoot?: [number, number, number, number][]
   emit(state: Phase, held: boolean): void
   /** builds the awning's parts (without it, as in a unit test, the awning is its arrival's lines only) */
   kit?: Kit
@@ -135,19 +136,16 @@ export function createWeather(o: {
   fonts?: { mono: string; han?: string }
 }) {
   const TOK: Record<Tint | 'rain', Rgb> = { rain: rgb(o.pal.rain), jade: rgb(o.pal.jade), jadeDeep: rgb(o.pal.jadeDeep), sheet: rgb(o.pal.sheet) }
-  const roof = buildRoof(roofPlan(o.foot, WALL.z), FLOOR_Y)
+  const roof = buildRoof(roofPlan(o.roofFoot ?? o.foot, WALL.z), FLOOR_Y)
 
-  // the awning as an object: the desk's tones (its cloth `top` and `topShade`; the edge, the underside and the posts
-  // ink), the slab's jade rim line; it casts nothing (the table under it keeps its light). The cloth is a dry wash
-  // (FAM_DRY): it pools beside its lines as any wash does and takes no glaze: it stands over the lantern and before the
-  // lit wall, and the frame's glow mask printed their light on it as pale smudges (round 4c).
+  // D03b: one dry cloth tone; only the narrow fabric edge takes top.
   const awning = (() => {
     const kit = o.kit
     if (!kit) return null
     const { INK, TOP_FLAT, TOP_SHADE } = kit.ink
-    const tone = { top: { ...TOP_FLAT, fam: FAM_DRY }, shade: { ...TOP_SHADE, fam: FAM_DRY }, ink: INK }
+    const tone = { top: { ...TOP_SHADE, fam: FAM_DRY }, shade: { ...TOP_SHADE, fam: FAM_DRY }, ink: { ...TOP_FLAT, fam: FAM_DRY } }
     const was = kit.rim.value
-    kit.rim.value = RIM.jade
+    kit.rim.value = RIM.wash
     // a side is a group of parts: its panels by turns in two (the line between two parts is a rib), its valance
     const sides = roof.sides.map((side) => {
       const group = new THREE.Group()
@@ -335,7 +333,7 @@ void main() {
   const path = (a: V3, s: number): V3 => [a[0] + UP[0] * s, a[1] + UP[1] * s, a[2] + UP[2] * s]
   const depth = (v: WeatherView, p: V3) => (p[0] - v.cam[0]) * v.fwd[0] + (p[1] - v.cam[1]) * v.fwd[1] + (p[2] - v.cam[2]) * v.fwd[2]
   const mmPerU = (v: WeatherView, p: V3) => Math.max(depth(v, p), v.near) / v.f
-  const inFrame = (v: WeatherView, q: P2, pad = 0) => q[0] > v.frame.x0 - pad && q[0] < v.frame.x1 + pad && q[1] > -pad && q[1] < v.frame.h + pad
+  const inFrame = (v: WeatherView, q: P2, pad = 0) => q[0] > v.frame.x0 + pad + 2 && q[0] < v.frame.x1 - pad - 2 && q[1] > pad + 2 && q[1] < v.frame.h - pad - 2
   /** the awning shelters: it stands whole and this shot shows it (as the object or as its plan) */
   const shelters = (v: WeatherView) => v.awn !== 'none' && roofPose(frozen ?? shown).fill === 4
   const inPlan = (p: V3) => p[0] > roof.plan.x[0] && p[0] < roof.plan.x[1] && p[2] > roof.plan.z[0] && p[2] < roof.plan.z[1]
@@ -678,6 +676,7 @@ void main() {
       }
       if (view.awn === 'plan') roof.drawPlan(pen, at)
       else if (view.awn === 'object') roof.draw(pen, at, filled)
+      if (view.awn === 'object') roof.sides.forEach((side, i) => { if (filled[i]) ribbon(view, side.piping.map(p => lift(p, 1)), 3, rgb(o.pal.warm), null) })
       drawRain(view)
     }
     geo.setDrawRange(0, nQuads * 6)

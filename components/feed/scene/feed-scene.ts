@@ -282,8 +282,8 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     const a = shotPose(name)
     if (!look || !size.u) return a
     const [w, foot] = [frameW(), footRows()]
-    // CRATE frames the raised sleeve and player; direction 03 test 7 names MAIN/DECK/ASK/plates, not this close shot.
-    const all = (name === 'CRATE' ? [{ min: crate.box.min, max: [crate.box.max[0], crate.box.max[1] + LIFT.max, crate.box.max[2]] as V3 }, deck.box] : things(name)).flatMap(corners)
+    // CRATE must hold the tea side and mast too, not just the raised sleeve and player.
+    const all = things(name).flatMap(corners)
     if (name === 'PLATE' || name === 'PLATE-P') {
       const k = PLATES[name]
       const points = all.map((p) => ({ p, m: w - (k.x[1] - 3) / size.u, left: (k.x[0] + 3) / size.u, top: (k.y[0] + 3) / size.u, bottom: 1080 - (k.y[1] - 3) / size.u }))
@@ -322,7 +322,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     return memo(`${name}|rain|${w}|${foot}|${left}|${top}`, () => {
       const solid = [...weather.roofPoints.eave, ...weather.roofPoints.post]
       const bottom = Math.max(44, 80 - foot)
-      return fitPose(from, [...weather.outline.map((p) => ({ p, m: 44, left, bottom })), ...solid.map((p) => ({ p, m: 44, left, top, bottom })), ...things().flatMap(corners).map((p) => ({ p, m: 8 }))], w, FLOOR_Y + 60)
+      return fitPose(from, [...weather.outline.map((p) => ({ p, m: 44, left, top, bottom })), ...solid.map((p) => ({ p, m: 44, left, top, bottom })), ...things().flatMap(corners).map((p) => ({ p, m: 8 }))], w, FLOOR_Y + 60)
     })
   }
   /** the pose a shot rests in as the awning stands: its own, its rain pose, or (while the awning arrives or goes) between the two */
@@ -358,6 +358,13 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
   }
   /** CSS-px box of a world box's eight corners. */
   const boxCss = (min: V3, max: V3) => boxOf([min[0], max[0]].flatMap((x) => [min[1], max[1]].flatMap((y) => [min[2], max[2]].map((z): V3 => [x, y, z]))))
+
+  const haloCss = (): [number, number, number, number] => {
+    if (!lantern?.shown) return [0, 0, 0, 0]
+    const b = boxOf(corners(lantern.glow))
+    const max = discShape().major * size.u * 0.29
+    return [(b.left + b.right) / 2, (b.top + b.bottom) / 2, Math.min(max, (b.right - b.left) * 0.72), Math.min(max, (b.bottom - b.top) * 0.72)]
+  }
 
   /** A sleeve's top face in `pose`, CSS px: front edge left and right, back edge left and right. */
   const sleeveTop = (k: number, pose: SleevePose) => {
@@ -419,6 +426,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
           reduced,
           // the desk's footprint: the tea table's parts, the crate and the deck (x0, x1, z0, z1)
           foot: [...Object.values(desk.boxes ?? {}), crate.box, deck.box, tea.tray].map((b) => [b.min[0], b.max[0], b.min[2], b.max[2]]),
+          roofFoot: desk.boxes ? [desk.boxes.slab].map((b) => [b.min[0], b.max[0], b.min[2], b.max[2]]) : undefined,
           emit: (state, held) => options.onEvent({ type: 'weather', state, held }),
           kit,
           fonts: { mono: getComputedStyle(canvas).getPropertyValue('--font-mono').trim() || 'ui-monospace, monospace', han: look.han },
@@ -488,6 +496,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
         return raycaster.ray.direction.toArray()
       },
       keep: [
+        boxU(things().flatMap(corners), 60),
         ...Object.values(desk.boxes ?? {}).map((b) => boxU(corners(b as { min: V3; max: V3 }), 4)),
         boxU(parts((name) => name === 'deck'), 4),
         boxU(parts((name) => name === 'crate' || name.startsWith('sleeve-')), 4),
@@ -665,6 +674,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
         ray0: add(add(add([0, 0, 0], fwd, pose.f * k), right, -cx), up, -cy),
         rayX: right,
         rayY: up,
+        halo: haloCss().map((n, i) => (i === 1 ? size.h - n : n) * dpr) as [number, number, number, number],
       })
     }
     weather?.stale() // the marks face the lens anew
@@ -1215,13 +1225,29 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       disc: litNow.disc,
       lantern: litNow.lantern,
       crate: litNow.crate,
+      haloCssPx: haloCss(),
       glass: { share: wall?.core ?? 0, lum: wall?.coreLum ?? 0, mid: wall?.mid ?? 0, sprigs },
       /** direction 03 §14: the slab, the plinth and every object on the frame (u from the left edge), whole, absent or cut */
       boxes: boxesU(),
       /** direction 03 §3: the disc's size on the frame, u */
       discU: discShape().major,
       discShape: discShape(),
-      partIds: { plinth: [deckIds[0], deckIds[0] + 1], disc: deck.records.map(r => r.label.userData.id as number) },
+      partIds: {
+        plinth: [deckIds[0], deckIds[0] + 1], disc: deck.records.map(r => r.label.userData.id as number),
+        wall: glass.ids[0], panel: glass.ids[1],
+        objects: {
+          slab: [desk.slabId], supportL: [desk.slabId + 1], supportR: [desk.slabId + 2], base: [desk.slabId + 3],
+          plinth: [deckIds[0], deckIds[0] + 1],
+          disc: vinyl.loaded !== null ? deck.records.map(r => r.label.userData.id as number) : deck.platter.children.map(m => m.userData.id as number),
+          arm: deck.arm.children.map(m => m.userData.id as number), counterweight: [deck.weight.userData.id as number],
+          crate: Array.from({ length: crateIds[1] - crateIds[0] + 1 }, (_, i) => crateIds[0] + i),
+          lantern: pickable.filter(m => m.userData.object === 'lamp').map(m => m.userData.id as number),
+          single: Array.from({ length: singleIds[1] - singleIds[0] + 1 }, (_, i) => singleIds[0] + i),
+          ...tea?.partIds,
+        },
+      },
+      brushFront: Array.from({ length: 20 }, (_, i) => toCss(-247.5 + 750 * (i + 0.5) / 20, TOP_Y - 24, 270)),
+      corePolygon: clipFace(wallFace(glass.core.min[0], glass.core.max[0], glass.core.min[1], glass.core.max[1], glass.core.max[2])),
       geometry: { slab: desk.boxes?.slab, plinth: deck.box, recordDiameter: 2 * RECORD.r, tray: tea?.tray, single: single?.box, mast: lantern?.all, fitBounds: things(shot) },
       room: { wallFoot: WALL.x.map(x => toCss(x, FLOOR_Y, WALL.z)), panelFoot: PANEL.x.map(x => toCss(x, FLOOR_Y, PANEL.z)) },
       crateCandidateCssPx: report(boxOf(pickable.filter(m => m.userData.object === 'crate' || String(m.userData.object).startsWith('sleeve-')).flatMap(cornersOf))).px,

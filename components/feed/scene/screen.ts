@@ -13,20 +13,10 @@ import { NOISE, PANEL_BODY, PANEL_HEAD, REFLECT_BODY, WALL_BODY, WALL_HEAD } fro
 
 /** §A1: front face z -450, x -9000..9000, y 270..2600. */
 export const WALL = { z: -450, x: [-9000, 9000], y: [270, 2600] } as const
-/**
- * §A1 zones, solved to MAIN (§A2) and recorded here. Round 3b, fix 2 (the orchestrator's reading of the owner: "I was
- * hoping for it look similar to this second image"): the light falls more softly on the left. The core is 752 mm
- * wide (§A1: 900-1100; round 3a: 822): its left edge stands 70 mm further right, at block x 730 in MAIN, and the
- * fall on that side is 155 mm (120u), not 85. It cannot be softer: at 672 mm the core is 6.4% of MAIN's frame, under
- * §A1's 7%. The fall's outer edge has not moved (x -215, block 600..638), so MAIN's zone Z1 still holds no core or
- * mid pixel. To the right and below the fall is 400 mm as §A1 has it.
- */
-export const CORE = { x: [-60, 692], y0: 620, fall: [155, 400, 400] } as const
-/**
- * §A1: plane at z -400, full height. Its right edge stands at x -515, not -980: §A2 wants it to cross MAIN between
- * block x 300 and 420 (it crosses at 319..350 above the sleeves).
- */
-export const PANEL = { z: -400, x: [-9000, -515], pitch: 40 } as const
+/** D03b: the compact core centres behind MAIN's deck; the panel stays below CRATE's 25% share. */
+export const CORE = { x: [-195, 485], y0: 620, fall: [155, 400, 400] } as const
+/** The panel also covers the summary plate's complete name ground. */
+export const PANEL = { z: -400, x: [-9000, -930], pitch: 40 } as const
 /** §A1 (was the blade): 560 x 300 x 36, ink, unlit. */
 const SPINE = { x: [-290, 270], y: [270, 570], z: [-266, -230] } as const
 /**
@@ -35,7 +25,7 @@ const SPINE = { x: [-290, 270], y: [270, 570], z: [-266, -230] } as const
  * little lighter than the flank by night ([k, m]), a little darker by day; `band`: the reflection on the floor;
  * `off`: the wall before it comes on (Arrive): the flank at 0.35.
  */
-export const LUM = { flank: 0, core: 1, mid: 0.5, off: -0.65, dark: { rib: [0.06, 1], band: 0.35 }, light: { rib: [0, 0.85], band: 1 } } as const
+export const LUM = { flank: 0, core: 1, mid: 0.5, off: -0.65, dark: { rib: [0.02, 1], band: 0.2 }, light: { rib: [0, 0.96], band: 1 } } as const
 /** §A1: sway +-6 mm at 4 steps a second. */
 const SWAY = 6
 /** The leaf mask: 0.5 px per mm, repeating in X only every 8192 mm (no frame of the spike is that wide on the wall). */

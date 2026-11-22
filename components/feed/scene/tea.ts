@@ -25,11 +25,14 @@ export function buildTea(kit: Kit, yawDeg: number) {
   const lathe = (pts: number[][]) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r * S, y * S)), 48)
   const both = { side: THREE.DoubleSide }
 
+  const trayId = kit.peekId()
   span(TRAY.x, [TOP_Y, y0], TRAY.z, { py: TOP_SHADE, rest: INK })
 
   // teapot: body, lid, knob, spout at 40 degrees toward the cup (-X), bail over the lid
-  mesh(lathe([[40, 0], [56, 10], [62.5, 30], [60, 50], [50, 68], [34, 80]]), INK, [POT.x, y0, POT.z], both)
-  mesh(lathe([[34, 0], [33, 6], [24, 11], [7, 12]]), INK, [POT.x, y0 + 80 * S, POT.z], both)
+  const potId = kit.peekId()
+  const body = mesh(lathe([[40, 0], [56, 10], [62.5, 30], [60, 50], [50, 68], [34, 80]]), INK, [POT.x, y0, POT.z], both)
+  body.material = kit.mat(INK, body.userData.id as number, THREE.DoubleSide, 'if (vUv.y > 0.7) col = C_RULE;')
+  mesh(lathe([[34, 0], [33, 6], [24, 11], [7, 12]]), TOP_SHADE, [POT.x, y0 + 80 * S, POT.z], both)
   mesh(new THREE.SphereGeometry(8 * S, 32, 16), INK, [POT.x, y0 + 98 * S, POT.z])
   const lean = 50 * RAD // from upright toward -X: the spout rises 40 degrees
   const tip: V3 = [POT.x - (50 + 60 * Math.sin(lean)) * S, y0 + (34 + 60 * Math.cos(lean)) * S, POT.z]
@@ -37,10 +40,12 @@ export function buildTea(kit: Kit, yawDeg: number) {
   spout.rotation.z = lean
   mesh(new THREE.TorusGeometry(36 * S, 5 * S, 16, 48, Math.PI), INK, [POT.x, y0 + 78 * S, POT.z])
 
+  const cupId = kit.peekId()
   // teacup, paper; tea, jade
   mesh(lathe([[18, 0], [19, 3], [26, 22], [30, 36.25]]), SHEET, [CUP.x, y0, CUP.z], both)
   mesh(new THREE.CircleGeometry(26 * S, 48).rotateX(-Math.PI / 2), JADE_DEEP, [CUP.x, y0 + 27 * S, CUP.z], { cast: false })
 
+  const steamId = kit.peekId()
   // steam: paper in dark, wash3 in light; no outline (negative id), no shadow (layer 2)
   const right: V3 = [Math.cos(yawDeg * RAD), 0, -Math.sin(yawDeg * RAD)]
   const ink = kit.look?.theme === 'light' ? TOP_SHADE : SHEET
@@ -88,6 +93,7 @@ export function buildTea(kit: Kit, yawDeg: number) {
   })
 
   return {
+    partIds: { tray: [trayId], pot: Array.from({ length: cupId - potId }, (_, i) => potId + i), cup: Array.from({ length: steamId - cupId }, (_, i) => cupId + i), steam: sources.map((_, i) => -(steamId + i)) },
     /** Show baked phase `k` (0..7): six steps a second while the scene moves, one phase under reduced motion. */
     steam(k: number) {
       for (const s of sources) {

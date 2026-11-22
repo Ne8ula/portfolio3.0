@@ -83,7 +83,7 @@ export const INK_DARK: Palette = {
   topShade: '#1B2A24',
   jade: '#58D9A0',
   jadeDeep: '#0F7F5A',
-  glass: '#679E84',
+  glass: '#4C7B64',
   warm: '#BE2A1F',
   glow: '#F0622E',
   rain: '#C3F1DD',

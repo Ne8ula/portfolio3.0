@@ -27,6 +27,7 @@ export type InkView = {
   ray0: [number, number, number]
   rayX: [number, number, number]
   rayY: [number, number, number]
+  halo: [number, number, number, number]
 }
 
 export function createPasses(
@@ -108,6 +109,7 @@ export function createPasses(
         uWall: { value: 1 },
         uPool: { value: new THREE.Vector4(0, 0, 0, 0) },
         uFocal: { value: 1 },
+        uHalo: { value: new THREE.Vector4() },
       })
     : fsMat(PRINT_FRAG, { ...shared, uPeriod: { value: 4 } })
   const glowMat = look ? fsMat(GLOW_FRAG, { tCol: shared.tCol, uRes: { value: new THREE.Vector2(GLOW.w, GLOW.h) }, uTap: { value: new THREE.Vector2() } }) : null
@@ -202,6 +204,7 @@ export function createPasses(
     u.uRay0.value.set(...view.ray0)
     u.uRayX.value.set(...view.rayX)
     u.uRayY.value.set(...view.rayY)
+    u.uHalo.value.set(...view.halo)
   }
   /**
    * Ink look, round 5: the lantern's light on what stands under it: the shade's axis (x, z, mm), the pool's radius

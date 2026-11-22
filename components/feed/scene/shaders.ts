@@ -134,6 +134,7 @@ uniform float uRow;`
  */
 export const COVER_BODY = /* glsl */ `
   col = texture(tMap, vUv).rgb;
+  if (uRow > 0.5 && uP.w < 0.5 && distance(col, C_JADE) < 0.02) col = C_JADE_DEEP;
   if (uP.w > 0.5 && vUv.y > 0.86) col = mix(C_INK, C_JADE, clamp((col.r - C_INK.r) / (C_SHEET.r - C_INK.r), 0.0, 1.0));
   if (uP.w < -0.5 && vUv.y > 0.9) col = C_SHEET;
   float hole = length(vUv - 0.5);
@@ -312,7 +313,7 @@ ${WALL_TONE}`
 export const WALL_BODY = /* glsl */ `
   vec2 w = vec2((vUv.x - 0.5) * uSize.x, uSize.z + vUv.y * uSize.y);
   float d = length(max(vec2(max((uCore.x - w.x) / uFall.x, (w.x - uCore.y) / uFall.y), (uCore.z - w.y) / uFall.z), 0.0));
-  float k = uLum.x + (uLum.y - uLum.x) * (1.0 - smoothstep(0.0, 1.0, d));
+  float k = uLum.x + (uLum.y - uLum.x) * (d <= 0.0 ? 1.0 : d < 1.0 ? 0.2 : 0.0);
   // the bar of light crosses the flank only, so the core and the mid ring keep their shares (§A3)
   if (d >= 1.0 && inBar(w.x, w.y - uSize.z)) k = max(k, uBar.w);
   vec2 tuv = (w - uTile.xy) / uTile.zw;
@@ -331,6 +332,8 @@ export const WALL_BODY = /* glsl */ `
     float deep = mix(far.b, far.a, clamp(1.6 * (uBlur.x - room) / (uBlur.x - uBlur.y), 0.0, 1.0));
     leaf = min(leaf, 1.0 - 0.15 * clamp(0.5 + (deep - 0.5) * max(1.0, uBlur.y / room), 0.0, 1.0));
   }
+  leaf = leaf < 0.65 ? 0.55 : leaf < 0.8 ? 0.7 : leaf < 0.95 ? 0.85 : 1.0;
+  if (dot(uGlass, vec3(0.2126, 0.7152, 0.0722)) > 0.5) leaf = 1.0 - (1.0 - leaf) * 0.06;
   col = wallTone(k, leaf);
   // direction 03 §2: the wall is no lit part (it feeds no glaze); the measure pass reads its zones: core weight 2, mid 1, flank 0
   fam = 6.0;
@@ -350,7 +353,9 @@ export const PANEL_BODY = /* glsl */ `
   float px = 1.0 + 2.2 * smoothstep(0.2, 0.8, vnoise(vec2(rib * 3.7, w.y / 300.0)));
   bool lit = inBar(w.x, w.y);
   if (lit) col = wallTone(uBar.w, 1.0);
-  if (abs(w.x - rib * 40.0) < 0.5 * px * fwidth(w.x) * float(${SS})) col = lit ? wallTone(uBar.w * 0.6, 1.0) : uRib;
+  float centre = rib * 40.0 + 12.0 * (hash(vec2(rib, 7.0)) - 0.5);
+  float dry = mod(w.y + hash(vec2(rib, 19.0)) * 360.0, 360.0);
+  if (dry > 12.0 && abs(w.x - centre) < 0.5 * px * fwidth(w.x) * float(${SS})) col = lit ? wallTone(uBar.w * 0.6, 1.0) : uRib;
 `
 /** The wall's reflection on the floor (§A1): one flat band broken by four dry horizontal gaps, their edges torn by the noise. */
 export const REFLECT_BODY = /* glsl */ `
@@ -413,6 +418,7 @@ uniform vec3 uCam;        // the floor point under a pixel: uCam + t * (uRay0 + 
 uniform vec3 uRay0;
 uniform vec3 uRayX;
 uniform vec3 uRayY;
+uniform vec4 uHalo; // centre and radii in device pixels, bottom-left origin
 uniform vec4 uFloor; // neutral ellipse: centre xz and semiaxes, mm
 uniform vec2 uFlat;        // part ids (a range) that never outline themselves: the glass wall, seen edge-on from overhead
 uniform float uWall;       // 1: the glass wall is on (0 only before it comes on, §A3 Arrive)
@@ -440,7 +446,7 @@ float lum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 bool differ(vec4 a, vec4 b) {
   float ia = abs(a.w);
   float ib = abs(b.w);
-  if (abs(ia - ib) > 0.5) return a.w > -0.5 && b.w > -0.5;
+  if (abs(ia - ib) > 0.5) return a.w > -0.5 && b.w > -0.5 && (min(ia, ib) < 0.5 || abs(a.z - b.z) > 0.006);
   return ia > 0.5 && (ia < uFlat.x || ia > uFlat.y) && abs(a.z - b.z) > 0.04;
 }
 bool hot(float id) {
@@ -483,7 +489,7 @@ vec3 tap(vec2 uv, vec2 q, float sh, float g, vec2 gk, vec2 fk, float pk) {
   // the line: 1.0 to 3.2 px, half on each side of the edge, swelling and tapering over 200u or more (direction-02.md §1);
   // creases half that, dropped where the brush runs dry. The weight is the place's, not the part's: both sides of an
   // edge draw the same half, so the line's middle stays on the edge.
-  float n = smoothstep(0.2, 0.8, vnoise(q / 200.0 + 7.31));
+  float n = 0.5 + 0.5 * sin((q.x + q.y * 0.37) * 0.018);
   float w = 0.5 + 1.1 * n;
   vec2 tx = uPx / uRes;
   vec3 N0 = nrm(nd);
@@ -524,6 +530,8 @@ vec3 tap(vec2 uv, vec2 q, float sh, float g, vec2 gk, vec2 fk, float pk) {
       }
     }
   }
+  crease = false; // The washes describe interior folds; no second CAD-like crease contour.
+  if (sil && mod(q.x + q.y * 0.37 + 400.0, 600.0) < 10.0) sil = false;
   if (sil || crease) {
     vec4 oc = textureLod(tCol, sil ? ouv : cuv, 0.0);
     float of; float ow; float orim;
@@ -531,17 +539,10 @@ vec3 tap(vec2 uv, vec2 q, float sh, float g, vec2 gk, vec2 fk, float pk) {
     // rim 3: the nearer part's lines are jade whatever stands behind
     bool mine = !sil || abs(other.w) < 0.5 || other.z > nd.z;
     if (jade || (rim > 2.5 && mine) || (orim > 2.5 && !mine)) return JADE;
-    if (uDark < 0.5) return INK;
-    // the lit wall is never a dark face: a leaf's shadow on the flank is as dark as wash3, and without this a line
-    // against it turned from ink to a rim line wherever a shadow crossed it
-    if (uWall > 0.5 && (fam > 5.5 || of > 5.5)) return INK;
-    // dark: between two faces of wash3 or darker the line is a rim, in the nearer part's rim colour
-    float lim = lum(W3) + 0.004;
-    if (lum(c) > lim || lum(tone(oc, of, ow, sh, g)) > lim) return INK;
-    float r = sil && (abs(nd.w) < 0.5 || (abs(other.w) > 0.5 && other.z < nd.z)) ? orim : rim;
-    return r < 0.5 ? W1 : r < 1.5 ? WARM : JADE;
+    return uDark > 0.5 ? W1 : INK;
   }
-  if (pool) c = mix(c, top ? mix(darker(cc.rgb), INK, sh) : darker(c), 0.35);
+  // No pooled second contour within the brush silhouette.
+  if (pool && fam < 0.5) c = FIELD;
   // the glaze: field and washes only, so ink, paper and the lit faces keep hard silhouettes
   bool wall = fam > 5.5;
   if (fam < 0.5 || (wash && !dry) || wall) {
@@ -551,7 +552,7 @@ vec3 tap(vec2 uv, vec2 q, float sh, float g, vec2 gk, vec2 fk, float pk) {
     }
     // The lantern's rim stays on the slab top, not its legs or the floor.
     if (top && nd.w == uMeasureId) c = mix(c, GLOW, POOL.y * pk * uDark * uLamp);
-    if (fam > 0.5) c = mix(c, GLOW, (wash ? GLAZE.y : GLAZE.x) * gk.x * uDark * uLamp);
+    if (wall && gk.x * uDark * uLamp > 0.0) c = mix(W3, GLOW, gk.x > 0.75 ? 0.3 : 0.16);
   }
   return c;
 }
@@ -570,7 +571,7 @@ void main() {
   }
   float g = step(0.4, textureLod(tGround, c0, 0.0).a);
   if (uOnly > 8.5) {
-    float id = max(0.0, floor(textureLod(tND, c0, 0.0).w + 0.5));
+    float id = floor(abs(textureLod(tND, c0, 0.0).w) + 0.5);
     gl_FragColor = vec4(mod(id, 256.0), floor(id / 256.0), 0.0, 255.0) / 255.0;
     return;
   }
@@ -595,18 +596,11 @@ void main() {
     gl_FragColor = vec4(vec3(1.0 - miss), 1.0);
     return;
   }
-  // cast shadow on tops bled over 6 px, floor shadow over 10u: smoothstep on the filtered masks
-  float sh = textureLod(tLit, c0, 0.0).a;
-  for (int i = 0; i < 8; i++) {
-    float ang = float(i) * 0.7853982;
-    vec2 d = vec2(cos(ang), sin(ang)) / uRes;
-    sh += textureLod(tLit, c0 + d * 3.0 * uPx, 0.0).a;
-  }
-  sh = smoothstep(0.15, 0.85, sh / 9.0) * uLamp;
-  // glaze steps: the glow mask read 12u aside by the noise, so no edge of a glow runs straight; 1 near a lit part, 0.5 further
-  vec2 gd = (vec2(vnoise(q / 30.0 + 3.0), vnoise(q / 30.0 + 19.0)) - 0.5) * 24.0 * uU;
-  vec2 gm = textureLod(tGlow, (gl_FragCoord.xy + gd) / uRes, 0.0).rg;
-  vec2 gk = step(vec2(0.07), gm) * 0.5 + step(vec2(0.28), gm) * 0.5;
+  // One flat projected shadow per receiving surface, with no noisy or blurred edge.
+  float sh = step(0.4, textureLod(tLit, c0, 0.0).a);
+  // Two clean, concentric ellipses; the object silhouette does not distort their edges.
+  float he = length((gl_FragCoord.xy - uHalo.xy) / max(uHalo.zw, vec2(0.001)));
+  vec2 gk = vec2(uHalo.z > 0.0 ? (he < 0.75 ? 1.0 : he < 1.0 ? 0.5 : 0.0) : 0.0, 0.0);
   // round 5 (owner: the lantern's glow "is light"): what stands under the lantern within the pool's radius takes the
   // same glaze, in the same two flat steps (the washes only, as every glaze: tap). Found in the world, from the depth:
   // a lit shade seen against the glass wall has no field or wash about it on the frame to glaze.

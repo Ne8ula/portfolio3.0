@@ -72,8 +72,8 @@ export const SHOTS: Record<ShotName, Shot> = {
   // Direction 03 seeds are fitted against whole objects and lettering at a fixed 1920u width in feed-scene.ts.
   // d03-scene-r1: deck share 24.74% (30–33% target FAIL); the name zone is clear.
   MAIN,
-  // The close shot prioritizes the raised cover and player; its cropped tea-side boxes remain in the capture report.
-  CRATE: shot([-1200, 950, 950], [-300, 500, 0], 30, [48, 110, 860, 970]),
+  // D03b: low three-quarter, the sleeve foreground and the whole tea side behind it.
+  CRATE: shot([-780.75, 624.75, 336.62], [-300, 500, 0], 30, [48, 110, 860, 970]),
   // D03a E: a high three-quarter of the whole table; conditional crate visibility is fitted without moving this pose.
   DECK: OVER,
   // Low over the record (26 mm), looking 11 up at the wall: flank left, core right. Zone 98.2% flank; the arm

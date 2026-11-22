@@ -15,14 +15,13 @@ type Rect = { x: [number, number]; z: [number, number] }
 export type Tint = 'sheet' | 'jade' | 'jadeDeep'
 
 /**
- * mm. `eave`: the edge's underside (at 1060 MAIN's lens loses the lantern's top behind the near edge; 1200 shows it whole:
- * round 5 stands it at 1250, so the valance's foot hangs where the edge was); `band`: the edge's thickness, the slab's 16;
+ * mm. `eave`: the edge's underside; `band`: its thickness. D03b keeps the canopy shallow over the compact table.
  * `rise`: the ridge over the edge's top; `out`: the edge past the table's footprint, `wind` more to windward (the rain
  * leans from -x, -z); `post`: a post's side; `inset`: a post stands this far inside the edge's corner.
  * `bay`: the ribs' pitch along the edge, about (a rib stands at each end of the ridge, the rest evenly between);
  * `hem`, `swag`: the valance hangs `hem` under the edge at a rib and `swag` more at the middle of a bay, in `cuts` straight cuts.
  */
-export const ROOF = { eave: 1250, band: 16, rise: 170, out: 120, wind: 140, post: 12, inset: 60, bay: 240, hem: 16, swag: 34, cuts: 6 } as const
+export const ROOF = { eave: 1120, band: 8, rise: 65, out: 45, wind: 30, post: 10, inset: 20, bay: 240, hem: 16, swag: 34, cuts: 6 } as const
 
 /** §B2 arrival, ms: blueprint to 1600, wireframe to 3000, object to 4800; CLEARING runs it backward in 3200. */
 export const ROOF_SEQ = { wire: 1600, object: 3000, end: 4800, back: 3200, step: 1000 / 12 } as const
@@ -72,8 +71,8 @@ export function roofPose(tau: number) {
 }
 
 /**
- * The edge's plan over the table's footprint (rectangles x0, x1, z0, z1): the footprint plus 120 mm a side and 140
- * more to windward on the left, so 16 degree rain misses the table. The back stops 10 mm before the wall (`wallZ`).
+ * The edge's plan over the table footprint: `out` on each side, `wind` extra to windward.
+ * The back stops 10 mm before the wall (`wallZ`).
  */
 export function roofPlan(foot: [number, number, number, number][], wallZ: number): Rect {
   const b = foot.reduce((m, f) => [Math.min(m[0], f[0]), Math.max(m[1], f[1]), Math.min(m[2], f[2]), Math.max(m[3], f[3])], [Infinity, -Infinity, Infinity, -Infinity])
@@ -146,10 +145,10 @@ export function buildRoof(plan: Rect, floorY: number) {
       }),
     )
     const parts: RoofPart[] = [{ faces: panels[0] }, { faces: panels[1] }, { faces: valance, both: true }]
-    return { parts, mid: mix(mix(hi[s], hi[n], 0.5), mix(ridge[0], ridge[1], 0.5), 0.5), ribs: ribs.length - 1 }
+    return { parts, piping: [valance[0].p[1], ...valance.map(f => f.p[0])], mid: mix(mix(hi[s], hi[n], 0.5), mix(ridge[0], ridge[1], 0.5), 0.5), ribs: ribs.length - 1 }
   })
   const under: RoofFace = { p: [lo[0], lo[1], lo[2], lo[3]], tone: 'ink' }
-  // posts: on the floor 60 mm inside the edge's corners (outside the table's: the edge stands 120 or more past it), the far pair first
+  // Posts stand outside the table, inset from the canopy's corners; the far pair first.
   const feet = ring(inset(plan, ROOF.inset), floorY)
   const posts = feet.map((f): [V3, V3] => [f, [f[0], E, f[2]]])
   const floor = ring(plan, floorY + 1)
