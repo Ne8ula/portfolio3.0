@@ -440,24 +440,49 @@ marked DONE. Steps R1 and R2 touch different files and run in parallel.
   longer imports them. Seen by the orchestrator: plainly the site's
   own; the plinths are heavy; screen two is lopsided; on a 390 px
   phone the band is 438 px and the name is below the fold.
+- Scene API for the stage DONE as a PARTIAL (`75356cf`, GPT-6 Astra
+  confirmed, 183k tokens). Evidence `captures/d03d-scene/` (open
+  `contact-scene.png` and `contact-stage.png`). In: grooves and label
+  on every loaded record; five distinct track poses (T1 headshell
+  307u, test 42 passes at 1920 and 3840); the Ask device; the sleeve
+  turn with `anchors().cover`; `setMark`; the ink look as the only
+  reachable look, no print geometry built. New optional contract
+  members: `setAsk(on, { over, instant })`, `setQuestion(band)`,
+  `setAnswering(on)`, `setBlankBand('cut'|'uncut')`,
+  `turnSleeve(index, { cover, instant })`, `setMark(index)`. Strict
+  fails kept: T2 to T5 headshells 156, 217, 89, 52u (300); track text
+  zones and whole-or-absent; DECK E1, and E2 at 3440; MAIN deck share
+  28.8%; the pool as a mat; Ask lacks the tinted view through the
+  single, the 问 stroke reveal and the halo dimming. Dead modules
+  left in place: `scene/lamp.ts`, `scene/sheet-strip.ts`, and old
+  branches in `desk.ts`, `camera.ts`, `passes.ts`, `shaders.ts`.
+  Lint, tsc and 179 unit tests pass on the orchestrator's runs.
+- Assumption taken (the owner is not asked): at rest in MAIN and
+  CRATE the platter carries a record, `jade`, with grooves and the
+  printed label of the record in hand (壹 on a first visit), since
+  §2 names "the platter's disc" in MAIN among jade's jobs and says
+  the lit disc on the platter is the largest lit object "in every
+  shot". The scene engineer had left the platter bare.
 - IN PROGRESS, two `portfolio-engineer-astra` on disjoint files:
-  (1) the scene, for the stage (scene files and `contract.ts`):
-  grooves and label on the platter record in every shot, T1 to T5
-  re-posed, the Ask device, the sleeve-turn handoff, MAIN's last
-  record, the ink look as the only look. Evidence
-  `captures/d03d-scene/`.
-  (2) pass 2, the pages from the library (`components/notes/**`,
+  (1) pass 2, the pages from the library (`components/notes/**`,
   `app/projects/**`, `app/about/**`, `app/not-found.tsx`,
   `app/summary/**`, `lib/site/**`): liner notes for all six records,
   the listing, about, the sheet's open faults and the phone band, a
-  cover painter in the library (amendment 01 D), Ask without a canvas
-  and not-found. Evidence `captures/d03e-pages/`.
-  NEXT: commit each; one build. Then the stage's second turn (wire
-  the scene's new API, the road by real inputs, no-script, overlaps,
-  measured tests, the `capture-v4` dry run), the scene taking its
-  sleeve textures from the library's painter, the capture script's
-  busy guard for sequence frames, one build, and the first full
-  scored round (R5).
+  cover painter in the library, Ask without a canvas, not-found.
+  Evidence `captures/d03e-pages/`.
+  (2) the stage's second turn (stage files, `contract.ts`, scene for
+  wiring and the platter record only, and `capture-v4*` this turn):
+  wire the scene's new API, the platter record at rest, the road by
+  real inputs in both motion modes, lettering clearances, the stage's
+  tests into the unit run, the capture script's busy guard and the
+  development indicator, then the full `capture-v4` dry run.
+  Evidence `captures/d03f-stage/` and `captures/d03f-dryrun/`.
+  NEXT: commit each; one build; the scene takes its sleeve textures
+  from the library's painter if pass 2 delivered it; then the first
+  full capture and scored round (R5): `node
+  docs/redesign-v4/capture-v4.cjs round-3`, a fresh reviewer on
+  rubric 2.3 with the whole set, the review into `reviews/`, the
+  scores into `scores.md`, the caps audited against the captures.
 
 - For the capture owner before R5: hide the Next.js development
   indicator (the `N` badge) in every capture; the reviewer counted it
