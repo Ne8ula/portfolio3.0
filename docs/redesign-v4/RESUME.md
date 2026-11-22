@@ -239,7 +239,35 @@ marked DONE. Steps R1 and R2 touch different files and run in parallel.
   `info().turn.{count,phase,angle}`, optional `anchors().slabTop` and
   `info().boxes.slab`, six `data-cover` nodes, `#records`, `#contact`,
   Ask buttons with `aria-pressed` and `BAR n/m` text.
-- Scene continuation IN PROGRESS (`portfolio-engineer-astra`).
+- Scene continuation DONE as a PARTIAL pass (`c98469e`, GPT-6 Astra
+  confirmed, 144k tokens). Evidence `captures/d03-scene-r1/` (46
+  frames, six plates, masks, `checks.json`, `plates.json`); re-run
+  with `node docs/redesign-v4/spikes/capture-d02-motion.cjs
+  d03-scene-r1`. In: whole-or-absent poses, identical in mm at 1920,
+  3440 and 3840; the six plates (`make-plate.cjs` rewritten);
+  `setTheme`; the jade single with hover and pick; `info()`; RAIN
+  COMING and CLEARING at 6 s; the `lettering.tsx` line. Strict fails
+  kept: wall saturation 33% dark and 32% light (30 allowed); the disc
+  rule in 21 frames; CRATE-R lantern to disc area 1.25; MAIN deck
+  width 24.7% against 30 to 33; the raised cover 314u against 440;
+  zones in 32 frames; all eight awning checks (deck scale or text
+  clearance); four rain chrome-band checks; 19 rain-free floor tiles
+  in each overhead theme. H3 by its diagnostic 1.53 dark, 1.00 light
+  (brightest 5% of pixels, not a contiguous patch). DECK's disc is
+  249u (209u at 1024×768); the spec notes the owner found 572u small.
+  Seen by the orchestrator in four frames: MAIN clear and MAIN rain
+  are strong; the warm pool is still a brown stain under the table;
+  the platter disc reads as a flat plate at MAIN's size; DECK is the
+  weak shot (small record, the crate as strips from above, dark bands
+  of wall at the right, the blotch round the player); in CRATE 壹
+  still overprints `BACK TO THE DESK` (stage, pass 3).
+- Bar at `c98469e`, the orchestrator's runs: lint, tsc, 179 of 179
+  unit tests and one build pass.
+- Spot check IN PROGRESS (fresh `portfolio-reviewer`): the summary's
+  crops, H5 and H8, the scene frames, and the DECK decision (whole
+  table with a 250u record against a 570u record with the table cut).
+  Then a design ruling on DECK, the capability numerals and the
+  sheet's width, then pass 2.
 
 ### Assumptions taken in the automated run (the owner is not asked)
 
