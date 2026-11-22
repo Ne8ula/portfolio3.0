@@ -1,14 +1,17 @@
 import type { Metadata } from 'next'
-import { DocumentFrame, ListingTable, FormPerf, Cut } from '@/components/print'
+import { NotesFrame } from '@/components/notes/chrome'
+import { NUMERALS } from '@/components/notes/labels'
+import { SectionHead } from '@/components/notes/player'
+import { SleeveList } from '@/components/notes/sleeve-list'
 import { PROFILE } from '@/lib/portfolio/profile'
+import '@/components/notes/pages.css'
 
 export const metadata: Metadata = { title: `Projects — ${PROFILE.name}`, alternates: { canonical: '/projects' } }
 
 export default function ProjectsPage() {
-  return <DocumentFrame place="Six sheets — projects" wide>
-    <Cut />
-    <header className="listing-head sheet-inset"><h1 className="display">Projects</h1><p className="label">Six sheets — pick one</p></header>
-    <ListingTable />
-    <footer><FormPerf label="End of sheet" /></footer>
-  </DocumentFrame>
+  return <NotesFrame current="PROJECTS"><main className="notes-document notes-listing">
+    <SectionHead word="RECORDS" han="唱片" levelOne />
+    <SleeveList />
+    <div className="notes-unpressed" aria-label="Not yet pressed">{NUMERALS.slice(6).map(number => <div key={number}><span className="notes-han" lang="zh-Hans">{number}</span><span className="notes-mono">NOT YET PRESSED</span></div>)}</div>
+  </main></NotesFrame>
 }

@@ -1,8 +1,11 @@
-import { DocumentFrame, FormPerf, Stub } from '@/components/print'
+import { NotesFrame } from '@/components/notes/chrome'
+import { SectionHead } from '@/components/notes/player'
+import '@/components/notes/pages.css'
 
 export default function NotFound() {
-  return <DocumentFrame place="No such sheet">
-    <div className="error-head sheet-inset"><h1 className="display">No such sheet</h1><Stub href="/" icon="back">Back to the desk</Stub></div>
-    <FormPerf label="End of sheet" />
-  </DocumentFrame>
+  return <NotesFrame current="PROJECTS"><main className="notes-document notes-missing">
+    <SectionHead word="NOT YET PRESSED" levelOne />
+    <h1>No such record</h1>
+    <a className="notes-control" href="/projects">BACK TO THE RECORDS</a>
+  </main></NotesFrame>
 }

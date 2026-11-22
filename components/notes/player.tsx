@@ -57,9 +57,9 @@ export function Arm({ size, radius, lowered = false, loose = false, scroll = fal
 export function ChoiceArm({ index }: { index: number }) {
   return <svg className="player-choice-arm" width="96" height="96" viewBox="0 0 96 96" style={{ '--choice': index, '--choice-column': index % 2, '--choice-row': Math.floor(index / 2) } as CSSProperties} data-device="choosing-arm"><Arm size={96} radius={38.4} lowered loose /></svg>
 }
-export function LooseSide({ han, hanSize = 22, word, caption, current = false, href, onClick, pressing, state = 'rest', arm = true }: { han?: string; hanSize?: number; word?: string; caption?: string; current?: boolean; href?: string; onClick?: () => void; pressing?: 'dark' | 'light'; state?: PlayerState; arm?: boolean }) {
+export function LooseSide({ han, hanSize = 22, word, caption, captionFact, current = false, href, onClick, pressing, state = 'rest', arm = true }: { han?: string; hanSize?: number; word?: string; caption?: string; captionFact?: string; current?: boolean; href?: string; onClick?: () => void; pressing?: 'dark' | 'light'; state?: PlayerState; arm?: boolean }) {
   const present = current || state === 'present'
-  const content = <><svg className="player-loose-picture" width="96" height="96" viewBox="0 0 96 96" data-device="loose-side"><Side size={96} han={han} hanSize={hanSize} word={word} pressing={pressing} present={present} />{present && arm && <Arm size={96} radius={48 * .80} lowered loose />}</svg>{caption && <span className={`player-caption ${pressing ? 'player-mono' : ''}`} data-control-text="caption">{caption}</span>}{state === 'unavailable' && <span className="player-not-yet player-mono" data-control-text="caption">NOT YET PRESSED</span>}</>
+  const content = <><svg className="player-loose-picture" width="96" height="96" viewBox="0 0 96 96" data-device="loose-side"><Side size={96} han={han} hanSize={hanSize} word={word} pressing={pressing} present={present} />{present && arm && <Arm size={96} radius={48 * .80} lowered loose />}</svg>{caption && <span className={`player-caption ${pressing ? 'player-mono' : ''}`} data-control-text="caption" data-fact={captionFact}>{caption}</span>}{state === 'unavailable' && <span className="player-not-yet player-mono" data-control-text="caption">NOT YET PRESSED</span>}</>
   const props = { className: 'player-loose', 'data-device': 'side-control', 'data-state': present ? 'present' : state, 'data-pressing': pressing, onClick }
   return href && state !== 'unavailable' ? <a {...props} href={href} aria-current={present ? 'page' : undefined}>{content}</a> : <button {...props} type="button" disabled={state === 'unavailable'} aria-pressed={present}>{content}</button>
 }
@@ -80,7 +80,7 @@ export function Player({ children, size = 132, margin = 20, han, hanSize = 30, b
   useEffect(() => {
     if (!section) return
     const update = () => {
-      const heads = [...document.querySelectorAll<HTMLElement>('.notes-page [data-section-player]')]
+      const heads = [...document.querySelectorAll<HTMLElement>('.notes-page [data-section-player]')].filter(node => node.checkVisibility())
       const active = heads.filter(node => node.getBoundingClientRect().top <= innerHeight * .4).at(-1) ?? heads[0]
       setPresent(active === ref.current)
     }
@@ -97,9 +97,10 @@ export function SectionHead({ word, han = '', levelOne = false, id, section = tr
   return <Player han={han} className={`player-head ${levelOne ? 'player-level-one' : ''}`} section={section ? word : undefined}><h2 id={id} data-control-text="legend">{word}</h2>{levelOne && <i className="player-title-rule" aria-hidden="true" />}</Player>
 }
 export type PlayerRow = { title: string; fact?: string; href?: string }
-export function ListPlayer({ rows, title, han = '', section = true, compact = false, tight = false }: { rows: readonly PlayerRow[]; title?: string; han?: string; section?: boolean; compact?: boolean; tight?: boolean }) {
-  const [band, setBand] = useState(-1)
-  return <Player size={200} margin={tight ? 16 : 28} han={han} bands={rows.length} band={band} className={`player-list ${compact ? 'player-link-list' : ''} ${tight ? 'player-tight' : ''}`} section={section ? title ?? 'CAPABILITIES' : undefined}>
+export function ListPlayer({ rows, title, han = '', hanSize = 30, activeBand = -1, section = true, compact = false, tight = false }: { rows: readonly PlayerRow[]; title?: string; han?: string; hanSize?: number; activeBand?: number; section?: boolean; compact?: boolean; tight?: boolean }) {
+  const [hoveredBand, setBand] = useState(-1)
+  const band = hoveredBand < 0 ? activeBand : hoveredBand
+  return <Player size={200} margin={tight ? 16 : 28} han={han} hanSize={hanSize} bands={rows.length} band={band} current={activeBand >= 0} className={`player-list ${compact ? 'player-link-list' : ''} ${tight ? 'player-tight' : ''}`} section={section ? title ?? 'CAPABILITIES' : undefined}>
     {title && <h2 data-control-text="legend">{title}</h2>}
     <div className="player-rows">{rows.map((row, i) => {
       const content = <><span className="player-number" data-part="numeral" data-control-text="legend" lang="zh-Hans">{['壹', '贰', '叁', '肆', '伍', '陆', '柒', '捌', '玖'][i]}</span><span className="player-row-word" data-control-text="legend" data-fact={row.fact}>{row.title}</span></>

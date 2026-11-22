@@ -1,0 +1,5 @@
+.notes-cover-art { position: relative; display: block; width: var(--cover-side); aspect-ratio: 1; }
+.notes-cover-art > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; border: max(1.5px, calc(1.5 * var(--u))) solid var(--nd-row); }
+.notes-cover-art > canvas { position: relative; max-width: 100%; }
+html[data-theme='light'] .notes-cover-art > img { border-color: var(--nd-ink); }
+html[data-theme='dark'] [data-cover-theme='light'], html[data-theme='light'] [data-cover-theme='dark'] { display: none; }

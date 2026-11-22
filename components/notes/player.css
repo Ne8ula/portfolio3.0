@@ -1,5 +1,7 @@
 .player, .player-loose, .player-scroll { --pu: var(--u); --player-quiet: var(--nd-row); --player-glyph: var(--nd-jade); color: var(--nd-letter); font-family: 'autarchist-vf', sans-serif; font-variation-settings: normal; }
 html[data-theme='light'] :is(.player, .player-loose, .player-scroll) { --player-quiet: var(--nd-rule); --player-glyph: var(--nd-jadeDeep); }
+/* jadeDeep on top is 4.28:1; the existing rain ink holds 5.12:1. */
+html[data-theme='light'] .player { --player-glyph: var(--nd-rain); }
 .player svg, .player-loose svg, .player-scroll svg { fill: none; stroke: var(--nd-ink); stroke-width: 1.5; }
 .player svg text, .player-loose svg text, .player-scroll svg text { stroke: none; user-select: text; }
 .player-han, .player-number { font-family: var(--font-nd-xiaowei), serif; font-weight: 400; }

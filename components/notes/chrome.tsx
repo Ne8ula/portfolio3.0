@@ -5,10 +5,12 @@ import { PROFILE } from '@/lib/portfolio/profile'
 import { PROJECTS } from '@/lib/projects/catalog'
 import { SITE_NAV } from '@/lib/site/navigation'
 import { ThemeControl } from './theme'
+import { AskSheet } from './ask-sheet'
 import { ChoiceArm, ListPlayer, LooseSide, Player, ScrollSide } from './player'
 import './notes.css'
 
-export const NUMERALS = ['壹', '贰', '叁', '肆', '伍', '陆', '柒', '捌', '玖'] as const
+import { NUMERALS } from './labels'
+export { NUMERALS } from './labels'
 export type Place = 'DESK' | 'CRATE' | 'DECK' | 'TRACK' | 'NOTES' | 'PROJECTS' | 'ABOUT' | 'SUMMARY' | 'ASK'
 
 // Compatibility export: the fused drawing is retired; body heads are plain words.
@@ -51,7 +53,7 @@ export function HeaderB({ compact = false }: { compact?: boolean }) {
 }
 export function Seal() { return <span className="notes-seal notes-han" lang="zh-Hans" data-device="seal" data-part="seal">渝</span> }
 
-export function Destinations({ current = 'PROJECTS' }: { current?: Place | 'CONTACT' }) {
+export function Destinations({ current = 'PROJECTS', askHref }: { current?: Place | 'CONTACT'; askHref?: string }) {
   const [contact, setContact] = useState(false)
   useEffect(() => {
     const update = () => setContact(location.hash === '#contact')
@@ -62,9 +64,9 @@ export function Destinations({ current = 'PROJECTS' }: { current?: Place | 'CONT
     return () => { removeEventListener('popstate', update); removeEventListener('hashchange', update); observer.disconnect() }
   }, [])
   const selected = contact ? 'CONTACT' : ['ABOUT', 'SUMMARY'].includes(current) ? 'ABOUT' : current === 'ASK' ? 'ASK' : 'PROJECTS'
-  return <nav className="notes-sides" data-device="destinations" data-subject="1" aria-label="Main navigation">{SITE_NAV.map((item, i) => <LooseSide key={item.label} caption={item.label.toUpperCase()} han={['唱片', '熊浩辰', '联系', '问'][i]} hanSize={[22, 16, 22, 34][i]} href={item.kind === 'contact' ? '#contact' : item.href} current={selected === item.label.toUpperCase()} arm={false} />)}<ChoiceArm index={['PROJECTS', 'ABOUT', 'CONTACT', 'ASK'].indexOf(selected)} /></nav>
+  return <nav className="notes-sides" data-device="destinations" data-subject="1" aria-label="Main navigation">{SITE_NAV.map((item, i) => <LooseSide key={item.label} caption={item.label.toUpperCase()} han={['唱片', '熊浩辰', '联系', '问'][i]} hanSize={[22, 16, 22, 34][i]} href={item.kind === 'contact' ? '#contact' : item.label === 'Ask' && askHref ? askHref : item.href} current={selected === item.label.toUpperCase()} arm={false} />)}<ChoiceArm index={['PROJECTS', 'ABOUT', 'CONTACT', 'ASK'].indexOf(selected)} /></nav>
 }
-export function TopLine({ current, record, noWebGL = false, onRecord }: { current: Place; record?: string; noWebGL?: boolean; onRecord?: (slug: string) => void }) {
+export function TopLine({ current, record, noWebGL = false, onRecord, documentPage = false }: { current: Place; record?: string; noWebGL?: boolean; onRecord?: (slug: string) => void; documentPage?: boolean }) {
   const [hovered, setHovered] = useState<string | undefined>()
   const [phone, setPhone] = useState(false)
   useEffect(() => {
@@ -74,8 +76,8 @@ export function TopLine({ current, record, noWebGL = false, onRecord }: { curren
     return () => query.removeEventListener('change', change)
   }, [])
   return <header className="notes-topline" data-device="top-line" data-chrome="band">
-    <Destinations current={current} />
-    {!['SUMMARY', 'ABOUT', 'PROJECTS'].includes(current) && <nav className="notes-record-index" data-device="records-index" aria-label="Records">
+    <Destinations current={current} askHref={documentPage ? '?ask=1#ask' : undefined} />
+    {!documentPage && !['SUMMARY', 'ABOUT', 'PROJECTS'].includes(current) && <nav className="notes-record-index" data-device="records-index" aria-label="Records">
       <span className="notes-index-label notes-mono" data-device="records-index">RECORDS</span>
       {NUMERALS.map((numeral, i) => {
         const project = PROJECTS[i], active = project && (hovered ?? record) === project.slug
@@ -173,21 +175,29 @@ export function ScrollThumb() {
   useEffect(() => {
     const update = () => {
       const span = document.documentElement.scrollHeight - innerHeight
-      const heads = [...document.querySelectorAll<HTMLElement>('.notes-page [data-section-player]')]
+      const heads = [...document.querySelectorAll<HTMLElement>('.notes-page [data-track], .notes-page [data-section-player]')].filter(node => node.checkVisibility())
       const active = Math.max(0, heads.filter(node => node.getBoundingClientRect().top <= innerHeight * .4).length - 1)
       setPosition({ progress: span > 0 ? scrollY / span : 0, labels: heads.map(node => node.dataset.sectionHan ?? ''), active })
     }
+    const observer = new MutationObserver(update), frame = document.querySelector('.notes-document-frame')
+    if (frame) observer.observe(frame, { attributes: true, attributeFilter: ['data-ask-open'] })
     update(); addEventListener('scroll', update, { passive: true }); addEventListener('resize', update)
-    return () => { removeEventListener('scroll', update); removeEventListener('resize', update) }
+    return () => { removeEventListener('scroll', update); removeEventListener('resize', update); observer.disconnect() }
   }, [])
   return <div className="notes-scroll" data-device="scroll-thumb" data-chrome="scroll"><ScrollSide {...position} onChange={progress => window.scrollTo(0, progress * (document.documentElement.scrollHeight - innerHeight))} /></div>
 }
 
 export function NotesFrame({ children, current, plate = false, noWebGL = false, backHref, backLabel }: { children: ReactNode; current: Place; plate?: boolean; noWebGL?: boolean; backHref?: string; backLabel?: string }) {
+  const [ask, setAsk] = useState(false)
+  useEffect(() => {
+    const sync = () => setAsk(new URLSearchParams(location.search).get('ask') === '1')
+    sync(); addEventListener('popstate', sync)
+    return () => removeEventListener('popstate', sync)
+  }, [])
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
       if (event.altKey || event.ctrlKey || event.metaKey || document.querySelector('.notes[data-contact-open]') || event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]')) return
-      const href = event.key === 'Escape' ? backHref ?? '/' : ({ p: '/projects', q: '/?ask=1', c: '#contact' } as Record<string, string>)[event.key.toLowerCase()]
+      const href = event.key === 'Escape' ? backHref ?? '/' : ({ p: '/projects', q: '?ask=1#ask', c: '#contact' } as Record<string, string>)[event.key.toLowerCase()]
       if (!href) return
       event.preventDefault()
       if (href === '#contact') document.querySelector<HTMLAnchorElement>('.notes a[href="#contact"]')?.click()
@@ -196,11 +206,11 @@ export function NotesFrame({ children, current, plate = false, noWebGL = false, 
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   }, [backHref])
-  return <div className="notes" data-device="liner-notes">
+  return <div className="notes notes-document-frame" data-device="liner-notes" data-ask-open={ask ? '' : undefined}>
     <div className="notes-page" data-device="liner-notes">
-      {plate && <DeskPlate />}<TopLine current={current} noWebGL={noWebGL} /><WayBack href={backHref} label={backLabel} />
+      {plate ? <DeskPlate /> : <div className="notes-phone-plate"><DeskPlate /></div>}<TopLine current={ask ? 'ASK' : current} noWebGL={noWebGL} documentPage /><WayBack href={backHref} label={backLabel} />
       {children}
-
+      <AskSheet slug={backHref?.split('record=')[1]} open={ask} />
     </div>
     <ContactCard /><ScrollThumb />
   </div>
