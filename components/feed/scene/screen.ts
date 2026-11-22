@@ -16,7 +16,7 @@ export const WALL = { z: -450, x: [-9000, 9000], y: [270, 2600] } as const
 /** D03b: the compact core centres behind MAIN's deck; the panel stays below CRATE's 25% share. */
 export const CORE = { x: [-195, 485], y0: 620, fall: [155, 400, 400] } as const
 /** The panel also covers the summary plate's complete name ground. */
-export const PANEL = { z: -400, x: [-9000, -930], pitch: 40 } as const
+export const PANEL = { z: -400, x: [-9000, -500], pitch: 40 } as const
 /** §A1 (was the blade): 560 x 300 x 36, ink, unlit. */
 const SPINE = { x: [-290, 270], y: [270, 570], z: [-266, -230] } as const
 /**
@@ -25,7 +25,7 @@ const SPINE = { x: [-290, 270], y: [270, 570], z: [-266, -230] } as const
  * little lighter than the flank by night ([k, m]), a little darker by day; `band`: the reflection on the floor;
  * `off`: the wall before it comes on (Arrive): the flank at 0.35.
  */
-export const LUM = { flank: 0, core: 1, mid: 0.5, off: -0.65, dark: { rib: [0.02, 1], band: 0.2 }, light: { rib: [0, 0.96], band: 1 } } as const
+export const LUM = { flank: 0, core: 1, mid: 0.5, off: -0.65, dark: { rib: [0.02, 1], band: 0.2 }, light: { rib: [0, 0.975], band: 1 } } as const
 /** §A1: sway +-6 mm at 4 steps a second. */
 const SWAY = 6
 /** The leaf mask: 0.5 px per mm, repeating in X only every 8192 mm (no frame of the spike is that wide on the wall). */
@@ -265,6 +265,8 @@ export function buildScreen(kit: Kit) {
     glow: core,
     /** the spine, for the box report (was the blade) */
     all: { min: [SPINE.x[0], SPINE.y[0], SPINE.z[0]] as V3, max: [SPINE.x[1], SPINE.y[1], SPINE.z[1]] as V3 },
+    /** the reflection band on the floor: hidden where a lens stands over the deck and the wall it reflects is out of the frame */
+    reflection: floor,
     /** the ribbed panel's face */
     panel: { min: [PANEL.x[0], WALL.y[0], PANEL.z] as V3, max: [PANEL.x[1], WALL.y[1], PANEL.z] as V3 },
     /** a point in the core clear of the leaves, for the hue probe */

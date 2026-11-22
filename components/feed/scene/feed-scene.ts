@@ -165,6 +165,8 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
   let size = { w: 0, h: 0, u: 1, dpr: 1 }
   let topInset = 0
   const safeTop = () => Math.max(narrow() ? 166 : 116, topInset / size.u + 16)
+  /** MAIN's room beyond amendment 04 §3's edge clearances, u: what holds the object share at 20% of a 1920 x 1080 frame (measured from the `room` mask) */
+  const MAIN_PAD = 28
   let pose: { pos: V3; d: number; f: number } | null = null
   let steamStep = -1
   /** the leaves' sway: its step (0..23) and when it was last taken (the weather sets its pace, §A5) */
@@ -274,10 +276,16 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     }
     // Fit against V16 once: wider canvases add field, never scale the furniture.
     const fw = narrow() ? w : 1920
+    // Amendment 04 §3: MAIN pulls back until the objects cover 20% of the frame at most, none within 96u of the left,
+    // right or bottom edge or 48u of the band, and none within 48u of the name block (L+48..408, to 240u under it).
+    if (name === 'MAIN' && !narrow()) {
+      const [side, top, nameFoot] = [96 + MAIN_PAD, safeTop() + 32 + MAIN_PAD, safeTop() + 24 + 240 + 48]
+      return memo(`MAIN|field|${safeTop()}`, () => fitPose(a,
+        [...all.map((p) => ({ p, m: side, top, bottom: side })), ...corners(crate.box).map((p) => ({ p, m: side, top: nameFoot, bottom: side }))], fw, FLOOR_Y + 60))
+    }
     const left = (deckShot(name) ? 680 : narrow() ? 468 : name === 'CRATE' ? 860 : 680) + 20
     return memo(`${name}|base|${fw}|${safeTop()}|${narrow() ? foot : 0}`, () => fitPose(a,
-      [...all.map((p) => ({ p, m: deckShot(name) ? 56 : 48, left: name === 'MAIN' && !narrow() ? undefined : left, top: safeTop(), bottom: 88 - (narrow() ? foot : 0) })),
-        ...(name === 'MAIN' && !narrow() ? corners(crate.box).map((p) => ({ p, m: 48, top: 500, bottom: 88 })) : [])], fw, FLOOR_Y + 60))
+      all.map((p) => ({ p, m: deckShot(name) ? 56 : 48, left, top: safeTop(), bottom: 88 - (narrow() ? foot : 0) })), fw, FLOOR_Y + 60))
   }
   /**
    * Direction 03 §5 "The pull-back": the shot's rain pose, used while the awning is up (MAIN-R, CRATE-R): shots.ts's
@@ -591,8 +599,10 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     if (look) {
       const points = pickable.filter((m) => m.userData.object === 'crate' || String(m.userData.object).startsWith('sleeve-')).flatMap(cornersOf)
       const b = boxOf(points), slab = desk.boxes ? boxCss(desk.boxes.slab.min, desk.boxes.slab.max) : b
-      const show = !deckShot(shot) || (!narrow() && frameW() > 1920 && !b.cut && b.left >= 720 * u && b.right <= w - 56 * u && b.top >= 108 * u && b.bottom <= h - 88 * u && (b.right + 40 * u <= slab.left || b.left - 40 * u >= slab.right || b.bottom + 40 * u <= slab.top || b.top - 40 * u >= slab.bottom))
+      const show = !deckShot(shot) || (!narrow() && frameW() > 1920 && !b.cut && b.left >= 720 * u && b.right <= w - 56 * u && b.top >= safeTop() * u && b.bottom <= h - 88 * u && (b.right + 40 * u <= slab.left || b.left - 40 * u >= slab.right || b.bottom + 40 * u <= slab.top || b.top - 40 * u >= slab.bottom))
       for (const m of pickable) if (m.userData.object === 'crate' || String(m.userData.object).startsWith('sleeve-')) m.visible = show
+      // DECK and ASK: the wall's foot is under the top band, so its reflection would be a patch with no source
+      if (screen) screen.reflection.visible = !deckShot(shot)
     }
     kit.uD0.value = cut ? 0 : pose.d - 1000
 

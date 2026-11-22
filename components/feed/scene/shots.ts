@@ -62,8 +62,9 @@ export const PLATES = { PLATE: { x: [1809, 2569], y: [60, 520] }, 'PLATE-P': { x
 
 // D03d: groove-side seed; the track poses no longer alias this one.
 const GROOVE = shot([-311.9, 781.3, 342.8], [-212.76, 675.28, 69.09], 34, [48, 110, 700, 930])
-// D03a E2: 57.3° down, yaw -5°; the V16 fit is reused in mm at V21/V32.
-const OVER = shot([-74, 1550, 672], [-15, 500, 0], 30, [48, 110, 640, 970])
+// Round 4: 78° down, square to the wall (was 57.3°, yaw -5°), so the wall's and the ribbed panel's feet stand level and
+// under the top band at every width: the lettering's ground is the floor alone. The V16 fit is reused in mm at V21/V32.
+const OVER = shot([-15, 1721, 314], [-15, 500, 55], 30, [48, 110, 640, 970])
 const MAIN = shot([-321.44, 976.74, 890.42], [-85, 570, 8], 30, ZONES.z1)
 export const SHOTS: Record<ShotName, Shot> = {
   // Direction 03 seeds are fitted against whole objects and lettering at a fixed 1920u width in feed-scene.ts.

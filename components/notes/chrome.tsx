@@ -66,7 +66,7 @@ export function Destinations({ current = 'PROJECTS', askHref }: { current?: Plac
     return () => { removeEventListener('popstate', update); removeEventListener('hashchange', update); observer.disconnect() }
   }, [])
   const selected = contact ? 'CONTACT' : ['ABOUT', 'SUMMARY'].includes(current) ? 'ABOUT' : current === 'ASK' ? 'ASK' : 'PROJECTS'
-  return <nav className="notes-sides" data-device="destinations" data-subject="1" aria-label="Main navigation">{SITE_NAV.map((item, i) => <LooseSide key={item.label} caption={item.label.toUpperCase()} han={['唱片', '熊浩辰', '联系', '问'][i]} hanSize={[22, 16, 22, 34][i]} href={item.kind === 'contact' ? '#contact' : item.label === 'Ask' && askHref ? askHref : item.href} current={selected === item.label.toUpperCase()} arm={false} />)}<ChoiceArm index={['PROJECTS', 'ABOUT', 'CONTACT', 'ASK'].indexOf(selected)} /></nav>
+  return <nav className="notes-sides" data-device="destinations" data-subject="1" aria-label="Main navigation">{SITE_NAV.map((item, i) => <LooseSide key={item.label} size={64} caption={item.label.toUpperCase()} han={['唱片', '', '联系', '问'][i]} hanSize={[24, 24, 24, 33][i]} href={item.kind === 'contact' ? '#contact' : item.label === 'Ask' && askHref ? askHref : item.href} current={selected === item.label.toUpperCase()} arm={false} />)}<ChoiceArm index={['PROJECTS', 'ABOUT', 'CONTACT', 'ASK'].indexOf(selected)} /></nav>
 }
 export function TopLine({ current, record, noWebGL = false, onRecord, documentPage = false }: { current: Place; record?: string; noWebGL?: boolean; onRecord?: (slug: string) => void; documentPage?: boolean }) {
   const [hovered, setHovered] = useState<string | undefined>()
@@ -93,13 +93,13 @@ export function TopLine({ current, record, noWebGL = false, onRecord, documentPa
 }
 
 /** One link as a small Player: its word on the label (or its characters), one legend on the plinth. */
-export function LegendPlayer({ href, label, word, han, fact, device = 'legend-control' }: { href: string; label: string; word?: string; han?: string; fact?: string; device?: string }) {
+export function LegendPlayer({ href, label, word, han, fact, device = 'legend-control', size = 96, margin = 16, className = '' }: { href: string; label: string; word?: string; han?: string; fact?: string; device?: string; size?: number; margin?: number; className?: string }) {
   const [focused, setFocused] = useState(false)
-  return <a href={href} className="notes-back-link" data-device={device} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}><Player size={96} margin={16} word={word} han={han} hanSize={22} className="player-back" current={focused}><span className="player-mono" data-control-text="legend" data-fact={fact}>{label}</span></Player></a>
+  return <a href={href} className="notes-back-link" data-device={device} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}><Player size={size} margin={margin} word={word} han={han} hanSize={22} className={`player-back ${className}`} current={focused}><span className="player-mono" data-control-text="legend" data-fact={fact}>{label}</span></Player></a>
 }
-/** Amendment 04 §1: the label prints ESC; one legend. */
+/** Amendment 04 §1: the label prints ESC; one legend. §3: plinth 88u high, m 12u. */
 export function BackPlayer({ href = '/', label = 'BACK TO THE DESK' }: { href?: string; label?: string }) {
-  return <LegendPlayer href={href} label={label} word="ESC" device="way-back-control" />
+  return <LegendPlayer href={href} label={label} word="ESC" device="way-back-control" size={64} margin={12} className="player-way-back" />
 }
 export function WayBack({ href = '/', label = 'BACK TO THE DESK' }: { href?: string; label?: string }) {
   return <nav className="notes-way-back" data-device="way-back" data-chrome="back" aria-label="Way back"><BackPlayer href={href} label={label} /></nav>
@@ -194,8 +194,17 @@ export function ScrollThumb() {
   return <div className="notes-scroll" data-device="scroll-thumb" data-chrome="scroll"><ScrollSide {...position} onChange={progress => window.scrollTo(0, progress * (document.documentElement.scrollHeight - innerHeight))} /></div>
 }
 
-export function NotesFrame({ children, current, plate = false, noWebGL = false, backHref, backLabel }: { children: ReactNode; current: Place; plate?: boolean; noWebGL?: boolean; backHref?: string; backLabel?: string }) {
-  const [ask, setAsk] = useState(false)
+/** askSheet={false}: mounted over the stage, which has its own Ask (and its own h1). */
+export function NotesFrame({ children, current, plate = false, noWebGL = false, backHref, backLabel, askSheet = true }: { children: ReactNode; current: Place; plate?: boolean; noWebGL?: boolean; backHref?: string; backLabel?: string; askSheet?: boolean }) {
+  const [ask, setAsk] = useState(false), [phone, setPhone] = useState(false)
+  useEffect(() => {
+    const query = matchMedia('(max-width: 767px)'), change = () => setPhone(query.matches)
+    change(); query.addEventListener('change', change)
+    return () => query.removeEventListener('change', change)
+  }, [])
+  // Direction 03 §7: a return is named for the level it leads to; with no deck (a phone) the notes return to the records.
+  const noDeck = current === 'NOTES' && phone
+  const returnHref = noDeck ? '/projects' : backHref, returnLabel = backLabel ?? (noDeck ? 'BACK TO THE RECORDS' : current === 'NOTES' ? 'BACK TO THE DECK' : undefined)
   useEffect(() => {
     const sync = () => setAsk(new URLSearchParams(location.search).get('ask') === '1')
     sync(); addEventListener('popstate', sync)
@@ -204,7 +213,7 @@ export function NotesFrame({ children, current, plate = false, noWebGL = false, 
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
       if (event.altKey || event.ctrlKey || event.metaKey || document.querySelector('.notes[data-contact-open]') || event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]')) return
-      const href = event.key === 'Escape' ? backHref ?? '/' : ({ p: '/projects', q: '?ask=1#ask', c: '#contact' } as Record<string, string>)[event.key.toLowerCase()]
+      const href = event.key === 'Escape' ? returnHref ?? '/' : ({ p: '/projects', q: '?ask=1#ask', c: '#contact' } as Record<string, string>)[event.key.toLowerCase()]
       if (!href) return
       event.preventDefault()
       if (href === '#contact') document.querySelector<HTMLAnchorElement>('.notes a[href="#contact"]')?.click()
@@ -212,7 +221,7 @@ export function NotesFrame({ children, current, plate = false, noWebGL = false, 
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
-  }, [backHref])
+  }, [returnHref])
   const frame = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const fit = () => { if (frame.current) fitTitleRules(frame.current) }
@@ -221,9 +230,9 @@ export function NotesFrame({ children, current, plate = false, noWebGL = false, 
   }, [ask])
   return <div ref={frame} className="notes notes-document-frame" data-device="liner-notes" data-ask-open={ask ? '' : undefined}>
     <div className="notes-page" data-device="liner-notes">
-      {plate ? <DeskPlate /> : <div className="notes-phone-plate"><DeskPlate /></div>}<TopLine current={ask ? 'ASK' : current} noWebGL={noWebGL} documentPage /><WayBack href={backHref} label={backLabel} />
+      {plate ? <DeskPlate /> : <div className="notes-phone-plate"><DeskPlate /></div>}<TopLine current={ask ? 'ASK' : current} noWebGL={noWebGL} documentPage /><WayBack href={returnHref} label={returnLabel} />
       {children}
-      <AskSheet slug={backHref?.split('record=')[1]} open={ask} />
+      {askSheet && <AskSheet slug={backHref?.split('record=')[1]} open={ask} />}
     </div>
     <ContactCard /><ScrollThumb />
   </div>

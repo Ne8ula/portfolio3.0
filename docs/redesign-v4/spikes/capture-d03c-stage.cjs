@@ -112,11 +112,8 @@ async function main() {
         await step('ask', () => page.keyboard.press('q'));
         await step('answer', () => page.keyboard.press('Enter'));
         await step('back-questions', () => page.keyboard.press('Escape'));
-        for (let n = 0; n < 5; n++) await page.keyboard.press('ArrowDown');
-        await page.keyboard.press('Enter'); await page.locator('#needle-question').fill('What would he build next?');
-        const requests = []; const watch = r => requests.push(r.url()); page.on('request', watch);
-        await step('typed-unavailable', () => page.keyboard.press('Enter')); page.off('request', watch);
-        report.inputs.at(-1).requests = requests;
+        // The typed question is retired (amendment 04 §1): the list ends in a Side not yet pressed, with its designed line.
+        report.newQuestion = await page.locator('[data-device="blank-band"]').innerText();
         await page.keyboard.press('Escape');
         await step('direct-record-key', () => page.keyboard.press('1'));
         await step('notes', () => page.keyboard.press('f'));
@@ -265,12 +262,11 @@ async function secondTurn() {
         await press(page, 'Escape'); await press(page, 'Escape');
         for (const k of ['7', '8', '9']) await step('placeholder-' + k, () => page.keyboard.press(k), 'MAIN', true);
         await step('ask', () => page.keyboard.press('q'), 'ASK'); await step('answer', () => page.keyboard.press('Enter'), 'ASK'); await step('back-questions', () => page.keyboard.press('Escape'), 'ASK');
-        for (let i = 0; i < 5; i++) await press(page, 'ArrowDown'); await press(page, 'Enter');
-        const focusedBefore = await state(page); await page.keyboard.type('q123fpc'); const focusedAfter = await state(page);
-        test('12-focus-' + reduced, focusedBefore.url === focusedAfter.url && focusedBefore.shot === focusedAfter.shot && await page.locator('#needle-question').inputValue() === 'q123fpc', { focusedBefore, focusedAfter });
-        const requests = []; const watch = r => { if (!r.url().includes('_next')) requests.push(r.url()); }; page.on('request', watch);
-        await step('typed-unavailable', () => page.keyboard.press('Enter'), 'ASK'); await capture(page, `typed-${reduced}`); page.off('request', watch);
-        const typed = await page.locator('[data-device="unavailable"]').innerText(); test('27-typed-' + reduced, typed.includes('q123fpc') && typed.includes('IMPROVISED ANSWERS ARE NOT CUT YET') && (await state(page)).ask.question === 0 && requests.length === 0, { typed, requests, state: await state(page) });
+        // The typed question is retired (amendment 04 §1): no input is left to isolate; the list ends in a Side not yet pressed, with its designed line.
+        const blank = page.locator('[data-device="blank-band"]'); await capture(page, `typed-${reduced}`);
+        const typed = await blank.innerText(), disabled = await blank.locator('button').isDisabled();
+        test('12-focus-' + reduced, await page.locator('.needle-column input').count() === 0, 'No text input on the stage any more: nothing to isolate.');
+        test('27-typed-' + reduced, disabled && typed.includes('CUT A NEW QUESTION') && typed.includes('IMPROVISED ANSWERS ARE NOT CUT YET'), { typed, disabled });
         await press(page, 'Escape'); await press(page, '1'); await press(page, 'q'); await press(page, 'ArrowDown'); await press(page, 'Enter');
         const bars = []; for (let i = 0; i < 20; i++) { const m = await measure(page), s = await state(page); bars.push({ facts: m.facts, ask: s.ask, bar: s.bar, clipped: await page.locator('.needle-column').evaluate(n => n.getBoundingClientRect().bottom > innerHeight) }); const label = await page.locator('[data-device="bar-counter"]').innerText(); const [a, b] = label.match(/\d+/g).map(Number); if (a === b) break; await press(page, 'ArrowDown'); }
         test('27-bars-' + reduced, bars.length > 1 && bars.every(b => !b.clipped && b.facts.every(f => facts.strings.has(f.text))) && new Set(bars.map(b => b.ask.progress)).size === bars.length, bars);
@@ -354,42 +350,120 @@ async function secondTurn() {
   console.log(JSON.stringify({ captures: report.captures.length, inputs: report.inputs.length, errors: report.errors, failures: Object.entries(report.tests).filter(([, t]) => !t.pass).map(([id]) => id) }, null, 2));
   await browser.close(); if (report.errors.length) process.exitCode = 1;
 }
-async function round3Fix() {
-  const dir = path.resolve(__dirname, '../captures/r3fix-stage'); fs.mkdirSync(dir, { recursive: true });
+// --r3fix: the round 3 fixes. --r4: the same checks carried over, plus amendment 04 section 3 (the compact band, the
+// name block, MAIN's field and object shares from the scene's masks) and section 1 test 1 on the deck and Ask frames.
+/** In the page (amendment 04 §1 test 1, as capture-d03e-pages.cjs takes it): every control's text and the marks a window may hold. */
+function a04Scan() {
+  const u = Math.min(innerWidth / 1500, innerHeight / 1080), root = document.querySelector('[data-nd-stage]');
+  const shown = node => node.checkVisibility({ visibilityProperty: true });
+  const clip = r => { const x = Math.max(0, r.x), y = Math.max(0, r.y), right = Math.min(innerWidth, r.right), bottom = Math.min(innerHeight, r.bottom); return right - x > 0 && bottom - y > 0 ? { x, y, right, bottom, width: right - x, height: bottom - y } : null; };
+  const rectOf = node => node ? clip(node.getBoundingClientRect()) : null;
+  const textRects = node => { const range = document.createRange(); range.selectNodeContents(node); return [...range.getClientRects()].map(clip).filter(Boolean); };
+  const kindOf = node => node.closest('[data-form="side"]') ? 'label' : node.closest('[data-control-text="caption"]') ? 'caption' : node.closest('.player-legends') ? 'legend' : node.closest('.notes-band') ? 'numbered-row' : node.closest('.needle-proof') ? 'sleeve-unit' : node.closest('p') ? 'link-in-running-text' : 'bare';
+  const controlText = [], walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let text; (text = walker.nextNode());) {
+    const parent = text.parentElement;
+    if (!text.textContent.trim() || !shown(parent) || parent.closest('.notes-visually-hidden, script, style, noscript')) continue;
+    if (!parent.closest('a[href], button, summary, input, [role="slider"], [data-control-text], .player-row')) continue;
+    if (parent.closest('[data-part="numeral"], .player-number, .notes-tab')) continue; // a numeral is a mark, not a control's words
+    for (const r of textRects(text)) controlText.push({ ...r, kind: kindOf(parent), text: text.textContent.trim().slice(0, 48) });
+  }
+  const plinths = [...root.querySelectorAll('[data-form="plinth"]')].filter(shown).map(node => {
+    const r = rectOf(node); if (!r) return null;
+    const player = node.closest('.player'), glyphs = [...player.querySelectorAll('.player-legends [data-control-text="legend"]')].filter(shown).flatMap(legend => { const out = [], w = document.createTreeWalker(legend, NodeFilter.SHOW_TEXT); for (let t; (t = w.nextNode());) if (t.textContent.trim()) out.push(...textRects(t)); return out; });
+    return { ...r, arm: rectOf(node.querySelector('[data-form="arm"]')), side: rectOf(node.querySelector('[data-form="side"]')), glyphs };
+  }).filter(Boolean);
+  const sides = [...root.querySelectorAll('[data-form="side"]')].filter(shown).map(node => { const v = node.querySelector('.player-vinyl').getBoundingClientRect(); return { cx: v.x + v.width / 2, cy: v.y + v.height / 2, r: v.width / 2 }; });
+  const arms = [...root.querySelectorAll('[data-form="arm"]')].filter(shown).map(node => { const m = node.getScreenCTM(), tip = node.querySelector('[data-stylus]').getBoundingClientRect(); return { x0: m.a * 32 + m.c * 22 + m.e, y0: m.b * 32 + m.d * 22 + m.f, x1: tip.x + tip.width / 2, y1: tip.y + tip.height / 2 }; });
+  const numerals = [...root.querySelectorAll('[data-part="numeral"], .player-number, .notes-tab')].filter(shown).map(rectOf).filter(r => r && r.height > 8);
+  const token = key => getComputedStyle(document.documentElement).getPropertyValue('--nd-' + key).trim();
+  return { u, width: innerWidth, height: innerHeight, controlText, plinths, sides, arms, numerals, tokens: { top: token('top'), topShade: token('topShade') } };
+}
+/** Amendment 04 §1 test 1 on one frame's pixels and its scan: a 400 x 300 window stepped 20u. */
+function a04Windows(frame, scan) {
+  const { data, width, height } = frame, u = scan.u, rgb = v => [1, 3, 5].map(i => parseInt(v.slice(i, i + 2), 16));
+  const top = rgb(scan.tokens.top), axis = rgb(scan.tokens.topShade).map((v, i) => v - top[i]), len2 = axis.reduce((sum, v) => sum + v * v, 0);
+  const pixel = (x, y) => { const i = (y * width + x) * 3; return [data[i], data[i + 1], data[i + 2]]; };
+  // an arc pixel is topShade (or its antialiased half) inside a plinth, away from its Side, its Arm and its glyphs
+  const arcAt = (x, y) => { const d = pixel(x, y).map((v, i) => v - top[i]), t = (d[0] * axis[0] + d[1] * axis[1] + d[2] * axis[2]) / len2; return t >= .5 && t <= 1.3 && Math.hypot(...d.map((v, i) => v - t * axis[i])) < 14; };
+  const inside = (x, y, r, pad = 0) => r && x >= r.x - pad && x < r.right + pad && y >= r.y - pad && y < r.bottom + pad;
+  const arc = new Uint8Array(width * height);
+  for (const p of scan.plinths) for (let y = Math.ceil(p.y + 3); y < p.bottom - 3; y++) for (let x = Math.ceil(p.x + 3); x < p.right - 3; x++) {
+    if (inside(x, y, p.side, 3) || inside(x, y, p.arm, 2) || p.glyphs.some(g => inside(x, y, g, 1))) continue;
+    if (arcAt(x, y)) arc[y * width + x] = 1;
+  }
+  const sat = new Int32Array((width + 1) * (height + 1));
+  for (let y = 0; y < height; y++) for (let x = 0, row = 0; x < width; x++) { row += arc[y * width + x]; sat[(y + 1) * (width + 1) + x + 1] = sat[y * (width + 1) + x + 1] + row; }
+  const arcPixels = (x, y) => sat[(y + 300) * (width + 1) + x + 400] - sat[y * (width + 1) + x + 400] - sat[(y + 300) * (width + 1) + x] + sat[y * (width + 1) + x];
+  const step = Math.round(20 * u), kinds = {}, examples = {};
+  let holding = 0, failing = 0;
+  for (let y = 0; y + 300 <= height; y += step) for (let x = 0; x + 400 <= width; x += step) {
+    const held = scan.controlText.filter(t => Math.min(t.right, x + 400) - Math.max(t.x, x) >= 16 * u && Math.min(t.bottom, y + 300) - Math.max(t.y, y) >= Math.min(8 * u, t.height));
+    if (!held.length) continue;
+    holding++;
+    // 24u of a 1.5u arc is 36 square units of topShade
+    if (arcPixels(x, y) >= 36 * u * u || scan.numerals.some(n => n.x >= x && n.right <= x + 400 && n.y >= y && n.bottom <= y + 300)) continue;
+    const rim = scan.sides.some(s => { let n = 0; for (let k = 0; k < 720; k++) { const px = s.cx + s.r * Math.cos(k * Math.PI / 360), py = s.cy + s.r * Math.sin(k * Math.PI / 360); if (px >= x && px < x + 400 && py >= y && py < y + 300) n++; } return n * s.r * Math.PI / 360 >= 24 * u; });
+    const arm = scan.arms.some(a => { let n = 0; for (let k = 0; k <= 100; k++) { const px = a.x0 + (a.x1 - a.x0) * k / 100, py = a.y0 + (a.y1 - a.y0) * k / 100; if (px >= x && px < x + 400 && py >= y && py < y + 300) n++; } return n * Math.hypot(a.x1 - a.x0, a.y1 - a.y0) / 100 >= 24 * u; });
+    if (rim || arm) continue;
+    failing++;
+    for (const t of held) { kinds[t.kind] = (kinds[t.kind] ?? 0) + 1; examples[t.kind + ': ' + t.text] ??= { x, y }; }
+  }
+  return { pass: failing === 0, windowsHoldingControlText: holding, failingWindows: failing, failingByKind: kinds, examples, bareControls: [...new Set(scan.controlText.filter(t => ['bare', 'link-in-running-text'].includes(t.kind)).map(t => t.kind + ': ' + t.text))] };
+}
+async function round3Fix(r4 = false) {
+  const dir = path.resolve(__dirname, r4 ? '../captures/r4-stage' : '../captures/r3fix-stage'); fs.mkdirSync(dir, { recursive: true });
   const report = { renderer: '', captures: [], selection: [], returns: [], tests: {}, errors: [] };
   const browser = await chromium.launch({ channel: 'chromium', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
   const test = (name, pass, evidence) => report.tests[name] = { pass: !!pass, evidence };
+  const HIDE = 'nextjs-portal{display:none!important}';
   const idle = async p => { await p.waitForFunction(() => document.querySelector('[data-nd-stage]')?.dataset.busy === 'false'); await sleep(350); };
-  const load = async (p, url) => { await p.goto('http://localhost:3000' + url); await p.waitForSelector('[data-ready="true"]', { timeout: 45000 }); await p.evaluate(() => document.fonts.ready); await idle(p); };
+  // r4 holds the weather CLEAR, as the official capture does: the awning is no part of a shot's object mask
+  const load = async (p, url) => { await p.goto('http://localhost:3000' + url); await p.waitForSelector('[data-ready="true"]', { timeout: 45000 }); await p.evaluate(() => document.fonts.ready); if (r4) await p.evaluate(() => window.__nd?.scene.setWeather('clear', { instant: true })); await idle(p); };
   const measure = p => p.evaluate(() => {
     const stage = document.querySelector('[data-nd-stage]'), scene = window.__nd?.scene, info = scene?.info();
     const u = Math.min(innerHeight / 1080, innerWidth / 1500);
     const box = r => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
     const visible = n => { const s = getComputedStyle(n), r = n.getBoundingClientRect(); return s.display !== 'none' && s.visibility === 'visible' && r.width > 0 && r.height > 0 && !n.closest('noscript'); };
     const band = document.querySelector('.needle-page .notes-topline');
-    const bandBottom = band ? band.getBoundingClientRect().bottom + parseFloat(getComputedStyle(band, '::after').height) : 0;
-    const rects = [], walk = document.createTreeWalker(stage || document.body, NodeFilter.SHOW_TEXT);
+    const bandBottom = band ? band.getBoundingClientRect().bottom + (parseFloat(getComputedStyle(band, '::after').height) || 0) : 0;
+    const rects = [], han = [], mono = [], walk = document.createTreeWalker(stage || document.body, NodeFilter.SHOW_TEXT);
     while (walk.nextNode()) {
       const n = walk.currentNode, e = n.parentElement;
       if (!n.textContent.trim() || !e || !visible(e) || e.closest('script,style,nextjs-portal')) continue;
       const range = document.createRange(); range.selectNodeContents(n);
-      for (const r of range.getClientRects()) if (r.width && r.height) rects.push({ text: n.textContent.trim(), chrome: !!e.closest('.needle-chrome'), ...box(r) });
+      for (const r of range.getClientRects()) if (r.width && r.height) rects.push({ text: n.textContent.trim(), chrome: !!e.closest('.needle-chrome'), column: !!e.closest('.needle-name,.needle-column'), ...box(r) });
+      // the size a glyph is drawn at: an SVG label's font-size is in its own units
+      if (/mono/i.test(getComputedStyle(e).fontFamily)) mono.push({ text: n.textContent.trim().slice(0, 24), px: parseFloat(getComputedStyle(e).fontSize) * (e instanceof SVGElement ? e.getScreenCTM().a : 1) });
+      if (/\p{Script=Han}/u.test(n.textContent)) han.push({ text: n.textContent.trim(), px: parseFloat(getComputedStyle(e).fontSize) * (e instanceof SVGElement ? e.getScreenCTM().a : 1) });
     }
     for (const e of document.querySelectorAll('.needle-chrome svg,.needle-proof canvas')) if (visible(e)) rects.push({ text: e.tagName, chrome: !!e.closest('.needle-chrome'), ...box(e.getBoundingClientRect()) });
     const inside = b => b.left >= 0 && b.top >= 0 && b.right <= innerWidth && b.bottom <= innerHeight;
     const clipped = rects.filter(b => !inside(b) || !b.chrome && b.top < bandBottom);
     const objects = Object.entries(info?.boxes || {}).map(([name, b]) => { const r = Object.fromEntries(['left','top','right','bottom'].map(k => [k,b[k]*u])); return { name, ...r, visible: b.visible, absent: b.absent, pass: b.visible === false || b.absent || inside(r) && r.top >= bandBottom }; });
     const index = document.querySelector('.needle-page .notes-record-index')?.getBoundingClientRect();
-    return { shot: stage?.dataset.shot, size: [innerWidth,innerHeight], u, bandBottom, objects, rects, clipped, index: index ? { top: index.top/u, right: (innerWidth-index.right)/u } : null, h1: [...document.querySelectorAll('h1')].map(e=>e.textContent), renderer: info?.renderer };
+    // r4: what amendment 04 §3 tests 2 and 3, F1 and F2, the facts and the targets need
+    const hit = (a, b, gap) => a.left < b.right + gap && a.right > b.left - gap && a.top < b.bottom + gap && a.bottom > b.top - gap;
+    const chrome = rects.filter(r => r.chrome), edge = Math.max(12, 16 * u);
+    const f1 = chrome.flatMap(a => rects.filter(b => b.column && hit(a, b, 16 * u)).map(b => [a.text, b.text]));
+    const f2 = chrome.filter(a => a.left < edge || a.right > innerWidth - edge || a.top < edge).map(a => ({ text: a.text, left: a.left, top: a.top, right: a.right }));
+    const controls = [...document.querySelectorAll('a,button,input,summary,[role="slider"]')].filter(visible).map(n => ({ text: (n.textContent || n.getAttribute('aria-label') || '').trim().slice(0, 40), ...box(n.getBoundingClientRect()) }));
+    const smallTargets = controls.filter(r => r.right - r.left < 43.9 || r.bottom - r.top < 43.9);
+    const name = document.querySelector('.needle-name'), parts = name ? [...name.querySelectorAll('*')].filter(visible).map(e => e.getBoundingClientRect()) : [];
+    const nameBlock = name ? { left: Math.min(...parts.map(r => r.left)), top: Math.min(...parts.map(r => r.top)), right: Math.max(...parts.map(r => r.right)), bottom: Math.max(...parts.map(r => r.bottom)) } : null;
+    const facts = [...document.querySelectorAll('[data-fact]')].filter(visible).filter(n => !n.querySelector('[data-fact]')).map(n => ({ source: n.dataset.fact, text: n.textContent }));
+    const sides = [...document.querySelectorAll('.needle-chrome .player-loose-picture')].filter(visible).map(e => e.getBoundingClientRect().width / u);
+    const plinth = document.querySelector('.needle-chrome .notes-way-back .player')?.getBoundingClientRect();
+    return { shot: stage?.dataset.shot, size: [innerWidth,innerHeight], u, bandBottom, objects, rects, clipped, index: index ? { top: index.top/u, right: (innerWidth-index.right)/u } : null, h1: [...document.querySelectorAll('h1')].map(e=>e.textContent), renderer: info?.renderer, f1, f2, controls, smallTargets, nameBlock, facts, han, mono, bandSidesU: sides, wayBackPlinthU: plinth ? plinth.height / u : null, weather: stage?.dataset.weather };
   });
+  const linear = n => n <= 10 ? n/3294.6 : ((n/255+.055)/1.055)**2.4;
   const capture = async (p, name) => {
     const m = await measure(p), file = name + '.png';
-    await p.screenshot({ path: path.join(dir, file), style: 'nextjs-portal{display:none!important}' });
+    await p.screenshot({ path: path.join(dir, file), style: HIDE });
     // Canvas-only pixels: DOM ink cannot conceal a change of scene tone behind its line.
     const png = await p.locator('.needle-canvas').evaluate(c => c.toDataURL()).catch(() => null);
     if (png) {
       const { data, info } = await sharp(Buffer.from(png.split(',')[1], 'base64')).removeAlpha().raw().toBuffer({ resolveWithObject: true });
-      const linear = n => n <= 10 ? n/3294.6 : ((n/255+.055)/1.055)**2.4;
       m.ground = m.rects.filter(r => !r.chrome && r.text !== 'CANVAS').map(r => {
         const values = [], sx = info.width/m.size[0], sy = info.height/m.size[1];
         for(let y=Math.max(0,Math.floor(r.top*sy));y<Math.min(info.height,Math.ceil(r.bottom*sy));y++) for(let x=Math.max(0,Math.floor(r.left*sx));x<Math.min(info.width,Math.ceil(r.right*sx));x++) { const k=(y*info.width+x)*3; values.push(.2126*linear(data[k])+.7152*linear(data[k+1])+.0722*linear(data[k+2])); }
@@ -397,18 +471,71 @@ async function round3Fix() {
         return { text:r.text, rect:r, flatShare, pass:values.length>0&&flatShare>=.97 };
       });
     }
+    m.factsBad = m.facts.filter(f => !facts.strings.has(f.text));
     report.renderer ||= m.renderer; report.captures.push({ file, ...m }); return m;
+  };
+  /** Amendment 04 §3: MAIN's object mask (the scene's 'room' mask, inverted: desk, player, records, crate, single, tea, lantern) and its field. */
+  const shares = async (p, m, name) => {
+    const png = await p.evaluate(() => { const s = window.__nd.scene, c = document.querySelector('.needle-canvas'); s.mask('room'); const d = c.toDataURL(); s.mask(false); return d; });
+    const { data, info } = await sharp(Buffer.from(png.split(',')[1], 'base64')).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    const [w, h] = [info.width, info.height], u = m.u, object = new Uint8Array(w * h), taken = new Uint8Array(w * h);
+    if (w !== m.size[0] || h !== m.size[1]) throw new Error('the mask is not on the frame pixel grid');
+    const b = { left: w, top: h, right: -1, bottom: -1 }; let objects = 0;
+    for (let i = 0; i < w * h; i++) if (data[i * 3] < 128) { object[i] = 1; objects++; const x = i % w, y = (i / w) | 0; b.left = Math.min(b.left, x); b.right = Math.max(b.right, x + 1); b.top = Math.min(b.top, y); b.bottom = Math.max(b.bottom, y + 1); }
+    // every DOM text or control rect, grown 16u
+    for (const r of [...m.rects, ...m.controls]) for (let y = Math.max(0, Math.floor(r.top - 16 * u)); y < Math.min(h, Math.ceil(r.bottom + 16 * u)); y++) taken.fill(1, y * w + Math.max(0, Math.floor(r.left - 16 * u)), y * w + Math.min(w, Math.ceil(r.right + 16 * u)));
+    let field = 0, lettering = 0; const picture = Buffer.alloc(w * h);
+    for (let i = 0; i < w * h; i++) { const below = ((i / w) | 0) >= m.bandBottom; if (below && taken[i] && !object[i]) lettering++; if (below && !object[i] && !taken[i]) { field++; picture[i] = 255; } }
+    await sharp(Buffer.from(object.map(v => v * 255)), { raw: { width: w, height: h, channels: 1 } }).png().toFile(path.join(dir, name + '-objects.png'));
+    await sharp(picture, { raw: { width: w, height: h, channels: 1 } }).png().toFile(path.join(dir, name + '-field.png'));
+    const n = m.nameBlock; let nearName = 0;
+    if (n) for (let y = Math.max(0, Math.floor(n.top - 48 * u)); y < Math.min(h, Math.ceil(n.bottom + 48 * u)); y++) for (let x = Math.max(0, Math.floor(n.left - 48 * u)); x < Math.min(w, Math.ceil(n.right + 48 * u)); x++) nearName += object[y * w + x];
+    const clear = { left: b.left / u, right: (w - b.right) / u, bottom: (h - b.bottom) / u, band: (b.top - m.bandBottom) / u };
+    return { objectShare: objects / (w * h), fieldShare: field / (w * h), bandShare: m.bandBottom / h, letteringShare: lettering / (w * h), objectBoxU: [b.left / u, b.top / u, b.right / u, b.bottom / u], clearU: clear, clearPass: clear.left >= 96 && clear.right >= 96 && clear.bottom >= 96 && clear.band >= 48, objectPixelsWithin48uOfName: nearName };
   };
   const open = async (w,h,theme) => { const p=await browser.newPage({viewport:{width:w,height:h},deviceScaleFactor:1}); await p.addInitScript(t=>localStorage.setItem('nd-theme',t),theme); p.on('pageerror',e=>report.errors.push(e.message)); return p; };
   const selected = p => p.evaluate(() => ({ title:document.querySelector('.needle-page h1')?.textContent, raised:history.state?.nd?.state.raised, index:document.querySelector('.needle-page .notes-record-index [data-current="true"]')?.getAttribute('href'), url:location.pathname+location.search, highlight:window.__nd.scene.info().sleeves }));
+  // --sizes=1920 limits a run to those widths' stills (a working pass; its checks.json is partial)
+  const only = (process.argv.find(a => a.startsWith('--sizes=')) || '').slice(8).split(',').filter(Boolean).map(Number);
+  report.main = []; report.windows = []; report.extra = []; report.pages = [];
   try {
     for(const theme of ['dark','light']) for(const [w,h] of [[1920,1080],[3440,1440],[3840,1080]]) {
+      if (only.length && !only.includes(w)) continue;
       const p=await open(w,h,theme);
-      for(const [shot,url] of [['MAIN','/'],['CRATE','/?view=crate'],['DECK','/?record=songofmaka'],['T1','/?record=songofmaka&track=1'],['ASK','/?ask=1']]) { await load(p,url); await capture(p,`${shot}-${w}-${theme}`); }
-      if(w!==1920) { await p.goto('http://localhost:3000/summary'); await p.evaluate(()=>document.fonts.ready); await p.screenshot({path:path.join(dir,`summary-${w}-${theme}.png`),style:'nextjs-portal{display:none!important}'}); }
+      for(const [shot,url] of [['MAIN','/'],['CRATE','/?view=crate'],['DECK','/?record=songofmaka'],['T1','/?record=songofmaka&track=1'],['ASK','/?ask=1']]) {
+        const name = `${shot}-${w}-${theme}`;
+        await load(p,url); const m = await capture(p,name);
+        if (r4 && shot === 'MAIN') report.main.push({ file: name + '.png', width: w, theme, nameBlockU: m.nameBlock && Object.fromEntries(Object.entries(m.nameBlock).map(([k, v]) => [k, v / m.u])), bandU: m.bandBottom / m.u, ...await shares(p, m, name) });
+        if (r4 && w === 1920 && (shot === 'DECK' || shot === 'ASK')) { const scan = await p.evaluate(a04Scan), { data, info } = await sharp(path.join(dir, name + '.png')).removeAlpha().raw().toBuffer({ resolveWithObject: true }); report.windows.push({ file: name + '.png', ...a04Windows({ data, width: info.width, height: info.height }, scan) }); }
+      }
+      if(w!==1920 && !r4) { await p.goto('http://localhost:3000/summary'); await p.evaluate(()=>document.fonts.ready); await p.screenshot({path:path.join(dir,`summary-${w}-${theme}.png`),style:HIDE}); }
       await p.close();
     }
-    if (!process.argv.includes('--smoke')) {
+    if (r4 && !only.length) {
+      // MAIN in the narrow layout, on a phone (the summary sheet stands in for the stage) and at 320 px wide
+      for (const theme of ['dark', 'light']) {
+        const p = await open(1024, 768, theme); await load(p, '/'); await p.screenshot({ path: path.join(dir, `MAIN-1024-${theme}.png`), style: HIDE });
+        const m = await measure(p); report.extra.push({ file: `MAIN-1024-${theme}.png`, bandU: m.bandBottom / m.u, objectsCut: m.objects.filter(o => !o.pass).map(o => o.name), clipped: m.clipped.map(c => c.text), smallTargets: m.smallTargets, h1: m.h1, hanMinPx: Math.min(...m.han.map(x => x.px)) }); await p.close();
+        const phone = await open(390, 844, theme); await phone.goto('http://localhost:3000/'); await phone.evaluate(() => document.fonts.ready); await sleep(800); await phone.screenshot({ path: path.join(dir, `MAIN-phone-${theme}.png`), style: HIDE });
+        report.extra.push({ file: `MAIN-phone-${theme}.png`, ...await phone.evaluate(() => ({ stage: !!document.querySelector('[data-nd-stage]'), horizontalOverflow: document.documentElement.scrollWidth > innerWidth, h1: [...document.querySelectorAll('h1')].filter(e => e.checkVisibility()).map(e => e.textContent), band: document.querySelector('.notes-topline')?.getBoundingClientRect().height, smallTargets: [...document.querySelectorAll('a,button,summary')].filter(e => e.checkVisibility()).map(e => e.getBoundingClientRect()).filter(r => r.top < innerHeight && (r.width < 43.9 || r.height < 43.9)).length })) }); await phone.close();
+        await sharp(path.join(dir, `MAIN-1920-${theme}.png`)).resize({ width: 320 }).png().toFile(path.join(dir, `MAIN-320-${theme}.png`));
+      }
+      // the DOM pages under the new band, first screens
+      const d = await open(1920, 1080, 'dark');
+      for (const [name, url] of [['summary', '/summary'], ['project-songofmaka', '/projects/songofmaka'], ['projects', '/projects'], ['about', '/about']]) {
+        await d.goto('http://localhost:3000' + url); await d.evaluate(() => document.fonts.ready); await sleep(700); await d.screenshot({ path: path.join(dir, `page-${name}-1920-dark.png`), style: HIDE });
+        report.pages.push({ file: `page-${name}-1920-dark.png`, url, ...await d.evaluate(() => {
+          const u = Math.min(innerHeight / 1080, innerWidth / 1500), band = document.querySelector('.notes-topline').getBoundingClientRect(), shown = e => e.checkVisibility({ visibilityProperty: true });
+          // HTML boxes only: a plinth's lead-in circles are drawn far past its face and clipped by it
+          const first = [...document.querySelectorAll('.notes-page > main *')].filter(e => e instanceof HTMLElement && shown(e) && !e.closest('.notes-visually-hidden')).map(e => e.getBoundingClientRect()).filter(r => r.height > 0);
+          const chrome = [...document.querySelectorAll('.notes-sides, .notes-theme, .notes-way-back .player')].filter(shown).map(e => e.getBoundingClientRect());
+          const overlap = chrome.some((a, i) => chrome.slice(i + 1).some(b => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top));
+          return { bandU: band.bottom / u, contentTopU: Math.min(...first.map(r => r.top)) / u, chromeInsideBand: chrome.every(r => r.bottom <= band.bottom + .5), chromeOverlap: overlap, wayBack: document.querySelector('.notes-way-back')?.innerText.replace(/\s+/g, ' ').trim(), h1: [...document.querySelectorAll('h1')].filter(shown).map(e => e.textContent), horizontalOverflow: document.documentElement.scrollWidth > innerWidth, smallTargets: [...document.querySelectorAll('a,button,summary')].filter(shown).map(e => e.getBoundingClientRect()).filter(r => r.top < innerHeight && (r.width < 43.9 || r.height < 43.9)).length };
+        }) });
+      }
+      await d.close();
+    }
+    if (!process.argv.includes('--smoke') && !only.length) {
       const p=await open(1920,1080,'dark');
       for(const mode of ['pointer','arrows','numbers']) for(let i=0;i<facts.slugs.length;i++) {
         await load(p,'/?view=crate'); await p.mouse.move(0,1000);
@@ -424,22 +551,48 @@ async function round3Fix() {
         await load(p,url); if(key){await p.keyboard.press(key);await idle(p);} const label=await p.locator('.notes-way-back:visible').innerText(), m=await measure(p); report.returns.push({url,key,want,label,h1:m.h1,pass:label.includes(want)});
       }
       await p.close();
+      if (r4) {
+        // direction 03 §7 on pages loaded directly, and with no deck (a phone)
+        for (const [url, w, h, want, href] of [['/projects/songofmaka', 1920, 1080, 'BACK TO THE DECK', '/?record=songofmaka'], ['/projects', 1920, 1080, 'BACK TO THE DESK', '/'], ['/about', 1920, 1080, 'BACK TO THE DESK', '/'], ['/summary', 1920, 1080, 'BACK TO THE DESK', '/'], ['/projects/songofmaka', 390, 844, 'BACK TO THE RECORDS', '/projects']]) {
+          const q = await open(w, h, 'dark'); await q.goto('http://localhost:3000' + url); await q.evaluate(() => document.fonts.ready); await sleep(600);
+          const got = await q.evaluate(() => { const back = [...document.querySelectorAll('.notes-way-back')].find(e => e.checkVisibility()); return { label: back?.innerText.replace(/\s+/g, ' ').trim() ?? '', href: back?.querySelector('a')?.getAttribute('href'), h1: [...document.querySelectorAll('h1')].map(e => e.textContent) }; });
+          report.returns.push({ url, key: null, direct: `${w}x${h}`, want, wantHref: href, ...got, pass: got.label.includes(want) && got.href === href, h1Direct: true }); await q.close();
+        }
+      }
       try { report.plates=await require('./make-plate.cjs').renderPlates(browser,dir); } catch(e) { report.errors.push(String(e)); if(fs.existsSync(path.join(dir,'plates.json'))) report.plates=JSON.parse(fs.readFileSync(path.join(dir,'plates.json'))); }
     }
   } catch(e) { report.errors.push(e.stack); }
   const failures=field=>report.captures.flatMap(c=>(c[field]||[]).filter(x=>!x.pass).map(x=>({file:c.file,...x})));
-  test('objects-whole',report.captures.length>=30&&!failures('objects').length,failures('objects'));
-  test('lettering-and-chrome',report.captures.length>=30&&report.captures.every(c=>!c.clipped.length),report.captures.filter(c=>c.clipped.length).map(c=>({file:c.file,clipped:c.clipped})));
+  const frames = only.length ? 10 * only.length : 30, stageReturns = report.returns.filter(c => !c.h1Direct);
+  test('objects-whole',report.captures.length>=frames&&!failures('objects').length,failures('objects'));
+  test('lettering-and-chrome',report.captures.length>=frames&&report.captures.every(c=>!c.clipped.length),report.captures.filter(c=>c.clipped.length).map(c=>({file:c.file,clipped:c.clipped})));
   const indices=report.captures.filter(c=>c.index).map(c=>({file:c.file,...c.index}));
-  test('index-margins',indices.length>=30&&indices.every(c=>Math.abs(c.top-indices[0].top)<.1&&Math.abs(c.right-indices[0].right)<.1),indices);
+  test('index-margins',indices.length>=frames&&indices.every(c=>Math.abs(c.top-indices[0].top)<.1&&Math.abs(c.right-indices[0].right)<.1),indices);
   test('selection',report.selection.length===18&&report.selection.every(c=>c.pass),report.selection);
-  test('return-labels',report.returns.length===6&&report.returns.every(c=>c.pass),report.returns);
-  test('flat-lettering-ground',report.captures.length>=30&&!failures('ground').length,failures('ground'));
-  test('one-h1',report.captures.every(c=>c.h1.length===1)&&report.returns.length===6&&report.returns.every(c=>c.h1.length===1),[...report.captures,...report.returns].filter(c=>c.h1.length!==1).map(c=>({file:c.file,url:c.url,key:c.key,h1:c.h1})));
+  test('return-labels',report.returns.length===(r4?11:6)&&report.returns.every(c=>c.pass),report.returns);
+  test('flat-lettering-ground',report.captures.length>=frames&&!failures('ground').length,failures('ground'));
+  test('one-h1',report.captures.every(c=>c.h1.length===1)&&stageReturns.length===6&&stageReturns.every(c=>c.h1.length===1),[...report.captures,...stageReturns].filter(c=>c.h1.length!==1).map(c=>({file:c.file,url:c.url,key:c.key,h1:c.h1})));
   test('plate-pool',Object.keys(report.plates||{}).length===6&&Object.values(report.plates).every(c=>c.pool?.result==='pass'),Object.entries(report.plates||{}).map(([file,c])=>({file,pool:c.pool})));
-  fs.writeFileSync(path.join(dir,'checks.json'),JSON.stringify(report,null,2));
+  if (r4) {
+    const stills = report.captures.filter(c => !c.file.startsWith('sleeve-')), want = { 1920: .6, 3440: .7, 3840: .7 };
+    test('A04 §3 test 1: object share 20% at most, edge clearances, field share 60% (V16) and 70% (V21, V32)', report.main.length === 6 && report.main.every(m => m.objectShare <= .2 && m.clearPass && m.fieldShare >= want[m.width]), report.main.map(m => ({ file: m.file, objectShare: m.objectShare, objectPass: m.objectShare <= .2, fieldShare: m.fieldShare, fieldTarget: want[m.width], fieldPass: m.fieldShare >= want[m.width], bandShare: m.bandShare, letteringShare: m.letteringShare, clearU: m.clearU, clearPass: m.clearPass, objectBoxU: m.objectBoxU })));
+    const band = stills.map(c => ({ file: c.file, bandU: c.bandBottom / c.u, sidesU: c.bandSidesU, plinthU: c.wayBackPlinthU, hanMinPx: Math.min(...c.han.map(x => x.px)), hanSmall: c.han.filter(x => x.px < 13.95), smallTargets: c.smallTargets, f1: c.f1, f2: c.f2 }));
+    test('A04 §3 test 2: band 128u, Sides D 64u, way back plinth 88u', band.length >= frames && band.every(b => Math.abs(b.bandU - 128) <= .5 && b.sidesU.every(s => Math.abs(s - 64) <= .5) && (b.plinthU === null || Math.abs(b.plinthU - 88) <= .5)), band.map(({ file, bandU, sidesU, plinthU }) => ({ file, bandU, sidesU: [...new Set(sidesU.map(s => Math.round(s * 10) / 10))], plinthU })));
+    test('A04 §3 test 2: Chinese 14 px', band.every(b => !b.hanSmall.length), band.map(({ file, hanMinPx, hanSmall }) => ({ file, hanMinPx, hanSmall })).filter(b => b.hanSmall.length || /MAIN-1920-dark/.test(b.file)));
+    test('mono 11 px', stills.every(c => c.mono.every(x => x.px >= 10.95)), stills.map(c => ({ file: c.file, monoMinPx: Math.min(...c.mono.map(x => x.px)), small: c.mono.filter(x => x.px < 10.95) })).filter(c => c.small.length || /DECK-1920-dark/.test(c.file)));
+    test('targets-44px', report.captures.every(c => !c.smallTargets.length), report.captures.filter(c => c.smallTargets.length).map(c => ({ file: c.file, small: c.smallTargets })));
+    test('F1', stills.every(c => !c.f1.length), stills.filter(c => c.f1.length).map(c => ({ file: c.file, f1: c.f1 })));
+    test('F2', stills.every(c => !c.f2.length), stills.filter(c => c.f2.length).map(c => ({ file: c.file, f2: c.f2 })));
+    test('A04 §3 test 3: name block within 360 x 240u at L+48, 40u under the band, 48u clear of every object mask', report.main.length === 6 && report.main.every(m => m.nameBlockU && m.nameBlockU.left >= 47.5 && m.nameBlockU.top >= m.bandU + 39.5 && m.nameBlockU.right <= 408.5 && m.nameBlockU.bottom <= m.bandU + 280.5 && m.objectPixelsWithin48uOfName === 0), report.main.map(m => ({ file: m.file, nameBlockU: m.nameBlockU, bandU: m.bandU, objectPixelsWithin48uOfName: m.objectPixelsWithin48uOfName })));
+    test('A04 §1 test 1 on the deck and Ask frames (a window holding 16u of a control\'s text holds 24u of arc, Side rim or Arm, or a whole numeral)', report.windows.length === 4 && report.windows.every(w => w.pass), report.windows);
+    test('no bare control on the deck and Ask frames', report.windows.length === 4 && report.windows.every(w => !w.bareControls.length), report.windows.map(w => ({ file: w.file, bareControls: w.bareControls })));
+    test('facts', report.captures.every(c => !c.factsBad.length), report.captures.filter(c => c.factsBad.length).map(c => ({ file: c.file, bad: c.factsBad })));
+    test('DOM pages under the new band', report.pages.length === 4 && report.pages.every(g => Math.abs(g.bandU - 128) <= .5 && g.contentTopU >= g.bandU && g.chromeInsideBand && !g.chromeOverlap && !g.horizontalOverflow), report.pages);
+    test('narrow, phone and 320 px frames taken', report.extra.length === 4 && ['dark', 'light'].every(t => fs.existsSync(path.join(dir, `MAIN-320-${t}.png`))), report.extra);
+  }
+  fs.writeFileSync(path.join(dir, only.length ? 'checks-partial.json' : 'checks.json'),JSON.stringify(report,null,2));
   console.log(JSON.stringify({renderer:report.renderer,captures:report.captures.length,errors:report.errors,failures:Object.entries(report.tests).filter(([,t])=>!t.pass).map(([n])=>n)},null,2));
   await browser.close(); if(report.errors.length) process.exitCode=1;
 }
 module.exports = { captureSequence };
-if (require.main === module) (process.argv.includes('--r3fix') ? round3Fix() : process.argv.includes('--d03f') ? secondTurn() : main()).catch(error => { console.error(error); process.exitCode = 1; });
+if (require.main === module) (process.argv.includes('--r4') ? round3Fix(true) : process.argv.includes('--r3fix') ? round3Fix() : process.argv.includes('--d03f') ? secondTurn() : main()).catch(error => { console.error(error); process.exitCode = 1; });

@@ -281,27 +281,27 @@ async function askBars(run, browser, slug) {
   });
 }
 
-/** The typed question: stays on screen with the unavailable line; nothing leaves the browser. L5's third question. */
-async function askTyped(run, browser) {
-  const typed = 'What would he build next?';
+/**
+ * L5's third question. The site no longer takes a typed question (amendment 04 §1: no bare control; `CUT A NEW
+ * QUESTION` is a Side not yet pressed, with its designed line under it), so the third is a pressed one: the third
+ * band of the bare platter. Absent if Ask shows neither a typed question nor that designed state.
+ */
+async function askThird(run, browser) {
   await onStage(run, browser, 'V16', 'dark', async (page) => {
     await enter(run, page);
     await key(page, 'q', 'ASK');
-    for (let i = 0; i < 5; i++) await key(page, 'ArrowDown', 'ASK'); // the bare platter's five bands, then the blank one
+    const side = await page.evaluate((sel) => {
+      const n = document.querySelector(`${sel} [data-device="blank-band"]`);
+      return n ? { disabled: Boolean(n.querySelector('button:disabled')), input: Boolean(document.querySelector(`${sel} input, ${sel} textarea`)), text: n.innerText.replace(/\s+/g, ' ').trim() } : null;
+    }, STAGE);
+    if (!side) throw new Absent('Ask shows no [data-device="blank-band"]: neither a typed question nor its designed not-yet-pressed state');
+    run.l5New = side;
+    for (let i = 0; i < 2; i++) await key(page, 'ArrowDown', 'ASK');
     await key(page, 'Enter', 'ASK');
-    const focused = await page.evaluate((sel) => { const el = document.activeElement; return Boolean(el && el.closest(sel) && /^(INPUT|TEXTAREA)$/.test(el.tagName)); }, STAGE);
-    if (!focused) throw new Absent('Q, ArrowDown x 5, Enter did not put the focus in an input inside the stage: the typed question is not built');
-    await page.keyboard.type(typed, { delay: 20 });
-    const sent = [];
-    const watch = (r) => { if (!/^(data|blob):/.test(r.url())) sent.push(`${r.method()} ${r.url().replace(run.base, '')}`); };
-    page.on('request', watch);
-    await page.keyboard.press('Enter');
-    await calm(page);
-    await sleep(1200);
-    page.off('request', watch);
     const a = await askState(page);
-    await shot(run, page, 'E11-typed-V16-dark', `Q, ArrowDown x 5 (the blank band), Enter, "${typed}" typed, Enter`);
-    run.l5.push({ kind: 'Typed', inputs: `Q, ArrowDown x 5, Enter, type, Enter`, ...a, question: typed, facts: [], unavailable: (/IMPROVISED[^\n]*/.exec(a.text) || [null])[0], youAsked: /YOU ASKED/.test(a.text), echoed: a.text.includes(typed), sent, frames: [run.items.get('E11-typed-V16-dark').file] });
+    if (a.q !== '3') throw new Error(`Q, ArrowDown x 2, Enter put question ${a.q}, expected 3`);
+    await shot(run, page, 'E11-third-V16-dark', `Q, ArrowDown x 2, Enter: the third pressed band (url ${a.url}). A question can no longer be typed: the list ends in a Side not yet pressed (disabled ${side.disabled}, text input present ${side.input}), reading "${side.text}"`);
+    run.l5.push({ kind: 'Pressed, the third band of the bare platter', inputs: 'Q, ArrowDown x 2, Enter', ...a, frames: [run.items.get('E11-third-V16-dark').file] });
   });
 }
 
@@ -310,7 +310,7 @@ function writeAsk(run) {
   const item = run.items.get('L5-ask');
   if (item.status !== 'pending') return;
   if (!run.l5.length) {
-    const e11 = ['E11-3-answer-V16-dark', 'E11-bars-V16-dark', 'E11-typed-V16-dark'].map((id) => run.items.get(id));
+    const e11 = ['E11-3-answer-V16-dark', 'E11-bars-V16-dark', 'E11-third-V16-dark'].map((id) => run.items.get(id));
     return e11.every((it) => it.status === 'absent') ? absent(run, 'L5-ask', `no question could be put: ${e11[0].why}`) : missing(run, 'L5-ask', 'no question was answered in this run');
   }
   const lines = ['# L5: three questions put to the jade single', '', `Run ${run.name}, ${run.started.toISOString()}. Answers are the \`data-fact\` strings inside the stage after the needle dropped, verbatim; the source column is read from lib/projects/catalog.ts and lib/portfolio/profile.ts, not from the page.`, ''];
@@ -330,6 +330,7 @@ function writeAsk(run) {
     if (!q.facts.length) lines.push('| NO data-fact STRING IN THE STAGE | | |');
     lines.push('');
   }
+  if (run.l5New) lines.push('## A new question', '', `A question can no longer be typed (amendment 04 §1). The question list ends in a Side not yet pressed (disabled: ${run.l5New.disabled ? 'yes' : 'NO'}; text input in the stage: ${run.l5New.input ? 'YES' : 'none'}). Its words and its designed line, verbatim: "${run.l5New.text}". It is on screen in the E11-2-open frames.`, '');
   if (run.l5.length < 3) lines.push(`Only ${run.l5.length} of the three questions could be put in this run; the E11 rows of INDEX.md say why.`, '');
   fs.writeFileSync(path.join(run.out, 'L5-ask.md'), lines.join('\n'));
   if (run.l5.length < 3 || run.l5.some((q) => q.kind !== 'Typed' && !q.facts.length)) {
@@ -346,13 +347,14 @@ async function nowPlaying(run, browser, slug) {
     const has = await page.evaluate(() => { const s = window.__nd && window.__nd.scene; let turn = null; try { turn = s.info().turn; } catch { /* hook not there */ } return { turn: Boolean(turn && typeof turn.phase === 'number'), line: Boolean(document.querySelector('[data-device*="now" i]')) }; });
     if (!has.turn) throw new Absent('window.__nd.scene.info().turn ({ count, phase, angle }) is not exposed');
     if (!has.line) throw new Absent('no now-playing node ([data-device*="now"]) at DECK');
-    // polled every frame in the page: resolves in the frame the platter passes phase 0.15
+    // polled every frame in the page: resolves in the frame the platter passes phase 0.15. `after`: a turn later than
+    // that one (the next that shows `title`: the first screenshot may outlast the very next turn's window)
     const at = (title, after) => page.evaluate(([t, c0]) => new Promise((resolve) => {
       const t0 = performance.now();
       const tick = () => {
         const turn = window.__nd.scene.turn?.() ?? window.__nd.scene.info().turn;
         const text = document.querySelector('[data-device*="now" i]').textContent.replace(/\s+/g, ' ').trim();
-        const hit = turn.phase >= 0.15 && turn.phase < 0.18 && text.includes(t) && (c0 === null || turn.count === c0 + 1);
+        const hit = turn.phase >= 0.15 && turn.phase < 0.18 && text.includes(t) && (c0 === null || turn.count > c0);
         if (hit || performance.now() - t0 > 12000) resolve({ hit, turn: { count: turn.count, phase: turn.phase, angle: turn.angle }, text });
         else requestAnimationFrame(tick);
       };
@@ -362,8 +364,8 @@ async function nowPlaying(run, browser, slug) {
     if (!one.hit) throw new Error(`no title turn passed phase 0.15 in 12 s: the now-playing line read "${one.text}", turn ${JSON.stringify(one.turn)}`);
     await shot(run, page, 'E12-turn-1-V16-dark', `${slug} on the deck by key ${run.slugs.indexOf(slug) + 1}; requested in the frame info().turn read ${JSON.stringify(one.turn)}; the now-playing line read "${one.text}"`, { timed: true });
     const two = await at(run.profileName, one.turn.count);
-    if (!two.hit) throw new Error(`the next turn did not show PROFILE.name at phase 0.15: ${JSON.stringify(two)}`);
-    await shot(run, page, 'E12-turn-2-V16-dark', `One turn later; requested in the frame info().turn read ${JSON.stringify(two.turn)}; the now-playing line read "${two.text}" (profile name "${run.profileName}" ${two.text.includes(run.profileName) ? 'is' : 'IS NOT'} in it)`, { timed: true });
+    if (!two.hit) throw new Error(`no later turn showed PROFILE.name at phase 0.15 in 12 s: ${JSON.stringify(two)}`);
+    await shot(run, page, 'E12-turn-2-V16-dark', `${two.turn.count - one.turn.count} turn(s) later; requested in the frame info().turn read ${JSON.stringify(two.turn)}; the now-playing line read "${two.text}" (profile name "${run.profileName}" ${two.text.includes(run.profileName) ? 'is' : 'IS NOT'} in it)`, { timed: true });
     Object.assign(run.items.get('E12-turn-1-V16-dark'), { turn: one.turn, nowPlaying: one.text });
     Object.assign(run.items.get('E12-turn-2-V16-dark'), { turn: two.turn, nowPlaying: two.text });
   });
@@ -488,4 +490,4 @@ async function probe(run, browser) {
   });
 }
 
-module.exports = { probe, rest, hover, loadingReady, arrive, road, askFrames, askBars, askTyped, writeAsk, nowPlaying, sequences, seqIds, seqAliases, weatherIds, weather };
+module.exports = { probe, rest, hover, loadingReady, arrive, road, askFrames, askBars, askThird, writeAsk, nowPlaying, sequences, seqIds, seqAliases, weatherIds, weather };

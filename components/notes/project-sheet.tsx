@@ -25,10 +25,10 @@ function Gatefold({ project }: { project: Project }) {
   </figure>
 }
 
-export function ProjectSheet({ project }: { project: Project }) {
+export function ProjectSheet({ project, askSheet }: { project: Project; askSheet?: boolean }) {
   const number = PROJECTS.findIndex(item => item.slug === project.slug) + 1
   const fact = (field: string) => `projects.${project.slug}.${field}`
-  return <NotesFrame current="NOTES" backHref={`/?record=${project.slug}`}>
+  return <NotesFrame current="NOTES" backHref={`/?record=${project.slug}`} askSheet={askSheet}>
     <main className="notes-document liner" data-project={project.slug}>
       <aside className="liner-record">
         <div className="liner-artwork">

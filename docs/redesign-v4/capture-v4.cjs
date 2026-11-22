@@ -73,7 +73,7 @@ async function main() {
   need(run, 'E7-projects-V16-dark', 'E7-covers-V16-dark', 'E8-about-V16-dark', 'E8-contact-V16-dark');
   need(run, ...e9.flatMap(([size, theme, scrolled]) => [`E9-summary-first-${size}-${theme}`, ...(scrolled ? [`E9-summary-scrolled-${size}-${theme}`] : [])]));
   need(run, 'E10-back-main-V16-dark');
-  need(run, ...THEMES.flatMap((t) => [`E11-1-rest-V16-${t}`, `E11-2-open-V16-${t}`, `E11-3-answer-V16-${t}`]), 'E11-bars-V16-dark', 'E11-typed-V16-dark');
+  need(run, ...THEMES.flatMap((t) => [`E11-1-rest-V16-${t}`, `E11-2-open-V16-${t}`, `E11-3-answer-V16-${t}`]), 'E11-bars-V16-dark', 'E11-third-V16-dark');
   need(run, 'E12-turn-1-V16-dark', 'E12-turn-2-V16-dark');
   need(run, ...stage.seqIds(), ...Object.keys(stage.seqAliases), 'SEQ-loading-held-V16-dark', ...stage.weatherIds);
   need(run, 'EX-rain-main-V16-dark', 'EX-awning-1-blueprint-V16-dark', 'EX-awning-2-wireframe-V16-dark', 'EX-awning-3-object-V16-dark', 'EX-t1-V16-dark', 'EX-main-1024x768-dark', 'EX-deck-1024x768-dark');
@@ -128,7 +128,7 @@ async function main() {
 
     for (const theme of THEMES) await section(run, `E11 the single, ${theme}`, [`E11-1-rest-V16-${theme}`, `E11-2-open-V16-${theme}`, `E11-3-answer-V16-${theme}`], () => stage.askFrames(run, browser, theme));
     await section(run, 'E11 the longest answer by bars', ['E11-bars-V16-dark'], () => stage.askBars(run, browser, ROAD));
-    await section(run, 'E11 the typed question', ['E11-typed-V16-dark'], () => stage.askTyped(run, browser));
+    await section(run, 'E11 a third pressed question (a question can no longer be typed)', ['E11-third-V16-dark'], () => stage.askThird(run, browser));
     await section(run, 'E12 now playing', ['E12-turn-1-V16-dark', 'E12-turn-2-V16-dark'], () => stage.nowPlaying(run, browser, ROAD));
     await section(run, 'Sequences: each row of §4, and T1', [...stage.seqIds(), 'EX-t1-V16-dark'], () => stage.sequences(run, browser));
     await section(run, 'Extras: rain and the awning', [...stage.weatherIds, 'EX-rain-main-V16-dark', 'EX-awning-1-blueprint-V16-dark', 'EX-awning-2-wireframe-V16-dark', 'EX-awning-3-object-V16-dark'], () => stage.weather(run, browser));

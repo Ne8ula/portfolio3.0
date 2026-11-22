@@ -23,7 +23,7 @@ export function fitTitleRules(root: ParentNode): void {
   // Each rule with the line it underlines; the name's rule is drawn by its h1, so that one is set through variables.
   const pairs: [HTMLElement, Element | null][] = [
     ...[...root.querySelectorAll<HTMLElement>('.player-title-rule, .liner-title-block > .notes-title-rule')].map(rule => [rule, rule.previousElementSibling] as [HTMLElement, Element | null]),
-    ...[...root.querySelectorAll<HTMLElement>('.notes-ask h1 > .notes-title-rule, .notes-document-frame .notes-name')].map(node => [node, node.matches('.notes-name') ? node : node.parentElement] as [HTMLElement, Element | null]),
+    ...[...root.querySelectorAll<HTMLElement>('.notes-ask h1 > .notes-title-rule, .notes-name')].map(node => [node, node.matches('.notes-name') ? node : node.parentElement] as [HTMLElement, Element | null]),
   ]
   for (const [rule, line] of pairs) {
     const span = line?.checkVisibility() ? inkSpan(line, ctx) : null, origin = (rule === line ? rule : rule.parentElement!).getBoundingClientRect().left

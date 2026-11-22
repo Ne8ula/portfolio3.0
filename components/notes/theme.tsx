@@ -25,7 +25,7 @@ export function ThemeControl() {
     return () => window.removeEventListener('keydown', key)
   }, [])
   return <div className="notes-theme" data-device="theme-control" data-subject="6" aria-label="Theme">
-    {(['dark', 'light'] as const).map(value => <span key={value} data-theme-choice={value}><LooseSide pressing={value} word={value === 'dark' ? 'NIGHT' : 'DAY'} caption={theme === value ? 'T' : undefined} current={theme === value} arm={false} onClick={() => setTheme(value)} /></span>)}
+    {(['dark', 'light'] as const).map(value => <span key={value} data-theme-choice={value}><LooseSide size={64} pressing={value} caption={value === 'dark' ? 'NIGHT' : 'DAY'} current={theme === value} arm={false} onClick={() => setTheme(value)} /></span>)}
     <ChoiceArm index={theme === 'dark' ? 0 : 1} />
   </div>
 }
