@@ -192,6 +192,47 @@ marked DONE. Steps R1 and R2 touch different files and run in parallel.
   The scene engineer may also make the one-line `lettering.tsx` fix.
   Then the spot check, then pass 2.
 
+### Pass 1 returns (2026-11-22)
+
+- Chrome turn 2 DONE (`3b7286b`, GPT-6 Astra confirmed, 206k tokens).
+  Evidence `captures/d03-chrome-r2/`. 44 and 47 now pass (the six
+  plates landed from the scene engineer mid-run). Strict fails kept:
+  17 (14 of 103 crops; the engineer changed the measurement as well as
+  the page), 20 (seven ink components in the bottom third of 熊), 21
+  (other routes still old chrome), 34 (22 labels absent from
+  `components/feed/stage/labels.ts`; the stage owner adds
+  `NOTES_LABELS`), 45 (the old cover painter's default palette).
+  Unit 178 of 179 (`tests/unit/navigation.test.ts` expects three
+  entries). Left for design, by the engineer's reading of the spec:
+  the jade numerals over the capability words (§6), the empty right
+  side of the sheet (§9). Seen by the orchestrator in four frames and
+  kept as fails: at 1920 `Alex Xiong` overprints the four dots of 熊
+  (reads as 能; the phone layout is right); the Tencent Games cover is
+  two flat blocks and NYU's looks blank; the dark plate's warm pool
+  still reads as a brown stain.
+- Chrome turn 3 IN PROGRESS (`portfolio-engineer-astra`): the name
+  overprint with a check on the composed block, the unit test, the six
+  covers at 100%. Evidence to `captures/d03-chrome-r3/`.
+- R3 capture script DONE (`c6b5032`, GPT-6 Astra confirmed, 228k
+  tokens). `node docs/redesign-v4/capture-v4.cjs <name>
+  [--allow-absent] [--only=E3,E9] [--base=<url>]`. Dry run
+  `captures/r3-dryrun-2/`: 14 captured, 160 absent, 0 missing; exit 0
+  with `--allow-absent`, 4 without. Old print views are saved as
+  labelled `ABSENT / OLD VIEW` diagnostics, never counted. Open before
+  R5: (a) the busy guard refuses every frame while `data-busy` is
+  true, but the spec's `SEQ-*-half` frames are mid-transition by
+  definition, so they would come out `missing`; ruling: the guard
+  applies to stills, sequence frames are exempt and say so in the
+  manifest; (b) nothing stage-dependent (road, E12, L2, L5, back) has
+  run, since the new stage does not exist; (c) L2's masks come from
+  tokens and need a look once a real E3 exists. The hooks the script
+  needs from the stage are listed in the engineer's report: the
+  shared ones above plus `anchors().objects.crate/single/sleeveTop-N`,
+  `info().turn.{count,phase,angle}`, optional `anchors().slabTop` and
+  `info().boxes.slab`, six `data-cover` nodes, `#records`, `#contact`,
+  Ask buttons with `aria-pressed` and `BAR n/m` text.
+- Scene continuation IN PROGRESS (`portfolio-engineer-astra`).
+
 ### Assumptions taken in the automated run (the owner is not asked)
 
 - R1, cycle without fog: CLEAR 20 s the first time then 40 s, RAIN
