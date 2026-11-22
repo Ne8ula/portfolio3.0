@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useSyncExternalStore } from 'react'
-import { RecordMark } from './record-mark'
+import { ChoiceArm, LooseSide } from './player'
 
 const readTheme = () => document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'
 const subscribe = (notify: () => void) => {
@@ -18,20 +18,14 @@ export function ThemeControl() {
   const theme = useSyncExternalStore(subscribe, readTheme, () => 'dark')
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
-      if (event.altKey || event.ctrlKey || event.metaKey || event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable], [aria-modal="true"]')) return
+      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable], [aria-modal="true"]')) return
       if (event.key.toLowerCase() === 't') { event.preventDefault(); setTheme(readTheme() === 'dark' ? 'light' : 'dark') }
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   }, [])
-  return <div className="notes-theme notes-mono" data-device="theme-control" aria-label="Theme">
-    {(['dark', 'light'] as const).map((value, i) => <span key={value} data-device="theme-control">
-      {i > 0 && <span aria-hidden="true" data-device="theme-control">·</span>}
-      <button type="button" data-device="control" data-theme-choice={value} aria-pressed={theme === value} onClick={() => setTheme(value)}>
-        {theme === value && <RecordMark state="present" />}
-        <span data-device="theme-control">{value === 'dark' ? 'NIGHT' : 'DAY'}</span>
-      </button>
-    </span>)}
-    <span className="notes-key" data-device="theme-control">T</span>
+  return <div className="notes-theme" data-device="theme-control" data-subject="6" aria-label="Theme">
+    {(['dark', 'light'] as const).map(value => <span key={value} data-theme-choice={value}><LooseSide pressing={value} word={value === 'dark' ? 'NIGHT' : 'DAY'} caption={theme === value ? 'T' : undefined} current={theme === value} arm={false} onClick={() => setTheme(value)} /></span>)}
+    <ChoiceArm index={theme === 'dark' ? 0 : 1} />
   </div>
 }

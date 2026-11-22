@@ -5,20 +5,21 @@ import { PROFILE } from '@/lib/portfolio/profile'
 import { PROJECTS } from '@/lib/projects/catalog'
 import { SITE_NAV } from '@/lib/site/navigation'
 import { ThemeControl } from './theme'
-import { RecordMark } from './record-mark'
+import { ChoiceArm, ListPlayer, LooseSide, Player, ScrollSide } from './player'
 import './notes.css'
 
 export const NUMERALS = ['壹', '贰', '叁', '肆', '伍', '陆', '柒', '捌', '玖'] as const
 export type Place = 'DESK' | 'CRATE' | 'DECK' | 'TRACK' | 'NOTES' | 'PROJECTS' | 'ABOUT' | 'SUMMARY' | 'ASK'
 
-export function FusedWord({ word, han }: { word: string; han: string }) {
-  return <span className="notes-fused" data-device="fused-word" data-part="fused" data-group="fused"><span className="notes-fused-han notes-han" lang="zh-Hans" data-device="fused-word" aria-hidden="true">{han}</span><span className="notes-fused-word" data-device="fused-word">{word}</span></span>
+// Compatibility export: the fused drawing is retired; body heads are plain words.
+export function FusedWord({ word }: { word: string; han: string }) {
+  return <span data-device="plain-head">{word}</span>
 }
 export function Credit({ label, fact, children }: { label: 'Role' | 'Date' | 'Category' | 'Status'; fact: string; children: ReactNode }) {
   return <span className="notes-credit" data-device="credits"><span className="notes-visually-hidden" data-device="credits">{label}</span><span data-device="credits" data-fact={fact}>{children}</span></span>
 }
 export function Control({ href, children, onClick, current = false, className = '', keyHint }: { href?: string; children: ReactNode; onClick?: () => void; current?: boolean; className?: string; keyHint?: string }) {
-  const content = <><RecordMark state={current ? 'present' : 'rest'} /><span data-device="control">{children}</span>{keyHint && <span className="notes-key notes-mono" data-device="control">{keyHint}</span>}</>
+  const content = <><span data-device="control">{children}</span>{keyHint && <span className="notes-key notes-mono" data-device="control">{keyHint}</span>}</>
   return href ? <a className={`notes-control ${className}`} data-device="control" data-current={current} href={href} onClick={onClick}>{content}</a>
     : <button type="button" className={`notes-control ${className}`} data-device="control" data-current={current} onClick={onClick}>{content}</button>
 }
@@ -50,6 +51,19 @@ export function HeaderB({ compact = false }: { compact?: boolean }) {
 }
 export function Seal() { return <span className="notes-seal notes-han" lang="zh-Hans" data-device="seal" data-part="seal">渝</span> }
 
+export function Destinations({ current = 'PROJECTS' }: { current?: Place | 'CONTACT' }) {
+  const [contact, setContact] = useState(false)
+  useEffect(() => {
+    const update = () => setContact(location.hash === '#contact')
+    update(); addEventListener('popstate', update); addEventListener('hashchange', update)
+    const observer = new MutationObserver(update)
+    const frame = document.querySelector('.notes')
+    if (frame) observer.observe(frame, { attributes: true, attributeFilter: ['data-contact-open'] })
+    return () => { removeEventListener('popstate', update); removeEventListener('hashchange', update); observer.disconnect() }
+  }, [])
+  const selected = contact ? 'CONTACT' : ['ABOUT', 'SUMMARY'].includes(current) ? 'ABOUT' : current === 'ASK' ? 'ASK' : 'PROJECTS'
+  return <nav className="notes-sides" data-device="destinations" data-subject="1" aria-label="Main navigation">{SITE_NAV.map((item, i) => <LooseSide key={item.label} caption={item.label.toUpperCase()} han={['唱片', '熊浩辰', '联系', '问'][i]} hanSize={[22, 16, 22, 34][i]} href={item.kind === 'contact' ? '#contact' : item.href} current={selected === item.label.toUpperCase()} arm={false} />)}<ChoiceArm index={['PROJECTS', 'ABOUT', 'CONTACT', 'ASK'].indexOf(selected)} /></nav>
+}
 export function TopLine({ current, record, noWebGL = false, onRecord }: { current: Place; record?: string; noWebGL?: boolean; onRecord?: (slug: string) => void }) {
   const [hovered, setHovered] = useState<string | undefined>()
   const [phone, setPhone] = useState(false)
@@ -59,19 +73,9 @@ export function TopLine({ current, record, noWebGL = false, onRecord }: { curren
     change(); query.addEventListener('change', change)
     return () => query.removeEventListener('change', change)
   }, [])
-  return <header className="notes-topline" data-device="top-line">
-    <div className="notes-phone-name" data-device="name-block"><HeaderB compact /></div>
-    <nav className="notes-sides" data-device="top-line" aria-label="Main navigation">
-      {SITE_NAV.map((item, i) => {
-        const word = item.label.toUpperCase(), active = current === word
-        const han = ['唱片', '熊浩辰', '联系', '问'][i]
-        return <a href={item.kind === 'contact' ? '#contact' : item.href} className="notes-side" key={item.label} data-group={`side-${i}`} data-device="top-line" data-current={active} aria-current={active ? 'page' : undefined}>
-          <span className="notes-side-mark notes-mono" data-device="top-line">{`A${i + 1}`}<RecordMark compact state="present" /></span>
-          <FusedWord word={word} han={han} />
-        </a>
-      })}
-    </nav>
-    <nav className="notes-record-index" data-device="records-index" aria-label="Records">
+  return <header className="notes-topline" data-device="top-line" data-chrome="band">
+    <Destinations current={current} />
+    {!['SUMMARY', 'ABOUT', 'PROJECTS'].includes(current) && <nav className="notes-record-index" data-device="records-index" aria-label="Records">
       <span className="notes-index-label notes-mono" data-device="records-index">RECORDS</span>
       {NUMERALS.map((numeral, i) => {
         const project = PROJECTS[i], active = project && (hovered ?? record) === project.slug
@@ -79,13 +83,17 @@ export function TopLine({ current, record, noWebGL = false, onRecord }: { curren
         return project ? <a key={numeral} data-device="records-index" data-current={active} href={phone || noWebGL ? `/projects/${project.slug}` : `/?record=${project.slug}`} aria-label={project.title} onPointerEnter={() => setHovered(project.slug)} onPointerLeave={() => setHovered(undefined)} onFocus={() => setHovered(project.slug)} onBlur={() => setHovered(undefined)} onClick={onRecord ? event => { event.preventDefault(); onRecord(project.slug) } : undefined}>{content}</a>
           : <button type="button" key={numeral} data-device="records-index" aria-label={`${numeral} · NOT YET PRESSED`} aria-disabled="true" tabIndex={-1}>{content}</button>
       })}
-    </nav>
+    </nav>}
     <ThemeControl />
   </header>
 }
 
+export function BackPlayer({ href = '/', label = 'BACK TO THE DESK' }: { href?: string; label?: string }) {
+  const [focused, setFocused] = useState(false)
+  return <a href={href} className="notes-back-link" data-device="way-back-control" onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}><Player size={96} margin={16} className="player-back" current={focused}><span className="player-mono" data-control-text="legend">{label}</span><span className="player-key player-mono" data-control-text="legend">ESC</span></Player></a>
+}
 export function WayBack({ href = '/', label = 'BACK TO THE DESK' }: { href?: string; label?: string }) {
-  return <nav className="notes-way-back" data-device="way-back" aria-label="Way back"><Control href={href} keyHint="ESC">{label}</Control></nav>
+  return <nav className="notes-way-back" data-device="way-back" data-chrome="back" aria-label="Way back"><BackPlayer href={href} label={label} /></nav>
 }
 
 export function DeskPlate() {
@@ -104,12 +112,9 @@ export function DeskPlate() {
   </div>
 }
 
-export function ContactLinks() {
-  return <div className="notes-links" data-device="record-controls">
-    {PROFILE.links.map((link, i) => <Control key={link.href} href={link.href} className="notes-link"><span data-device="control" data-fact={`profile.links.${i}.label`}>{link.label}</span></Control>)}
-    {PROFILE.email && <Control href={`mailto:${PROFILE.email}`} className="notes-link"><span data-device="control" data-fact="profile.email">{PROFILE.email}</span></Control>}
-    {PROFILE.resumeUrl && <Control href={PROFILE.resumeUrl}>RÉSUMÉ · PDF</Control>}
-  </div>
+export function ContactLinks({ section = false, tight = false }: { section?: boolean; tight?: boolean }) {
+  const rows = [...PROFILE.links.map((link, i) => ({ title: link.label, href: link.href, fact: `profile.links.${i}.label` })), ...(PROFILE.email ? [{ title: PROFILE.email, href: `mailto:${PROFILE.email}`, fact: 'profile.email' }] : []), ...(PROFILE.resumeUrl ? [{ title: 'RÉSUMÉ · PDF', href: PROFILE.resumeUrl }] : [])]
+  return <ListPlayer title="CONTACT" han="联系" rows={rows} section={section} compact tight={tight} />
 }
 
 export function ContactCard() {
@@ -157,24 +162,25 @@ export function ContactCard() {
     window.addEventListener('popstate', sync); window.addEventListener('hashchange', sync)
     return () => { frame.removeEventListener('click', click); window.removeEventListener('keydown', key); window.removeEventListener('popstate', sync); window.removeEventListener('hashchange', sync); frame.removeAttribute('data-contact-open'); frame.removeAttribute('data-enhanced'); card.removeAttribute('role'); card.removeAttribute('aria-modal'); page.inert = false; document.body.style.overflow = '' }
   }, [])
-  return <section id="contact" ref={section} className="notes-contact" aria-labelledby="notes-contact-title" data-device="insert-card">
-    <h2 id="notes-contact-title" className="notes-section-head" data-device="insert-card"><FusedWord word="CONTACT" han="联系" /></h2>
+  return <section id="contact" ref={section} className="notes-contact" aria-label="Contact" data-device="insert-card">
     <ContactLinks />
-    <a className="notes-control notes-contact-close" href="#" data-contact-close data-device="control"><RecordMark /><span data-device="control">CLOSE</span><span className="notes-key notes-mono" data-device="control">ESC</span></a>
+    <div className="notes-contact-close" data-contact-close><BackPlayer href="#" label="CLOSE" /></div>
   </section>
 }
 
 export function ScrollThumb() {
-  const thumb = useRef<HTMLElement>(null)
+  const [position, setPosition] = useState({ progress: 0, labels: [''], active: 0 })
   useEffect(() => {
     const update = () => {
       const span = document.documentElement.scrollHeight - innerHeight
-      if (thumb.current) thumb.current.style.top = `${span > 0 ? scrollY / span * 100 : 0}%`
+      const heads = [...document.querySelectorAll<HTMLElement>('.notes-page [data-section-player]')]
+      const active = Math.max(0, heads.filter(node => node.getBoundingClientRect().top <= innerHeight * .4).length - 1)
+      setPosition({ progress: span > 0 ? scrollY / span : 0, labels: heads.map(node => node.dataset.sectionHan ?? ''), active })
     }
-    update(); window.addEventListener('scroll', update, { passive: true }); window.addEventListener('resize', update)
-    return () => { window.removeEventListener('scroll', update); window.removeEventListener('resize', update) }
+    update(); addEventListener('scroll', update, { passive: true }); addEventListener('resize', update)
+    return () => { removeEventListener('scroll', update); removeEventListener('resize', update) }
   }, [])
-  return <div className="notes-scroll" data-device="scroll-thumb" aria-hidden="true"><span ref={thumb} data-device="scroll-thumb"><RecordMark compact state="present" /></span></div>
+  return <div className="notes-scroll" data-device="scroll-thumb" data-chrome="scroll"><ScrollSide {...position} onChange={progress => window.scrollTo(0, progress * (document.documentElement.scrollHeight - innerHeight))} /></div>
 }
 
 export function NotesFrame({ children, current, plate = false, noWebGL = false, backHref, backLabel }: { children: ReactNode; current: Place; plate?: boolean; noWebGL?: boolean; backHref?: string; backLabel?: string }) {
@@ -194,7 +200,7 @@ export function NotesFrame({ children, current, plate = false, noWebGL = false, 
     <div className="notes-page" data-device="liner-notes">
       {plate && <DeskPlate />}<TopLine current={current} noWebGL={noWebGL} /><WayBack href={backHref} label={backLabel} />
       {children}
-      <footer className="notes-foot" data-device="record-controls"><Control href="/" keyHint="ESC">BACK TO THE DESK</Control></footer>
+
     </div>
     <ContactCard /><ScrollThumb />
   </div>

@@ -1,6 +1,7 @@
 import { PROFILE } from '@/lib/portfolio/profile'
 import { PROJECTS } from '@/lib/projects/catalog'
-import { BandRow, ContactLinks, Credit, FusedWord, HeaderB, NotesFrame } from './chrome'
+import { ContactLinks, Credit, HeaderB, NotesFrame } from './chrome'
+import { ListPlayer, SectionHead } from './player'
 import { RecordCover } from './record-cover'
 
 export function SummarySheet({ rendererFailure = false }: { rendererFailure?: boolean }) {
@@ -10,10 +11,11 @@ export function SummarySheet({ rendererFailure = false }: { rendererFailure?: bo
       <div className="notes-summary-name" data-device="name-block"><HeaderB /></div>
       <p className="notes-summary-copy" data-fact="profile.summary">{PROFILE.summary}</p>
       <section className="notes-capabilities" aria-label="Capabilities" data-device="track-list">
-        {PROFILE.capabilities.map((capability, i) => <BandRow key={capability} number={i + 1} title={capability} fact={`profile.capabilities.${i}`} />)}
+        <ListPlayer han="熊浩辰" rows={PROFILE.capabilities.map((title, i) => ({ title, fact: `profile.capabilities.${i}` }))} />
       </section>
+      <section className="notes-summary-links" aria-label="Contact and résumé" data-device="record-controls"><ContactLinks section tight /></section>
       <section id="records" className="notes-records" aria-labelledby="notes-records-title" data-device="sleeve-list">
-        <h2 id="notes-records-title" className="notes-section-head" data-device="fused-word"><FusedWord word="RECORDS" han="唱片" /><i className="notes-title-rule" data-device="title-rule" aria-hidden="true" /></h2>
+        <SectionHead id="notes-records-title" word="RECORDS" han="唱片" levelOne />
         <div className="notes-sleeves" data-device="sleeve-list">
           {PROJECTS.map((project, i) => <a href={`/projects/${project.slug}`} className="notes-record-row" key={project.slug} data-device="sleeve-unit">
             <RecordCover slug={project.slug} number={i + 1} />
@@ -25,7 +27,6 @@ export function SummarySheet({ rendererFailure = false }: { rendererFailure?: bo
           </a>)}
         </div>
       </section>
-      <section className="notes-summary-links" aria-label="Contact and résumé" data-device="record-controls"><h2 className="notes-section-head" data-device="fused-word"><FusedWord word="CONTACT" han="联系" /></h2><ContactLinks /></section>
     </main>
   </NotesFrame>
 }
