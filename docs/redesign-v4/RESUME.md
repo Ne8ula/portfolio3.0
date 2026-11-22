@@ -571,20 +571,39 @@ marked DONE. Steps R1 and R2 touch different files and run in parallel.
   lettering (in light the wall's edge still crosses the name); one
   `h1`; the `capture-v4` dry run (`captures/r3fix-dryrun/` is
   incomplete); covers from the library's painter.
-- Amendment 04 §1 and §2, BARELY STARTED and UNCOMMITTED:
-  `components/notes/player.tsx` (modified) and `lead-in.ts` (new)
-  import a `./title-rule` that does not exist, so `tsc` and lint
-  fail and every page using the library errors in dev until an
-  engineer finishes it. Not committed, not reverted.
-- IN PROGRESS: `portfolio-engineer` (Fable 5.2) continuing amendment
-  04 §1 and §2 from that partial (same files and limits as the saved
-  brief). Evidence `captures/r3fix-pages/`.
-  NEXT, one engineer at a time: the stage's remaining fixes (items 5
-  to 7 of `briefs/r3-stage-fixes.md`) with amendment 04 §3 (compact
-  band in the library, the stage and MAIN refitted, the canvas rows
-  of §1); then §4 (ink) and §5 in the scene; one build; round 4 with
-  the two reviewer briefs in `briefs/round-review-*.md` (change the
-  round number and folder).
+- Amendment 04 §1 and §2 on the pages DONE (`4909a11`, Fable 5.2
+  confirmed, 306k tokens). Evidence `captures/r3fix-pages/` (41
+  frames, `checks.json`); re-run with `node
+  docs/redesign-v4/spikes/capture-d03e-pages.cjs --r3fix`. The tree
+  compiles again: lint, tsc and 185 unit tests pass on the
+  orchestrator's runs. Lead-in grooves on every plinth (SVG, server
+  rendered); `ESC` on the way back's label; no bare control on the
+  DOM pages; rules trimmed to their line's ink; neighbours on a
+  project's first screen; the ring disc gone, facts as upright rows;
+  six gatefolds, each heading OUTCOMES with `outcomes[0]` (the
+  engineer's reading of "the same rule"; the other reading would
+  head a different track per record: for the design lead). Kept as a
+  fail: §1 test 1, the window test (6,305 of 49,729 windows; sleeve-
+  unit text and captions cannot pass it as written: needs a design
+  ruling). The canvas-free Ask no longer takes a typed question. Seen
+  by the orchestrator in three frames: a project's first screen and
+  Song of Maka's gatefold read well; Tencent's gatefold is its cover
+  again beside a quote; the grooves on plinths are faint.
+- IN PROGRESS: `portfolio-engineer` (Fable 5.2), alone in the tree,
+  on `briefs/r4-stage-band.md`: the three unfinished round 3 fixes
+  (return labels, one `h1`, no scene edge behind lettering), amendment
+  04 §3 (compact band in the library, the stage refitted, the name
+  block, MAIN pulled back, the field share), §1 on the canvas (rows
+  right-aligned to numerals, `CUT A NEW QUESTION` as a Side, the
+  stage's Ask and the capture's L5 agreeing), and a clean
+  `capture-v4` run. Evidence `captures/r4-stage/`,
+  `captures/r4-dryrun/`. If it is cut off, relaunch on the same
+  brief file with the state appended.
+  NEXT, one engineer at a time: amendment 04 §4 (brush and wash) and
+  §5 (the notes landing) in the scene; a design ruling on the window
+  test and the gatefolds' track if a round asks for it; one build;
+  round 4 with `briefs/round-review-*.md` (change the round and
+  folder; reviewers must be `claude-gpt-6.1-sol`).
 
 - For the capture owner before R5: hide the Next.js development
   indicator (the `N` badge) in every capture; the reviewer counted it
