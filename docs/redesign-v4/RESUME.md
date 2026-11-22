@@ -463,26 +463,40 @@ marked DONE. Steps R1 and R2 touch different files and run in parallel.
   §2 names "the platter's disc" in MAIN among jade's jobs and says
   the lit disc on the platter is the largest lit object "in every
   shot". The scene engineer had left the platter bare.
+- Pass 2, the pages, DONE (`1003392`, GPT-6 Astra confirmed, 130k
+  tokens). Evidence `captures/d03e-pages/` (66 frames, `checks.json`);
+  re-run with `spikes/capture-d03e-pages.cjs`. Liner notes for all six
+  records, the listing, about, Ask without a canvas, not-found, the
+  library's cover painter `components/notes/covers.ts`
+  (`prepareCovers()`, `paintCover(ctx, slug, px, theme, palette?)`),
+  the phone band 438 → 284 px and out of the pinned position, the
+  light active numeral on `rain` at 5.12:1. No old-paper node on any
+  rebuilt route. Strict fails kept: F1, F2, D-2, 46, A03-4 (content
+  under the fixed band; cover and chrome overlaps); test 44's blanket
+  font check; summary contact 1105u below capabilities (96). Tests
+  28, 30 and 47 unmeasured (scene side). Still importing
+  `components/print/**`: `app/globals.css` (six CSS imports),
+  `app/v4-print/**`, `scene/crate.ts`, `scene/scene-harness.tsx`,
+  `stage/needle-stage.tsx`, and the dead old stage modules. Seen by
+  the orchestrator: a project's first screen reads well; covers in
+  3×3 cells look pixelated at 440 px; ProcGen's lower half is empty.
 - IN PROGRESS, two `portfolio-engineer-astra` on disjoint files:
-  (1) pass 2, the pages from the library (`components/notes/**`,
-  `app/projects/**`, `app/about/**`, `app/not-found.tsx`,
-  `app/summary/**`, `lib/site/**`): liner notes for all six records,
-  the listing, about, the sheet's open faults and the phone band, a
-  cover painter in the library, Ask without a canvas, not-found.
-  Evidence `captures/d03e-pages/`.
-  (2) the stage's second turn (stage files, `contract.ts`, scene for
-  wiring and the platter record only, and `capture-v4*` this turn):
-  wire the scene's new API, the platter record at rest, the road by
-  real inputs in both motion modes, lettering clearances, the stage's
-  tests into the unit run, the capture script's busy guard and the
-  development indicator, then the full `capture-v4` dry run.
-  Evidence `captures/d03f-stage/` and `captures/d03f-dryrun/`.
-  NEXT: commit each; one build; the scene takes its sleeve textures
-  from the library's painter if pass 2 delivered it; then the first
-  full capture and scored round (R5): `node
-  docs/redesign-v4/capture-v4.cjs round-3`, a fresh reviewer on
-  rubric 2.3 with the whole set, the review into `reviews/`, the
-  scores into `scores.md`, the caps audited against the captures.
+  (1) the stage's second turn (stage files, `contract.ts`, scene for
+  wiring and the platter record only, `capture-v4*`). Evidence
+  `captures/d03f-stage/` and `captures/d03f-dryrun/`.
+  (2) a short pages turn: covers at full resolution from 160 px up,
+  the six compositions checked against the earlier painter, the
+  sheet's contact group, F1 measured on visible rects. Evidence
+  `captures/d03g-pages/`.
+  NEXT: commit each; one build. Small follow-ups that can wait for
+  the round's findings: the scene and stage take their covers from
+  the library's painter; `app/globals.css` drops the print CSS
+  imports; T2 to T5; the pool. Then R5, the first full scored round:
+  `node docs/redesign-v4/capture-v4.cjs round-3`, a fresh reviewer on
+  rubric 2.3 with the whole set (brief it in two halves if the image
+  count is too high for one agent), the review into `reviews/15-…`,
+  the scores into `scores.md`, every cap audited against the
+  captures.
 
 - For the capture owner before R5: hide the Next.js development
   indicator (the `N` badge) in every capture; the reviewer counted it
