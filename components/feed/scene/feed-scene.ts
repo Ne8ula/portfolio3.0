@@ -12,7 +12,7 @@ import { buildDesk, FLOOR_Y, TOP_Y } from './desk'
 import { createDevices } from './devices'
 import { INK_DARK, INK_LIGHT, RIM } from './inks'
 import { createKit } from './kit'
-import { buildLantern } from './lantern'
+import { LANTERN, buildLantern } from './lantern'
 import { STEP_MS, createMarks } from './marks'
 import type { Fx, P2 } from './marks'
 import { createTimeline, easeOut } from './motion'
@@ -20,7 +20,6 @@ import type { Clip } from './motion'
 import { createPasses, FLOOR_WASH } from './passes'
 import { pickSleeve } from './pick'
 import { BAR, BLUR, CORE, PANEL, SPRIG_AT, WALL, buildScreen } from './screen'
-import { SS } from './shaders'
 import { BLOCK, NAME_CLEAR, PLATES, RAIN_POSES, ZONES, cutFor, fitPose, isShot, shotPose, zoneOf } from './shots'
 import type { Shot, ShotName, Zone } from './shots'
 import { buildSingle, questionRadius, SINGLE } from './single'
@@ -34,7 +33,7 @@ import type { Box, WeatherView } from './weather'
 export type FeedSceneDebug = { yawDeg?: number; pitchDeg?: number; fovDeg?: number; foldYU?: number }
 export type FeedSceneWithInfo = FeedScene & {
   info(): Record<string, unknown>
-  mask?(on: boolean | 'wall' | 'field' | 'slab' | 'slab-lit' | 'pool' | 'shadow' | 'room' | 'parts'): void
+  mask?(on: boolean | 'wall' | 'field' | 'slab' | 'slab-lit' | 'pool' | 'shadow' | 'room' | 'parts' | 'runout' | 'line'): void
   tryPose?(c: V3, t: V3, fov?: number, up?: V3): void
   leaves?(on: boolean): void
   /** Ink look, the harness's `?fx=0` and the Reach measure: draw the marks of the devices (true) or not, at once. */
@@ -129,7 +128,9 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
   const singleHome = single?.box
   singleIds[1] = kit.peekId() - 1
   kit.rim.value = 0
+  kit.wash.value = 1 // amendment 04 §4: the wall's reflection on the floor is a wash (the wall itself is loose by its family)
   const screen = look ? buildScreen(kit) : null
+  kit.wash.value = 0
   const deckIds: [number, number] = [kit.peekId(), 0]
   kit.rim.value = RIM.wash
   const deck = look ? buildDeck(kit, ...PLACE.deck) : buildDeck(kit)
@@ -283,7 +284,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       return memo(`MAIN|field|${safeTop()}`, () => fitPose(a,
         [...all.map((p) => ({ p, m: side, top, bottom: side })), ...corners(crate.box).map((p) => ({ p, m: side, top: nameFoot, bottom: side }))], fw, FLOOR_Y + 60))
     }
-    const left = (deckShot(name) ? 680 : narrow() ? 468 : name === 'CRATE' ? 860 : 680) + 20
+    const left = deckShot(name) ? 690 : (narrow() ? 468 : name === 'CRATE' ? 860 : 680) + 20
     return memo(`${name}|base|${fw}|${safeTop()}|${narrow() ? foot : 0}`, () => fitPose(a,
       all.map((p) => ({ p, m: deckShot(name) ? 56 : 48, left, top: safeTop(), bottom: 88 - (narrow() ? foot : 0) })), fw, FLOOR_Y + 60))
   }
@@ -599,10 +600,12 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     if (look) {
       const points = pickable.filter((m) => m.userData.object === 'crate' || String(m.userData.object).startsWith('sleeve-')).flatMap(cornersOf)
       const b = boxOf(points), slab = desk.boxes ? boxCss(desk.boxes.slab.min, desk.boxes.slab.max) : b
-      const show = !deckShot(shot) || (!narrow() && frameW() > 1920 && !b.cut && b.left >= 720 * u && b.right <= w - 56 * u && b.top >= safeTop() * u && b.bottom <= h - 88 * u && (b.right + 40 * u <= slab.left || b.left - 40 * u >= slab.right || b.bottom + 40 * u <= slab.top || b.top - 40 * u >= slab.bottom))
+      // amendment 01 E.3: the crate is drawn in a deck shot only where its whole box stands 8u inside E's zone (under the band), 40u clear of the text zone and the slab
+      const show = !deckShot(shot) || (!narrow() && frameW() > 1920 && !b.cut && b.left >= 720 * u && b.right <= w - 56 * u && b.top >= topInset + 8 * u && b.bottom <= h - 88 * u && (b.right + 40 * u <= slab.left || b.left - 40 * u >= slab.right || b.bottom + 40 * u <= slab.top || b.top - 40 * u >= slab.bottom))
       for (const m of pickable) if (m.userData.object === 'crate' || String(m.userData.object).startsWith('sleeve-')) m.visible = show
-      // DECK and ASK: the wall's foot is under the top band, so its reflection would be a patch with no source
-      if (screen) screen.reflection.visible = !deckShot(shot)
+      // DECK and ASK (amendment 01 E's pose): the wall's foot crosses over the lettering's top edge; the ribbed panel's
+      // corner would stand in the text column and the reflection's source is out of frame, so neither is drawn
+      if (screen) screen.reflection.visible = screen.ribbed.visible = !deckShot(shot)
     }
     kit.uD0.value = cut ? 0 : pose.d - 1000
 
@@ -619,7 +622,12 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     if (look && lantern && screen) {
       // the ray through a pixel, for the floor wash (device px from the bottom-left); the glazes read the glow mask
       const k = u * dpr
-      screen.setScale(k * SS)
+      // amendment 04 §4: mm per device px where the slab stands (the dry breaks' streaks are sized in px on the frame)
+      const slab = desk.boxes!.slab
+      const mm = -v.set((slab.min[0] + slab.max[0]) / 2, slab.max[1], (slab.min[2] + slab.max[2]) / 2).applyMatrix4(camera.matrixWorldInverse).z / (pose.f * k)
+      screen.setScale(mm)
+      // the light on the frame: by night the lantern, by day the wall (from over the frame's top)
+      const lit = toCss(LANTERN.x, LANTERN.y, LANTERN.z)
       const [cx, cy] = [canvas.width / 2, canvas.height - (FRAME_U / 2) * k]
       const e = camera.matrixWorld.elements
       const [right, up, fwd]: V3[] = [[e[0], e[1], e[2]], [e[4], e[5], e[6]], [-e[8], -e[9], -e[10]]]
@@ -632,6 +640,9 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
         rayX: right,
         rayY: up,
         halo: haloCss().map((n, i) => (i === 1 ? size.h - n : n) * dpr) as [number, number, number, number],
+        vp: new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).toArray(),
+        key: look.theme === 'dark' ? [lit.x * dpr, (size.h - lit.y) * dpr] : [canvas.width / 2, canvas.height * 40],
+        mm: [mm, -fwd[1]],
       })
     }
     weather?.stale() // the marks face the lens anew

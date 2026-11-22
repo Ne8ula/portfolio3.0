@@ -339,9 +339,14 @@ function writeAsk(run) {
   } else done(run, 'L5-ask', 'L5-ask.md', { how: 'All three questions with verbatim stage text and exact source strings', questions: run.l5.length });
 }
 
-/** E12: two frames one turn apart, the first at phase 0.15 of a title turn; `info().turn` logged with each. */
+/**
+ * E12: two frames one turn apart (a turn is 1.8 s; the rubric asks "about 2 s"), the first at phase 0.15 of a title
+ * turn; `info().turn` logged with each. The capture clock is held while each screenshot is taken (as E3 holds it for
+ * the lamp masks), so a slow screenshot cannot outlast the next turn: the second frame is the very next turn's.
+ */
 async function nowPlaying(run, browser, slug) {
   await onStage(run, browser, 'V16', 'dark', async (page) => {
+    await page.clock.install();
     await enter(run, page);
     await key(page, String(run.slugs.indexOf(slug) + 1), 'DECK');
     const has = await page.evaluate(() => { const s = window.__nd && window.__nd.scene; let turn = null; try { turn = s.info().turn; } catch { /* hook not there */ } return { turn: Boolean(turn && typeof turn.phase === 'number'), line: Boolean(document.querySelector('[data-device*="now" i]')) }; });
@@ -354,20 +359,33 @@ async function nowPlaying(run, browser, slug) {
       const tick = () => {
         const turn = window.__nd.scene.turn?.() ?? window.__nd.scene.info().turn;
         const text = document.querySelector('[data-device*="now" i]').textContent.replace(/\s+/g, ' ').trim();
-        const hit = turn.phase >= 0.15 && turn.phase < 0.18 && text.includes(t) && (c0 === null || turn.count > c0);
-        if (hit || performance.now() - t0 > 12000) resolve({ hit, turn: { count: turn.count, phase: turn.phase, angle: turn.angle }, text });
+        // the platter is re-printed 12 times a second (0.046 of a turn a step): a window 0.05 wide holds a step of every turn
+        const hit = turn.phase >= 0.15 && turn.phase < 0.2 && text.includes(t) && (c0 === null || turn.count > c0);
+        if (hit || performance.now() - t0 > 12000) resolve({ hit, turn: { count: turn.count, phase: turn.phase, angle: turn.angle }, text, pageMs: performance.now() });
         else requestAnimationFrame(tick);
       };
       tick();
     }), [title, after]);
+    /** hold the page's clock where it stands, take the frame, let it run again; returns the page's clock at the hold, ms */
+    const held = async (id, how) => {
+      // 60 ms ahead (a thirtieth of a turn): the hold must lie in the page's future when the call lands
+      await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 60));
+      const pageMs = await page.evaluate(() => performance.now());
+      await shot(run, page, id, how(pageMs), { timed: true });
+      await page.clock.resume();
+      return pageMs;
+    };
     const one = await at(run.titles[slug], null);
     if (!one.hit) throw new Error(`no title turn passed phase 0.15 in 12 s: the now-playing line read "${one.text}", turn ${JSON.stringify(one.turn)}`);
-    await shot(run, page, 'E12-turn-1-V16-dark', `${slug} on the deck by key ${run.slugs.indexOf(slug) + 1}; requested in the frame info().turn read ${JSON.stringify(one.turn)}; the now-playing line read "${one.text}"`, { timed: true });
+    const t1 = await held('E12-turn-1-V16-dark', () => `${slug} on the deck by key ${run.slugs.indexOf(slug) + 1}; requested in the frame info().turn read ${JSON.stringify(one.turn)}; the now-playing line read "${one.text}"; capture clock held for the screenshot`);
     const two = await at(run.profileName, one.turn.count);
     if (!two.hit) throw new Error(`no later turn showed PROFILE.name at phase 0.15 in 12 s: ${JSON.stringify(two)}`);
-    await shot(run, page, 'E12-turn-2-V16-dark', `${two.turn.count - one.turn.count} turn(s) later; requested in the frame info().turn read ${JSON.stringify(two.turn)}; the now-playing line read "${two.text}" (profile name "${run.profileName}" ${two.text.includes(run.profileName) ? 'is' : 'IS NOT'} in it)`, { timed: true });
+    let interval = 0;
+    await held('E12-turn-2-V16-dark', (t2) => `${two.turn.count - one.turn.count} turn(s) later, ${Math.round(interval = t2 - t1)} ms after the first frame on the page's clock (held during each screenshot); requested in the frame info().turn read ${JSON.stringify(two.turn)}; the now-playing line read "${two.text}" (profile name "${run.profileName}" ${two.text.includes(run.profileName) ? 'is' : 'IS NOT'} in it)`);
+    console.log(`   E12: ${two.turn.count - one.turn.count} turn(s), ${Math.round(interval)} ms between the two frames on the page's clock`);
+    if (two.turn.count - one.turn.count !== 1) throw new Error(`E12's second frame is ${two.turn.count - one.turn.count} turns after the first, not the next turn`);
     Object.assign(run.items.get('E12-turn-1-V16-dark'), { turn: one.turn, nowPlaying: one.text });
-    Object.assign(run.items.get('E12-turn-2-V16-dark'), { turn: two.turn, nowPlaying: two.text });
+    Object.assign(run.items.get('E12-turn-2-V16-dark'), { turn: two.turn, nowPlaying: two.text, intervalMs: Math.round(interval) });
   });
 }
 

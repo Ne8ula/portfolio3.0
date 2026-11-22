@@ -1,15 +1,21 @@
 // Redesign v4, direction 02 amendment 01 §A1: the glass wall behind the tea table (it replaces the blade of §2).
-// One frosted plane running past every frame edge, lit in three zones (core behind the deck, a mid ring, the
-// flank), with three layers of bamboo shadow baked into one canvas mask (r near, g mid, b far; no leaf geometry).
+// One plane running past every frame edge, in flat tokens (amendment 04 §4): its flank and the lit panel behind the deck
+// (the core), with bamboo leaves at three depths cut from one canvas mask (r near, g mid, b far; no leaf geometry).
 // Before it: a ribbed panel on the left and the ink spine that carries the slab's back edge (round 4a: the awning
 // rail and its rib ends are gone with the canopy; at rest nothing of the roof shows),
 // and on the floor under the core one flat reflection band.
 import * as THREE from 'three'
 
-import { FAM_WALL, wallEnds, wallTone } from './inks'
+import { FAM_WALL, rgb } from './inks'
 import type { Ink } from './inks'
 import type { Kit, V3 } from './kit'
 import { NOISE, PANEL_BODY, PANEL_HEAD, REFLECT_BODY, WALL_BODY, WALL_HEAD } from './shaders'
+
+/** Amendment 04 §4.1: the wall's flat tokens per theme: before it comes on (Arrive), its flank, the mid step (Ask's core, the bar of light), the lit core; and the leaves' two dark steps. A far leaf is one step under the wall where it falls. */
+const TONES = {
+  dark: { wall: ['topShade', 'top', 'row', 'glass'], under: ['bed', 'topShade', 'top', 'row'], leaf: ['ink', 'bed'], band: 'top' },
+  light: { wall: ['topShade', 'top', 'row', 'row'], under: ['jadeDeep', 'topShade', 'top', 'top'], leaf: ['ink', 'jadeDeep'], band: 'row' },
+} as const
 
 /** §A1: front face z -450, x -9000..9000, y 270..2600. */
 export const WALL = { z: -450, x: [-9000, 9000], y: [270, 2600] } as const
@@ -20,93 +26,63 @@ export const PANEL = { z: -400, x: [-9000, -500], pitch: 40 } as const
 /** §A1 (was the blade): 560 x 300 x 36, ink, unlit. */
 const SPINE = { x: [-290, 270], y: [270, 570], z: [-266, -230] } as const
 /**
- * Direction 03 §2: the wall's tones as places between its flank (0) and `glass` (1) (inks.ts `wallTone`): the core is
- * the `glass` token itself, the mid ring half way, the flank `jadeDeep` (dimmed by night). `rib`: a rib line, a
- * little lighter than the flank by night ([k, m]), a little darker by day; `band`: the reflection on the floor;
- * `off`: the wall before it comes on (Arrive): the flank at 0.35.
+ * The wall's tones as places between its flank (0) and its core (1), as the fragment steps them to tokens (`TONES`):
+ * under -0.5 the wall before it comes on, to 0.25 the flank, to 0.75 the mid step, over it the core.
  */
-export const LUM = { flank: 0, core: 1, mid: 0.5, off: -0.65, dark: { rib: [0.02, 1], band: 0.2 }, light: { rib: [0, 0.975], band: 1 } } as const
+export const LUM = { flank: 0, core: 1, mid: 0.5, off: -0.65 } as const
 /** §A1: sway +-6 mm at 4 steps a second. */
 const SWAY = 6
 /** The leaf mask: 0.5 px per mm, repeating in X only every 8192 mm (no frame of the spike is that wide on the wall). */
 const TILE = { x0: -1300, y0: WALL.y[0], w: 8192, h: 1536, px: 0.5 } as const
 /**
- * §A1 edge blur, 2u, 8u and 22u in MAIN (0.84u per mm at the wall), as the 10-90% width of the edge: gaussian sigma
- * = width / 2.56, mm. Baked, so a closer shot sees the same shadow larger. §A6's ceiling is 22u on the wall in every
- * shot (round 3b, fix 4), and so at every viewport: the wall stands at up to 2.45u per mm in 壹 at 16:9 and 3.04 at
- * the edge of an overhead frame at 32:9. Near is 7u there. The far layer is baked a second time, `sharp`, and the
- * wall's fragment goes over to it as the wall comes nearer; where mid, or far at its sharper bake, would still be
- * wider than 22u the fragment steepens the baked edge by as much (WALL_BODY). MAIN keeps §A1's 2u, 8u and 22u.
+ * Amendment 04 §4.5: the leaves are hard strokes, not blurred shadows. The mask is baked under a gaussian of 0.9 mm only
+ * so that its 0.5 level, where the fragment cuts it, is a smooth curve. (`info().blur` still reports from these.)
  */
-export const BLUR = { near: 0.9, mid: 3.7, far: 10.2, sharp: 3.3 } as const
+export const BLUR = { near: 0.9, mid: 0.9, far: 0.9, sharp: 0.8 } as const
 /** §A3 Arrive: the bar of light, 300 mm wide, leaning 16 degrees. */
 export const BAR = { half: 150, lean: Math.tan((16 * Math.PI) / 180) } as const
 
 /**
- * Direction 03 §2 "The wall": small sprigs (60 to 140 mm) in three depth layers, 22 to 30 of them in MAIN's frame at
- * 1920 x 1080; no stalks but two or three thin ones in the far layer. One sprig per `cell` mm of wall, a third of the
- * cells left empty. Seeded choices exclude any shape already within 600 mm; each is turned and may be mirrored.
+ * Amendment 04 §4.5: the leaves, boneless single strokes, three to five from one node, in groups at three depths (0 near,
+ * 1 middle, 2 far). MAIN at 1920 x 1080 sees the wall from x -470 to 1500 mm and up to y 950: eight groups stand there,
+ * three of them left of and across the lit panel's left edge (MAIN's region c); none behind the ribbed panel, where the
+ * name stands. Past x 1700 (a wider frame) the same eight are set again every 2200 mm, turned.
+ * `x`, `y`: the node, mm; `size`: the longest leaf, mm; `turn`: degrees.
  */
-const SPRIGS = { cell: 240, skip: 3, y: [330, 1770] } as const
-/** Eight sprig shapes: leaves, the fan they open over (degrees), its droop under the horizontal, and relative leaf lengths. */
+const GROUPS: { x: number; y: number; layer: number; shape: number; size: number; turn: number; flip: number }[] = [
+  { x: -330, y: 860, layer: 0, shape: 0, size: 215, turn: 8, flip: 1 },
+  { x: -70, y: 800, layer: 1, shape: 1, size: 180, turn: -22, flip: -1 },
+  { x: -250, y: 660, layer: 2, shape: 3, size: 170, turn: 14, flip: 1 },
+  { x: 330, y: 930, layer: 2, shape: 4, size: 160, turn: -30, flip: 1 },
+  { x: 700, y: 900, layer: 1, shape: 2, size: 170, turn: 18, flip: -1 },
+  { x: 1010, y: 840, layer: 0, shape: 5, size: 200, turn: -12, flip: -1 },
+  { x: 1290, y: 640, layer: 2, shape: 1, size: 180, turn: 26, flip: 1 },
+  { x: 1480, y: 900, layer: 1, shape: 0, size: 170, turn: -6, flip: 1 },
+]
+/** Six group shapes: the fan the leaves open over (degrees), its droop under the horizontal, and relative leaf lengths (three to five). */
 const SHAPES: { fan: number; droop: number; leaves: number[] }[] = [
   { fan: 70, droop: 30, leaves: [0.8, 1, 0.7] },
   { fan: 95, droop: 20, leaves: [0.6, 0.9, 1, 0.75] },
-  { fan: 50, droop: 45, leaves: [1, 0.85] },
+  { fan: 60, droop: 45, leaves: [1, 0.85, 0.6] },
   { fan: 120, droop: 25, leaves: [0.55, 0.8, 1, 0.8, 0.6] },
   { fan: 80, droop: 55, leaves: [0.7, 1, 0.9, 0.5] },
-  { fan: 40, droop: 10, leaves: [0.9, 1, 0.8] },
-  { fan: 140, droop: 35, leaves: [0.5, 0.75, 1, 0.95, 0.7, 0.5] },
-  { fan: 60, droop: 40, leaves: [1, 0.55, 0.85, 0.6] },
+  { fan: 50, droop: 10, leaves: [0.9, 1, 0.8] },
 ]
-/** the far layer's thin stalks: x at the wall's foot and drift over the tile's height, mm; MAIN sees the first three */
-const STALKS: [number, number][] = [[250, -40], [1010, 55], [1590, -30], [2600, 45], [3500, -50], [4400, 35], [5300, -45], [6200, 50]]
-const LAYERS = ['near', 'mid', 'far'] as const
 
-type Sprig = { x: number; y: number; layer: number; shape: number; size: number; turn: number; flip: number }
-/** Every sprig of the tile, the same on every load (a fixed seed). */
+type Sprig = (typeof GROUPS)[number]
+/** Every group of the tile: MAIN's eight, and two more sets of them to the right. */
 function sprigs(): Sprig[] {
-  let seed = 20261121
-  const rnd = () => {
-    seed = (seed + 0x6d2b79f5) | 0
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-  const out: Sprig[] = []
-  const rows = Math.floor((SPRIGS.y[1] - SPRIGS.y[0]) / SPRIGS.cell)
-  for (let col = 0; col * SPRIGS.cell < TILE.w - SPRIGS.cell; col++) for (let row = 0; row < rows; row++) {
-    const [jx, jy, size, turn, flip] = [rnd(), rnd(), rnd(), rnd(), rnd()]
-    if ((col * 2 + row * 5) % SPRIGS.skip === 0) continue
-    out.push({
-      x: TILE.x0 + (col + 0.2 + 0.6 * jx) * SPRIGS.cell,
-      y: SPRIGS.y[0] + (row + 0.2 + 0.6 * jy) * SPRIGS.cell,
-      layer: (col + row * 2) % 3,
-      shape: (col + 3 * row) % SHAPES.length,
-      size: 60 + 80 * size,
-      turn: (turn - 0.5) * 80,
-      flip: flip < 0.5 ? -1 : 1,
-    })
-  }
-  for (let i = 0; i < out.length; i++) {
-    const s = out[i]
-    const used = new Set(out.slice(0, i).filter((p) => Math.hypot(s.x - p.x, s.y - p.y) < 600).map((p) => p.shape))
-    const shape = SHAPES.map((_, k) => (s.shape + k) % SHAPES.length).find((k) => !used.has(k))
-    if (shape === undefined) throw new Error('Sprig layout needs another shape to preserve 600 mm spacing')
-    s.shape = shape
-  }
-  return out
+  return [0, 1, 2].flatMap((k) => GROUPS.map((g, i) => (k ? { ...g, x: g.x + 2200 * k + 60 * ((i * 3 + k) % 4), shape: (g.shape + k) % SHAPES.length, turn: g.turn + 37 * k, flip: (k % 2 ? -1 : 1) * g.flip } : g)))
 }
-/** The sprigs' places on the wall, mm (for `info().glass.sprigs`: the count in a frame). */
+/** The groups' nodes on the wall, mm (for `info().glass.sprigs`: the count in a frame). */
 export const SPRIG_AT: [number, number][] = sprigs().map((s) => [s.x, s.y])
 
-/** The leaf shadows as RGBA bytes: r near, g mid, b far, a far again at the sharper bake. */
+/** The leaves as RGBA bytes: r near, g mid, b far; the fragment cuts each at its half level. */
 function leafMask() {
   const [w, h] = [TILE.w * TILE.px, TILE.h * TILE.px]
-  // a fixed seed: the same shadow on every load
   const at = (x: number, y: number): [number, number] => [(x - TILE.x0) * TILE.px, h - (y - TILE.y0) * TILE.px]
   const all = sprigs()
-  /** one layer's sprigs (and the far layer's stalks), sharp, white on black: tone without outline */
+  /** one layer's groups, sharp, white on black: tone without outline */
   const draw = (layer: number) => {
     const canvas = document.createElement('canvas')
     canvas.width = w
@@ -115,15 +91,6 @@ function leafMask() {
     ctx.fillStyle = '#000'
     ctx.fillRect(0, 0, w, h)
     ctx.fillStyle = '#fff'
-    if (LAYERS[layer] === 'far')
-      for (const [x, lean] of STALKS) {
-        ctx.beginPath()
-        ctx.moveTo(...at(x - 4, TILE.y0))
-        ctx.lineTo(...at(x + 4, TILE.y0))
-        ctx.lineTo(...at(x + lean + 2.5, TILE.y0 + TILE.h))
-        ctx.lineTo(...at(x + lean - 2.5, TILE.y0 + TILE.h))
-        ctx.fill()
-      }
     for (const s of all) {
       if (s.layer !== layer) continue
       const shape = SHAPES[s.shape]
@@ -135,12 +102,14 @@ function leafMask() {
         const a = ((i / (shape.leaves.length - 1) - 0.5) * shape.fan * Math.PI) / 180
         const len = s.size * share * TILE.px
         const wide = len * 0.2
+        // one stroke: pointed at both ends, widest at 35% of its length, its spine bent a little one way or the other
+        const bend = len * 0.09 * (i % 2 ? 1 : -1)
         ctx.save()
         ctx.rotate(a)
         ctx.beginPath()
         ctx.moveTo(0, 0)
-        ctx.quadraticCurveTo(len * 0.35, -wide, len, 0)
-        ctx.quadraticCurveTo(len * 0.35, wide, 0, 0)
+        ctx.quadraticCurveTo(len * 0.35, bend - wide, len, 0)
+        ctx.quadraticCurveTo(len * 0.35, bend + wide, 0, 0)
         ctx.fill()
         ctx.restore()
       })
@@ -162,8 +131,7 @@ function leafMask() {
     for (let i = 0; i < data.length; i += 4) peak = Math.max(peak, data[i])
     return { data, peak }
   }
-  const far = draw(2)
-  const layers = [bake(draw(0), BLUR.near), bake(draw(1), BLUR.mid), bake(far, BLUR.far), bake(far, BLUR.sharp)]
+  const layers = [bake(draw(0), BLUR.near), bake(draw(1), BLUR.mid), bake(draw(2), BLUR.far)]
   const out = new Uint8Array(w * h * 4)
   // row 0 of the texture is the wall's foot (the canvas's last row)
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) layers.forEach((l, c) => (out[(y * w + x) * 4 + c] = Math.round((l.data[((h - 1 - y) * w + x) * 4] * 255) / l.peak)))
@@ -173,13 +141,16 @@ function leafMask() {
 export function buildScreen(kit: Kit) {
   const { mesh, mat } = kit
   const { pal, theme } = kit.look!
-  const tone = (k: number, m = 1): Ink => ({ fam: FAM_WALL, weight: 0, col: wallTone(pal, theme, k, m) })
-  const ends = wallEnds(pal, theme)
-  const lum = LUM[theme]
+  const set = TONES[theme]
+  const hex = (name: keyof typeof pal) => rgb(pal[name])
+  const vec = (name: keyof typeof pal) => new THREE.Vector3(...hex(name))
+  const flank: Ink = { fam: FAM_WALL, weight: 0, col: hex(set.wall[1]) }
+  // a rib is a line on the flank's token, not a fill: a twelfth of the way to the next step (1.12:1 at most, amendment 01 G2)
+  const rib = vec(set.wall[1]).lerp(vec(theme === 'dark' ? 'row' : 'topShade'), 0.12)
 
   // the wall: one part; its zones, its tone and its leaves are all the fragment's
   const [ww, wh] = [WALL.x[1] - WALL.x[0], WALL.y[1] - WALL.y[0]]
-  const wall = mesh(new THREE.PlaneGeometry(ww, wh), tone(LUM.flank), [(WALL.x[0] + WALL.x[1]) / 2, (WALL.y[0] + WALL.y[1]) / 2, WALL.z], { cast: false })
+  const wall = mesh(new THREE.PlaneGeometry(ww, wh), flank, [(WALL.x[0] + WALL.x[1]) / 2, (WALL.y[0] + WALL.y[1]) / 2, WALL.z], { cast: false })
   const leaf = leafMask()
   const mask = new THREE.DataTexture(leaf.data, leaf.w, leaf.h, THREE.RGBAFormat)
   mask.wrapS = THREE.RepeatWrapping
@@ -189,36 +160,35 @@ export function buildScreen(kit: Kit) {
   const uLum = new THREE.Vector3(LUM.flank, LUM.core, 1)
   const uFall = new THREE.Vector3(...CORE.fall)
   const uBar = new THREE.Vector4(0, 0, BAR.lean, LUM.mid)
-  const uAuxU = { value: 1 }
-  const tokens = {
-    uFlank: { value: new THREE.Vector3(...ends.flank) },
-    uGlass: { value: new THREE.Vector3(...ends.glass) },
-    uBar: { value: uBar },
-  }
-  wall.material = mat(tone(LUM.flank), wall.userData.id as number, THREE.FrontSide, WALL_BODY, sway, WALL_HEAD, {
+  const uMm = { value: 1 }
+  const tokens = { uBar: { value: uBar } }
+  wall.material = mat(flank, wall.userData.id as number, THREE.FrontSide, WALL_BODY, sway, WALL_HEAD, {
     tMap: { value: mask },
-    uCore: { value: new THREE.Vector4(CORE.x[0], CORE.x[1], CORE.y0, 0) },
+    uCore: { value: new THREE.Vector4(CORE.x[0], CORE.x[1], CORE.y0, PANEL.x[1]) },
     uFall: { value: uFall },
     uLum: { value: uLum },
     uTile: { value: new THREE.Vector4(TILE.x0, TILE.y0, TILE.w, TILE.h) },
     uSize: { value: new THREE.Vector3(ww, wh, WALL.y[0]) },
-    uBlur: { value: new THREE.Vector3(BLUR.far * 2.56, BLUR.sharp * 2.56, BLUR.mid * 2.56) },
-    uAuxU,
+    uTone: { value: set.wall.map(vec) },
+    uUnder: { value: set.under.map(vec) },
+    uLeaf: { value: set.leaf.map(vec) },
+    uMm,
     ...tokens,
   })
 
   // the ribbed panel, 50 mm before the wall: flank glass, a brush line per rib
   const pw = PANEL.x[1] - PANEL.x[0]
-  const panel = mesh(new THREE.PlaneGeometry(pw, wh), tone(LUM.flank), [(PANEL.x[0] + PANEL.x[1]) / 2, (WALL.y[0] + WALL.y[1]) / 2, PANEL.z], { cast: false })
-  panel.material = mat(tone(LUM.flank), panel.userData.id as number, THREE.FrontSide, PANEL_BODY, new THREE.Vector4(PANEL.x[0], pw, wh, 0), NOISE + PANEL_HEAD, {
-    uRib: { value: new THREE.Vector3(...tone(lum.rib[0], lum.rib[1]).col) },
+  const panel = mesh(new THREE.PlaneGeometry(pw, wh), flank, [(PANEL.x[0] + PANEL.x[1]) / 2, (WALL.y[0] + WALL.y[1]) / 2, PANEL.z], { cast: false })
+  panel.material = mat(flank, panel.userData.id as number, THREE.FrontSide, PANEL_BODY, new THREE.Vector4(PANEL.x[0], pw, wh, 0), NOISE + PANEL_HEAD, {
+    uRib: { value: rib.clone() },
+    uLit: { value: vec(set.wall[2]) },
     ...tokens,
   })
   const panelInk = [(panel.material as THREE.ShaderMaterial).uniforms.uCol.value as THREE.Vector3, (panel.material as THREE.ShaderMaterial).uniforms.uRib.value as THREE.Vector3]
 
   // the reflection: one flat band on the floor under the core, 300 mm deep from the base line; no outline, no shadow.
-  // The wall's own tone, a third of the way to `glass` by night; by day `glass` itself.
-  const band: Ink = { fam: 2, weight: 0, col: tone(lum.band).col }
+  // One token: `top` by night, `row` by day.
+  const band: Ink = { fam: 2, weight: 0, col: hex(set.band) }
   const id = -kit.newId()
   const floor = mesh(new THREE.PlaneGeometry(CORE.x[1] - CORE.x[0], 300).rotateX(-Math.PI / 2), band, [(CORE.x[0] + CORE.x[1]) / 2, WALL.y[0] + 0.2, WALL.z + 150], { id, cast: false })
   floor.material = mat(band, id, THREE.FrontSide, REFLECT_BODY, new THREE.Vector4(), NOISE)
@@ -243,8 +213,8 @@ export function buildScreen(kit: Kit) {
       const flank = level >= 3 ? LUM.flank : LUM.off
       uLum.set(flank, level < 1 ? LUM.off : ask ? LUM.mid : LUM.core, level >= 2 ? 1 : 0)
       uFall.set(...((level >= 2 ? CORE.fall : [1, 1, 1]) as [number, number, number]))
-      panelInk[0].set(...(tone(flank).col as unknown as V3))
-      panelInk[1].set(...((level >= 3 ? tone(lum.rib[0], lum.rib[1]) : tone(LUM.off)).col as unknown as V3))
+      panelInk[0].copy(vec(set.wall[level >= 3 ? 1 : 0]))
+      panelInk[1].copy(level >= 3 ? rib : vec(set.wall[0]))
       floor.visible = level >= 3
     },
     /** §A3 Arrive: the bar of light on the flank, its middle at `x` (mm, at the wall's foot), `half` mm to each side; 0: none. */
@@ -252,9 +222,9 @@ export function buildScreen(kit: Kit) {
       uBar.x = x
       uBar.y = half
     },
-    /** the lens changed: aux px per u, for the far layer's blur ceiling */
-    setScale(auxPerU: number) {
-      uAuxU.value = auxPerU
+    /** the lens changed: mm per device px where the shot's subject stands (the dry breaks' streaks are sized in px) */
+    setScale(mmPerPx: number) {
+      uMm.value = mmPerPx
     },
     /** the wall's and the panel's part ids: the print pass never outlines one of them against itself */
     ids: [wall.userData.id as number, panel.userData.id as number] as [number, number],
@@ -267,6 +237,8 @@ export function buildScreen(kit: Kit) {
     all: { min: [SPINE.x[0], SPINE.y[0], SPINE.z[0]] as V3, max: [SPINE.x[1], SPINE.y[1], SPINE.z[1]] as V3 },
     /** the reflection band on the floor: hidden where a lens stands over the deck and the wall it reflects is out of the frame */
     reflection: floor,
+    /** the ribbed panel's mesh: not drawn in the deck shots (its corner would stand behind the lettering) */
+    ribbed: panel,
     /** the ribbed panel's face */
     panel: { min: [PANEL.x[0], WALL.y[0], PANEL.z] as V3, max: [PANEL.x[1], WALL.y[1], PANEL.z] as V3 },
     /** a point in the core clear of the leaves, for the hue probe */

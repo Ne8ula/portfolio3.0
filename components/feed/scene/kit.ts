@@ -32,6 +32,8 @@ export function createKit(look?: { theme: InkTheme; pal: Palette; han?: string; 
   const ink = inkSet(look?.theme)
   /** rim-line colour (inks.ts RIM) of the parts built from now on; the ink look's print pass reads it */
   const rim = { value: 0 }
+  /** amendment 04 §4: 1 while the room's washed parts are built (table legs, crate, kettle, cup, steam); the player and its records are tight */
+  const wash = { value: 0 }
   const uD0 = { value: 0 }
   const cache = new Map<string, THREE.ShaderMaterial>()
   let nextId = 1
@@ -53,7 +55,7 @@ export function createKit(look?: { theme: InkTheme; pal: Palette; han?: string; 
     head = '',
     extra?: Record<string, THREE.IUniform>,
   ) => {
-    const key = params || extra ? '' : `${ink.fam}|${ink.weight}|${ink.col.join(',')}|${id}|${side}|${body}|${rim.value}`
+    const key = params || extra ? '' : `${ink.fam}|${ink.weight}|${ink.col.join(',')}|${id}|${side}|${body}|${rim.value}|${wash.value}`
     const hit = key && cache.get(key)
     if (hit) return hit
     const m = new THREE.ShaderMaterial({
@@ -63,7 +65,7 @@ export function createKit(look?: { theme: InkTheme; pal: Palette; han?: string; 
       side,
       uniforms: {
         uCol: { value: new THREE.Vector3(...ink.col) },
-        uAux: { value: new THREE.Vector3(ink.fam, ink.weight + 4 * rim.value, id) },
+        uAux: { value: new THREE.Vector3(ink.fam, ink.weight + 4 * rim.value + 16 * wash.value, id) },
         uP: { value: params ?? new THREE.Vector4() },
         uD0,
         ...extra,
@@ -125,5 +127,5 @@ export function createKit(look?: { theme: InkTheme; pal: Palette; han?: string; 
     return mesh(geo, faces.map((face) => face.ink), [0, 0, 0], opts)
   }
 
-  return { scene, uD0, newId, peekId, mat, mesh, box, span, decal, quads, ink, rim, look }
+  return { scene, uD0, newId, peekId, mat, mesh, box, span, decal, quads, ink, rim, wash, look }
 }

@@ -62,9 +62,12 @@ export const PLATES = { PLATE: { x: [1809, 2569], y: [60, 520] }, 'PLATE-P': { x
 
 // D03d: groove-side seed; the track poses no longer alias this one.
 const GROOVE = shot([-311.9, 781.3, 342.8], [-212.76, 675.28, 69.09], 34, [48, 110, 700, 930])
-// Round 4: 78° down, square to the wall (was 57.3°, yaw -5°), so the wall's and the ribbed panel's feet stand level and
-// under the top band at every width: the lettering's ground is the floor alone. The V16 fit is reused in mm at V21/V32.
-const OVER = shot([-15, 1721, 314], [-15, 500, 55], 30, [48, 110, 640, 970])
+// Amendment 01 E: 61.5° down, yaw +7° (the lens stands right of square and looks left), so both supports and their shadow
+// show and the wall's foot rises to the left: at V16 it stands under the band left of L+690 and over every lettering
+// rect, so the lettering's ground is the floor alone. FOV 20: the pot's box binds the fit on the right, and a longer lens
+// lets the slab reach 93% of E's zone (disc 458u). Yaw is held by E-1 (disc ÷ slab box 0.40, disc 440u), pitch by E's 62°.
+// The V16 fit is reused in mm at V21 and V32.
+const OVER = shot([58, 1459, 592], [-15, 360, 0], 20, [48, 110, 640, 970])
 const MAIN = shot([-321.44, 976.74, 890.42], [-85, 570, 8], 30, ZONES.z1)
 export const SHOTS: Record<ShotName, Shot> = {
   // Direction 03 seeds are fitted against whole objects and lettering at a fixed 1920u width in feed-scene.ts.

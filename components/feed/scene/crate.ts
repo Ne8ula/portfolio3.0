@@ -93,6 +93,7 @@ export function buildCrate(kit: Kit, anisotropy: number, dx = 0, dy = 0, dz = 0)
     ctx.restore()
   }
   const object = 'crate'
+  kit.wash.value = kit.look ? 1 : 0 // amendment 04 §4: the crate is washed, the covers in it are tight
   const id = kit.newId() // the tray is one part: creases inside, one outline around
   const textures: (THREE.Texture | null)[] = []
 
@@ -115,6 +116,7 @@ export function buildCrate(kit: Kit, anisotropy: number, dx = 0, dy = 0, dz = 0)
   )
   // deck-side lip
   span([x1 - WALL, x1], [baseTop, lipTop], [zb, zf], { nx: TOP_SHADE, rest: INK }, { id, object })
+  kit.wash.value = 0
 
   let coverPx = COVER_PX
   /** The cover as a texture, bytes as painted (no colour management); null if the painter is not ready. */

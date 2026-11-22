@@ -11,8 +11,8 @@ import { GLOW_FRAG, PRINT_FRAG, PRINT_VERT, SS, WALL_MEASURE_FRAG, inkPrintFrag 
 
 /** Toward the key light (§5): upper left front. Shadows fall to +X and -Z. */
 export const KEY = new THREE.Vector3(-0.55, 0.75, 0.37).normalize()
-/** Ink look, light (direction 03 §2 one light): by day the light is the wall: every cast shadow falls toward the camera. */
-const KEY_WALL = new THREE.Vector3(0, 0.8, -0.6).normalize()
+/** Ink look, light (direction 03 §2 one light): by day the light is the wall, its lit panel behind the deck: every cast shadow falls toward the camera and a little to the right. */
+const KEY_WALL = new THREE.Vector3(-0.4, 0.8, -0.6).normalize()
 
 /** D03a G1: neutral floor ellipse, centre x/z and semiaxes in mm (1.1W, .7W). */
 export const FLOOR_WASH = [470, 106, 825, 525] as const
@@ -28,6 +28,10 @@ export type InkView = {
   rayX: [number, number, number]
   rayY: [number, number, number]
   halo: [number, number, number, number]
+  /** amendment 04 §4: world to clip (16 numbers, column-major); the light on the frame, device px from the bottom-left; mm per device px at the subject and the sine of the lens's pitch */
+  vp: number[]
+  key: [number, number]
+  mm: [number, number]
 }
 
 export function createPasses(
@@ -88,18 +92,13 @@ export function createPasses(
     uLamp: { value: 1 },
     uHot: { value: new THREE.Vector4(-1, -1, -1, -1) },
   }
-  // light theme: glaze x 0.4 and no floor glazes (§4, §5)
-  const strength = dark ? 1 : 0.4
   const printMat = look
-    ? fsMat(inkPrintFrag(look.pal), {
+    ? fsMat(inkPrintFrag(look.pal, look.theme, FLOOR_Y), {
         ...shared,
         uU: { value: 1 },
         uDark: { value: dark ? 1 : 0 },
-        uGrain: { value: look.grain === false ? 0 : 1 },
         uOnly: { value: 0 },
         uMeasureId: { value: 0 },
-        tGlow: { value: rtGlow!.texture },
-        uGlowK: { value: strength },
         uCam: { value: new THREE.Vector3() },
         uRay0: { value: new THREE.Vector3() },
         uRayX: { value: new THREE.Vector3() },
@@ -110,6 +109,9 @@ export function createPasses(
         uPool: { value: new THREE.Vector4(0, 0, 0, 0) },
         uFocal: { value: 1 },
         uHalo: { value: new THREE.Vector4() },
+        uVP: { value: new THREE.Matrix4() },
+        uKey: { value: new THREE.Vector2() },
+        uMm: { value: new THREE.Vector2(1, 1) },
       })
     : fsMat(PRINT_FRAG, { ...shared, uPeriod: { value: 4 } })
   const glowMat = look ? fsMat(GLOW_FRAG, { tCol: shared.tCol, uRes: { value: new THREE.Vector2(GLOW.w, GLOW.h) }, uTap: { value: new THREE.Vector2() } }) : null
@@ -205,6 +207,9 @@ export function createPasses(
     u.uRayX.value.set(...view.rayX)
     u.uRayY.value.set(...view.rayY)
     u.uHalo.value.set(...view.halo)
+    u.uVP.value.fromArray(view.vp)
+    u.uKey.value.set(...view.key)
+    u.uMm.value.set(...view.mm)
   }
   /**
    * Ink look, round 5: the lantern's light on what stands under it: the shade's axis (x, z, mm), the pool's radius
@@ -214,10 +219,10 @@ export function createPasses(
     printMat.uniforms.uPool?.value.set(x, z, radius, foot)
     if (printMat.uniforms.uFloor) { printMat.uniforms.uFloor.value.x = x; printMat.uniforms.uFloor.value.y = z }
   }
-  /** Ink look only, measurement: print the desk-top mask, the glass wall's or the bare field's instead of the picture. */
-  const setOnly = (on: boolean | 'wall' | 'field' | 'slab' | 'slab-lit' | 'pool' | 'shadow' | 'room' | 'parts', slabId = 0) => {
+  /** Ink look only, measurement: print the desk-top mask, the glass wall's or the bare field's instead of the picture; amendment 04 §4: 'runout', where a floor wash runs dry; 'line', where the brush line prints. */
+  const setOnly = (on: boolean | 'wall' | 'field' | 'slab' | 'slab-lit' | 'pool' | 'shadow' | 'room' | 'parts' | 'runout' | 'line', slabId = 0) => {
     if (printMat.uniforms.uOnly) {
-      printMat.uniforms.uOnly.value = on === 'parts' ? 9 : on === 'room' ? 8 : on === 'shadow' ? 7 : on === 'pool' ? 6 : on === 'slab-lit' ? 5 : on === 'slab' ? 4 : on === 'field' ? 3 : on === 'wall' ? 2 : on ? 1 : 0
+      printMat.uniforms.uOnly.value = on === 'line' ? 11 : on === 'runout' ? 10 : on === 'parts' ? 9 : on === 'room' ? 8 : on === 'shadow' ? 7 : on === 'pool' ? 6 : on === 'slab-lit' ? 5 : on === 'slab' ? 4 : on === 'field' ? 3 : on === 'wall' ? 2 : on ? 1 : 0
       printMat.uniforms.uMeasureId.value = slabId
     }
   }

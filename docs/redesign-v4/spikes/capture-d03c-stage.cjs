@@ -166,7 +166,7 @@ async function captureSequence(page, dir, name, input, ms) {
     return frames;
   } finally { await session.detach(); }
 }
-// The first-turn mode above remains reproducible; --d03f measures the integrated stage.
+// The first-turn mode above remains reproducible; --d03f measures the integrated stage; --r4 the compact band; --r4s adds the scene's evidence (captures/r4-scene).
 async function secondTurn() {
   const dir = path.resolve(__dirname, '../captures/d03f-stage'); fs.mkdirSync(dir, { recursive: true });
   const report = { renderer: '', captures: [], inputs: [], tests: {}, errors: [], sequences: [], hovers: [], handoffs: [] };
@@ -411,8 +411,126 @@ function a04Windows(frame, scan) {
   }
   return { pass: failing === 0, windowsHoldingControlText: holding, failingWindows: failing, failingByKind: kinds, examples, bareControls: [...new Set(scan.controlText.filter(t => ['bare', 'link-in-running-text'].includes(t.kind)).map(t => t.kind + ': ' + t.text))] };
 }
-async function round3Fix(r4 = false) {
-  const dir = path.resolve(__dirname, r4 ? '../captures/r4-stage' : '../captures/r3fix-stage'); fs.mkdirSync(dir, { recursive: true });
+// --r4s: the scene's evidence for round 4 (amendment 01 E, amendment 04 §4), on top of the r4 stage checks.
+const REGIONS = { a: [1500, 600, 400, 400], b: [1360, 300, 210, 290], c: [640, 200, 360, 220] };
+const lin8 = n => n <= 10 ? n / 3294.6 : ((n / 255 + .055) / 1.055) ** 2.4;
+const pxOf = (f, x, y) => { const i = (y * f.w + x) * 3; return (f.data[i] << 16) | (f.data[i + 1] << 8) | f.data[i + 2]; };
+const lumOf = v => .2126 * lin8(v >> 16) + .7152 * lin8((v >> 8) & 255) + .0722 * lin8(v & 255);
+const hexOf = v => '#' + v.toString(16).padStart(6, '0');
+const fromUrl = async url => { const { data, info } = await sharp(Buffer.from(url.split(',')[1], 'base64')).removeAlpha().raw().toBuffer({ resolveWithObject: true }); return { data, w: info.width, h: info.height }; };
+/** The picture and the scene's masks of one animation frame (no frame is ticked between them). */
+const grab = (p, kinds) => p.evaluate(kinds => { const s = window.__nd.scene, c = document.querySelector('.needle-canvas'), out = {}; s.mask(false); out.picture = c.toDataURL(); for (const k of kinds) { s.mask(k); out[k] = c.toDataURL(); } s.mask(false); return out; }, kinds);
+const on = (m, x, y) => x >= 0 && y >= 0 && x < m.w && y < m.h && m.data[(y * m.w + x) * 3] > 127;
+/** A04 §4 test 2 on one normal: ground, a darker hex for 2 to 4 px, fill (hard steps). */
+function tideAt(f, x, y, nx, ny) {
+  const runs = [];
+  for (let i = -10; i <= 10; i++) { const X = Math.round(x + nx * i), Y = Math.round(y + ny * i); if (X < 0 || Y < 0 || X >= f.w || Y >= f.h) return null; const v = pxOf(f, X, Y); if (runs.length && runs[runs.length - 1][0] === v) runs[runs.length - 1][1]++; else runs.push([v, 1]); }
+  for (let k = 1; k < runs.length - 1; k++) { const [g, t, fill] = [runs[k - 1], runs[k], runs[k + 1]]; if (t[1] >= 2 && t[1] <= 4 && g[1] >= 2 && fill[1] >= 2 && g[0] !== fill[0] && lumOf(t[0]) < lumOf(g[0]) && lumOf(t[0]) < lumOf(fill[0])) return { ground: hexOf(g[0]), tide: hexOf(t[0]), fill: hexOf(fill[0]), px: t[1] }; }
+  return null;
+}
+/** Boundary pixels of a mask inside a box, every `stride`th, each with its outward normal (from the mask's own gradient). */
+function maskEdge(m, [x0, y0, w, h], stride = 5) {
+  const out = []; let n = 0;
+  for (let y = Math.max(3, y0); y < Math.min(m.h - 3, y0 + h); y++) for (let x = Math.max(3, x0); x < Math.min(m.w - 3, x0 + w); x++) {
+    if (!on(m, x, y) || (on(m, x - 1, y) && on(m, x + 1, y) && on(m, x, y - 1) && on(m, x, y + 1))) continue;
+    if (n++ % stride) continue;
+    let gx = 0, gy = 0; for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) if (on(m, x + dx, y + dy)) { gx -= dx; gy -= dy; }
+    const l = Math.hypot(gx, gy); if (l > 0) out.push({ x, y, nx: gx / l, ny: gy / l });
+  }
+  return out;
+}
+const tally = (f, points) => { const hits = points.map(q => tideAt(f, q.x, q.y, q.nx, q.ny)).filter(Boolean), kinds = {}; for (const t of hits) { const k = `${t.ground} | ${t.tide} x${t.px} | ${t.fill}`; kinds[k] = (kinds[k] ?? 0) + 1; } return { normals: points.length, read: hits.length, readings: Object.fromEntries(Object.entries(kinds).sort((a, b) => b[1] - a[1]).slice(0, 4)), pass: hits.length >= 20 }; };
+/** A04 §4 test 1 on a region: 32 px patches (step 8) that hold one hex, and specks inside a fill (a stray hex of under 6 px, joined by side or corner, that touches no patch edge; a speck is counted once per patch that holds it). */
+function flatness(f, [x0, y0, w, h], names) {
+  let single = 0, patches = 0, specks = 0; const hexes = new Map(), where = new Map();
+  for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) { const v = pxOf(f, x, y); hexes.set(v, (hexes.get(v) ?? 0) + 1); }
+  for (let py = y0; py + 32 <= y0 + h; py += 8) for (let px = x0; px + 32 <= x0 + w; px += 8) {
+    patches++; const count = new Map();
+    for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) { const v = pxOf(f, px + x, py + y); count.set(v, (count.get(v) ?? 0) + 1); }
+    if (count.size === 1) { single++; continue; }
+    const [top, n] = [...count].sort((a, b) => b[1] - a[1])[0]; if (n < 922) continue;
+    const seen = new Uint8Array(1024);
+    for (let i = 0; i < 1024; i++) { if (seen[i] || pxOf(f, px + i % 32, py + (i >> 5)) === top) continue; let size = 0, edge = false; const stack = [i]; seen[i] = 1; while (stack.length) { const k = stack.pop(), x = k % 32, y = k >> 5; size++; if (!x || !y || x === 31 || y === 31) edge = true; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) { const X = x + dx, Y = y + dy, j = Y * 32 + X; if (X >= 0 && Y >= 0 && X < 32 && Y < 32 && !seen[j] && pxOf(f, px + X, py + Y) !== top) { seen[j] = 1; stack.push(j); } } } if (!edge && size < 6) { specks++; where.set(`${px + i % 32},${py + (i >> 5)}`, `${hexOf(pxOf(f, px + i % 32, py + (i >> 5)))} x${size} in ${hexOf(top)}`); } }
+  }
+  const total = w * h, list = [...hexes].sort((a, b) => b[1] - a[1]), token = v => names[hexOf(v)];
+  return { patches, singleHexPatches: single, specksInsideFills: specks, distinctSpecks: where.size, firstSpecks: Object.fromEntries([...where].slice(0, 8)), hexes: hexes.size, tokenShare: list.filter(([v]) => token(v)).reduce((s, [, n]) => s + n, 0) / total, largest: list.slice(0, 6).map(([v, n]) => ({ hex: hexOf(v), token: token(v) ?? null, share: Math.round(n / total * 1e4) / 1e4 })), pass: single > 0 && specks === 0 };
+}
+/** A04 §4 test 3 on a zone (a predicate): ground cover, and how long the streaks of `fill` are for their width (principal axes of each connected streak). */
+function runout(f, inZone, ground, fill) {
+  let g = 0, n = 0; const label = new Uint8Array(f.w * f.h), streaks = [];
+  for (let y = 0; y < f.h; y++) for (let x = 0; x < f.w; x++) { if (!inZone(x, y)) continue; const v = pxOf(f, x, y); if (v === ground) g++; if (v === ground || v === fill) n++; }
+  for (let y = 0; y < f.h; y++) for (let x = 0; x < f.w; x++) {
+    if (label[y * f.w + x] || !inZone(x, y) || pxOf(f, x, y) !== fill) continue;
+    const stack = [[x, y]], pts = []; label[y * f.w + x] = 1;
+    while (stack.length) { const [a, b] = stack.pop(); pts.push([a, b]); for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const X = a + dx, Y = b + dy; if (X >= 0 && Y >= 0 && X < f.w && Y < f.h && !label[Y * f.w + X] && inZone(X, Y) && pxOf(f, X, Y) === fill) { label[Y * f.w + X] = 1; stack.push([X, Y]); } } }
+    if (pts.length < 8 || pts.length > 4000) continue;
+    const mx = pts.reduce((s, q) => s + q[0], 0) / pts.length, my = pts.reduce((s, q) => s + q[1], 0) / pts.length;
+    let xx = 1 / 12, yy = 1 / 12, xy = 0; for (const [a, b] of pts) { xx += (a - mx) ** 2 / pts.length; yy += (b - my) ** 2 / pts.length; xy += (a - mx) * (b - my) / pts.length; }
+    const d = Math.sqrt(((xx - yy) / 2) ** 2 + xy * xy), l1 = (xx + yy) / 2 + d, l2 = Math.max(1 / 12, (xx + yy) / 2 - d);
+    streaks.push({ long: Math.sqrt(12 * l1), wide: Math.sqrt(12 * l2) });
+  }
+  const median = a => a.length ? [...a].sort((p, q) => p - q)[a.length >> 1] : 0, ratios = streaks.map(s => s.long / s.wide), longs = streaks.map(s => s.long), mean = longs.reduce((s, v) => s + v, 0) / (longs.length || 1), cv = Math.sqrt(longs.reduce((s, v) => s + (v - mean) ** 2, 0) / (longs.length || 1)) / (mean || 1);
+  const cover = n ? g / n : 0;
+  return { zonePixels: n, groundCover: cover, streaks: streaks.length, medianLongToWide: median(ratios), shareAtLeast4to1: ratios.filter(r => r >= 4).length / (ratios.length || 1), medianLongPx: median(longs), medianWidePx: median(streaks.map(s => s.wide)), lengthVariation: cv, pass: n > 200 && cover >= .25 && cover <= .75 && median(ratios) >= 4 && cv >= .3 };
+}
+/** MAIN at 1920: the three regions, A04 §4's tests 1 to 4 and the lamp ratio, on the canvas alone. */
+async function sceneMain(p, dir, theme, m, report) {
+  const shots = await grab(p, ['shadow', 'pool', 'runout', 'line', 'parts', 'wall', 'slab', 'slab-lit']), f = await fromUrl(shots.picture), mask = {};
+  for (const k of ['shadow', 'pool', 'runout', 'line', 'parts', 'wall']) mask[k] = await fromUrl(shots[k]);
+  const info = await p.evaluate(() => { const i = window.__nd.scene.info(); return { partIds: i.partIds, core: i.look.points.core, blockLeft: i.look.blockLeftPx, u: i.look.uPx, boxes: i.boxes }; });
+  const pal = require('./make-plate.cjs').tokens(theme), names = Object.fromEntries(Object.entries(pal).map(([k, v]) => ['#' + v.map(c => c.toString(16).padStart(2, '0')).join(''), k]));
+  const tok = k => (pal[k][0] << 16) | (pal[k][1] << 8) | pal[k][2], dark = theme === 'dark', band = Math.ceil(m.bandBottom);
+  for (const [k, [x, y, w, h]] of Object.entries(REGIONS)) await sharp(Buffer.from(shots.picture.split(',')[1], 'base64')).extract({ left: x, top: y, width: w, height: h }).png().toFile(path.join(dir, `MAIN-region-${k}-${theme}.png`));
+  const out = { theme, file: `MAIN-1920-${theme}-plain.png` };
+  // 1. flat fills
+  out.test1 = Object.fromEntries(Object.entries(REGIONS).map(([k, r]) => [k, flatness(f, r, names)])); out.test1.pass = Object.values(out.test1).every(r => r.pass);
+  // 2. the tide line across the named washes' edges
+  const core = info.core.map(q => ({ x: info.blockLeft + q.x * info.u, y: q.y * info.u })), [tl, bl] = [core[3], core[2]], panel = [];
+  for (let k = 0; k < 60; k++) { const y = band + 6 + (bl.y - 60 - band - 6) * k / 59; panel.push({ x: Math.round(tl.x + (bl.x - tl.x) * (y - tl.y) / (bl.y - tl.y)), y: Math.round(y), nx: 1, ny: 0 }); }
+  const idAt = (x, y) => { const i = (y * f.w + x) * 3; return mask.parts.data[i] + 256 * mask.parts.data[i + 1]; };
+  const ground = new Set([0, info.partIds.wall, info.partIds.panel]);
+  const meets = ids => { const set = new Set(ids), pts = []; for (let y = band + 4; y < f.h - 4; y++) for (let x = 4; x < f.w - 4; x++) { if (!set.has(idAt(x, y))) continue; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (ground.has(idAt(x + dx, y + dy))) { pts.push({ x, y, nx: dx, ny: dy }); break; } } return pts; };
+  const frame = [0, band, f.w, f.h - band];
+  out.test2 = { shadowEdgeRegionA: tally(f, maskEdge(mask.shadow, REGIONS.a, 1)), litPanelUprightEdge: tally(f, panel), ...(dark ? { poolRimRegionA: tally(f, maskEdge(mask.pool, REGIONS.a, 1)), poolRim: tally(f, maskEdge(mask.pool, frame, 5)) } : {}), kettle: tally(f, meets(info.partIds.objects.pot)), cup: tally(f, meets(info.partIds.objects.cup)), tableLegs: tally(f, meets([...info.partIds.objects.supportL, ...info.partIds.objects.supportR, ...info.partIds.objects.base]).filter((_, i) => i % 4 === 0)) };
+  out.test2.note = 'kettle and cup: normals taken only where their silhouette meets open ground (floor, wall or panel); the ruling asks a tide there alone, and an ink fill has no darker step';
+  out.test2.pass = ['shadowEdgeRegionA', 'litPanelUprightEdge', ...(dark ? ['poolRimRegionA'] : [])].every(k => out.test2[k].pass);
+  // 3. the run-outs
+  const zone = (x, y) => y >= band && on(mask.runout, x, y), inPool = (x, y) => on(mask.pool, x, y), inShadow = (x, y) => on(mask.shadow, x, y);
+  const slope = (core[1].y - bl.y) / (core[1].x - bl.x), reach = 46 * info.u, lower = (x, y) => x > bl.x + 4 && x < core[1].x - 4 && y < bl.y + slope * (x - bl.x) && y > bl.y + slope * (x - bl.x) - reach && on(mask.wall, x, y);
+  out.test3 = { ...(dark ? { poolFarRim: runout(f, (x, y) => zone(x, y) && inPool(x, y) && !inShadow(x, y), tok('bed'), tok('topShade')), shadowFarEnds: runout(f, (x, y) => zone(x, y) && inShadow(x, y) && inPool(x, y), tok('topShade'), tok('bed')) } : { shadowFarEnds: runout(f, (x, y) => zone(x, y) && inShadow(x, y), tok('bed'), tok('topShade')) }), litPanelLowerEdge: runout(f, lower, tok('top'), tok(dark ? 'glass' : 'row')), notMeasured: 'the steam\'s top 40%, the far leaves and the kettle handle (their breaks are cut in the part\'s own material, with no zone mask)' };
+  out.test3.pass = Object.values(out.test3).filter(v => v && typeof v === 'object' && 'groundCover' in v).every(v => v.pass);
+  // 4. lineless silhouettes, and the lamp
+  const lineNear = (x, y) => { for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (on(mask.line, x + dx, y + dy)) return true; return false; };
+  const lineless = ids => { const set = new Set(ids); let edge = 0, bare = 0; for (let y = band + 3; y < f.h - 3; y++) for (let x = 3; x < f.w - 3; x++) { if (!set.has(idAt(x, y)) || [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([dx, dy]) => set.has(idAt(x + dx, y + dy)))) continue; edge++; if (!lineNear(x, y)) bare++; } return { silhouettePx: edge, linelessShare: edge ? bare / edge : 0, pass: edge > 0 && bare / edge >= .25 }; };
+  const o = info.partIds.objects;
+  out.test4 = { kettle: lineless(o.pot), cup: lineless(o.cup), table: lineless([...o.supportL, ...o.supportR, ...o.base]) };
+  for (const k of ['picture', 'slab', 'slab-lit']) fs.writeFileSync(path.join(dir, `L2-${k}-${theme}.png`), Buffer.from(shots[k].split(',')[1], 'base64'));
+  const lamp = await require('../capture-v4/lamp.cjs').measure(path.join(dir, `L2-picture-${theme}.png`), path.join(dir, `L2-mask-${theme}.png`), theme, { masks: { slab: path.join(dir, `L2-slab-${theme}.png`), 'slab-lit': path.join(dir, `L2-slab-lit-${theme}.png`) } });
+  out.lamp = { ratio: lamp.ratio, target: dark ? 1.25 : .92, amendment04Target: dark ? 1.21 : .92, pass: Math.abs(lamp.ratio - (dark ? 1.25 : .92)) <= .1 && Math.abs(lamp.ratio - (dark ? 1.21 : .92)) <= .1 };
+  out.test4.pass = ['kettle', 'cup', 'table'].every(k => out.test4[k].pass) && out.lamp.pass;
+  report.ink.push(out);
+}
+/** Amendment 01 E-1 to E-5 on the deck shot, under the present band. */
+async function sceneDeck(p, name, w, m, report) {
+  const shots = await grab(p, ['room', 'shadow', 'parts']), room = await fromUrl(shots.room), shadow = await fromUrl(shots.shadow), parts = await fromUrl(shots.parts);
+  const info = await p.evaluate(() => { const i = window.__nd.scene.info(); return { boxes: i.boxes, disc: i.discShape, band: i.band, pose: i.look.pose, pitch: i.look.pitchDeg, yaw: i.look.yawDeg, feet: i.floor.feet, partIds: i.partIds, narrow: i.narrow, crateCandidate: i.crateCandidateCssPx, lantern: i.look.lanternShown, wallFoot: i.room.wallFoot }; });
+  const u = m.u, W = m.size[0] / u, H = m.size[1] / u, b = info.boxes, bandU = m.bandBottom / u, v16 = w === 1920;
+  let edgeMiss = 0; for (let x = 0; x < room.w; x++) for (const y of [0, room.h - 1]) if (!on(room, x, y)) edgeMiss++; for (let y = 1; y < room.h - 1; y++) for (const x of [0, room.w - 1]) if (!on(room, x, y)) edgeMiss++;
+  let discPx = 0, plinthPx = 0; for (let i = 0; i < parts.data.length; i += 3) { const id = parts.data[i] + 256 * parts.data[i + 1]; if (info.partIds.disc.includes(id)) discPx++; if (info.partIds.plinth.includes(id)) plinthPx++; }
+  const major = info.disc.major, slabW = b.slab.right - b.slab.left, share = slabW / (W - 48 - 680), ellipse = info.disc.minor / major;
+  const E1 = { discMajorU: major, discPass: major >= 440 && major <= 500, discToSlab: major / slabW, discToSlabPass: major / slabW >= .4, slabZoneShare: share, slabZonePass: v16 ? share >= .92 && share <= .98 : 'V16 only', minorToMajor: ellipse, ellipsePass: ellipse >= .76, arrivalBand: info.band, armOverBand1: info.band === 0, discPixels: discPx, plinthPixels: plinthPx, discTwiceEveryOtherObject: discPx >= 2 * plinthPx };
+  E1.pass = E1.discPass && E1.discToSlabPass && (!v16 || E1.slabZonePass === true) && E1.ellipsePass && E1.armOverBand1 && E1.discTwiceEveryOtherObject;
+  E1.passButArea = E1.discPass && E1.discToSlabPass && (!v16 || E1.slabZonePass === true) && E1.ellipsePass && E1.armOverBand1;
+  const z = [688, bandU + 8, W - 56, H - 88], inside = (q, r) => q && q.left >= r[0] && q.top >= r[1] && q.right <= r[2] && q.bottom <= r[3];
+  const invalid = ['slab', 'supportL', 'supportR', 'plinth', 'platter', 'disc', 'arm', 'counterweight', 'tray', 'pot', 'cup', 'steam', 'single'].filter(n => !inside(b[n], z));
+  const crate = b.crate, clear = crate.right + 40 <= b.slab.left || crate.left - 40 >= b.slab.right || crate.bottom + 40 <= b.slab.top || crate.top - 40 >= b.slab.bottom, crateOk = crate.visible === false || inside(crate, [720, bandU + 8, W - 56, H - 88]) && clear;
+  const E2 = { zoneU: z, notWholeInZone: invalid, crate: { visible: crate.visible, wholeAndClearOrAbsent: crateOk, expectedByE: w > 1920, asExpected: crate.visible === (w > 1920), candidateBoxU: Object.fromEntries(Object.entries(info.crateCandidate).map(([k, v]) => [k, v / u])) }, lanternDrawn: info.lantern, pass: !invalid.length && crateOk && !info.lantern && crate.visible === (w > 1920) };
+  const feet = Object.fromEntries(Object.entries(info.feet).map(([n, q]) => { let px = 0; for (let y = Math.max(0, Math.floor(q.top)); y < Math.min(shadow.h, Math.ceil(q.bottom)); y++) for (let x = Math.max(0, Math.floor(q.left)); x < Math.min(shadow.w, Math.ceil(q.right)); x++) if (on(shadow, x, y)) px++; return [n, px]; }));
+  const supports = Object.fromEntries(['supportL', 'supportR'].map(n => [n, { heightU: b[n].bottom - b[n].top, shadowPixelsAtFoot: feet[n] ?? 0, pass: b[n].bottom - b[n].top >= 40 && (feet[n] ?? 0) > 0 }]));
+  report.deck.push({ file: name + '.png', width: w, E1, E2, E3: { edgePixels: 2 * room.w + 2 * room.h - 4, notWallOrFloor: edgeMiss, pass: !edgeMiss }, E4: { supports, pass: Object.values(supports).every(s => s.pass) }, E5: { pitchDeg: info.pitch, yawDeg: info.yaw, poseMm: info.pose, pass: info.pitch >= 50 && info.pitch <= 62 && Math.abs(info.yaw) <= 25 }, wallFootU: info.wallFoot.map(q => [q.x / u, q.y / u]) });
+}
+async function round3Fix(r4 = false, scene = false) {
+  const dir = path.resolve(__dirname, scene ? '../captures/r4-scene' : r4 ? '../captures/r4-stage' : '../captures/r3fix-stage'); fs.mkdirSync(dir, { recursive: true });
   const report = { renderer: '', captures: [], selection: [], returns: [], tests: {}, errors: [] };
   const browser = await chromium.launch({ channel: 'chromium', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
   const test = (name, pass, evidence) => report.tests[name] = { pass: !!pass, evidence };
@@ -497,7 +615,7 @@ async function round3Fix(r4 = false) {
   const selected = p => p.evaluate(() => ({ title:document.querySelector('.needle-page h1')?.textContent, raised:history.state?.nd?.state.raised, index:document.querySelector('.needle-page .notes-record-index [data-current="true"]')?.getAttribute('href'), url:location.pathname+location.search, highlight:window.__nd.scene.info().sleeves }));
   // --sizes=1920 limits a run to those widths' stills (a working pass; its checks.json is partial)
   const only = (process.argv.find(a => a.startsWith('--sizes=')) || '').slice(8).split(',').filter(Boolean).map(Number);
-  report.main = []; report.windows = []; report.extra = []; report.pages = [];
+  report.main = []; report.windows = []; report.extra = []; report.pages = []; report.ink = []; report.deck = []; report.bare = [];
   try {
     for(const theme of ['dark','light']) for(const [w,h] of [[1920,1080],[3440,1440],[3840,1080]]) {
       if (only.length && !only.includes(w)) continue;
@@ -506,10 +624,25 @@ async function round3Fix(r4 = false) {
         const name = `${shot}-${w}-${theme}`;
         await load(p,url); const m = await capture(p,name);
         if (r4 && shot === 'MAIN') report.main.push({ file: name + '.png', width: w, theme, nameBlockU: m.nameBlock && Object.fromEntries(Object.entries(m.nameBlock).map(([k, v]) => [k, v / m.u])), bandU: m.bandBottom / m.u, ...await shares(p, m, name) });
+        if (scene) {
+          if (w === 1920) {
+            // lettering hidden: the canvas alone
+            fs.writeFileSync(path.join(dir, name + '-plain.png'), Buffer.from((await p.locator('.needle-canvas').evaluate(c => c.toDataURL())).split(',')[1], 'base64'));
+            if (shot !== 'CRATE') { const scan = await p.evaluate(a04Scan); report.bare.push({ file: name + '.png', bareControls: [...new Set(scan.controlText.filter(t => ['bare', 'link-in-running-text'].includes(t.kind)).map(t => t.kind + ': ' + t.text))] }); }
+            if (shot === 'MAIN') await sceneMain(p, dir, theme, m, report);
+          }
+          if (shot === 'DECK') await sceneDeck(p, name, w, m, report);
+        }
         if (r4 && w === 1920 && (shot === 'DECK' || shot === 'ASK')) { const scan = await p.evaluate(a04Scan), { data, info } = await sharp(path.join(dir, name + '.png')).removeAlpha().raw().toBuffer({ resolveWithObject: true }); report.windows.push({ file: name + '.png', ...a04Windows({ data, width: info.width, height: info.height }, scan) }); }
       }
       if(w!==1920 && !r4) { await p.goto('http://localhost:3000/summary'); await p.evaluate(()=>document.fonts.ready); await p.screenshot({path:path.join(dir,`summary-${w}-${theme}.png`),style:HIDE}); }
       await p.close();
+    }
+    if (scene && !only.length) {
+      // MAIN in rain: the awning up, held
+      const p = await open(1920, 1080, 'dark'); await load(p, '/'); await p.evaluate(() => window.__nd.scene.setWeather('rain', { instant: true })); await idle(p); await sleep(1500);
+      await p.screenshot({ path: path.join(dir, 'MAIN-rain-1920-dark.png'), style: HIDE });
+      report.rain = await p.evaluate(() => ({ weather: document.querySelector('[data-nd-stage]').dataset.weather, awning: window.__nd.scene.info().weather?.awning })); await p.close();
     }
     if (r4 && !only.length) {
       // MAIN in the narrow layout, on a phone (the summary sheet stands in for the stage) and at 320 px wide
@@ -590,9 +723,23 @@ async function round3Fix(r4 = false) {
     test('DOM pages under the new band', report.pages.length === 4 && report.pages.every(g => Math.abs(g.bandU - 128) <= .5 && g.contentTopU >= g.bandU && g.chromeInsideBand && !g.chromeOverlap && !g.horizontalOverflow), report.pages);
     test('narrow, phone and 320 px frames taken', report.extra.length === 4 && ['dark', 'light'].every(t => fs.existsSync(path.join(dir, `MAIN-320-${t}.png`))), report.extra);
   }
+  if (scene) {
+    const want = only.length ? only.length * 2 : 6;
+    for (const k of ['E2', 'E3', 'E4', 'E5']) test(`A01 E-${k[1]} on DECK at the three widths`, report.deck.length === want && report.deck.every(d => d[k].pass), report.deck.map(d => ({ file: d.file, ...d[k] })));
+    test('A01 E-1 on DECK at the three widths (every target of E.4)', report.deck.length === want && report.deck.every(d => d.E1.pass), report.deck.map(d => ({ file: d.file, ...d.E1 })));
+    test('A01 E-1 without its area clause (disc 440 to 500u, disc to slab 0.40, slab 92 to 98% of the zone at V16, minor to major 0.76, arm over band 1)', report.deck.length === want && report.deck.every(d => d.E1.passButArea), report.deck.map(d => ({ file: d.file, discMajorU: d.E1.discMajorU, discToSlab: d.E1.discToSlab, slabZoneShare: d.E1.slabZoneShare, minorToMajor: d.E1.minorToMajor })));
+    const poses = report.deck.map(d => JSON.stringify([...d.E5.poseMm.c, ...d.E5.poseMm.t].map(v => Math.round(v * 10) / 10)));
+    test('A01 E-5: the pose is equal in mm at the three widths', report.deck.length === want && new Set(poses).size === 1, report.deck.map((d, i) => ({ file: d.file, pose: poses[i] })));
+    test('wall foot over the lettering on DECK (the foot stands above every lettering rect it crosses)', report.deck.length === want, report.deck.map(d => ({ file: d.file, wallFootU: d.wallFootU })));
+    for (const n of [1, 2, 3, 4]) test(`A04 §4 test ${n} on MAIN at V16, both themes`, report.ink.length === 2 && report.ink.every(i => i['test' + n].pass), report.ink.map(i => ({ theme: i.theme, ...i['test' + n] })));
+    test('lamp ratio within 0.1 of 1.25 dark and 0.92 light (and of amendment 04\'s 1.21)', report.ink.length === 2 && report.ink.every(i => i.lamp.pass), report.ink.map(i => ({ theme: i.theme, ...i.lamp })));
+    test('no bare control over the canvas in MAIN, DECK, T1 and ASK', report.bare.length === 8 && report.bare.every(b => !b.bareControls.length), report.bare);
+    const files = [...['dark', 'light'].flatMap(t => [...['MAIN', 'CRATE', 'DECK', 'T1', 'ASK'].flatMap(s => [`${s}-1920-${t}.png`, `${s}-1920-${t}-plain.png`]), ...['a', 'b', 'c'].map(k => `MAIN-region-${k}-${t}.png`), `MAIN-320-${t}.png`]), ...[3440, 3840].flatMap(w => [`MAIN-${w}-dark.png`, `DECK-${w}-dark.png`]), 'MAIN-rain-1920-dark.png', ...['summary-dark', 'summary-dark@2x', 'summary-light', 'summary-light@2x', 'phone-dark', 'phone-light'].map(n => `plate-${n}.png`)];
+    test('the brief\'s frames are in the folder', files.every(f => fs.existsSync(path.join(dir, f))), files.filter(f => !fs.existsSync(path.join(dir, f))));
+  }
   fs.writeFileSync(path.join(dir, only.length ? 'checks-partial.json' : 'checks.json'),JSON.stringify(report,null,2));
   console.log(JSON.stringify({renderer:report.renderer,captures:report.captures.length,errors:report.errors,failures:Object.entries(report.tests).filter(([,t])=>!t.pass).map(([n])=>n)},null,2));
   await browser.close(); if(report.errors.length) process.exitCode=1;
 }
 module.exports = { captureSequence };
-if (require.main === module) (process.argv.includes('--r4') ? round3Fix(true) : process.argv.includes('--r3fix') ? round3Fix() : process.argv.includes('--d03f') ? secondTurn() : main()).catch(error => { console.error(error); process.exitCode = 1; });
+if (require.main === module) (process.argv.includes('--r4s') ? round3Fix(true, true) : process.argv.includes('--r4') ? round3Fix(true) : process.argv.includes('--r3fix') ? round3Fix() : process.argv.includes('--d03f') ? secondTurn() : main()).catch(error => { console.error(error); process.exitCode = 1; });

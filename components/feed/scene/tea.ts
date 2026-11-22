@@ -6,7 +6,7 @@ import * as THREE from 'three'
 
 import type { Kit, V3 } from './kit'
 import { TOP_Y } from './path'
-import { NOISE, STEAM_BODY } from './shaders'
+import { BAIL_BODY, NOISE, STEAM_BODY, STREAK } from './shaders'
 
 // D03a E1: the tray occupies .30 of the 750 mm slab; the set shrinks with it.
 const TRAY = { x: [277.5, 502.5] as [number, number], z: [70, 227.5] as [number, number], h: 10 }
@@ -27,6 +27,7 @@ export function buildTea(kit: Kit, yawDeg: number) {
 
   const trayId = kit.peekId()
   span(TRAY.x, [TOP_Y, y0], TRAY.z, { py: TOP_SHADE, rest: INK })
+  kit.wash.value = 1 // amendment 04 §4: kettle, cup and steam are washed; the tray is the slab's
 
   // teapot: body, lid, knob, spout at 40 degrees toward the cup (-X), bail over the lid
   const potId = kit.peekId()
@@ -38,7 +39,8 @@ export function buildTea(kit: Kit, yawDeg: number) {
   const tip: V3 = [POT.x - (50 + 60 * Math.sin(lean)) * S, y0 + (34 + 60 * Math.cos(lean)) * S, POT.z]
   const spout = mesh(new THREE.CylinderGeometry(6 * S, 9 * S, 60 * S, 32), INK, [POT.x - (50 + 30 * Math.sin(lean)) * S, y0 + (34 + 30 * Math.cos(lean)) * S, POT.z])
   spout.rotation.z = lean
-  mesh(new THREE.TorusGeometry(36 * S, 5 * S, 16, 48, Math.PI), INK, [POT.x, y0 + 78 * S, POT.z])
+  const bail = mesh(new THREE.TorusGeometry(36 * S, 5 * S, 16, 48, Math.PI), INK, [POT.x, y0 + 78 * S, POT.z])
+  bail.material = kit.mat(INK, bail.userData.id as number, THREE.FrontSide, BAIL_BODY, new THREE.Vector4(), NOISE + STREAK)
 
   const cupId = kit.peekId()
   // teacup, paper; tea, jade
@@ -46,9 +48,9 @@ export function buildTea(kit: Kit, yawDeg: number) {
   mesh(new THREE.CircleGeometry(26 * S, 48).rotateX(-Math.PI / 2), JADE_DEEP, [CUP.x, y0 + 27 * S, CUP.z], { cast: false })
 
   const steamId = kit.peekId()
-  // steam: paper in dark, wash3 in light; no outline (negative id), no shadow (layer 2)
+  // steam: `sheet` in both themes (amendment 04 §4.4); no outline (negative id), no shadow (layer 2)
   const right: V3 = [Math.cos(yawDeg * RAD), 0, -Math.sin(yawDeg * RAD)]
-  const ink = kit.look?.theme === 'light' ? TOP_SHADE : SHEET
+  const ink = SHEET
   const rows = STEAM.segs + 1
   const sources = [tip, [CUP.x, y0 + 30 * S, CUP.z] as V3].map((from, s) => {
     const ribbons = STEAM.ribbons[s]
@@ -85,12 +87,13 @@ export function buildTea(kit: Kit, yawDeg: number) {
     const id = -kit.newId()
     const m = mesh(geo, ink, [0, 0, 0], { id, cast: false, side: THREE.DoubleSide })
     const params = new THREE.Vector4(0, s * 3.7 + 1)
-    m.material = kit.mat(ink, id, THREE.DoubleSide, STEAM_BODY, params, NOISE)
+    m.material = kit.mat(ink, id, THREE.DoubleSide, STEAM_BODY, params, NOISE + STREAK)
     m.receiveShadow = false
     m.frustumCulled = false
     m.layers.set(2)
     return { geo, baked, params }
   })
+  kit.wash.value = 0
 
   return {
     partIds: { tray: [trayId], pot: Array.from({ length: cupId - potId }, (_, i) => potId + i), cup: Array.from({ length: steamId - cupId }, (_, i) => cupId + i), steam: sources.map((_, i) => -(steamId + i)) },

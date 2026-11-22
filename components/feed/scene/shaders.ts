@@ -273,78 +273,99 @@ float vnoise(vec2 p) {
 }`
 
 /**
- * Steam ribbon (direction-02.md §1: one stroke per ribbon): its edges are dry-brushed by a noise threshold, hard,
- * and the stroke never breaks. vUv.x = 3 x ribbon + 0..1 across. uP.x = baked phase, uP.y = source seed.
+ * Amendment 04 §4.3, the dry break: a brush run dry leaves streaks. `s.x` counts lanes across the stroke (one a unit, of
+ * uneven width), `s.y` runs along it. Each lane is cut into dashes 0.4 to 1.2 units long, and a whole dash prints or
+ * does not (no speck is left inside a fill): the wash prints where its cover (1: all of it, 0: none) is over the value
+ * returned, and the caller reads that cover at the dash's middle, `back` units from this place (x across, y along). Every other lane
+ * is a gap that closes only near the wash's body, so the streaks stand apart. Static: keyed on the place alone.
+ */
+export const STREAK = /* glsl */ `
+float streak(vec2 s, out vec2 back) {
+  float x = s.x + 0.2 * sin(s.x * 2.3);
+  float lane = floor(x);
+  float dash = 0.4 + 0.8 * hash(vec2(lane, 5.0));
+  float y = s.y / dash + hash(vec2(lane, 3.0)) * 57.0;
+  back = vec2(lane + 0.5 - x, (floor(y) + 0.5 - y) * dash);
+  float h = hash(vec2(lane * 17.31, floor(y)));
+  return mod(lane, 2.0) < 0.5 ? 0.8 * h : 0.8 + 0.2 * h;
+}`
+
+/**
+ * Steam ribbon (direction-02.md §1: one stroke per ribbon; amendment 04 §4.3, §4.4: `sheet`, no line, no tide): a whole
+ * stroke whose top 40% runs dry, in streaks along it that thin to none. vUv.x = 3 x ribbon + 0..1 across, vUv.y up the
+ * ribbon. uP.y = source seed.
  */
 export const STEAM_BODY = /* glsl */ `
-  float across = abs(fract(vUv.x / 3.0) * 3.0 - 0.5) * 2.0;
-  if (across > 0.3 + 0.7 * vnoise(vec2(floor(vUv.x / 3.0) * 7.1 + uP.y * 5.3, vUv.y * 4.0 - uP.x * 0.6))) discard;
+  vec2 back;
+  float dry = streak(vec2(fract(vUv.x / 3.0) * 21.0 + floor(vUv.x / 3.0) * 13.0 + uP.y * 5.0, vUv.y * 5.0), back);
+  if (dry >= (1.0 - vUv.y - back.y / 5.0) / 0.4) discard;
+`
+/** Amendment 04 §4.3: the kettle's handle runs dry once: a short break of streaks along the bail (vUv.x along it, vUv.y round it). */
+export const BAIL_BODY = /* glsl */ `
+  vec2 back;
+  float dry = streak(vec2(vUv.y * 9.0, vUv.x * 5.0), back);
+  if (dry >= 0.2 + 0.8 * abs(vUv.x + back.y / 5.0 - 0.66) / 0.13) discard;
 `
 
-/** Direction 03 §2: the wall's tone `k` of the way from its flank (0) to `glass` (1), times `m` (a leaf's shade); under 0 the flank dimmed (inks.ts `wallTone`). */
-export const WALL_TONE = /* glsl */ `
-uniform vec3 uFlank; // the flank, linear
-uniform vec3 uGlass; // glass, linear
-vec3 wallTone(float k, float m) {
-  vec3 c = (k >= 0.0 ? mix(uFlank, uGlass, min(k, 1.0)) : uFlank * (1.0 + k)) * m;
-  return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c));
-}`
-/** §A3 Arrive: the bar of light, behind the glass: x at the wall's foot, half its width (mm; 0: none), its lean (mm per mm of height), its luminance. */
+/** §A3 Arrive: the bar of light, behind the glass: x at the wall's foot, half its width (mm; 0: none), its lean (mm per mm of height), its place between flank (0) and core (1). */
 const BAR = /* glsl */ `
 uniform vec4 uBar;
 bool inBar(float x, float up) { return abs(x - uBar.x - up * uBar.z) < uBar.y; }`
 export const WALL_HEAD = /* glsl */ `
-uniform sampler2D tMap; // the leaf shadows: r near, g mid, b far, a far at the sharper bake (screen.ts)
-uniform vec3 uBlur;     // the edges as baked, mm: far soft, far sharp, mid
-uniform float uAuxU;    // this buffer's px per u
+uniform sampler2D tMap; // the leaves, hard masks: r near, g mid, b far (screen.ts)
 ${BAR}
-uniform vec4 uCore;     // the core: x0, x1, y0 (mm)
+uniform vec4 uCore;     // the core: x0, x1, y0 (mm); w: the wall's left end of the leaves (mm)
 uniform vec3 uFall;     // the width of the fall around it, mm: to the left, to the right, below
-uniform vec3 uLum;      // the flank's and the core's place between flank (0) and glass (1); z = 1: the leaves are drawn
+uniform vec3 uLum;      // the flank's and the core's place between flank (0) and core (1); z = 1: the leaves are drawn
 uniform vec4 uTile;     // the leaf tile on the wall: x0, y0, width, height (mm)
 uniform vec3 uSize;     // the wall: width, height, y0 (mm)
-${WALL_TONE}`
+uniform vec3 uTone[4];  // the wall's flat tokens: before it comes on, flank, mid, core
+uniform vec3 uUnder[4]; // the token one step under each
+uniform vec3 uLeaf[2];  // the near and the middle leaves' tokens
+uniform float uMm;      // mm per device px where the shot's subject stands
+${NOISE}
+${STREAK}`
 /**
- * The glass wall (amendment 01 §A1): a luminance-only fall from the core (behind the deck) through the mid ring to the
- * flank, and three layers of bamboo shadow that multiply it (near 0.55, mid 0.70, far 0.85 x the local wall; never
- * lighter). uP.xyz: each layer's sway, mm. The zone is written for the measure pass: core family 5 weight 2 (a lit
- * part, it feeds the glow mask), mid family 6 weight 1, flank family 6 weight 0.
+ * The glass wall (amendment 01 §A1; amendment 04 §4): flat tokens only. The flank, and the lit panel behind the deck (the
+ * core): a wash on the wall, with a tide line inside its upright edges and a lower edge that runs dry. Before it the
+ * leaves, boneless strokes at three depths: near the darkest token, crisp; the middle one step lighter; far one step
+ * under the wall where they fall, dry-broken. uP.xyz: each layer's sway, mm. The zone is written for the measure pass:
+ * core family 6 weight 2, its fall weight 1, flank weight 0.
  */
 export const WALL_BODY = /* glsl */ `
   vec2 w = vec2((vUv.x - 0.5) * uSize.x, uSize.z + vUv.y * uSize.y);
   float d = length(max(vec2(max((uCore.x - w.x) / uFall.x, (w.x - uCore.y) / uFall.y), (uCore.z - w.y) / uFall.z), 0.0));
-  float k = uLum.x + (uLum.y - uLum.x) * (d <= 0.0 ? 1.0 : d < 1.0 ? 0.2 : 0.0);
-  // the bar of light crosses the flank only, so the core and the mid ring keep their shares (§A3)
+  float k = d <= 0.0 ? uLum.y : uLum.x;
+  // the bar of light crosses the flank only (§A3)
   if (d >= 1.0 && inBar(w.x, w.y - uSize.z)) k = max(k, uBar.w);
-  vec2 tuv = (w - uTile.xy) / uTile.zw;
-  float leaf = 1.0;
-  if (uLum.z > 0.5) {
-    leaf = min(leaf, 1.0 - 0.45 * texture(tMap, tuv + vec2(uP.x / uTile.z, 0.0)).r);
-    // §A6: no shadow's edge is wider than 22u in any shot: room is 22u here, in mm. An edge baked wider than
-    // that is steepened about its middle by as much (its 10-90% width then falls a little faster than the gain).
-    float room = 22.0 * min(length(dFdx(w)), length(dFdy(w))) * uAuxU;
-    float mid = texture(tMap, tuv + vec2(uP.y / uTile.z, 0.0)).g;
-    leaf = min(leaf, 1.0 - 0.30 * clamp(0.5 + (mid - 0.5) * max(1.0, uBlur.z / room), 0.0, 1.0));
-    // The far layer is baked for MAIN; where the wall stands nearer than that (mm per u falls) its sharper bake
-    // takes over, 1.6 times as fast as the widths ask (a mix of two edges is wider than the mean of them), and past
-    // that the sharper bake is steepened as mid is.
-    vec4 far = texture(tMap, tuv + vec2(uP.z / uTile.z, 0.0));
-    float deep = mix(far.b, far.a, clamp(1.6 * (uBlur.x - room) / (uBlur.x - uBlur.y), 0.0, 1.0));
-    leaf = min(leaf, 1.0 - 0.15 * clamp(0.5 + (deep - 0.5) * max(1.0, uBlur.y / room), 0.0, 1.0));
+  int flank = uLum.x < -0.5 ? 0 : 1;
+  int ti = k < -0.5 ? 0 : k < 0.25 ? 1 : k < 0.75 ? 2 : 3;
+  col = uTone[ti];
+  vec3 under = uUnder[ti];
+  if (d <= 0.0 && ti > flank) {
+    vec2 back;
+    float dry = streak(vec2(w.x / (2.0 * uMm), w.y / (44.0 * uMm)), back);
+    if (w.y - uCore.z < 108.0 * uMm && dry >= (w.y - uCore.z + back.y * 44.0 * uMm) / (64.0 * uMm)) { col = uTone[flank]; under = uUnder[flank]; }
+    else if (min(w.x - uCore.x, uCore.y - w.x) < 2.5 * uMm) col = under = uUnder[flank];
   }
-  leaf = leaf < 0.65 ? 0.55 : leaf < 0.8 ? 0.7 : leaf < 0.95 ? 0.85 : 1.0;
-  if (dot(uGlass, vec3(0.2126, 0.7152, 0.0722)) > 0.5) leaf = 1.0 - (1.0 - leaf) * 0.06;
-  col = wallTone(k, leaf);
-  // direction 03 §2: the wall is no lit part (it feeds no glaze); the measure pass reads its zones: core weight 2, mid 1, flank 0
+  if (uLum.z > 0.5 && w.x > uCore.w) {
+    vec2 tuv = (w - uTile.xy) / uTile.zw;
+    vec2 far = w + vec2(uP.z, 0.0);
+    vec2 none;
+    if (texture(tMap, tuv + vec2(uP.z / uTile.z, 0.0)).b > 0.5 && streak(vec2((far.x + far.y * 0.5) / (2.0 * uMm), (far.y - far.x * 0.5) / (36.0 * uMm)), none) < 0.9) col = under;
+    if (texture(tMap, tuv + vec2(uP.y / uTile.z, 0.0)).g > 0.5) col = uLeaf[1];
+    if (texture(tMap, tuv + vec2(uP.x / uTile.z, 0.0)).r > 0.5) col = uLeaf[0];
+  }
+  // the wall is no lit part (it feeds no glaze); the measure pass reads its zones: core weight 2, its fall 1, flank 0
   fam = 6.0;
   wt = d <= 0.0 && uLum.y > 0.75 ? 2.0 : d < 1.0 ? 1.0 : 0.0;
 `
 export const PANEL_HEAD = /* glsl */ `
 uniform vec3 uRib;
-${WALL_TONE}
+uniform vec3 uLit; // the panel under the bar of light
 ${BAR}`
 /**
- * The ribbed panel (§A1): flank glass, one brush line per rib at 40 mm pitch, 1.0 to 3.2 px wide, its weight
+ * The ribbed panel (§A1): the flank's token, one brush line per rib at 40 mm pitch, 1.0 to 3.2 px wide, its weight
  * swelling along the rib. uP: x0, width, height (mm).
  */
 export const PANEL_BODY = /* glsl */ `
@@ -352,10 +373,10 @@ export const PANEL_BODY = /* glsl */ `
   float rib = floor(w.x / 40.0 + 0.5);
   float px = 1.0 + 2.2 * smoothstep(0.2, 0.8, vnoise(vec2(rib * 3.7, w.y / 300.0)));
   bool lit = inBar(w.x, w.y);
-  if (lit) col = wallTone(uBar.w, 1.0);
+  if (lit) col = uLit;
   float centre = rib * 40.0 + 12.0 * (hash(vec2(rib, 7.0)) - 0.5);
   float dry = mod(w.y + hash(vec2(rib, 19.0)) * 360.0, 360.0);
-  if (dry > 12.0 && abs(w.x - centre) < 0.5 * px * fwidth(w.x) * float(${SS})) col = lit ? wallTone(uBar.w * 0.6, 1.0) : uRib;
+  if (!lit && dry > 12.0 && abs(w.x - centre) < 0.5 * px * fwidth(w.x) * float(${SS})) col = uRib;
 `
 /** The wall's reflection on the floor (§A1): one flat band broken by four dry horizontal gaps, their edges torn by the noise. */
 export const REFLECT_BODY = /* glsl */ `
@@ -391,12 +412,15 @@ export const GLYPH_BODY = /* glsl */ `
 `
 
 /**
- * The ink look's print pass. Same buffers as PRINT_FRAG; no line screen. Tones are flat tokens, the line's
- * weight and its dry breaks come from static noise, wash faces pool beside a line, shadows bleed, and the
- * three lit parts glaze the field and the washes around them (no bloom pass, no extra target).
- * tCol.a = family + 8 * weight + 32 * rim colour.
+ * The ink look's print pass. Same buffers as PRINT_FRAG; no line screen. Amendment 04 §4, brush and wash: the player
+ * and its records are drawn tight (a brush line on every silhouette, edges as the geometry gives them); the room is
+ * washed. A washed part (tCol.a's top bit), the wall and the floor are `loose`: the paper's tooth, a static field,
+ * displaces their boundaries; every loose pixel is one token hex (no blend); where a wash meets open ground a tide line
+ * runs inside it, one step down the `LAD` ladder from the darker of the two; a washed object carries a line on its
+ * shade edges only; the floor's washes (the pool, the cast shadows) run dry at their far ends. No grain in a fill.
+ * tCol.a = family + 8 * weight + 32 * rim colour + 128 * washed. `floorY`: the floor's height, mm.
  */
-export const inkPrintFrag = (pal: Palette): string => /* glsl */ `
+export const inkPrintFrag = (pal: Palette, theme: 'dark' | 'light', floorY: number): string => /* glsl */ `
 precision highp float;
 #define SS ${SS}
 uniform sampler2D tLit;
@@ -408,22 +432,22 @@ uniform float uPx;      // device px per CSS px
 uniform float uU;       // device px per u
 uniform float uLamp;    // 1: the lantern is on (its glaze, the cast shadows)
 uniform float uDark;    // 1 dark theme, 0 light
-uniform float uGrain;
 uniform float uOnly;    // diagnostic masks: tops, wall, field, slab, unshadowed slab
 uniform float uMeasureId;
 uniform vec4 uHot;
-uniform sampler2D tGlow;  // 480 x 270 glow mask (GLOW_FRAG): r warm lit parts, g jade lit parts, blurred
-uniform float uGlowK;     // glaze strength (1 dark, 0.4 light)
 uniform vec3 uCam;        // the floor point under a pixel: uCam + t * (uRay0 + x * uRayX + y * uRayY)
 uniform vec3 uRay0;
 uniform vec3 uRayX;
 uniform vec3 uRayY;
 uniform vec4 uHalo; // centre and radii in device pixels, bottom-left origin
 uniform vec4 uFloor; // neutral ellipse: centre xz and semiaxes, mm
-uniform vec2 uFlat;        // part ids (a range) that never outline themselves: the glass wall, seen edge-on from overhead
+uniform vec2 uFlat;        // the glass wall's part id and the ribbed panel's: neither outlines itself
 uniform float uWall;       // 1: the glass wall is on (0 only before it comes on, §A3 Arrive)
 uniform vec4 uPool;        // round 5, the lantern's light on what stands under it: its axis x, z (mm), the pool's radius (mm; 0: none), the shade's foot over the floor (mm)
 uniform float uFocal;      // the lens's focal length, device px: a pixel at view depth d stands at uCam + ray * (d / uFocal)
+uniform mat4 uVP;          // world to clip: where a point of the floor stands in tGround
+uniform vec2 uKey;         // the light on the frame, device px from the bottom-left (by day: far over the frame's top)
+uniform vec2 uMm;          // mm per device px where the shot's subject stands, and how far the lens foreshortens the floor's depth (the sine of its pitch)
 
 const vec3 FIELD = ${glsl(pal.bed)};
 const vec3 W1 = ${glsl(pal.row)};
@@ -431,16 +455,15 @@ const vec3 W2 = ${glsl(pal.top)};
 const vec3 W3 = ${glsl(pal.topShade)};
 const vec3 INK = ${glsl(pal.ink)};
 const vec3 JADE = ${glsl(pal.jade)};
-const vec3 WARM = ${glsl(pal.warm)};
-const vec3 GLOW = ${glsl(pal.glow)}; // direction 03 §2: the lantern's light, in the glaze and the floor wash only (its body is WARM)
-const vec2 GLAZE = vec2(0.30, 0.12);     // how much of it the field (and the wall) and a wash take at the halo's nearer step
-// direction 03 §2 (H3, open point g): the lantern's pool on what stands under it is light, not a stain: a wash steps POOL.x of the way to the next lighter wash and takes POOL.y of the glow
+const vec3 GLOW = ${glsl(pal.glow)}; // direction 03 §2: the lantern's light, in the glaze only (its body is WARM)
+// amendment 04 §4.1: the steps, darkest first
+const vec3 LAD[6] = vec3[6](${(theme === 'dark' ? [pal.ink, pal.bed, pal.topShade, pal.top, pal.row, pal.glass] : [pal.ink, pal.jadeDeep, pal.topShade, pal.top, pal.row, pal.bed]).map(glsl).join(', ')});
+// direction 03 §2 (H3, open point g): the lantern's pool on what stands under it is light, not a stain: a top takes POOL.y of the glow
 const vec2 POOL = vec2(0.35, 0.05);
 const float MARK = -4000.0; // a part id under this is a mark (marks.ts MARK_ID)
+const float FLOOR_Y = ${floorY.toFixed(1)};
 ${NOISE}
-
-vec3 nrm(vec4 nd) { return vec3(nd.xy, sqrt(max(0.0, 1.0 - dot(nd.xy, nd.xy)))); }
-float lum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+${STREAK}
 
 // silhouette or part boundary between two taps (a negative id is never outlined)
 bool differ(vec4 a, vec4 b) {
@@ -453,133 +476,162 @@ bool hot(float id) {
   float a = abs(id);
   return (a >= uHot.x && a <= uHot.y) || (a >= uHot.z && a <= uHot.w);
 }
-void decode(float a, out float fam, out float wt, out float rim) {
+void decode(float a, out float fam, out float wt, out float rim, out float soft) {
   float code = floor(a * 255.0 + 0.5);
+  soft = floor(code / 128.0);
+  code -= soft * 128.0;
   rim = floor(code / 32.0);
   code -= rim * 32.0;
   wt = floor(code / 8.0);
   fam = code - wt * 8.0;
 }
 vec3 darker(vec3 c) { return distance(c, W1) < 0.01 ? W2 : distance(c, W2) < 0.01 ? W3 : INK; }
-vec3 lighter(vec3 c) { return distance(c, W3) < 0.01 ? W2 : c; }
-// the flat tone of a surface: sh = cast shadow on a top, g = floor shadow on the field
-vec3 tone(vec4 cc, float fam, float wt, float sh, float g) {
-  if (fam < 0.5) return mix(FIELD, mix(W3, INK, uDark), g);
+// a token's step on the ladder; 6: none of them (paper, jade, the accent: lighter than any ground)
+int stepOf(vec3 c) {
+  for (int i = 0; i < 6; i++) if (distance(c, LAD[i]) < 0.01) return i;
+  return 6;
+}
+// what a part is to a wash's edge: 0 the floor, 1 the wall, 2 the ribbed panel, 3 an object. Ground is whatever ranks lower.
+float rankOf(float id) {
+  float a = abs(id);
+  return a < 0.5 ? 0.0 : abs(a - uFlat.x) < 0.5 ? 1.0 : abs(a - uFlat.y) < 0.5 ? 2.0 : 3.0;
+}
+// the flat tone of a surface that is not the floor: sh = cast shadow on a top
+vec3 tone(vec4 cc, float fam, float wt, float sh) {
   if (fam < 1.5) return wt < 0.5 ? W1 : wt < 1.5 ? W2 : wt < 2.5 ? W3 : INK;
   if (fam > 2.5 && fam < 3.5) return mix(cc.rgb, darker(cc.rgb), sh); // a top is its own wash (wash2, or the slab's wash3)
   return cc.rgb;
 }
-bool isWash(vec3 c) { return min(distance(c, W1), min(distance(c, W2), distance(c, W3))) < 0.01; }
+bool shadowAt(vec2 f) {
+  vec4 h = uVP * vec4(f.x, FLOOR_Y, f.y, 1.0);
+  return textureLod(tGround, h.xy / h.w * 0.5 + 0.5, 0.0).a > 0.4;
+}
 
-// one tap; q = this pixel in u from the frame's top centre
-vec3 tap(vec2 uv, vec2 q, float sh, float g, vec2 gk, vec2 fk, float pk) {
+float gLine = 0.0; // measurement (mask 'line'): a tap of this pixel printed the brush line
+// one tap; q = this pixel in u from the frame's top centre; dv = the tooth's displacement, uv. Returns the colour, and 1 if it is loose.
+vec4 tap(vec2 uv, vec2 q, vec2 dv, float sh, vec3 floorC, vec2 gk, float pk) {
   vec4 nd = textureLod(tND, uv, 0.0);
   vec4 cc = textureLod(tCol, uv, 0.0);
-  float fam; float wt; float rim;
-  decode(cc.a, fam, wt, rim);
-  // amendment 01 §A3: a mark (marks.ts) prints its token flat: no line, no pool, no glaze
-  if (nd.w < MARK) return cc.rgb;
-  vec3 c = tone(cc, fam, wt, sh, g);
+  float fam; float wt; float rim; float soft;
+  decode(cc.a, fam, wt, rim, soft);
+  // amendment 01 §A3: a mark (marks.ts) prints its token flat: no line, no glaze
+  if (nd.w < MARK) return vec4(cc.rgb, 0.0);
+  // loose: read through the tooth, unless that would move a tight part's edge
+  bool loose = abs(nd.w) < 0.5 || fam > 5.5 || soft > 0.5;
+  if (loose) {
+    vec4 nd2 = textureLod(tND, uv + dv, 0.0);
+    vec4 c2 = textureLod(tCol, uv + dv, 0.0);
+    float f2; float w2; float r2; float s2;
+    decode(c2.a, f2, w2, r2, s2);
+    loose = nd2.w >= MARK && (abs(nd2.w) < 0.5 || f2 > 5.5 || s2 > 0.5);
+    if (loose) { uv += dv; nd = nd2; cc = c2; fam = f2; wt = w2; rim = r2; soft = s2; }
+  }
+  vec3 c = fam < 0.5 ? floorC : tone(cc, fam, wt, sh);
   bool top = fam > 2.5 && fam < 3.5;
-  // family 4 (inks.ts FAM_DRY): a wash that no lit part glazes: the awning's cloth, which stands over the lantern and
-  // before the lit wall (round 5: the glow mask is the frame's, and it printed pale smudges on the awning's planes)
-  bool dry = fam > 3.5 && fam < 4.5;
-  bool wash = top || dry || (fam > 0.5 && fam < 1.5 && wt < 2.5) || (fam > 1.5 && fam < 2.5 && isWash(cc.rgb));
+  float me = rankOf(nd.w);
 
-  // the line: 1.0 to 3.2 px, half on each side of the edge, swelling and tapering over 200u or more (direction-02.md §1);
-  // creases half that, dropped where the brush runs dry. The weight is the place's, not the part's: both sides of an
-  // edge draw the same half, so the line's middle stays on the edge.
-  float n = 0.5 + 0.5 * sin((q.x + q.y * 0.37) * 0.018);
-  float w = 0.5 + 1.1 * n;
+  // the edges about this place: a part boundary within 1.6 px (the line), and for a wash open ground within 2.5 px (the tide)
   vec2 tx = uPx / uRes;
-  vec3 N0 = nrm(nd);
-  vec3 N1 = N0;
   bool sil = false;
-  bool crease = false;
-  bool pool = false;
   bool jade = hot(nd.w);
   vec4 other = nd;
   vec2 ouv = uv;
-  vec2 cuv = uv;
+  vec2 o1 = vec2(0.0);
+  vec2 osum = vec2(0.0);
+  bool tide = false;
+  vec2 tsum = vec2(0.0);
+  vec2 tuv = uv;
+  float trank = 0.0;
   for (int i = 0; i < 8; i++) {
     float ang = float(i) * 0.7853982;
-    vec2 d = vec2(cos(ang), sin(ang)) * tx;
-    vec4 s = textureLod(tND, uv + d * w, 0.0);
+    vec2 d = vec2(cos(ang), sin(ang));
+    vec4 s = textureLod(tND, uv + d * tx * 1.6, 0.0);
     if (differ(nd, s)) {
-      if (!sil) { other = s; ouv = uv + d * w; }
+      if (!sil) { other = s; ouv = uv + d * tx * 1.6; o1 = d; }
       sil = true;
+      osum += d;
       if (hot(s.w)) jade = true;
     }
-    vec4 k = textureLod(tND, uv + d * w * 0.5, 0.0);
-    if (abs(nd.w) > 0.5 && k.w > MARK && !differ(nd, k)) {
-      vec3 Nk = nrm(k);
-      if (dot(N0, Nk) < 0.866) { crease = true; N1 = Nk; cuv = uv + d * w * 0.5; }
-    }
-    if (wash && differ(nd, textureLod(tND, uv + d * (w + 3.0), 0.0))) pool = true;
-  }
-  if (crease && !sil) {
-    if (n < 0.25) crease = false; // dry break
-    vec3 e = cross(N0, N1);
-    vec2 p = vec2(-e.y, e.x);
-    float l = length(p);
-    if (crease && l > 1e-3) {
-      p *= tx / l;
-      for (int k = 1; k <= 4; k++) {
-        float r = float(k) + 0.25;
-        if (differ(nd, textureLod(tND, uv + p * r, 0.0)) || differ(nd, textureLod(tND, uv - p * r, 0.0))) crease = false;
+    if (loose && me > 0.5) {
+      vec4 t = textureLod(tND, uv + d * tx * 2.5, 0.0);
+      if (rankOf(t.w) < me && differ(nd, t)) {
+        if (!tide) { tuv = uv + d * tx * 2.5; trank = rankOf(t.w); }
+        tide = true;
+        tsum += d;
       }
     }
   }
-  crease = false; // The washes describe interior folds; no second CAD-like crease contour.
-  if (sil && mod(q.x + q.y * 0.37 + 400.0, 600.0) < 10.0) sil = false;
-  if (sil || crease) {
-    vec4 oc = textureLod(tCol, sil ? ouv : cuv, 0.0);
-    float of; float ow; float orim;
-    decode(oc.a, of, ow, orim);
-    // rim 3: the nearer part's lines are jade whatever stands behind
-    bool mine = !sil || abs(other.w) < 0.5 || other.z > nd.z;
-    if (jade || (rim > 2.5 && mine) || (orim > 2.5 && !mine)) return JADE;
-    return uDark > 0.5 ? W1 : INK;
-  }
-  // No pooled second contour within the brush silhouette.
-  if (pool && fam < 0.5) c = FIELD;
-  // the glaze: field and washes only, so ink, paper and the lit faces keep hard silhouettes
-  bool wall = fam > 5.5;
-  if (fam < 0.5 || (wash && !dry) || wall) {
-    if (fam < 0.5) {
-      c = fk.x > 0.5 && uDark * uLamp > 0.5 ? (fk.y > 0.5 ? W2 : W3) : FIELD;
-      if (g > 0.5) c = uDark > 0.5 ? FIELD : W3;
+  vec2 away = normalize(gl_FragCoord.xy - uKey);
+  if (sil) {
+    vec4 oc = textureLod(tCol, ouv, 0.0);
+    float of; float ow; float orim; float osoft;
+    decode(oc.a, of, ow, orim, osoft);
+    // the nearer part owns the edge (the floor owns none)
+    bool own = abs(nd.w) > 0.5 && (abs(other.w) < 0.5 || other.z > nd.z);
+    float ownRank = own ? me : rankOf(other.w);
+    vec2 o = length(osum) > 0.3 ? normalize(osum) : o1; // toward the other part
+    // the line: 1.0 to 3.2 px, half on each side of the edge, swelling and tapering over 200u or more (direction-02.md §1).
+    // The weight is the place's, not the part's: both sides of an edge draw the same half, so the line's middle stays on the edge.
+    float hw = 0.5 + 1.1 * (0.5 + 0.5 * sin((q.x + q.y * 0.37) * 0.018));
+    float gap = 600.0;
+    if (!jade && ownRank < 2.5) hw = 0.0; // the wall and the panel end in a tide line, not a drawn one
+    else if (!jade && (own ? soft : osoft) > 0.5) {
+      // amendment 04 §4.4, a washed object: no line on its lit edges; on its shade edges and undersides 1.0 to 3.2 px,
+      // heaviest where the edge faces straight away from the light, to nothing as it turns to the light; one gap per 300u
+      float shade = dot(own ? o : -o, away);
+      hw = shade > 0.1 ? 0.5 + 1.1 * smoothstep(0.1, 0.9, shade) : 0.0;
+      gap = 300.0;
     }
-    // The lantern's rim stays on the slab top, not its legs or the floor.
-    if (top && nd.w == uMeasureId) c = mix(c, GLOW, POOL.y * pk * uDark * uLamp);
-    if (wall && gk.x * uDark * uLamp > 0.0) c = mix(W3, GLOW, gk.x > 0.75 ? 0.3 : 0.16);
+    if (hw > 0.0 && mod(q.x + q.y * 0.37 + 400.0, gap) >= 10.0 && (differ(nd, textureLod(tND, uv + o * tx * hw, 0.0)) || differ(nd, textureLod(tND, uv + o1 * tx * hw, 0.0)))) {
+      gLine = 1.0;
+      // rim 3: the nearer part's lines are jade whatever stands behind
+      bool mine = abs(other.w) < 0.5 || other.z > nd.z;
+      if (jade || (rim > 2.5 && mine) || (orim > 2.5 && !mine)) return vec4(JADE, 0.0);
+      return vec4(uDark > 0.5 ? W1 : INK, loose ? 1.0 : 0.0);
+    }
   }
-  return c;
+  // amendment 04 §4.2, the tide line: 2 to 3 px inside a wash where it meets open ground, one step darker than the
+  // darker of the two; on an object only where no line is drawn (its lit edges)
+  if (tide && (me < 2.5 || dot(normalize(tsum + 1e-4), away) <= 0.1)) {
+    int at = min(stepOf(c), stepOf(trank < 0.5 ? FIELD : textureLod(tCol, tuv, 0.0).rgb));
+    if (at > 0 && at < 6) c = LAD[at - 1];
+  }
+  // The lantern's rim stays on the slab top, not its legs or the floor; its halo on the wall is two flat steps.
+  if (top && nd.w == uMeasureId) c = mix(c, GLOW, POOL.y * pk * uDark * uLamp);
+  if (fam > 5.5 && gk.x * uDark * uLamp > 0.0) c = mix(W3, GLOW, gk.x > 0.75 ? 0.3 : 0.16);
+  return vec4(c, loose ? 1.0 : 0.0);
 }
 
 void main() {
   vec2 p = floor(gl_FragCoord.xy);
   vec2 q = (p - vec2(0.5 * uRes.x, uRes.y)) / uU;
   vec2 c0 = (p + 0.5) / uRes;
-  vec3 dir = uRay0 + uRayX * gl_FragCoord.x + uRayY * gl_FragCoord.y;
-  vec2 fk = vec2(0.0);
-  if (dir.y < -1e-4) {
-    vec2 f = uCam.xz - dir.xz * (uCam.y / dir.y);
-    float e = length((f - uFloor.xy) / uFloor.zw);
-    float line = fwidth(e) * (1.0 + 2.2 * smoothstep(0.2, 0.8, vnoise(q / 200.0)));
-    fk = vec2(e <= 1.0 ? 1.0 : 0.0, e > 1.0 - line ? 1.0 : 0.0);
-  }
-  float g = step(0.4, textureLod(tGround, c0, 0.0).a);
-  if (uOnly > 8.5) {
+  // the paper's tooth: static, anchored to the frame. It moves a wash's boundary by 2 to 4 px, in a slow swell (a finer
+  // burr would break a streak one lane wide into dots).
+  vec2 pc = p / uPx;
+  vec2 dp = (vec2(vnoise(pc / 20.0), vnoise(pc / 20.0 + 41.3)) - 0.5) * 7.0 * uPx;
+  vec2 dv = dp / uRes;
+  vec3 dir = uRay0 + uRayX * (gl_FragCoord.x + dp.x) + uRayY * (gl_FragCoord.y + dp.y);
+  // the floor under this pixel (mm; meaningless over the horizon, where no floor is drawn)
+  vec2 f = uCam.xz - dir.xz * (uCam.y / min(dir.y, -1e-4));
+  // the same without the tooth: the streaks of a dry break are laid straight, only a wash's boundary is moved
+  vec3 dir0 = uRay0 + uRayX * gl_FragCoord.x + uRayY * gl_FragCoord.y;
+  vec2 f0 = uCam.xz - dir0.xz * (uCam.y / min(dir0.y, -1e-4));
+  vec2 pe = (f - uFloor.xy) / uFloor.zw;
+  float e = length(pe);
+  float fe = fwidth(e);
+  float g = step(0.4, textureLod(tGround, c0 + dv, 0.0).a);
+  if (uOnly > 8.5 && uOnly < 9.5) {
     float id = floor(abs(textureLod(tND, c0, 0.0).w) + 0.5);
     gl_FragColor = vec4(mod(id, 256.0), floor(id / 256.0), 0.0, 255.0) / 255.0;
     return;
   }
   if (uOnly > 5.5 && uOnly < 7.5) {
-    gl_FragColor = vec4(vec3(uOnly < 6.5 ? fk.x : g), 1.0);
+    // the pool as it is laid (its whole ellipse, before it runs dry) and the cast shadow
+    gl_FragColor = vec4(vec3(uOnly < 6.5 ? (dir.y < -1e-4 && e <= 1.0 ? 1.0 : 0.0) : g), 1.0);
     return;
   }
-  if (uOnly > 0.5) {
+  if (uOnly > 0.5 && uOnly < 9.5) {
     // the family asked for: 3 a desk top, 6 the wall (flank, panel, mid and core), 0 the bare field
     float want = uOnly > 3.5 || uOnly < 1.5 ? 3.0 : uOnly < 2.5 ? 6.0 : 0.0;
     float miss = 0.0;
@@ -596,35 +648,122 @@ void main() {
     gl_FragColor = vec4(vec3(1.0 - miss), 1.0);
     return;
   }
-  // One flat projected shadow per receiving surface, with no noisy or blurred edge.
+
+  // the floor's washes. Night: one neutral pool under the lantern (amendment 01 G1), laid from the front toward the wall: a
+  // tide line inside its rim, and its far rim runs dry over the last fifth of its depth. The cast shadows are knocked out of it; by day they
+  // are the wash. A shadow's far end, away from the light, runs dry over its last 110 mm; its other edges carry the tide.
+  vec3 floorC = FIELD;
+  float zone = 0.0; // measurement (mask 'runout'): this floor pixel lies where a wash runs dry
+  // streaks are laid in the floor's plane as the frame shows it (its depth foreshortened), so they keep their size in px
+  float lane = 2.6 * uMm.x;
+  float along = 50.0 * uMm.x;
+  vec2 fs = vec2(f0.x, f0.y * uMm.y);
+  bool inPool = false;
+  if (uDark * uLamp > 0.5 && e <= 1.0) {
+    inPool = true;
+    floorC = W3;
+    vec2 back;
+    float dry = streak(vec2(fs.x / lane, fs.y / along), back);
+    // the cover at this dash's middle (one answer for the whole dash)
+    vec2 pm = (f0 - uFloor.xy) / uFloor.zw + vec2(back.x * lane / uFloor.z, back.y * along / (uMm.y * uFloor.w));
+    // the last fifth of the pool's depth, toward the wall: all of the wash where that begins, none at the rim
+    float chord = sqrt(max(1.0 - pm.x * pm.x, 1e-4));
+    float cover = pm.y < -0.6 ? (chord + pm.y) / max(chord - 0.6, 1e-3) : 1.0;
+    if (cover < 1.0) {
+      zone = 1.0;
+      if (dry >= cover) { floorC = FIELD; inPool = false; }
+    } else if (e > 1.0 - 2.5 * fe) floorC = INK;
+  }
+  if (g > 0.5) {
+    // the dash this pixel lies in, and its middle on the floor (mm): the whole dash prints, or none of it
+    vec2 from = f0 - uFloor.xy;
+    vec2 fr = vec2(from.x, from.y * uMm.y);
+    vec2 back;
+    float v;
+    vec2 mid;
+    vec2 awayF;
+    if (uDark > 0.5) {
+      float ang = atan(fr.y, fr.x);
+      float rad = length(fr);
+      // lanes fan out from the plumb point: their count doubles with the radius, so each stays 0.67 to 1.33 lanes wide
+      float ring = 0.75 * exp2(ceil(log2(max(rad, 1.0))));
+      v = streak(vec2(ang * ring / lane, rad / along), back);
+      ang += back.x * lane / ring;
+      rad += back.y * along;
+      mid = uFloor.xy + vec2(cos(ang) * rad, sin(ang) * rad / uMm.y);
+      awayF = normalize(mid - uFloor.xy + 1e-3);
+    } else {
+      v = streak(vec2(fs.x / lane, fs.y / along), back);
+      mid = f0 + vec2(back.x * lane, back.y * along / uMm.y);
+      awayF = vec2(0.0, 1.0);
+    }
+    // how far the shadow runs on from there, away from the light (to 110 mm), and whether that is its far end: a far
+    // end is wider than it is deep; an edge that only grazes the light's direction stays whole and carries the tide
+    float lo = 0.0;
+    float hi = 0.0;
+    if (!shadowAt(mid)) hi = 1.0;
+    else for (int i = 1; i <= 5; i++) {
+      if (shadowAt(mid + awayF * 22.0 * float(i))) lo = 22.0 * float(i);
+      else { hi = 22.0 * float(i); break; }
+    }
+    if (hi > 1.5) for (int i = 0; i < 3; i++) {
+      float m = 0.5 * (lo + hi);
+      if (shadowAt(mid + awayF * m)) lo = m; else hi = m;
+    }
+    vec2 across = vec2(-awayF.y, awayF.x);
+    bool dry = hi > 0.0 && (hi < 1.5 || (shadowAt(mid + across * (0.5 * lo + 6.0)) && shadowAt(mid - across * (0.5 * lo + 6.0))));
+    // a shadow under 14 mm across here (a rod's) is not cut into dashes: it would be left as dots
+    bool thin = !shadowAt(f + across * 7.0) && !shadowAt(f - across * 7.0);
+    if (thin) dry = false;
+    if (dry) {
+      zone = 1.0;
+      if (v >= lo / 110.0) g = 0.0;
+    }
+    if (g > 0.5) {
+      bool rim = false;
+      if (!dry && !thin) for (int i = 0; i < 8; i++) {
+        float ang = float(i) * 0.7853982;
+        if (textureLod(tGround, c0 + dv + vec2(cos(ang), sin(ang)) * 2.5 * uPx / uRes, 0.0).a < 0.4) rim = true;
+      }
+      floorC = uDark > 0.5 ? (rim && inPool ? INK : FIELD) : (rim ? LAD[1] : W3);
+    }
+  }
+
+  if (uOnly > 9.5 && uOnly < 10.5) {
+    gl_FragColor = vec4(vec3(abs(textureLod(tND, c0 + dv, 0.0).w) < 0.5 ? zone : 0.0), 1.0);
+    return;
+  }
+  // One flat projected shadow per receiving top, with no noisy or blurred edge.
   float sh = step(0.4, textureLod(tLit, c0, 0.0).a);
   // Two clean, concentric ellipses; the object silhouette does not distort their edges.
   float he = length((gl_FragCoord.xy - uHalo.xy) / max(uHalo.zw, vec2(0.001)));
   vec2 gk = vec2(uHalo.z > 0.0 ? (he < 0.75 ? 1.0 : he < 1.0 ? 0.5 : 0.0) : 0.0, 0.0);
   // round 5 (owner: the lantern's glow "is light"): what stands under the lantern within the pool's radius takes the
-  // same glaze, in the same two flat steps (the washes only, as every glaze: tap). Found in the world, from the depth:
-  // a lit shade seen against the glass wall has no field or wash about it on the frame to glaze.
-  // Direction 03: its edge is a clean circle about the lantern's plumb point (round 5 tore it with noise, and it read as a stain).
+  // glaze in two flat steps. Found in the world, from the depth. Direction 03: a clean circle about the plumb point.
   vec4 nd0 = textureLod(tND, c0, 0.0);
   float pk = 0.0;
   if (uPool.z > 0.0 && abs(nd0.w) > 0.5) {
-    vec3 at = uCam + dir * (nd0.z * 1000.0 / uFocal);
-    float e = length(at.xz - uPool.xy) / uPool.z;
-    if (at.y < uPool.w) pk = e < 0.6 ? 1.0 : e < 1.0 ? 0.5 : 0.0;
+    vec3 ray = uRay0 + uRayX * gl_FragCoord.x + uRayY * gl_FragCoord.y;
+    vec3 at = uCam + ray * (nd0.z * 1000.0 / uFocal);
+    float r = length(at.xz - uPool.xy) / uPool.z;
+    if (at.y < uPool.w) pk = r < 0.6 ? 1.0 : r < 1.0 ? 0.5 : 0.0;
   }
-  vec3 acc = vec3(0.0);
+  vec4 acc = vec4(0.0);
+  vec3 first = vec3(0.0);
   for (int jy = 0; jy < SS; jy++) {
     for (int ix = 0; ix < SS; ix++) {
       vec2 o = (vec2(float(ix), float(jy)) + 0.5) / float(SS);
-      acc += tap((p + o) / uRes, q, sh, g, gk, fk, pk); // no wobble (direction-02.md §1 line): a straight edge prints straight
+      vec4 t = tap((p + o) / uRes, q, dv, sh, floorC, gk, pk); // no wobble on a tight part (direction-02.md §1 line): a straight edge prints straight
+      if (ix + jy == 0) first = t.rgb;
+      acc += t;
     }
   }
-  vec3 col = acc / float(SS * SS);
-  // paper grain: static, screen-anchored, +-3% luminance
-  col *= 1.0 + uGrain * 0.03 * (mix(hash(p), vnoise(p / 2.5), 0.5) * 2.0 - 1.0);
-  // dark: the grain may not lift the warm token (240) past the §8.6 ceiling
-  if (uDark > 0.5) col = min(col, vec3(245.0 / 255.0));
-  gl_FragColor = vec4(col, 1.0);
+  if (uOnly > 10.5) {
+    gl_FragColor = vec4(vec3(gLine), 1.0);
+    return;
+  }
+  // a loose pixel is one hex (amendment 04 §4.1, §4.2: hard steps); a tight edge keeps its supersampling
+  gl_FragColor = vec4(acc.a > float(SS * SS) - 0.5 ? first : acc.rgb / float(SS * SS), 1.0);
 }`
 
 /**
