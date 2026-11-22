@@ -263,11 +263,25 @@ marked DONE. Steps R1 and R2 touch different files and run in parallel.
   still overprints `BACK TO THE DESK` (stage, pass 3).
 - Bar at `c98469e`, the orchestrator's runs: lint, tsc, 179 of 179
   unit tests and one build pass.
-- Spot check IN PROGRESS (fresh `portfolio-reviewer`): the summary's
-  crops, H5 and H8, the scene frames, and the DECK decision (whole
-  table with a 250u record against a 570u record with the table cut).
-  Then a design ruling on DECK, the capability numerals and the
-  sheet's width, then pass 2.
+- Spot check DONE (`13fd7e5`, `reviews/12-pass-1-spot-check.md`,
+  GPT-6.1 Sol confirmed, 81k tokens, no scores). Three stops, each
+  confirmed by the orchestrator against the captures: the recruiter
+  sheet fails the crop test (H5); the rule-and-square "groove and
+  stylus" furniture has no visible owner source (H8); the summary
+  plate's wall ends inside the band at 3840 (H2). Also: DECK's 250u
+  record is "timid"; the jade numerals damage the capability words;
+  the sheet wastes its width; the warm area reads as a stain; the
+  surroundings outweigh the player; the rendering is short of ink.
+- Design amendment IN PROGRESS (`portfolio-design`):
+  `direction-03-amendment-01.md`, sections A to G (furniture language,
+  numerals, sheet layout, covers, the deck shot, the plate, the
+  scene's three defects), plus `DESIGN.md` where a rule changes.
+  NEXT after it lands: commit it; a prototype of section A on
+  `/summary` (chrome engineer) and of the deck shot and plate (scene
+  engineer), both on `portfolio-engineer-astra`, disjoint files as in
+  pass 1; one build; a fresh spot check on six crops and the deck
+  frames; only then pass 2. The wide rollout stays stopped until the
+  crop test passes on the summary sheet.
 
 ### Assumptions taken in the automated run (the owner is not asked)
 
