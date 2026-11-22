@@ -10,14 +10,14 @@ import * as THREE from 'three'
 
 import type { AnchorBox, Anchors, FeedScene, FeedSceneOptions, FeedState, SceneTarget } from '@/components/feed/contract'
 
-import { FOV_DEG, FRAME_U, PITCH_DEG, SHEET_U, SHEET_W, YAW_DEG, add, solvePose } from './camera'
+import { FOV_DEG, FRAME_U, PITCH_DEG, SHEET_U, SHEET_W, YAW_DEG, add, cross, dot, solvePose, unit } from './camera'
 import type { V3 } from './camera'
 import { buildCrate, REST, SLEEVE, face } from './crate'
 import type { SleevePose } from './crate'
 import { BANDS, armYaw, buildDeck, PLATTER, RECORD } from './deck'
 import { buildDesk, CARRIAGE, FLOOR_Y, TOP_Y } from './desk'
 import { createDevices } from './devices'
-import { INK_DARK, INK_LIGHT, RIM, lumOf, rgb } from './inks'
+import { INK_DARK, INK_LIGHT, RIM } from './inks'
 import { createKit } from './kit'
 import { buildLamp } from './lamp'
 import { buildLantern } from './lantern'
@@ -27,14 +27,15 @@ import { createTimeline, easeOut } from './motion'
 import type { Clip } from './motion'
 import { createPasses } from './passes'
 import { pickSleeve } from './pick'
-import { BAR, BLUR, CORE, PANEL, WALL, buildScreen } from './screen'
+import { BAR, BLUR, CORE, PANEL, SPRIG_AT, WALL, buildScreen } from './screen'
 import { SS } from './shaders'
-import { BLOCK, NAME_BLOCK, NAME_CLEAR, ZONES, cutFor, fitPose, isShot, shotPose } from './shots'
+import { BLOCK, NAME_CLEAR, PLATES, RAIN_POSES, ZONES, cutFor, fitPose, isShot, shotPose, zoneOf } from './shots'
 import type { Shot, ShotName, Zone } from './shots'
 import { buildSheetStrip } from './sheet-strip'
+import { buildSingle } from './single'
 import { buildTea } from './tea'
 import { FAN, LIFT, createVinyl } from './vinyl'
-import { createWeather } from './weather'
+import { createWeather, hull, inHull } from './weather'
 import type { Box, WeatherView } from './weather'
 
 /** Internal knobs (harness and comparisons only); the product uses the defaults. */
@@ -48,6 +49,8 @@ export type FeedSceneWithInfo = FeedScene & {
   fx?(on: boolean): void
   /** Ink look, capture only: stand the roof at `ms` of its 4.8 s arrival, whatever the weather (null: as the weather has it). */
   roofAt?(ms: number | null, back?: boolean): void
+  /** Ink look, pose fitting only: `info().boxes` with the lens stood at another pose (as `tryPose`), nothing printed. */
+  boxesAt?(c: V3, t: V3, fov?: number, up?: V3): Record<string, unknown>
 }
 
 /** Direction 02 §2, ink look only: where the deck and the crate stand on the tea table, mm from where the print look builds them. */
@@ -98,7 +101,7 @@ const SPIN_MS = 1000 / 12
 /** §A7: the bead's dip. */
 const BEAD = { mm: 12, ms: 120 }
 
-export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, debug: FeedSceneDebug = {}): FeedSceneWithInfo {
+function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, debug: FeedSceneDebug = {}): FeedSceneWithInfo {
   const renderer = new THREE.WebGLRenderer({
     canvas,
     alpha: true, // the bed shows through around the plate
@@ -144,6 +147,10 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
   const lamp = lantern ?? buildLamp(kit, desk.slabId)
   // the steam ribbons face the MAIN lens (about 30 degrees to the left of the desk's front)
   const tea = look ? buildTea(kit, -30) : null
+  // direction 03 §2: the jade single, in its cradle on the slab between the deck and the tea tray
+  const singleIds: [number, number] = [kit.peekId(), 0]
+  const single = look ? buildSingle(kit) : null
+  singleIds[1] = kit.peekId() - 1
   kit.rim.value = 0
   const screen = look ? buildScreen(kit) : null
   const deckIds: [number, number] = [kit.peekId(), 0]
@@ -243,45 +250,89 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
   let bar: [number, number] = [0, 1]
   /** `info().frameMs`: the last frames' cost (this tick's script and GL calls) and the time since the frame before, ms */
   const frames = { cost: [] as number[], gap: [] as number[], change: { cost: [] as number[], gap: [] as number[] } }
-  /** round 4b: how far the lens stands toward the shot's fitted pose (weather.ts `fit`: 0 the shot's own, 1 fitted to the roof) */
+  /** round 4b: how far the lens stands toward the shot's rain pose (weather.ts `fit`: 0 the shot's own, 1 the rain pose) */
   let fitK = 0
   const fits = new Map<string, Shot>()
+  const memo = (key: string, make: () => Shot) => fits.get(key) ?? fits.set(key, make()).get(key)!
+  const corners = (b: { min: V3; max: V3 }) => [b.min[0], b.max[0]].flatMap((x) => [b.min[1], b.max[1]].flatMap((y) => [b.min[2], b.max[2]].map((z): V3 => [x, y, z])))
+  /** the desk and every object on it, as boxes at rest (mm): what a frame may not cut (direction 03 §3 "whole or absent") */
+  const things = (): { min: V3; max: V3 }[] => [...Object.values(desk.boxes ?? {}), crate.box, deck.box, ...(tea ? [tea.tray, tea.pot, tea.cup] : []), ...(lantern ? [lantern.all] : []), ...(single ? [single.box] : [])] as { min: V3; max: V3 }[]
+  /** the frame: its width in u, and the rows it adds under the 1080u line (a taller canvas only adds rows below) */
+  const frameW = () => Math.round(size.w / size.u)
+  const footRows = () => Math.round(size.h / size.u) - FRAME_U
+  /** direction 03 units: the narrow layout (aspect under 25:18): the frame is 1500u across and taller than 1080u */
+  const narrow = () => size.w * 18 < size.h * 25
   /**
-   * Round 4b (owner direction 04 follow-up): the shot's second, wider pose, used while the roof is up: the same view
-   * direction, backed off until the whole roof stands 24u inside the frame (28 asked: a post and an eave line have
-   * width) and the table, the player, the crate and the lantern 8u. Solved for the frame as wide as it is, 1920u at
-   * most (a wider frame adds field only). A lens that looks up (the track shots) sinks as it backs off, to 60 mm over
-   * the floor at the lowest: 壹's fitted lens stands under the table's top and loses the record's face (held at its own
-   * height instead, the roof fills only the frame's lower half from 4.8 m back). An overhead shot draws no roof and has none.
-   * Round 5 (owner: "framed so it clears the name"): the whole awning also stands to the right of the name block, 16u
-   * clear of it (and 4u more for the width of its lines): the lens slides left as it backs off.
+   * The pose a shot is drawn from in this frame, the weather apart (direction 03 §3). A wide frame: the shot's own, the
+   * same mm at every width. The narrow layout: that pose drawn back along its own axis (and slid in the frame's plane:
+   * the "lens offset") until the desk and every object stand whole between the two-row top band (150u) and the foot
+   * band, 8u inside the sides and right of the text column (L+468, 16u let out) where they would enter it. The plates
+   * (§9, §11): MAIN's view drawn back until the whole desk stands inside the plate's desk box.
+   */
+  const base = (name: ShotName): Shot => {
+    const a = shotPose(name)
+    if (!look || !size.u) return a
+    const [w, foot] = [frameW(), footRows()]
+    const all = things().flatMap(corners)
+    if (name === 'PLATE' || name === 'PLATE-P') {
+      const k = PLATES[name]
+      return memo(`${name}|${w}|${foot}`, () => fitPose(a, all.map((p) => ({ p, m: Math.max(8, w / 2 - k.half), top: k.top, bottom: k.bottom })), w, FLOOR_Y + 60))
+    }
+    if (!narrow() || isTrack(name)) return a
+    return memo(`${name}|narrow|${w}|${foot}`, () => {
+      const fit = (left?: number) => fitPose(a, all.map((p) => ({ p, m: 8, top: 150, bottom: 80 - foot, left })), w, FLOOR_Y + 60)
+      if (name !== 'MAIN') return fit(468 + 16)
+      // MAIN's zone is the flank beside the desk, not a whole column: the lens slides only if an object would stand in it
+      const free = fit()
+      const [x0, y0, x1, y1] = zoneOf('MAIN', true)
+      const f = FRAME_U / 2 / Math.tan((free.fov * Math.PI) / 360)
+      const fwd = unit(add(free.t, free.c, -1))
+      const right = unit(cross(fwd, free.up ?? [0, 1, 0]))
+      const up = cross(right, fwd)
+      const enters = things().some((b) => {
+        const q = corners(b).map((p) => {
+          const r = add(p, free.c, -1)
+          return [w / 2 + (f * dot(r, right)) / dot(r, fwd), FRAME_U / 2 - (f * dot(r, up)) / dot(r, fwd)]
+        })
+        return Math.min(...q.map((v) => v[0])) < x1 + 16 && Math.max(...q.map((v) => v[0])) > x0 - 16 && Math.min(...q.map((v) => v[1])) < y1 + 16 && Math.max(...q.map((v) => v[1])) > y0 - 16
+      })
+      return enters ? fit(468 + 16) : free
+    })
+  }
+  /**
+   * Direction 03 §5 "The pull-back": the shot's rain pose, used while the awning is up (MAIN-R, CRATE-R): shots.ts's
+   * own, then held to §5's tests for the frame and the lettering as they stand: the whole awning, posts and feet 40u
+   * inside the frame (44 asked: its lines have width) and over the foot band; right of the name block or the record
+   * title, 16u clear; its solid parts (edge, posts) 16u under the top band's lettering. The lettering is the stage's
+   * (`setKeepOut`); until it has said, the shot's text zone and a top band filled to y 100u. Solved from the points
+   * (shots.ts `fitPose`): the pose stands as written when it already holds. An overhead shot and a track shot draw no
+   * awning and keep their pose.
    */
   const fitted = (name: ShotName): Shot => {
-    const a = shotPose(name)
-    // round 4c: a track shot keeps its own pose in rain (it shows no awning: `awningIn`)
-    if (!weather || awningIn(name) !== 'object' || !size.u) return a
-    const w = Math.min(1920, Math.round(size.w / size.u))
-    // the name block's right edge, u from the frame's left: the stage's own rects that stand in MAIN's flank zone
-    // (`setKeepOut`: the name, its characters, the role line), or header b's as written (shots.ts) until it has said
-    const zone = zoneCss(ZONES.z1)
-    const said = (keepOut ?? []).filter((r) => (r.left + r.right) / 2 > zone.left && (r.left + r.right) / 2 < zone.right && (r.top + r.bottom) / 2 > zone.top - 16 * size.u && (r.top + r.bottom) / 2 < zone.bottom)
-    const right = said.length ? Math.max(...said.map((r) => (r.right - size.w / 2) / size.u)) : NAME_BLOCK[2] - BLOCK.w / 2
-    const left = Math.ceil(w / 2 + right) + NAME_CLEAR + 4
-    const key = `${name}|${w}|${left}`
-    if (!fits.has(key)) {
-      const corners = (b: { min: V3; max: V3 }) => [b.min[0], b.max[0]].flatMap((x) => [b.min[1], b.max[1]].flatMap((y) => [b.min[2], b.max[2]].map((z): V3 => [x, y, z])))
-      const things = [...Object.values(desk.boxes ?? {}), crate.box, deck.box, ...(tea ? [tea.tray] : []), ...(lantern ? [lantern.all] : [])] as { min: V3; max: V3 }[]
-      fits.set(key, fitPose(a, [...weather.outline.map((p) => ({ p, m: 28, left })), ...things.flatMap(corners).map((p) => ({ p, m: 8 }))], w, FLOOR_Y + 60))
-    }
-    return fits.get(key)!
+    const a = base(name)
+    if (!weather || awningIn(name) !== 'object' || !size.u || name === 'PLATE' || name === 'PLATE-P') return a
+    const [w, foot] = [frameW(), footRows()]
+    const zone = zoneOf(name, narrow())
+    const said = (keepOut ?? []).map((r) => [r.left / size.u, r.top / size.u, r.right / size.u, r.bottom / size.u])
+    // the name block or the title: the stage's rects that stand in the shot's text zone, under the top band
+    const text = said.filter((r) => (r[1] + r[3]) / 2 > 100 && (r[0] + r[2]) / 2 < zone[2] && (r[1] + r[3]) / 2 < zone[3])
+    const left = Math.ceil(keepOut ? Math.max(0, ...text.map((r) => r[2])) : zone[2]) + NAME_CLEAR + 4
+    const band = said.filter((r) => r[1] < 100)
+    const top = Math.ceil(keepOut && band.length ? Math.max(...band.map((r) => r[3])) : narrow() ? 150 : 100) + 16
+    const from = (!narrow() && RAIN_POSES[name]) || a
+    return memo(`${name}|rain|${w}|${foot}|${left}|${top}`, () => {
+      const solid = [...weather.roofPoints.eave, ...weather.roofPoints.post]
+      const bottom = Math.max(44, 80 - foot)
+      return fitPose(from, [...weather.outline.map((p) => ({ p, m: 44, left, bottom })), ...solid.map((p) => ({ p, m: 44, left, top, bottom })), ...things().flatMap(corners).map((p) => ({ p, m: 8 }))], w, FLOOR_Y + 60)
+    })
   }
-  /** the pose a shot rests in as the roof stands: its own, its fitted one, or (while the roof arrives or goes) between the two */
+  /** the pose a shot rests in as the awning stands: its own, its rain pose, or (while the awning arrives or goes) between the two */
   const rest = (name: ShotName): Shot => {
-    const a = shotPose(name)
+    const a = base(name)
     if (!fitK) return a
     const b = fitted(name)
     const mix = (p: V3, q: V3): V3 => [p[0] + (q[0] - p[0]) * fitK, p[1] + (q[1] - p[1]) * fitK, p[2] + (q[2] - p[2]) * fitK]
-    return b === a ? a : fitK >= 1 ? b : { ...a, c: mix(a.c, b.c), t: mix(a.t, b.t) }
+    return b === a ? a : fitK >= 1 ? b : { ...a, c: mix(a.c, b.c), t: mix(a.t, b.t), fov: a.fov + (b.fov - a.fov) * fitK }
   }
   /** the resting pose last laid out (`setKeepOut` asks whether the name block moved it) */
   let lastRest: Shot | null = null
@@ -422,7 +473,6 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
       const b = seenBox(points)
       return b ? [(b.left - left) / size.u - pad, b.top / size.u - pad, (b.right - left) / size.u + pad, b.bottom / size.u + pad] : [0, 0, 0, 0]
     }
-    const corners = (b: { min: V3; max: V3 }) => [b.min[0], b.max[0]].flatMap((x) => [b.min[1], b.max[1]].flatMap((y) => [b.min[2], b.max[2]].map((z): V3 => [x, y, z])))
     const at = deck.platter.position
     const top = PLATTER.top + RECORD.h
     return {
@@ -446,9 +496,10 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
         ...(tea ? [boxU([tea.tray, tea.pot, tea.cup].flatMap(corners), 4)] : []),
         // round 4c: the lantern stands on the table, too
         boxU(parts((name) => name === 'lamp'), 4),
+        ...(single ? [boxU(corners(single.box), 4)] : []),
       ],
       // round 4a (amendment 02 §B7): where the stage has said its lettering stands; until it has, the shot's text zone
-      zones: keepOut ? keepOut.map((r): Box => [(r.left - left) / size.u, r.top / size.u, (r.right - left) / size.u, r.bottom / size.u]) : [poseNow().zone],
+      zones: keepOut ? keepOut.map((r): Box => [(r.left - left) / size.u, r.top / size.u, (r.right - left) / size.u, r.bottom / size.u]) : [zoneBlock(zoneOf(shot, narrow()))],
       awn: awningIn(shot),
       plinth: boxU(corners({ min: [deck.box.min[0], TOP_Y, deck.box.min[2]], max: [deck.box.max[0], PLATTER.top - PLATTER.h, deck.box.max[2]] }), 0),
       disc: boxU([-1, 1].flatMap((i) => [-1, 1].map((j): V3 => [at.x + i * RECORD.r, top, at.z + j * RECORD.r])), 0),
@@ -459,9 +510,9 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     screen?.light(level, ask)
     passes.setWall(level >= 3)
   }
-  /** What a shot asks of the desk at rest, at once: the lantern swung clear of an overhead lens, the wall's core at mid in ASK. */
+  /** What a shot asks of the desk at rest, at once: no lantern under an overhead lens (direction 03 §3 DECK), the wall's core at mid in ASK. */
   const applyShot = () => {
-    lantern?.swing(over(shot) ? 1 : 0)
+    lantern?.show(!over(shot))
     lightWall(3, shot === 'ASK')
     screen?.bar(0, 0)
     still = false
@@ -626,7 +677,7 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     // round 5: a caster moved (a sleeve rose): no rain mark is left standing over it
     if (bake) weather?.redraw()
     // round 5: the lantern's light falls on what stands under it, where it hangs now (its rod swings clear of an overhead lens)
-    if (lantern) passes.setPool((lantern.glow.min[0] + lantern.glow.max[0]) / 2, (lantern.glow.min[2] + lantern.glow.max[2]) / 2, POOL, lantern.glow.min[1] - FLOOR_Y)
+    if (lantern && look?.theme === 'dark') passes.setPool((lantern.glow.min[0] + lantern.glow.max[0]) / 2, (lantern.glow.min[2] + lantern.glow.max[2]) / 2, POOL, lantern.glow.min[1] - FLOOR_Y)
     // round 4c: a part of the awning came or went: the shadow mask and the glow are baked with it
     if (weather?.draw(weatherView)) bake = true
     renderer.info.reset() // `info().calls` is the whole frame's draw calls, not the last pass's
@@ -740,7 +791,7 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     lamp.setHot(target === 'lamp')
     const sleeve = target === 'sleeve' && index !== undefined ? crate.sleeves[index] : undefined
     const lit = vinyl.highlight === null ? undefined : crate.sleeves[vinyl.highlight]
-    passes.setHot(target === 'crate' ? crateIds : target === 'deck' ? deckIds : sleeve ? [sleeve.id, sleeve.id] : none, lit ? [lit.id, lit.id] : none)
+    passes.setHot(target === 'crate' ? crateIds : target === 'deck' ? deckIds : target === 'single' ? singleIds : sleeve ? [sleeve.id, sleeve.id] : none, lit ? [lit.id, lit.id] : none)
     invalidate()
   }
   /** where the pointer last was over the canvas (client px), or null */
@@ -834,6 +885,9 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     const left = size.w / 2 - (BLOCK.w / 2) * size.u
     return { left: left + x0 * size.u, top: y0 * size.u, right: left + x1 * size.u, bottom: y1 * size.u }
   }
+  /** Direction 03: a zone in u from the viewport's left edge (L+), as block points, and as CSS px. */
+  const zoneBlock = ([x0, y0, x1, y1]: Zone): Zone => [x0 - (frameW() - BLOCK.w) / 2, y0, x1 - (frameW() - BLOCK.w) / 2, y1]
+  const textZone = () => zoneBlock(zoneOf(shot, narrow()))
   /** Amendment 01 §A7: the ribbed panel's visible face (four points) and the named zones, CSS px. */
   const wallAnchors = (glass: NonNullable<typeof screen>): Pick<Anchors, 'silk' | 'zones' | 'solids'> => {
     const face = clipFace(wallFace(glass.panel.min[0], glass.panel.max[0], glass.panel.min[1], glass.panel.max[1], glass.panel.max[2]))
@@ -845,11 +899,10 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     while (face.length > 4) face.splice(face.reduce((least, _, i) => (area(i) < area(least) ? i : least), 0), 1)
     const core = clipFace(wallFace(glass.core.min[0], glass.core.max[0], glass.core.min[1], glass.core.max[1], glass.core.max[2]))
     const box = core.length < 3 ? null : { left: Math.min(...core.map((p) => p.x)), top: Math.min(...core.map((p) => p.y)), right: Math.max(...core.map((p) => p.x)), bottom: Math.max(...core.map((p) => p.y)) }
-    return { silk: face.length === 4 ? [face] : [], zones: { z1: zoneCss(ZONES.z1), z2: zoneCss(ZONES.z2), core: box, text: zoneCss(poseNow().zone) }, solids: solids() }
+    return { silk: face.length === 4 ? [face] : [], zones: { z1: zoneCss(ZONES.z1), z2: zoneCss(ZONES.z2), core: box, text: zoneCss(textZone()) }, solids: solids() }
   }
   /** Round 3d: the solid things in the frame as CSS-px boxes, cut to the canvas; one out of the frame is left out. */
   const solids = (): NonNullable<Anchors['solids']> => {
-    const corners = (b: { min: V3; max: V3 }) => [b.min[0], b.max[0]].flatMap((x) => [b.min[1], b.max[1]].flatMap((y) => [b.min[2], b.max[2]].map((z): V3 => [x, y, z])))
     const things: [string, V3[]][] = [
       ['lantern', parts((name) => name === 'lamp')],
       ['crate', parts((name) => name === 'crate' || name.startsWith('sleeve-'))],
@@ -857,6 +910,7 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
       ['tea', tea ? [...corners(tea.tray), ...corners(tea.pot), ...corners(tea.cup)] : []],
       // round 5: the arm's headshell and stylus head, where the arm stands (the track shot's legend keeps off it)
       ['cartridge', deck.cartridge.flatMap(cornersOf)],
+      ['single', single ? corners(single.box) : []],
     ]
     const out: NonNullable<Anchors['solids']> = []
     for (const [name, points] of things) {
@@ -893,7 +947,8 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
       objects.platter = toCss(deck.platter.position.x, PLATTER.top + RECORD.h, deck.platter.position.z)
     }
     // each object's projected box as two more points (top-left, bottom-right), for the stage's DOM targets
-    for (const [name, b] of [['lamp', lamp.box], ['crate', crate.box], ['deck', deck.box]] as const) {
+    if (single) objects.single = toCss(...single.anchor)
+    for (const [name, b] of [['lamp', lamp.box], ['crate', crate.box], ['deck', deck.box], ...(single ? [['single', single.box] as const] : [])] as const) {
       const css = boxCss(b.min, b.max)
       objects[`${name}Min`] = { x: css.left, y: css.top }
       objects[`${name}Max`] = { x: css.right, y: css.bottom }
@@ -922,8 +977,8 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
   }
 
   /**
-   * Amendment 01 §A2 zone test, on the printed frame: the share of a zone's pixels within 0.04 of the zone's median
-   * luminance (as fractions of the jade token's), and that median.
+   * Direction 03 §3 zone test, on the printed frame: the share of a zone's pixels within 0.04 of the zone's median
+   * relative luminance, and that median.
    */
   const zoneShare = (zone: Zone) => {
     if (dirty && size.w) print()
@@ -935,16 +990,15 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     const px = new Uint8Array(w * h * 4)
     renderer.setRenderTarget(null)
     gl.readPixels(x0, canvas.height - y1, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px)
-    const jade = lumOf(rgb(look!.pal.jade))
     const lum = new Float32Array(w * h)
-    const hist = new Uint32Array(1001) // 0.002 a bin, to twice the jade token
+    const hist = new Uint32Array(1001) // 0.001 a bin
     for (let i = 0; i < lum.length; i++) {
-      lum[i] = (0.2126 * LIN[px[i * 4]] + 0.7152 * LIN[px[i * 4 + 1]] + 0.0722 * LIN[px[i * 4 + 2]]) / jade
-      hist[Math.min(1000, Math.floor(lum[i] * 500))]++
+      lum[i] = 0.2126 * LIN[px[i * 4]] + 0.7152 * LIN[px[i * 4 + 1]] + 0.0722 * LIN[px[i * 4 + 2]]
+      hist[Math.min(1000, Math.floor(lum[i] * 1000))]++
     }
     let [seen, bin] = [0, 0]
     while (bin < 1000 && (seen += hist[bin]) < lum.length / 2) bin++
-    const median = (bin + 0.5) / 500
+    const median = (bin + 0.5) / 1000
     let inside = 0
     for (let i = 0; i < lum.length; i++) if (Math.abs(lum[i] - median) <= 0.04) inside++
     return { share: inside / lum.length, median }
@@ -954,12 +1008,66 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
    * `info().wall` and the zones are read back from the frame. Round 3b: never while a change or its marks are in
    * flight (the last reading stands), and once per printed frame, so `info()` can be asked every frame of a change.
    */
-  type Measured = { at: number; wall: ReturnType<typeof passes.measureWall>; zones: Record<'text' | 'z1' | 'z2', { share: number; median: number }> }
+  type Lit = { share: number; lum: number }
+  type Measured = { at: number; wall: ReturnType<typeof passes.measureWall>; zones: Record<'text' | 'z1' | 'z2', { share: number; median: number }>; lit: { disc: Lit; lantern: Lit & { shade: number; halo: number }; crate: Lit } }
+  /** The printed frame's bytes (device px, the bottom row first). */
+  const framePx = () => {
+    const px = new Uint8Array(canvas.width * canvas.height * 4)
+    renderer.setRenderTarget(null)
+    gl.readPixels(0, 0, canvas.width, canvas.height, gl.RGBA, gl.UNSIGNED_BYTE, px)
+    return px
+  }
+  /** The pixels of `px` inside the convex outline of points (CSS px) that pass `test`: their share of the frame and their median relative luminance. */
+  const within = (px: Uint8Array, points: { x: number; y: number }[], test?: (i: number, x: number, y: number) => boolean): Lit => {
+    const h = hull(points.map((p): P2 => [p.x * size.dpr, p.y * size.dpr]))
+    if (h.length < 3) return { share: 0, lum: 0 }
+    const [x0, x1] = [Math.max(0, Math.floor(Math.min(...h.map((q) => q[0])))), Math.min(canvas.width - 1, Math.ceil(Math.max(...h.map((q) => q[0]))))]
+    const [y0, y1] = [Math.max(0, Math.floor(Math.min(...h.map((q) => q[1])))), Math.min(canvas.height - 1, Math.ceil(Math.max(...h.map((q) => q[1]))))]
+    const hist = new Uint32Array(1001)
+    let n = 0
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const i = ((canvas.height - 1 - y) * canvas.width + x) * 4
+      if (!inHull([x + 0.5, y + 0.5], h) || (test && !test(i, x, y))) continue
+      hist[Math.min(1000, Math.floor((0.2126 * LIN[px[i]] + 0.7152 * LIN[px[i + 1]] + 0.0722 * LIN[px[i + 2]]) * 1000))]++
+      n++
+    }
+    let [seen, bin] = [0, 0]
+    while (bin < 1000 && (seen += hist[bin]) < n / 2) bin++
+    return { share: n / (canvas.width * canvas.height), lum: n ? (bin + 0.5) / 1000 : 0 }
+  }
+  /** a circle of radius `r` about the platter's axis at height `y`, CSS px */
+  const ringCss = (r: number, y: number) => Array.from({ length: 48 }, (_, i) => toCss(deck.platter.position.x + r * Math.cos((i * Math.PI) / 24), y, deck.platter.position.z + r * Math.sin((i * Math.PI) / 24)))
+  /**
+   * Direction 03 §2 "who is brightest", read from the frame: the disc on the platter (the platter's top, or the record
+   * on it), the lantern (its shade, and with it the halo: the pixels about the shade, to its shorter side out, that the
+   * lamp changes; two more prints, lamp off and on again) and the crate with its sleeves (its box): each one's share
+   * of the frame and median relative luminance.
+   */
+  const litParts = (): Measured['lit'] => {
+    const px = framePx()
+    const disc = within(px, vinyl.loaded !== null ? ringCss(RECORD.r, PLATTER.top + RECORD.h) : ringCss(PLATTER.r, PLATTER.top))
+    const cb = boxOf(parts((name) => name === 'crate' || name.startsWith('sleeve-')))
+    const crateLit = cb.cut ? { share: 0, lum: 0 } : within(px, [{ x: cb.left, y: cb.top }, { x: cb.right, y: cb.top }, { x: cb.right, y: cb.bottom }, { x: cb.left, y: cb.bottom }])
+    if (!lantern?.shown) return { disc, lantern: { share: 0, lum: 0, shade: 0, halo: 0 }, crate: crateLit }
+    const sb = boxOf(corners(lantern.glow))
+    const shade = within(px, [{ x: sb.left, y: sb.top }, { x: sb.right, y: sb.top }, { x: sb.right, y: sb.bottom }, { x: sb.left, y: sb.bottom }])
+    const out = Math.min(sb.right - sb.left, sb.bottom - sb.top)
+    passes.setLamp(false)
+    print()
+    const off = framePx()
+    passes.setLamp(lampOn)
+    print()
+    const inShade = (x: number, y: number) => x >= sb.left * size.dpr && x < sb.right * size.dpr && y >= sb.top * size.dpr && y < sb.bottom * size.dpr
+    const halo = within(px, [{ x: sb.left - out, y: sb.top - out }, { x: sb.right + out, y: sb.top - out }, { x: sb.right + out, y: sb.bottom + out }, { x: sb.left - out, y: sb.bottom + out }], (i, x, y) => !inShade(x, y) && Math.abs(px[i] - off[i]) + Math.abs(px[i + 1] - off[i + 1]) + Math.abs(px[i + 2] - off[i + 2]) > 12)
+    return { disc, lantern: { share: shade.share + halo.share, lum: shade.lum, shade: shade.share, halo: halo.share }, crate: crateLit }
+  }
   let measured: Measured | null = null
   const measure = (): Measured => {
     if (measured && (timeline.active('cut') || marks?.live || measured.at === prints)) return measured
-    const zones = { text: zoneShare(poseNow().zone), z1: zoneShare(ZONES.z1), z2: zoneShare(ZONES.z2) }
-    measured = { at: prints, wall: passes.measureWall(), zones }
+    const zones = { text: zoneShare(textZone()), z1: zoneShare(ZONES.z1), z2: zoneShare(ZONES.z2) }
+    const wall = passes.measureWall()
+    const lit = litParts()
+    measured = { at: prints, wall, zones, lit }
     return measured
   }
   /**
@@ -1003,6 +1111,58 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     }
   }
 
+  /**
+   * Direction 03 §14 `info().boxes`: the slab, the plinth and every object as they stand on the frame, u from the
+   * viewport's left edge and top. `whole`: wholly in the frame, 8u inside its edges; `absent`: wholly out of it; neither:
+   * the frame cuts it (§3 "whole or absent"). The lantern is left out where an overhead lens does not draw it, the
+   * awning unless it stands as an object.
+   */
+  const boxesU = () => {
+    const { u } = size
+    const [W, H] = [size.w / u, size.h / u]
+    const out: Record<string, { left: number; top: number; right: number; bottom: number; whole: boolean; absent: boolean }> = {}
+    const put = (name: string, points: V3[]) => {
+      if (!points.length) return
+      const b = boxOf(points)
+      const r = { left: b.left / u, top: b.top / u, right: b.right / u, bottom: b.bottom / u }
+      out[name] = { ...r, whole: !b.cut && r.left >= 8 && r.top >= 8 && r.right <= W - 8 && r.bottom <= H - 8, absent: !b.cut && (r.right <= 0 || r.left >= W || r.bottom <= 0 || r.top >= H) }
+    }
+    for (const [name, b] of Object.entries(desk.boxes ?? {})) put(name, corners(b as { min: V3; max: V3 }))
+    put('plinth', corners({ min: [deck.box.min[0], TOP_Y, deck.box.min[2]], max: [deck.box.max[0], PLATTER.top - PLATTER.h, deck.box.max[2]] }))
+    put('deck', parts((name) => name === 'deck'))
+    put('arm', deck.arm.children.flatMap(cornersOf))
+    put('counterweight', cornersOf(deck.weight))
+    put('crate', parts((name) => name === 'crate' || name.startsWith('sleeve-')))
+    if (lantern?.shown) put('lantern', parts((name) => name === 'lamp'))
+    // the tea set to the top of the pot's bail (tea.ts: 119 x 1.6 over the tray's top)
+    if (tea) put('tea', corners({ min: tea.tray.min, max: [tea.tray.max[0], tea.tray.max[1] + 119 * 1.6, tea.tray.max[2]] }))
+    if (single) put('single', corners(single.box))
+    if (weather && weather.info.awning > 0 && awningIn(shot) === 'object') put('awning', weather.outline)
+    return out
+  }
+  /** Direction 03 §3: the disc's size on the frame, u: the record's long axis (the platter's mat where no record lies). */
+  const discU = () => {
+    const pts = vinyl.loaded !== null ? ringCss(RECORD.r, PLATTER.top + RECORD.h) : ringCss(PLATTER.r, PLATTER.top)
+    return Math.max(Math.max(...pts.map((p) => p.x)) - Math.min(...pts.map((p) => p.x)), Math.max(...pts.map((p) => p.y)) - Math.min(...pts.map((p) => p.y))) / size.u
+  }
+  /** What a pose fit asks besides the boxes: the platter's mat, the front sleeve's cover as it stands, the awning's solid parts, the wall's core (clipped to the frame), u from the left edge. */
+  const fitInfo = (glass: NonNullable<typeof screen>) => {
+    const u = size.u
+    const span = (pts: { x: number; y: number }[]) => (pts.length ? { left: Math.min(...pts.map((p) => p.x)) / u, top: Math.min(...pts.map((p) => p.y)) / u, right: Math.max(...pts.map((p) => p.x)) / u, bottom: Math.max(...pts.map((p) => p.y)) / u } : null)
+    const lit = vinyl.highlight ?? 0
+    const f = face(crate.sleeves[lit].base, vinyl.target(lit))
+    const cover = [0, SLEEVE.size].flatMap((y) => [-1, 1].map((x) => toCss(...add(add(f.o, f.up, y), [1, 0, 0], (x * SLEEVE.size) / 2))))
+    return {
+      boxes: boxesU(),
+      platter: span(ringCss(PLATTER.r, PLATTER.top)),
+      cover: span(cover),
+      core: span(clipFace(wallFace(glass.core.min[0], glass.core.max[0], glass.core.min[1], glass.core.max[1], glass.core.max[2]))),
+      awningSolid: weather ? span([...weather.roofPoints.eave, ...weather.roofPoints.post].map((p) => toCss(...p))) : null,
+      awningAll: weather ? span(weather.outline.map((p) => toCss(...p))) : null,
+      frame: { w: size.w / u, h: size.h / u },
+    }
+  }
+
   /** Ink look: what `info()` adds. Boxes are each object's projected box in CSS px and in block points (u). */
   const inkInfo = (lit: NonNullable<typeof lantern>, set: NonNullable<typeof tea>, glass: NonNullable<typeof screen>) => {
     const { w, u } = size
@@ -1026,12 +1186,29 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
       const sorted = [...list].sort((a, b) => a - b)
       return { mean: sorted.length ? sorted.reduce((sum, v) => sum + v, 0) / sorted.length : 0, p95: sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] ?? 0 }
     }
-    const { wall, zones } = measure()
+    const { wall, zones, lit: litNow } = measure()
+    const sprigs = SPRIG_AT.filter(([x, y]) => x > PANEL.x[1] && v.set(x, y, WALL.z).applyMatrix4(camera.matrixWorldInverse).z < -camera.near && ((p) => p.x > 0 && p.x < size.w && p.y > 0 && p.y < size.h)(toCss(x, y, WALL.z))).length
     const d = Math.hypot(cut.c[0] - cut.t[0], cut.c[1] - cut.t[1], cut.c[2] - cut.t[2])
     /** the wall's base line (and the panel's) where it stands in the frame, block points left to right */
     const base = (z: number, x0: number, x1: number) => clipFace([[x0, WALL.y[0], z], [x1, WALL.y[0], z]]).map(block)
     return {
       shot,
+      /**
+       * Direction 03 §14: the disc on the platter, the lantern (shade and halo), the crate and the wall's glass: each
+       * one's share of the frame and median relative luminance (`glass`: its core; `mid`: the fall's share; `sprigs`:
+       * leaf sprigs whose middle stands in the frame, right of the ribbed panel).
+       */
+      disc: litNow.disc,
+      lantern: litNow.lantern,
+      crate: litNow.crate,
+      glass: { share: wall?.core ?? 0, lum: wall?.coreLum ?? 0, mid: wall?.mid ?? 0, sprigs },
+      /** direction 03 §14: the slab, the plinth and every object on the frame (u from the left edge), whole, absent or cut */
+      boxes: boxesU(),
+      /** direction 03 §3: the disc's size on the frame, u */
+      discU: discU(),
+      /** direction 03: the layout the frame is in, and the pose's fit numbers (shots.ts) */
+      narrow: narrow(),
+      fit: fitInfo(glass),
       /** direction-02.md §4: a change (of shot, of band, the opening) is in flight */
       busy,
       band,
@@ -1084,11 +1261,10 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
         pitchDeg: (Math.asin((cut.c[1] - cut.t[1]) / d) * 180) / Math.PI,
         yawDeg: (-Math.atan2(cut.t[0] - cut.c[0], cut.c[2] - cut.t[2]) * 180) / Math.PI,
         rect: cut.rect,
-        zone: cut.zone,
+        zone: zoneOf(shot, narrow()),
         zones: ZONES,
-        // fix 3: the lantern is never hidden; over an overhead lens it is swung clear (1)
-        lanternShown: lit.swung === 0,
-        lanternSwing: lit.swung,
+        // direction 03 §3 DECK: an overhead lens draws no lantern
+        lanternShown: lit.shown,
         blockLeftPx: left,
         uPx: u,
         boxes: {
@@ -1288,11 +1464,10 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
       whip = k < 1 ? { ...b, c: mix(a.c, b.c, e), t, up: mix(a.up ?? [0, 1, 0], b.up ?? [0, 1, 0], e), fov: a.fov + (b.fov - a.fov) * e } : null
       layout(k < 1)
     } })
-    // fix 3: the lantern swings clear of an overhead lens (and back) on the travel's first four steps
-    const swung = over(to) ? 1 : 0
-    if (lantern && lantern.swung !== swung) {
-      const was = lantern.swung
-      clips.push({ at: 0, dur: Math.min(plan.ms, 4 * STEP_MS), steps: 4, group: 'cut', cast: true, run: (k) => void lantern.swing(was + (swung - was) * k) })
+    // direction 03 §3 DECK: an overhead lens draws no lantern: it goes as the travel starts and is back when one from overhead ends
+    if (lantern && lantern.shown === over(to)) {
+      if (over(to)) lantern.show(false)
+      else clips.push({ at: plan.ms, dur: 0, group: 'cut', cast: true, run: () => void lantern.show(true) })
     }
     const fx: Fx[] = []
     if (plan.kind === 'slip') {
@@ -1530,6 +1705,13 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
       trial = { ...shotPose(shot), c, t, ...(fov ? { fov } : {}), ...(up ? { up } : {}) }
       if (layout()) print()
     },
+    /** Ink look, pose fitting only: the fit numbers with the lens at another pose (as `tryPose`), nothing printed. */
+    boxesAt(c, t, fov, up) {
+      if (!look || !screen) return {}
+      trial = { ...shotPose(shot), c, t, ...(fov ? { fov } : {}), ...(up ? { up } : {}) }
+      layout()
+      return fitInfo(screen)
+    },
     /** Ink look, the harness's `?fx=0`: the devices play without their marks (lens and parts move as they do). At once. */
     roofAt(ms, back) {
       weather?.roofAt(ms, back)
@@ -1566,6 +1748,7 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
       crate.dispose()
       deck.dispose()
       screen?.dispose()
+      single?.dispose()
       weather?.dispose()
       printed?.dispose()
       kit.scene.traverse((o) => {
@@ -1574,7 +1757,67 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
         m.geometry.dispose()
         for (const mat of Array.isArray(m.material) ? m.material : [m.material]) mat.dispose()
       })
+      renderer.resetState() // the canvas's context outlives this renderer (`setTheme` builds the next on it)
       renderer.dispose()
     },
   }
+}
+
+/** What a rebuilt scene is told again, in this order (`setTheme`): the last call of each. */
+const REPLAY = ['setState', 'setFan', 'setHighlight', 'setBand', 'setBar', 'setShot', 'setKeepOut', 'setHover'] as const
+
+/**
+ * The scene (direction.md §14). Ink look, direction 03 §12 `setTheme`: the same room by day or by night, re-toned
+ * token by token. Every tone is built into the parts' materials, textures and shaders from the theme's palette, so the
+ * scene is built again from the other palette on the same canvas and context and told its state again: one cut, the
+ * same geometry and poses by construction.
+ * shortcut: a rebuild (about 0.3 s, no half-way frame), an unheld weather cycle restarts in its present state; re-tone
+ * through uniforms when §4's theme change (the lantern going out over time) is built.
+ */
+export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, debug: FeedSceneDebug = {}): FeedSceneWithInfo {
+  if (options.look?.name !== 'ink') return buildFeedScene(canvas, options, debug)
+  type Call = (...args: unknown[]) => unknown
+  let theme = options.look.theme
+  let ready = false
+  let fx = true
+  let sheet: unknown[] | null = null
+  const told = new Map<string, unknown[]>()
+  const make = () =>
+    buildFeedScene(canvas, { ...options, look: { ...options.look!, theme }, onEvent: (e) => {
+      // the stage hears `ready` once: a rebuilt scene is the same scene to it
+      if (e.type === 'ready' && ready) return
+      if (e.type === 'ready') ready = true
+      options.onEvent(e)
+    } }, debug)
+  let inner = make()
+  const call = (name: string, args: unknown[]) => (inner as unknown as Record<string, Call>)[name](...args)
+  const api: Record<string, Call> = {}
+  for (const name of Object.keys(inner)) {
+    api[name] = (...args) => {
+      if ((REPLAY as readonly string[]).includes(name)) told.set(name, args)
+      if (name === 'resize') sheet = args
+      if (name === 'fx') fx = !!args[0]
+      return call(name, args)
+    }
+  }
+  api.setTheme = (next) => {
+    if ((next !== 'dark' && next !== 'light') || next === theme) return
+    const was = (inner.info().weather ?? null) as { state: string; held: boolean } | null
+    theme = next
+    inner.dispose()
+    inner = make()
+    if (sheet) call('resize', sheet)
+    for (const name of REPLAY) {
+      const args = told.get(name)
+      if (!args) continue
+      // a scene not yet printed takes every state at once
+      call(name, name === 'setState' || name === 'setShot' || name === 'setBar' ? [args[0], name === 'setBar' ? args[1] : { instant: true }, { instant: true }] : args)
+    }
+    if (!fx) inner.fx?.(false)
+    const raining = was && (was.state === 'RAIN' || was.state === 'RAIN COMING')
+    if (was && (was.held || raining)) inner.setWeather?.(raining ? 'rain' : 'clear', { instant: true })
+    if (was && !was.held) inner.setWeather?.('auto')
+    inner.mask?.(false) // prints the frame now: the canvas never shows a cleared buffer
+  }
+  return api as unknown as FeedSceneWithInfo
 }

@@ -138,7 +138,7 @@ export function buildDeck(kit: Kit, dx = 0, dz = 0) {
     })
     const tMap = { value: null as THREE.Texture | null }
     // ink look: the label is its own texture, not a cover: no spine band (a default Vector4's w is 1, the cover's jade band)
-    label.material = mat(SHEET, id, THREE.FrontSide, COVER_BODY, kit.look ? new THREE.Vector4(0, 0, 0, 0) : undefined, COVER_HEAD, { tMap })
+    label.material = mat(SHEET, id, THREE.FrontSide, COVER_BODY, kit.look ? new THREE.Vector4(0, 0, 0, 0) : undefined, COVER_HEAD, { tMap, uRow: { value: 0 } })
     return { group, tMap, label, band }
   })
   const labels = new Map<number, THREE.Texture | null>()

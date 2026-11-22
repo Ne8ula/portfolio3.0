@@ -67,6 +67,8 @@ export function buildCrate(kit: Kit, anisotropy: number, dx = 0, dy = 0, dz = 0)
   const hex = kit.look?.pal ?? HEX
   // §11 ground per cover, catalogue order: the sleeve's top edge, and its front if the cover cannot be painted
   const GROUNDS = [hex.sheet, hex.ink, hex.ink, hex.top, hex.ink, hex.sheet]
+  /** the top edge's tone at rest: a paper ground stands in `row` in the ink look */
+  const edge = (g: string) => (kit.look && g === hex.sheet ? hex.row : g)
   // ink look: the covers are painted from the theme's tokens, and each carries its number
   const themed = kit.look ? { palette: { sheet: hex.sheet, ink: hex.ink, jade: hex.jade, top: hex.top, shade: hex.topShade } } : undefined
   const paint = (ctx: CanvasRenderingContext2D, i: number, px: number) => {
@@ -138,13 +140,14 @@ export function buildCrate(kit: Kit, anisotropy: number, dx = 0, dy = 0, dz = 0)
     group.position.set(...base)
     group.rotation.x = -LEAN
     scene.add(group)
-    const m = mesh(new THREE.BoxGeometry(SLEEVE.size, SLEEVE.size, SLEEVE.thick), SHEET, [0, SLEEVE.size / 2, 0], {
+    // direction 03 §2: in the ink look a sleeve's paper is `row` (only the raised one's cover prints `sheet`: COVER_BODY)
+    const m = mesh(new THREE.BoxGeometry(SLEEVE.size, SLEEVE.size, SLEEVE.thick), kit.look ? kit.ink.ROW : SHEET, [0, SLEEVE.size / 2, 0], {
       parent: group,
       object: `sleeve-${i}`,
     })
     const partId = m.userData.id as number
     const paper = m.material as THREE.ShaderMaterial
-    const ground: Ink = { fam: SHEET.fam, weight: 0, col: rgb(GROUNDS[i]) }
+    const ground: Ink = { fam: SHEET.fam, weight: 0, col: rgb(edge(GROUNDS[i])) }
     const texture = PROJECTS[i] ? cover(i) : null
     textures.push(texture)
     // x: 1 while the record is out; y, z: the die-cut window's radius and its ink ring, in uv (66 and 4 mm);
@@ -156,7 +159,7 @@ export function buildCrate(kit: Kit, anisotropy: number, dx = 0, dy = 0, dz = 0)
     const band = (p: SleevePose) => (cut.w = jade ? 1 : i > 0 && p.x === 0 && p.lift < SHUT ? -1 : 0)
     band(REST)
     const front = texture
-      ? mat(ground, partId, THREE.FrontSide, COVER_BODY, cut, COVER_HEAD, { tMap: { value: texture } })
+      ? mat(ground, partId, THREE.FrontSide, COVER_BODY, cut, COVER_HEAD, { tMap: { value: texture }, uRow: { value: kit.look ? 1 : 0 } })
       : mat(ground, partId, THREE.FrontSide, '', cut)
     // the top edge takes the cover's ground, so the fan reads as six different records, not six paper edges
     const top = mat(ground, partId, THREE.FrontSide, '', new THREE.Vector4(1))

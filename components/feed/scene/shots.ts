@@ -5,7 +5,7 @@
 import { add, cross, dot, unit } from './camera'
 
 export type V3 = [number, number, number]
-export type ShotName = 'MAIN' | 'CRATE' | 'DECK' | 'T1' | 'T2' | 'T3' | 'T4' | 'T5' | 'ASK'
+export type ShotName = 'MAIN' | 'CRATE' | 'DECK' | 'T1' | 'T2' | 'T3' | 'T4' | 'T5' | 'ASK' | 'PLATE' | 'PLATE-P'
 /** Block points: x0, y0, x1, y1. */
 export type Zone = [number, number, number, number]
 
@@ -48,18 +48,37 @@ export const NAME_BLOCK: Zone = [48, 84, 376, 311]
 export const NAME_CLEAR = 16
 
 /**
+ * Direction 03 §3: each shot's text zone, u from the viewport's left edge (L+) and from its top: pinned to the edge at
+ * every width (the block points above are the round 5 stage's and move with the frame's centre). The narrow layout's
+ * zone is L+48 to L+468 and starts 50u lower (its top band is two rows). The plates carry no lettering.
+ */
+const TEXT: Partial<Record<ShotName, Zone>> = { MAIN: [48, 150, 680, 480], CRATE: [48, 110, 860, 970], DECK: [48, 110, 640, 970], ASK: [48, 110, 640, 970], T3: [48, 110, 780, 970], PLATE: [0, 0, 0, 0], 'PLATE-P': [0, 0, 0, 0] }
+export const zoneOf = (name: ShotName, narrow = false): Zone => {
+  const z = TEXT[name] ?? [48, 110, 700, 930]
+  return narrow && z[2] ? [48, z[1] + 50, 468, z[3] + 50] : z
+}
+/**
+ * Direction 03 §9, §11: the stills. In a frame 1080u tall the whole desk stands within `half` u of the frame's middle,
+ * `top` u under its top and `bottom` u over the 1080u line. PLATE (3840 x 560 px: 1 px is 1.929u): the desk inside
+ * plate x 1380..2460, y 40..520 (1041u, 77u, 77u; 4 px kept in hand). PLATE-P (1560 x 1170 px: 1 px is 0.962u): inside
+ * x 125..1435, y 140..1030 (630u, 135u, 90u; 4 px in hand).
+ */
+export const PLATES = { PLATE: { half: 1033, top: 85, bottom: 85 }, 'PLATE-P': { half: 626, top: 139, bottom: 94 } } as const
+
+/**
  * §A2, solved against the rendered frame at 1920 x 1080 (boxes in block u, measured; `capture-d02-motion.cjs r3a`
  * writes them to checks.json). 贰, 肆 and 伍 reuse 壹's pose in this spike; their §3 poses looked at the blade and are void.
  */
 const GROOVE = shot([-25, 675, 375], [-88, 770, -112], 34, [48, 110, 700, 930])
 const OVER = shot([-42.1, 1712.8, 242.2], [-42.1, 649, 242.2], 30, [48, 110, 600, 970], DOWN)
+const MAIN = shot([-825, 1358, 1670], [-85, 586, 8], 30, ZONES.z1)
 export const SHOTS: Record<ShotName, Shot> = {
   // Lens 23.0 down, yaw -24.0. Deck box 693..1275 (30.3% of the frame's width, centre at 55.0% x), platter ellipse
   // 0.366. Core 676..1312, its fall ends at 600..638 on the left; ribbed panel's edge 316..394. Z2 holds from 940
   // (the contact shadow ends at 938). Not held: Z1's foot (sleeve tops from y 356 at x 173..579; the slab's back
   // corner at 579, 396), and the base line at y 540..680 (it stands at 770 left of the shelf and 478 right of the
   // teapot: at yaw -24 it cannot lie level). With Z1 held instead, the desk stands 75u lower and Z2 starts at about y 1015.
-  MAIN: shot([-825, 1358, 1670], [-85, 586, 8], 30, ZONES.z1),
+  MAIN,
   // Level and frontal, 2.6 down: the ribbed panel is the whole zone (its foot at y 1010). Crate box 941..1594
   // (653u), raised cover 464u tall, shelf from x 871. The awning rail stands in the frame's top 70u right of the panel.
   CRATE: shot([-770, 760, 1340], [-770, 699, 0], 30, [48, 110, 860, 970]),
@@ -81,7 +100,13 @@ export const SHOTS: Record<ShotName, Shot> = {
   T5: GROOVE,
   // §A2: DECK's framing
   ASK: OVER,
+  // direction 03 §9, §11: the stills are MAIN's view; the scene draws them back until the desk stands in the plate's box (`PLATES`)
+  PLATE: MAIN,
+  'PLATE-P': MAIN,
 }
+
+/** Direction 03 §5: the rain poses (MAIN-R, CRATE-R) where the shot's own, drawn back, cannot hold §5's tests; the scene holds either to the frame and the lettering. */
+export const RAIN_POSES: Partial<Record<ShotName, Shot>> = {}
 
 /** §A2: 贰, 肆 and 伍 are not built yet and show 壹's shot. */
 const STUB: Partial<Record<ShotName, ShotName>> = { T2: 'T1', T4: 'T1', T5: 'T1' }
@@ -97,18 +122,19 @@ export const shotPose = (name: ShotName): Shot => SHOTS[STUB[name] ?? name]
  * the name block there). Solved from the points (the constraints are linear in the lens's place), not by hand; the
  * shot's own pose if it holds.
  */
-export function fitPose(shot: Shot, points: { p: V3; m: number; left?: number }[], w: number, minY: number): Shot {
+export function fitPose(shot: Shot, points: { p: V3; m: number; left?: number; top?: number; bottom?: number }[], w: number, minY: number): Shot {
   const fwd = unit(add(shot.t, shot.c, -1))
   const right = unit(cross(fwd, shot.up ?? [0, 1, 0]))
   const up = cross(right, fwd)
   const f = 540 / Math.tan((shot.fov * Math.PI) / 360)
-  const q = points.map(({ p, m, left }) => ({ r: add(p, shot.c, -1), a: (w / 2 - m) / f, l: (w / 2 - (left ?? m)) / f, b: (540 - m) / f }))
+  // direction 03: a point may also ask for its own room at the top and over the 1080u line (`top`, `bottom`, u; `bottom` may be negative in a taller frame)
+  const q = points.map(({ p, m, left, top, bottom }) => ({ r: add(p, shot.c, -1), a: (w / 2 - m) / f, l: (w / 2 - (left ?? m)) / f, bt: (540 - (top ?? m)) / f, bb: (540 - (bottom ?? m)) / f }))
   /** the lens `back` mm behind the shot's: where it may stand in the frame's plane (the nearest place to the shot's own), or null */
   const at = (back: number): [number, number] | null => {
     let [x0, x1, y0, y1] = [-Infinity, Infinity, up[1] > 0.1 ? (minY - shot.c[1] + fwd[1] * back) / up[1] : -Infinity, Infinity]
-    for (const { r, a, l, b } of q) {
+    for (const { r, a, l, bt, bb } of q) {
       const [x, y, d] = [dot(r, right), dot(r, up), dot(r, fwd) + back]
-      ;[x0, x1, y0, y1] = [Math.max(x0, x - a * d), Math.min(x1, x + l * d), Math.max(y0, y - b * d), Math.min(y1, y + b * d)]
+      ;[x0, x1, y0, y1] = [Math.max(x0, x - a * d), Math.min(x1, x + l * d), Math.max(y0, y - bt * d), Math.min(y1, y + bb * d)]
     }
     return x0 <= x1 && y0 <= y1 ? [Math.min(x1, Math.max(x0, 0)), Math.min(y1, Math.max(y0, 0))] : null
   }
@@ -140,7 +166,7 @@ export type Device = 'riffle' | 'flight' | 'drop' | 'slip' | 'leaf' | 'travel'
 export type Cut = { kind: Device; back: boolean; ms: number; pre: number }
 /** §A3's two rows that are not a change of shot, by the same names: Arrive (`arrive()`) and Arm cursor (`setBand`). */
 export const DEVICES = { arrive: 'light', arm: 'sweep' } as const
-const rank = (s: ShotName) => (s === 'MAIN' ? 0 : s === 'CRATE' ? 1 : s === 'DECK' ? 2 : s === 'ASK' ? 4 : 3)
+const rank = (s: ShotName) => (s === 'MAIN' || s === 'PLATE' || s === 'PLATE-P' ? 0 : s === 'CRATE' ? 1 : s === 'DECK' ? 2 : s === 'ASK' ? 4 : 3)
 export function cutFor(from: ShotName, to: ShotName): Cut {
   const [a, b] = [rank(from), rank(to)]
   const cut = (kind: Device, ms: number, back = false, pre = 0): Cut => ({ kind, back, ms, pre })

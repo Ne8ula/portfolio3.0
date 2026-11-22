@@ -19,8 +19,6 @@ import { SHADE_BODY } from './shaders'
 export const LANTERN = { x: 200, y: 921, z: 40, r: 50, h: 78, rodY: 1010 }
 const HANG = { cord: 44, cap: 6, ring: 8, tassel: 56, block: 40 }
 
-/** Round 3b, fix 3: over an overhead shot the rod swings a quarter turn on its mast, to +X, and the lantern hangs clear of the plinth. */
-const SWING = Math.PI / 2
 
 export function buildLantern(kit: Kit) {
   const { span, mesh, box } = kit
@@ -76,18 +74,14 @@ export function buildLantern(kit: Kit) {
   return {
     chain,
     chainY: under,
-    /**
-     * Fix 3: `k` 0 the lantern over the deck, 1 swung clear of it (the overhead shots: DECK, ASK, 叁). Round 3a hid
-     * the lantern there, and it popped out of the frame in mid travel; now it is a part that moves, in steps.
-     */
-    swing(k: number) {
-      if (arm.rotation.y === SWING * k) return false
-      arm.rotation.y = SWING * k
-      arm.updateMatrixWorld(true)
+    /** Direction 03 §3 DECK ("the lantern's view: lantern and mast are not drawn; their glow stays"): an overhead lens draws neither. */
+    show(on: boolean) {
+      if (mast.visible === on) return false
+      mast.visible = arm.visible = on
       return true
     },
-    get swung() {
-      return arm.rotation.y / SWING
+    get shown() {
+      return mast.visible
     },
     /** off: the shade and the tassel block print wash3 (the pass drops the glaze with the same switch) */
     setLit(on: boolean) {

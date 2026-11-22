@@ -6,13 +6,15 @@ import * as THREE from 'three'
 
 import { FLOOR_Y } from './desk'
 import type { InkTheme, Palette } from './inks'
-import { LANTERN_GLOW, lumOf, rgb } from './inks'
+import { rgb } from './inks'
 import { GLOW_FRAG, PRINT_FRAG, PRINT_VERT, SS, WALL_MEASURE_FRAG, inkPrintFrag } from './shaders'
 
 /** Toward the key light (§5): upper left front. Shadows fall to +X and -Z. */
 export const KEY = new THREE.Vector3(-0.55, 0.75, 0.37).normalize()
 /** Ink look, dark (direction-02-spike.md §5): the shadow light stands on the lantern's side; shadows fall toward the viewer's left. */
 const KEY_LANTERN = new THREE.Vector3(0.45, 0.8, -0.4).normalize()
+/** Ink look, light (direction 03 §2 one light): by day the light is the wall: every cast shadow falls toward the camera. */
+const KEY_WALL = new THREE.Vector3(0, 0.8, -0.6).normalize()
 
 /**
  * Ink look, direction 02 §2: the warm wash on the floor under the desk: centre x, z and radii across and along MAIN's
@@ -66,7 +68,7 @@ export function createPasses(
 
   const key = new THREE.DirectionalLight(0xffffff, 1)
   key.target.position.set(200, 300, -200)
-  key.position.copy(key.target.position).addScaledVector(dark ? KEY_LANTERN : KEY, 6000)
+  key.position.copy(key.target.position).addScaledVector(dark ? KEY_LANTERN : look ? KEY_WALL : KEY, 6000)
   key.castShadow = true
   key.shadow.mapSize.set(4096, 4096)
   Object.assign(key.shadow.camera, { left: -2600, right: 2600, top: 2600, bottom: -2600, near: 1000, far: 12000 })
@@ -108,7 +110,7 @@ export function createPasses(
         // along MAIN's line of sight, yaw -25). Amendment 01 §A2 keeps it out of zone Z2: on MAIN its near end stands
         // at block y 899, above the zone's top (940).
         uFloor: { value: [new THREE.Vector4(...FLOOR_WASH), new THREE.Vector4(0.906, 0.423, 0.423, -0.906)] },
-        uFloorCol: { value: [new THREE.Vector4(...rgb(LANTERN_GLOW), dark ? 0.14 : 0), new THREE.Vector4()] },
+        uFloorCol: { value: [new THREE.Vector4(...rgb(look.pal.glow), dark ? 0.14 : 0), new THREE.Vector4()] },
         uFlat: { value: new THREE.Vector2(-1, -1) },
         uWall: { value: 1 },
         uPool: { value: new THREE.Vector4(0, 0, 0, 0) },
@@ -117,7 +119,7 @@ export function createPasses(
     : fsMat(PRINT_FRAG, { ...shared, uPeriod: { value: 4 } })
   const glowMat = look ? fsMat(GLOW_FRAG, { tCol: shared.tCol, uRes: { value: new THREE.Vector2(GLOW.w, GLOW.h) }, uTap: { value: new THREE.Vector2() } }) : null
   const measureMat = look
-    ? fsMat(WALL_MEASURE_FRAG, { tCol: shared.tCol, uRes: { value: new THREE.Vector2(GLOW.w, GLOW.h) }, uJadeLum: { value: lumOf(rgb(look.pal.jade)) } })
+    ? fsMat(WALL_MEASURE_FRAG, { tCol: shared.tCol, uRes: { value: new THREE.Vector2(GLOW.w, GLOW.h) } })
     : null
   const quad = new THREE.Mesh(tri, printMat)
   quad.frustumCulled = false
@@ -232,7 +234,7 @@ export function createPasses(
   }
   /**
    * Amendment 01 §A7, ink look, on demand: the wall's zones in the frame last drawn. Shares are of the frame's
-   * pixels (what stands before the wall is not counted); `coreLum` is the core's median luminance, a fraction of jade's.
+   * pixels (what stands before the wall is not counted); `coreLum` is the core's median relative luminance.
    */
   const measureWall = () => {
     if (!measureMat || !rtMeasure) return null

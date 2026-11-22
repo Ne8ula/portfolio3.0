@@ -22,8 +22,8 @@ export type Hold = 'clear' | 'rain'
 /** Block points: x0, y0, x1, y1. */
 export type Box = [number, number, number, number]
 
-/** The cycle: how long each state lasts, ms; the first CLEAR is 20 s. Round 5: RAIN COMING 3 s and CLEARING 4 s (amendment 02 §B2 had 6 s each). */
-export const LASTS: Record<Phase, number> = { CLEAR: 40000, 'RAIN COMING': 3000, RAIN: 30000, CLEARING: 4000 }
+/** The cycle: how long each state lasts, ms; the first CLEAR is 20 s. Direction 03 §5: RAIN COMING and CLEARING are 6 s each (round 5 had 3 and 4). */
+export const LASTS: Record<Phase, number> = { CLEAR: 40000, 'RAIN COMING': 6000, RAIN: 30000, CLEARING: 6000 }
 const FIRST_CLEAR = 20000
 const DWELL: Record<Hold, Phase> = { clear: 'CLEAR', rain: 'RAIN' }
 /**
@@ -54,10 +54,10 @@ const G = { bar: 0, bang: 1, colon: 2, semi: 3, dot: 4, tick: 5, open: 6, close:
 const WIND = [0.906, 0.423] as const
 const UP: V3 = [-Math.sin(RAIN.lean) * WIND[0], Math.cos(RAIN.lean), -Math.sin(RAIN.lean) * WIND[1]]
 /**
- * RAIN COMING (3 s): the awning starts 0.2 s in and plays its arrival (roof.ts: blueprint, wireframe, object; 4.8 s as
- * written) in 2.8 s; three streams fall at these times, ms, once it has filled. CLEARING (4 s): it goes from 0.4 s, in 3.2 s.
+ * Direction 03 §5. RAIN COMING (6 s): the awning arrives from 0.4 to 5.2 s, its 4.8 s at its own speed (roof.ts:
+ * blueprint, wireframe, object); the first streams fall at 4.4, 5.0 and 5.6 s. CLEARING (6 s): from 2 s it leaves in 3.2 s.
  */
-const COMING = { roof: 200, out: 2800, lines: [2500, 2700, 2900], back: 400 }
+const COMING = { roof: 400, out: ROOF_SEQ.end, lines: [4400, 5000, 5600], back: 2000 }
 const END = ROOF_SEQ.end
 /** Round 5: no rain mark within 4u of a keep-out rect (`WeatherView.zones`): rain runs between lines of text (amendment 02 §B3 had 16u). */
 const ZPAD = 4
@@ -718,6 +718,8 @@ void main() {
     },
     /** Round 4b: every point the awning reaches, mm: what the fitted pose holds in the frame. */
     bounds: roof.bounds,
+    /** Direction 03 §5: the points of its solid parts (the edge's sides, the posts), mm: what may not stand in the top band's lettering. */
+    roofPoints: { eave: roof.solids.eave.flat(), post: roof.solids.post.flat() },
     /** Round 5: the canopy's points (valance foot, edge top, ridge) and its posts' ends, mm: its outline on a frame is the hull of them. */
     outline: [...roof.canopy, ...roof.posts.flat()],
     /** Round 5, for `info().awningShape`: the canopy's points, its planes' points, and its plan's corners on the floor and at the edge, mm. */
@@ -747,7 +749,7 @@ void main() {
       real = Math.max(0, real)
       advance(Math.max(0, clock))
       if (dir) {
-        // its arrival as written (roof.ts, 4.8 s) played in RAIN COMING's 2.8 s; back in CLEARING's 3.2 s
+        // its arrival as written (roof.ts, 4.8 s) at its own speed; back in 3.2 s
         tau = Math.min(END, Math.max(0, tau + (dir > 0 ? (real * END) / COMING.out : (-real * END) / ROOF_SEQ.back)))
         if (tau >= END && outAt === null) outAt = landed
         if (tau <= 0 || tau >= END) dir = 0

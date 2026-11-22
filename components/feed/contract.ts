@@ -8,9 +8,11 @@
 /** URL-derived stage state (§7). `record` is an index in catalogue order (0–5), or null. */
 export type FeedState = { view: 'desk' | 'crate'; record: number | null };
 
-export type ShotName = 'MAIN' | 'CRATE' | 'DECK' | 'T1' | 'T2' | 'T3' | 'T4' | 'T5' | 'ASK';
+/** Direction 03 §9, §11: `PLATE` and `PLATE-P` are the stills' shots (spikes/make-plate.cjs); no state of the site stands in them. */
+export type ShotName = 'MAIN' | 'CRATE' | 'DECK' | 'T1' | 'T2' | 'T3' | 'T4' | 'T5' | 'ASK' | 'PLATE' | 'PLATE-P';
 
-export type SceneTarget = 'crate' | 'sleeve' | 'deck' | 'lamp' | 'sheet' | 'band' | 'ask' | null;
+/** Direction 03 §14: `single` is the jade single (it replaces `ask`), `tassel` the lantern's tassel (it will replace `lamp`). */
+export type SceneTarget = 'crate' | 'sleeve' | 'deck' | 'lamp' | 'sheet' | 'band' | 'ask' | 'single' | 'tassel' | null;
 
 /** Scene → stage. `index` is a catalogue index for sleeves, or 0–4 for band hover/pick. */
 export type SceneEvent =
@@ -41,7 +43,8 @@ export type Anchors = {
    * top edge at its current height, index in catalogue order). For 'lamp', 'crate' and
    * 'deck' the scene also gives the projected box as two points, '<name>Min' (left, top)
    * and '<name>Max' (right, bottom), which size the stage's DOM buttons.
-   * The ink look also adds 'stylus' (the stylus tip) and 'platter' (its centre).
+   * The ink look also adds 'stylus' (the stylus tip) and 'platter' (its centre), and (direction 03) 'single' (the jade
+   * single's label) with 'singleMin' and 'singleMax'.
    */
   objects: Record<string, { x: number; y: number }>;
   /** Bounding box of the desk and what stands on it (not the sheet, not the shadow). */
@@ -79,7 +82,7 @@ export type Anchors = {
    * 'roof-post' (one per post); its planes are not solids; 'roof-stack' is gone with the lit slabs. Round 5:
    * 'cartridge' (the arm's headshell and stylus head, where the arm stands now), so a legend can keep off it. Several
    * entries may share a name. A thing out of the frame is left out. Fresh on every call (shot change, each step of
-   * the awning, resize).
+   * the awning, resize). Direction 03: also 'single' (the jade single in its cradle).
    */
   solids?: Array<{ name: string; left: number; top: number; right: number; bottom: number }>;
 };
@@ -123,6 +126,11 @@ export type FeedSceneOptions = {
 
 /** Handle returned by A's `createFeedScene`. The scene never reads the URL or touches DOM outside its canvas. */
 export type FeedScene = {
+  /**
+   * Direction 03 §12: the same room by day or by night, re-toned token by token: same geometry, poses and state.
+   * Rollout pass 1: always one cut (`instant` is accepted and changes nothing yet; §4's device comes later).
+   */
+  setTheme?(theme: 'dark' | 'light', options?: { instant?: boolean }): void;
   /** Needle Drop spike: optional while the existing print stage remains mounted at /. */
   setShot?(shot: ShotName, options?: { instant?: boolean }): void;
   /** 0–4 moves the arm and lights that band; null parks it. */

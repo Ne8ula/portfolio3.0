@@ -54,51 +54,59 @@ export const scr = (tone: number): Ink => ({
   col: rgb(HEX.sheet),
 })
 
-// -- direction 02 spike (direction-02-spike.md §1): the ink look, off by default --------------------
+// -- Needle Drop (direction-03.md §2, DESIGN.md §3): the ink look's tokens --------------------------------------
 
 /**
- * A palette under the print look's key names, plus the warm accent and (amendment 01 §A5) `rain`: jade's hue and
- * saturation at another lightness (dark 0.855, light 0.20). It colours rain lines, ripples and drips, nothing else.
+ * Direction 03 §2: the fourteen tokens, one set of names for this table, the cover painter and the CSS variables
+ * `--nd-<name>` (components/notes/tokens.css); a unit test holds the copies equal per theme. The print look's nine key
+ * names are kept; `letter`, `glass`, `warm`, `glow` and `rain` are the ink look's own.
  */
-export type Palette = { readonly [K in keyof typeof HEX]: string } & { readonly warm: string; readonly rain: string }
+export type Palette = { readonly [K in keyof typeof HEX]: string } & {
+  /** all lettering (the DOM's; the scene draws none) */
+  readonly letter: string
+  /** the wall's lit core and mid */
+  readonly glass: string
+  readonly warm: string
+  /** the lantern's light: in the glaze and the floor wash only, at night only (light: named, never drawn) */
+  readonly glow: string
+  readonly rain: string
+}
 
-/** §1, dark (the look's default). Keys keep the old roles: bed field, sheet paper, row wash1, top wash2, topShade and rule wash3. */
 export const INK_DARK: Palette = {
   bed: '#0A1310',
+  ink: '#040807',
+  letter: '#CFCBB8',
   sheet: '#CFCBB8',
   row: '#435A4D',
   rule: '#1B2A24',
-  ink: '#040807',
   top: '#2F4439',
   topShade: '#1B2A24',
   jade: '#58D9A0',
   jadeDeep: '#0F7F5A',
-  warm: '#BE2A1F', // amendment 02 §B5 (round 4a): was #F0622E
+  glass: '#679E84',
+  warm: '#BE2A1F',
+  glow: '#F0622E',
   rain: '#C3F1DD',
 }
-/** §1, light. */
 export const INK_LIGHT: Palette = {
   bed: '#EAE5D6',
+  ink: '#13251E',
+  letter: '#13251E',
   sheet: '#FAF7EE',
   row: '#DDE5D9',
   rule: '#9DB6A5',
-  ink: '#13251E',
   top: '#C3D6C7',
   topShade: '#9DB6A5',
   jade: '#0E9F6E',
   jadeDeep: '#0A6B4B',
-  warm: '#BE2A1F', // amendment 02 §B5 (round 4a): was #D4502A
+  glass: '#D5E6D6',
+  warm: '#BE2A1F',
+  glow: '#F0622E',
   rain: '#085E41',
 }
 
-/** Amendment 02 §B5: the lantern's body under `?lantern=lit`: the red-orange `warm` was until round 4a. No other part prints it. */
-export const LANTERN_LIT = '#F0622E'
-/**
- * Round 5 (owner, final direction: "Lantern: dark red, with a reddish-orange glow. The glow is light, not a second
- * accent"): the colour the lantern's light glazes the field, the washes and the floor under the desk toward. Never
- * printed flat: nothing takes more than a third of it (shaders.ts GLAZE, passes.ts uFloorCol).
- */
-export const LANTERN_GLOW = '#F0622E'
+/** `?lantern=lit` (round 4a, harness only): the lantern's body alone prints the `glow` token. */
+export const LANTERN_LIT = INK_DARK.glow
 
 export type InkTheme = 'dark' | 'light'
 export const FAM_LIT = 5 // ink look: a lit glass face, its token flat, never glazed
@@ -155,16 +163,22 @@ const srgb = (v: number) => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4)
 /** Relative luminance of an sRGB colour (0..1 per channel). */
 export const lumOf = (c: Rgb) => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2])
 /**
- * §A1, §A6: the wall's one hue at luminance `k`, a fraction of the jade token's. From jadeDeep (0.30 in dark) up it
- * is a mix of the two tokens in linear light; under it, jadeDeep itself dimmed. No second hue.
+ * Direction 03 §2 "The wall": the wall's two ends, linear light. `glass` is its lit core (the token itself); its flank
+ * is `jadeDeep`: by night dimmed to luminance 0.040 (lettering on it holds 7:1), by day a tenth of it in `glass`
+ * (`glass` is the day's lightest large tone). Between the two the fall is a mix of them; `jade` is not used.
  */
-export function wallTone(pal: Palette, k: number): Rgb {
-  const [deep, jade] = [rgb(pal.jadeDeep).map(lin), rgb(pal.jade).map(lin)]
-  const [ld, lj] = [lumOf(rgb(pal.jadeDeep)), lumOf(rgb(pal.jade))]
-  const [lo, hi] = [Math.min(ld, lj), Math.max(ld, lj)]
-  const want = Math.min(hi, Math.max(0, k * lj))
-  const t = (want - ld) / (lj - ld)
-  // inside the tokens' span: on the line between them; outside it (the dark flank): the darker token, dimmed
-  const out = want >= lo ? deep.map((d, i) => d + (jade[i] - d) * t) : (ld < lj ? deep : jade).map((d) => (d * want) / lo)
+export function wallEnds(pal: Palette, theme: InkTheme): { flank: Rgb; glass: Rgb } {
+  const [deep, glass] = [rgb(pal.jadeDeep).map(lin), rgb(pal.glass).map(lin)]
+  const k = 0.04 / lumOf(rgb(pal.jadeDeep))
+  const flank = theme === 'dark' ? deep.map((d) => d * k) : glass.map((g, i) => g + (deep[i] - g) * 0.1)
+  return { flank: [flank[0], flank[1], flank[2]], glass: [glass[0], glass[1], glass[2]] }
+}
+/**
+ * The wall's tone at `k` of the way from its flank (0) to `glass` (1), times `m` (a leaf's shade, 1: none); under 0
+ * the flank itself dimmed (the wall before it comes on: -0.65 is 0.35 of the flank). The shader's `wallTone` is its twin.
+ */
+export function wallTone(pal: Palette, theme: InkTheme, k: number, m = 1): Rgb {
+  const { flank, glass } = wallEnds(pal, theme)
+  const out = flank.map((f, i) => (k >= 0 ? f + (glass[i] - f) * Math.min(1, k) : f * (1 + k)) * m)
   return [srgb(out[0]), srgb(out[1]), srgb(out[2])]
 }
