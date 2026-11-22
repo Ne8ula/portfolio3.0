@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react'
 import { paintCover, prepareCovers } from '@/components/print/covers'
+import { PROJECTS } from '@/lib/projects/catalog'
 import { NUMERALS } from './chrome'
 
 export function RecordCover({ slug, number }: { slug: string; number: number }) {
@@ -21,7 +22,9 @@ export function RecordCover({ slug, number }: { slug: string; number: number }) 
         if (!ctx || !output) return
         const style = getComputedStyle(document.documentElement)
         const token = (key: string) => style.getPropertyValue(`--nd-${key}`).trim()
-        paintCover(ctx, slug, px, 'poster', { lettering: false, palette: { sheet: token('sheet'), ink: token('ink'), jade: token('jade'), top: token('top'), shade: token('topShade') } })
+        // Generated sleeves are typographic artwork; disabling letters erases the art.
+        const lettering = PROJECTS.find(project => project.slug === slug)?.cover.kind === 'generated'
+        paintCover(ctx, slug, px, 'poster', { lettering, palette: { sheet: token('sheet'), ink: token('ink'), jade: token('jade'), top: token('top'), shade: token('topShade') } })
         // The old painter's numeric spine is replaced by the sleeve's Chinese tab.
         output.drawImage(source, 0, px * .14, px, px * .86, 0, 0, px, px)
         canvas.dataset.painted = 'true'

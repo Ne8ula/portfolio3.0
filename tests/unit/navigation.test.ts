@@ -18,6 +18,7 @@ describe('SITE_NAV', () => {
         href: PROFILE.links.find((link) => link.kind === 'email')?.href,
         kind: 'contact',
       },
+      { label: 'Ask', href: '/?ask=1', kind: 'internal' },
     ])
   })
 

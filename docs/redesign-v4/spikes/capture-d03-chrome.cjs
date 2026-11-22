@@ -7,7 +7,7 @@ const { chromium } = require('playwright')
 const sharp = require('sharp')
 require('tsx/cjs')
 const ROOT = path.resolve(__dirname, '../../..')
-const OUT = path.join(ROOT, 'docs/redesign-v4/captures/d03-chrome-r2')
+const OUT = path.join(ROOT, 'docs/redesign-v4/captures/d03-chrome-r3')
 const { PROFILE } = require(path.join(ROOT, 'lib/portfolio/profile.ts'))
 const { PROJECTS } = require(path.join(ROOT, 'lib/projects/catalog.ts'))
 const { INK_DARK, INK_LIGHT } = require(path.join(ROOT, 'components/feed/scene/inks.ts'))
@@ -22,7 +22,7 @@ const expected = { dark: INK_DARK, light: INK_LIGHT }
 const result = { generated: new Date().toISOString(), url: 'http://localhost:3000/summary', renderer: null, frames: [], crops: [], tests: {}, errors: [], unverified: [] }
 if (fs.existsSync(path.join(OUT, 'checks.json'))) {
   const prior = JSON.parse(fs.readFileSync(path.join(OUT, 'checks.json'), 'utf8'))
-  result.previousRuns = [...(prior.previousRuns || []), { generated: prior.generated, failedTests: Object.entries(prior.tests).filter(([, value]) => value.pass === false).map(([key]) => key), cropFailures: prior.tests['17']?.fails?.map(c => c.file), errors: prior.errors }]
+  result.previousRuns = [...(prior.previousRuns || []), { generated: prior.generated, failedTests: Object.entries(prior.tests).filter(([, value]) => value.pass === false).map(([key]) => key), cropFailures: prior.tests['17']?.fails?.map(c => c.file), silk: prior.silk, errors: prior.errors }]
 }
 const save = () => fs.writeFileSync(path.join(OUT, 'checks.json'), JSON.stringify(result, null, 2))
 const rectInside = (a, b) => a.x >= b.x - .1 && a.y >= b.y - .1 && a.x + a.width <= b.x + b.width + .1 && a.y + a.height <= b.y + b.height + .1
@@ -157,33 +157,65 @@ function blobs(data,width,height,ink) {
   const seen=new Uint8Array(width*height), sizes=[]
   for(let p=0;p<seen.length;p++) {
     if(seen[p] || !ink(data,p*4)) continue
-    const stack=[p];seen[p]=1;let size=0,touchesTop=false
+    const stack=[p];seen[p]=1;let size=0,touchesTop=false,touchesBottom=false
     while(stack.length) {
       const q=stack.pop();size++
-      const x=q%width,y=Math.floor(q/width); touchesTop ||= y===0
+      const x=q%width,y=Math.floor(q/width); touchesTop ||= y===0; touchesBottom ||= y===height-1
       for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
         const nx=x+dx,ny=y+dy,n=ny*width+nx
         if(nx>=0 && nx<width && ny>=0 && ny<height && !seen[n] && ink(data,n*4)){seen[n]=1;stack.push(n)}
       }
     }
-    sizes.push({size,touchesTop})
+    sizes.push({size,touchesTop,touchesBottom})
   }
   return sizes
 }
-assert.deepEqual(blobs(Buffer.from([255,255,255,255,0,0,0,255,255,255,255,255]),3,1,(d,i)=>d[i]>128),[{size:1,touchesTop:true},{size:1,touchesTop:true}])
-async function silkCheck(page,theme) {
-  // Isolate only for this named diagnostic; the unmodified full frames remain the evidence.
-  const hidden=await page.addStyleTag({content:'.notes-summary-name .notes-name { visibility:hidden !important }'})
-  try {
-    const glyph=page.locator('.notes-summary-name [data-silk-glyph="熊"]')
-    const file=`silk-isolated-${theme}.png`
-    await glyph.screenshot({path:path.join(OUT,file)})
-    const {data,info}=await sharp(path.join(OUT,file)).ensureAlpha().raw().toBuffer({resolveWithObject:true})
-    const top=Math.floor(info.height*2/3),bottom=data.subarray(top*info.width*4)
-    const token=expected[theme].letter.slice(1), rgb=[0,2,4].map(i=>parseInt(token.slice(i,i+2),16))
-    const components=blobs(bottom,info.width,info.height-top,(d,i)=>rgb.every((v,k)=>Math.abs(d[i+k]-v)<35)).filter(blob=>blob.size>2)
-    result.silk??=[];result.silk.push({theme,file,region:'literal bottom third, English hidden only for glyph segmentation',components, separateDots:components.filter(b=>!b.touchesTop).length, pass:components.length===4, reason:'Literal bottom-third count includes body strokes entering through its top edge. Separate interior dots are reported too; the strict four-blob result is not narrowed.'})
-  } finally { await hidden.evaluate(el=>el.remove()); await page.evaluate(()=>scrollTo(0,0)) }
+assert.deepEqual(blobs(Buffer.from([255,255,255,255,0,0,0,255,255,255,255,255]),3,1,(d,i)=>d[i]>128),[{size:1,touchesTop:true,touchesBottom:true},{size:1,touchesTop:true,touchesBottom:true}])
+assert.deepEqual(blobs(Buffer.from(Array.from({length:36},(_,i)=>i===16?255:0)),3,3,(d,i)=>d[i]>128),[{size:1,touchesTop:false,touchesBottom:false}])
+async function silkCheck(page,theme,name,frame) {
+  const group=await page.locator('.notes-summary-name [data-group="header-b"]').boundingBox()
+  const glyph=await page.locator('.notes-summary-name [data-silk-glyph="熊"]').boundingBox()
+  const region={left:Math.floor(group.x),top:Math.floor(group.y),width:Math.ceil(group.x+group.width)-Math.floor(group.x),height:Math.ceil(group.y+group.height)-Math.floor(group.y)}
+  const file=`${name}-name.png`, buffer=await sharp(path.join(OUT,frame)).extract(region).png().toBuffer()
+  fs.writeFileSync(path.join(OUT,file),buffer)
+  if(page.viewportSize().width===1920) await sharp(buffer).resize(region.width*2,region.height*2,{kernel:'nearest'}).toFile(path.join(OUT,`${name}-name-2x.png`))
+  const left=Math.round(glyph.x-region.left), top=Math.floor(glyph.y-region.top+glyph.height*2/3)
+  const {data,info}=await sharp(buffer).extract({left,top,width:Math.round(glyph.width),height:Math.ceil(glyph.y-region.top+glyph.height)-top}).ensureAlpha().raw().toBuffer({resolveWithObject:true})
+  const token=expected[theme].letter.slice(1), rgb=[0,2,4].map(i=>parseInt(token.slice(i,i+2),16))
+  const components=blobs(data,info.width,info.height,(d,i)=>rgb.every((v,k)=>Math.abs(d[i+k]-v)<35)).filter(blob=>blob.size>2)
+  const separateDots=components.filter(b=>!b.touchesTop).length, visibleDots=components.filter(b=>!b.touchesTop && !b.touchesBottom).length
+  const baselineFile=path.join(ROOT,'docs/redesign-v4/captures/d03-chrome-r2',frame)
+  const baselineData=await sharp(baselineFile).extract({left:region.left+left,top:region.top+top,width:info.width,height:info.height}).ensureAlpha().raw().toBuffer()
+  const baselineComponents=blobs(baselineData,info.width,info.height,(d,i)=>rgb.every((v,k)=>Math.abs(d[i+k]-v)<35)).filter(blob=>blob.size>2)
+  const baselineVisibleDots=baselineComponents.filter(b=>!b.touchesTop && !b.touchesBottom).length
+  result.silk??=[];result.silk.push({theme,viewport:page.viewportSize(),file,region:'literal bottom third of 熊, extracted from the unmodified composed header screenshot; English remains visible',components,separateDots,visibleDots,fourDotsVisible:visibleDots===4,baseline:{file:baselineFile,components:baselineComponents,visibleDots:baselineVisibleDots},pass:components.length===4,reason:'Strict four-blob result unchanged. Legacy separateDots includes English entering the bottom edge; visibleDots counts only complete interior marks, rejecting dots fused into English. The same check samples r2 with English visible.'})
+}
+
+async function coverCheck(page,theme) {
+  const images=[], covers=[]
+  for(let i=0;i<PROJECTS.length;i++) {
+    const cover=page.locator('.notes-cover').nth(i), file=`cover-${theme}-${PROJECTS[i].slug}.png`
+    const input=await cover.screenshot({path:path.join(OUT,file)})
+    const size=await sharp(input).metadata(), box=await cover.boundingBox()
+    assert.equal(box.width,96);assert.equal(box.height,96)
+    // Fractional document positions can add one raster edge pixel; never rescale the evidence.
+    assert(size.width>=96 && size.width<=97 && size.height>=96 && size.height<=97)
+    images.push({input,left:16+i*112,top:16})
+    const detail=await cover.locator('canvas').evaluate(canvas=>{
+      const {data}=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height)
+      let horizontalDetailRows=0
+      for(let y=0;y<canvas.height;y++) {
+        const start=y*canvas.width*4
+        if(Array.from({length:canvas.width},(_,x)=>start+x*4).some(p=>[0,1,2].some(k=>data[p+k]!==data[start+k]))) horizontalDetailRows++
+      }
+      return {width:canvas.width,height:canvas.height,horizontalDetailRows}
+    })
+    covers.push({slug:PROJECTS[i].slug,title:PROJECTS[i].title,kind:PROJECTS[i].cover.kind,file,raster:{width:size.width,height:size.height},...detail})
+  }
+  const file=`covers-${theme}-100pct.png`
+  await sharp({create:{width:688,height:128,channels:3,background:expected[theme].bed}}).composite(images).png().toFile(path.join(OUT,file))
+  result.coverSheets??=[];result.coverSheets.push({theme,file,covers})
+  await page.evaluate(()=>scrollTo(0,0))
 }
 
 async function main() {
@@ -207,7 +239,8 @@ async function main() {
       const frame = { file, measurement }; result.frames.push(frame); save()
       if (measurement.missing) continue
       if (width === 1920 && theme === 'dark') await cropGrid(page, `${name}-first`, measurement)
-      if (width === 1920) await silkCheck(page, theme)
+      if ([1920,3440,1024].includes(width)) await silkCheck(page, theme, name, file)
+      if (width === 1920) await coverCheck(page, theme)
       if (width === 1920 || width === 3840) {
         for (const [state, selector] of [['records', '#records'], ['capabilities', '.notes-capabilities'], ['links', '.notes-summary-links']]) {
           await page.locator(selector).evaluate(el => window.scrollTo(0, el.getBoundingClientRect().top + scrollY - 80))
@@ -286,6 +319,8 @@ async function main() {
     result.tests['47'] = {pass:plateBounds.length>0 && plateBounds.every(p=>p.pass),imagesAvailable:flat('images').length>0 && flat('images').every(i=>i.loaded),plates:flat('images'),bounds:plateBounds,source:'docs/redesign-v4/captures/d03-scene-r1/plates.json; exact PNG bytes matched to the scene evidence before projecting its measured bounds through object-fit.'}
     result.tests['48'] = { pass: measures.filter(m=>m.viewport.width<768).every(m=>m.scrollWidth<=m.viewport.width), phones:measures.filter(m=>m.viewport.width<768).map(m=>({viewport:m.viewport,scrollWidth:m.scrollWidth})), scope:'Summary; other routes not yet rebuilt.' }
     result.tests.recordRows = {pass:measures.every(m=>m.records.length===6 && m.records.every((r,i)=>r.tag==='A' && r.href===`/projects/${PROJECTS[i].slug}` && r.nestedControls===0)), density:result.frames.filter(f=>/1920x1080.*-records/.test(f.file)).map(f=>({file:f.file,fullyVisible:f.measurement.records.filter(r=>r.y>=0 && r.y+r.height<=1080).length,pitch:f.measurement.records[1].y-f.measurement.records[0].y}))}
+    result.tests.composedName = {pass:result.silk.length===6 && result.silk.every(s=>s.fourDotsVisible && s.baseline.visibleDots!==4),scope:'Four complete dots with English present, both themes at 1920x1080, 3440x1440 and 1024x768; same detector must reject the r2 overprint. Test 20 remains separate and strict.'}
+    result.tests.generatedCover = {pass:result.coverSheets.length===2 && result.coverSheets.every(sheet=>sheet.covers.filter(c=>c.kind==='generated').every(c=>c.horizontalDetailRows>0)),reason:'Generated typographic sleeves must not be horizontally uniform blocks after the wrapper paints them; actual row-size canvases, both themes.',detail:result.coverSheets}
     if (measures.length !== result.frames.length) result.errors.push('Some requested frames contain no summary component.')
     result.unverified.push('Visual judgment remains with the reviewer.', 'Cross-route tests 21, 44, 46, 48 are not certified in this first-page pass.', 'The name stays Alex Xiong, exactly as the canonical profile, rather than re-casing the fact to ALEX XIONG.')
     await page.setViewportSize({width:1600,height:1200})

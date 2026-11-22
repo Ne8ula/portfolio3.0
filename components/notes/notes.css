@@ -77,8 +77,8 @@ html[data-theme='dark'] .notes [data-plate-theme='light'], html[data-theme='ligh
 .notes-glyph-real { display: block; mask-image: url('./silk-front.svg'); mask-size: 100% 100%; }
 .notes-glyph-copy { position: absolute; inset: 0; user-select: none; pointer-events: none; color: color-mix(in srgb, var(--notes-text) 55%, var(--notes-ground)); filter: blur(.06em); mask-image: url('./silk-soft.svg'); mask-size: 100% 100%; }
 .notes-silk-edge { position: absolute; left: 46%; top: 10%; width: 8%; height: max(1px, var(--u)); background: var(--nd-jade); }
-/* Ink bounds, not line boxes: the capitals overlap the Chinese feet by 20u. */
-.notes-name { position: relative; display: block; margin-top: calc(-43 * var(--u)); font: 500 calc(88 * var(--u)) / 1 'autarchist-vf', sans-serif; white-space: nowrap; }
+/* Tuck the line boxes, not the ink: 熊's dots and the English name stay distinct. */
+.notes-name { position: relative; display: block; margin-top: calc(-20 * var(--u)); font: 500 calc(88 * var(--u)) / 1 'autarchist-vf', sans-serif; white-space: nowrap; }
 .notes-title-rule { display: block; height: calc(4 * var(--u)); width: 100%; margin-top: calc(16 * var(--u)); background: var(--nd-jade); }
 .notes-role { margin-top: calc(44 * var(--u)); }
 .notes-summary-copy { max-width: calc(1000 * var(--u)); margin-top: calc(48 * var(--u)); }
@@ -135,7 +135,7 @@ html:has(.notes)::-webkit-scrollbar { display: none; }
   .notes-arm { top: calc(150 * var(--u)); }
   .notes-plate { padding-top: calc(218 * var(--u)); }
   .notes-silk { font-size: calc(112 * var(--u)); }
-  .notes-name { font-size: calc(60 * var(--u)); margin-top: calc(-34 * var(--u)); }
+  .notes-name { font-size: calc(60 * var(--u)); margin-top: calc(-14 * var(--u)); }
 }
 @media (max-width: 767px) {
   .notes { --notes-head: 6px; font-size: 16px; }
