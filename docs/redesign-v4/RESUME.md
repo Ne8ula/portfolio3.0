@@ -608,20 +608,36 @@ marked DONE. Steps R1 and R2 touch different files and run in parallel.
   wall, outside amendment 01 E (50° to 62°); the table's supports no
   longer show (H2 risk at V21 and V32). E12's frames are 5.4 s apart
   (the rubric: about 2 s).
-- IN PROGRESS: `portfolio-engineer` (Fable 5.2), alone in the tree,
-  on `briefs/r4-scene-ink.md`: DECK and ASK back inside amendment 01
-  E with the flat ground kept by other means; amendment 04 §4 (brush
-  and wash) with the plates re-rendered; the last bare controls over
-  the canvas; E12's interval; §5 (the notes landing) if there is
-  room. Evidence `captures/r4-scene/`, `captures/r4b-dryrun/`. If it
-  is cut off, relaunch on the same brief file with the state
-  appended.
-  NEXT: commit; lint, tsc, unit, one build; `node
-  docs/redesign-v4/capture-v4.cjs round-4`; two fresh reviewers on
-  `briefs/round-review-*.md` with the round and folder changed (and
-  `E11-typed` renamed `E11-third` in the road brief); both must be
-  `claude-gpt-6.1-sol` (if it is limited like Astra, scoring waits
-  until 2026-11-25); `reviews/16-round-4.md`, `scores.md`, the audit.
+- DONE (4585b04, Fable 5.2 confirmed from the session log, 535k
+  tokens; lint, tsc, 185 unit tests and one build pass on the
+  orchestrator's runs): the scene's ink turn on
+  `briefs/r4-scene-ink.md`. DECK and ASK back inside amendment 01 E
+  (pitch 61.5, yaw 7; supports showing at the three widths); amendment
+  04 §4 built in every shot (lamp 1.26 dark, 0.98 light); no bare
+  control on MAIN, DECK, T1, ASK; E12 about 1.8 s; plates re-rendered.
+  Kept as fails: E-1's area clause; §4 test 1 (1 to 4 px specks at
+  dash ends); §1 test 1 on captions (56 of 887 DECK, 111 of 905 ASK);
+  F-3 on `plate-phone-dark` (71.2% against 70%). Open: the kettle and
+  cup still read as flat shapes; lantern halo steps and panel ribs are
+  non-token hexes; the ribbed panel is not drawn in DECK and ASK; the
+  day light leans right; at 3840 the stylus leader crosses the crate's
+  cover; a fact row carrying a link in a track or Ask answer is still
+  a bare control; §5 (the notes landing) NOT STARTED.
+- ROUND 4 IS CAPTURED AND NOT SCORED. `captures/round-4/` at 4585b04:
+  174 captured, 0 absent, 0 missing, exit 0. Both fresh
+  `portfolio-reviewer` agents died on their first request: GPT-6.1 Sol
+  shares Astra's weekly limit (HTTP 429, resets 2026-11-25 12:13 New
+  York). No other model may score. The briefs are ready at a2c07b1
+  (`briefs/round-review-stills.md`, `-road.md`, set for round 4).
+  Building goes on unscored on round 3's findings and the measured
+  fails (an assumption, recorded below).
+  NEXT, after the limit resets: lint, tsc, unit, one build at HEAD;
+  `node docs/redesign-v4/capture-v4.cjs round-4` again (it overwrites
+  the folder with HEAD's frames); launch the two reviewers on the two
+  brief files (prompt: "Your whole brief is the file <path>. Read it
+  first and follow it exactly."); confirm both are
+  `claude-gpt-6.1-sol` from the session log; write
+  `reviews/16-round-4.md`, the row in `scores.md`, the cap audit.
 
 - For the capture owner before R5: hide the Next.js development
   indicator (the `N` badge) in every capture; the reviewer counted it
@@ -629,6 +645,11 @@ marked DONE. Steps R1 and R2 touch different files and run in parallel.
 
 ### Assumptions taken in the automated run (the owner is not asked)
 
+- Scorer out (2026-11-22 to 11-25): engineering continues on
+  `portfolio-engineer` (Fable 5.2), one at a time, against review 15's
+  ranked defects and the amendments' measured fails; nothing is scored
+  or called passed by a builder or by the orchestrator; the round
+  counter does not advance.
 - R1, cycle without fog: CLEAR 20 s the first time then 40 s, RAIN
   COMING 3 s, RAIN 30 s, CLEARING 4 s.
 - R1, "off the letters only": the stage sends one tight rect per line
