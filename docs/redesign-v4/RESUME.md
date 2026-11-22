@@ -319,11 +319,38 @@ marked DONE. Steps R1 and R2 touch different files and run in parallel.
   cut by the viewport top and 熊浩辰 behind `ABOUT` is illegible; the
   `RECORDS` head overprints the pinned way back; CRATE crops the
   table and the index prints over the lantern's mast.
-- Spot check 2 IN PROGRESS (fresh `portfolio-reviewer`): test A-1 on
-  the twelve crops cold, then the sheet, DECK, MAIN, CRATE, the
-  plate. NEXT: record it as `reviews/13-…`; whatever fails A-1 goes
-  back to `portfolio-design` with the reviewer's words; pass 2 only
-  after the sheet's crops pass.
+- Spot check 2 DONE (`2a50470`, `reviews/13-amendment-01-spot-check.md`,
+  GPT-6.1 Sol confirmed, 86k tokens, no scores). Scene: both stops of
+  review 12 cleared (no H2 trip on the 3840 plate band or DECK at V32;
+  "the record is the subject" of DECK). Sheet: still stopped; ten of
+  twelve A-1 crops fail (only the sleeve unit passes), the record mark
+  "reads as targets", `RECORDS` overprints the way back, so H5 and H8
+  would trip. Six records in one view passes. Keep unchanged: the six
+  named sleeves, the palette relationship, DECK's whole-arm framing
+  and circular record label.
+- CHANGE OF APPROACH (the override's rule when rounds stop improving).
+  The DOM furniture has failed the crop test on four designs (rounds 1
+  and 2, reviews 12 and 13), each specified on paper and built alone.
+  On the captures, every passing crop holds a picture from the site's
+  world and every failing one holds type with a small glyph. So: a
+  bake-off. `portfolio-design` writes `direction-03-amendment-02.md`
+  (three candidate control grammars, pictorial, large enough to carry
+  their source, at most three forms each, the same seven subjects);
+  one engineer builds all three on a specimen route; one fresh
+  reviewer reads every crop cold; the winner is rolled out. No fifth
+  single design goes through design, build and review.
+- IN PROGRESS: the bake-off spec (`portfolio-design`), and the scene's
+  remaining defects (`portfolio-engineer-astra`, scene files only):
+  CRATE re-posed, MAIN in rain, the rest of G2 and G3, the floor
+  pool, the kept fails; evidence to `captures/d03b-scene/`.
+  NEXT: commit each; brief the specimen build (new `app/v4-notes/**`
+  and `components/notes/**`, crops to `captures/d03c-bakeoff/`, the
+  Next.js development indicator hidden); one build; the reviewer on
+  the specimen's crops; then roll the winner onto `/summary` with the
+  two collision fixes, and only then pass 2.
+- For the capture owner before R5: hide the Next.js development
+  indicator (the `N` badge) in every capture; the reviewer counted it
+  as a device with no source.
 
 ### Assumptions taken in the automated run (the owner is not asked)
 
