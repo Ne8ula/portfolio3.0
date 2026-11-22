@@ -12,6 +12,7 @@ gateway route log, not from the reviewer's own statement.
 | Stage 1b checkpoint (partial, V1 frame + documents round 2) | `captures/stage1b/`, `captures/stage2/` | 7 | 7 | 8 | — | 8 | 6 | 8 | n/a | H2 undetermined |
 | **Round 1** (first complete round) | `captures/round-1/` | 9 | 7 | 7 (raw 8) | 9 | 7 (raw 8) | 7 | 6 (raw 8) | **6** | H5 (crop test on the header) |
 | **Round 2** | `captures/round-2/` | 6 (raw 9) | 9 | 7 (raw 8) | 9 | 7 (raw 9) | 6 (raw 8) | 6 (raw 8) | **6** | H2 (applied to the offline view), H5 (listing row interior) |
+| **Round 3** (rubric 2.3; Needle Drop; two reviewers by axis) | `captures/round-3/` | 6 (raw 8) | 8 | 7 (raw 8) | 9 | 3 (raw 8) | 6 (raw 7) | 6 (raw 8) | **3** | H2 (band clips objects and chrome at V21 and V32; the plate's pool is cut), H5 (one crop: the way-back plinth's text end), H6 (熊浩辰 is not in the fact files) |
 
 ## Baseline — 2026-11-18
 
@@ -73,3 +74,20 @@ H2 finding rests on a statement that the offline view at 3840 shows no desk,
 but the capture shows the desk plate; recorded as given, not relabelled.
 Next: make the desk the subject of the offline view, give listing rows and
 form cells an owned interior grammar, and fix the project first screens.
+
+## Round 3 — 2026-11-22
+
+See `reviews/15-round-3.md`. The first scored round under rubric 2.3 and
+the Needle Drop direction; rounds 1 and 2 were scored under rubric
+revision 1 on the earlier FEED TABLE site and are not comparable. Raw 8,
+8, 8, 9, 8, 7, 8. Three caps trip: H2, H5 and H6. H6 is the owner's
+Chinese name, 熊浩辰, shown on the site but absent from
+`lib/portfolio/profile.ts`; only the owner can add it, and until he does
+axis 5 is held at 3. Without H6 the minimum is 6. Audit: opened the
+frames behind each tripped cap (E5c V32, E9 V32, the E9 crop sheet, the
+input log); all hold; nothing relabelled. Next: nothing under the top
+band at ultrawide and the plate's pool whole; a label language for the
+text ends of plinths and for list rows; the crate's hover and click
+agreeing; next and previous in view on a project page with its facts
+upright; brush and wash in the rendering; a quiet field round the
+player.
