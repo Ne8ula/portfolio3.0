@@ -1,0 +1,83 @@
+// Browser regression checks for the capture tool, not evidence of the product.
+// node docs/redesign-v4/capture-v4/self-check.cjs <empty scratch directory>
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const lib = require('./lib.cjs');
+const facts = require('./facts.cjs');
+const stage = require('./stage.cjs');
+
+async function main() {
+  const out = process.argv[2];
+  assert.ok(out && path.isAbsolute(out), 'supply an absolute scratch directory');
+  fs.mkdirSync(out, { recursive: true });
+  assert.equal(fs.readdirSync(out).length, 0, 'scratch directory must be empty');
+  const f = facts.readFacts();
+  const run = { out, base: 'http://localhost:3000', only: null, errors: [], scans: {}, extras: [], items: new Map(), facts: f.strings, stage: 'present', unthemed: new Set(), l2: {} };
+  const browser = await lib.launch();
+  try {
+    const page = await lib.open(run, browser, 'V16', 'dark');
+    const valid = f.profileName;
+    await page.setContent('<html data-theme="dark"><body><main data-nd-stage data-device="fixture" data-busy="true"><p data-fact></p><p data-fact></p></main></body></html>');
+    await page.locator('[data-fact]').nth(0).evaluate((n, t) => { n.textContent = t; }, valid);
+    await page.locator('[data-fact]').nth(1).evaluate((n, t) => { n.textContent = ` ${t}`; }, valid);
+    lib.need(run, 'E3-busy-V16-dark', 'E3-quiet-V16-dark', 'E9-old-V16-dark', 'E9-error-V16-dark');
+    await lib.shot(run, page, 'E3-busy-V16-dark', 'fixture', { timed: true });
+    assert.equal(run.items.get('E3-busy-V16-dark').status, 'missing');
+    assert.equal(fs.existsSync(path.join(out, 'E3-busy-V16-dark.png')), false, 'busy frame never saved');
+    await page.locator('[data-nd-stage]').evaluate((n) => { setTimeout(() => { n.dataset.busy = 'false'; }, 250); });
+    await lib.shot(run, page, 'E3-quiet-V16-dark', 'fixture');
+    assert.equal(run.items.get('E3-quiet-V16-dark').busy, 'false');
+    assert.deepEqual(run.items.get('E3-quiet-V16-dark').factsBad, [` ${valid}`], 'whitespace mutations do not pass');
+    await page.setContent('<html data-theme="dark"><body><div class="sheet-edge perf bail stub">old view</div></body></html>');
+    await lib.shot(run, page, 'E9-old-V16-dark', 'fixture');
+    assert.equal(run.items.get('E9-old-V16-dark').status, 'absent');
+    assert.ok(run.items.get('E9-old-V16-dark').diagnosticFile);
+    assert.deepEqual(run.items.get('E9-old-V16-dark').printEra, { 'sheet-edge': 1, perf: 1, bail: 1, stub: 1 });
+    const pageError = page.waitForEvent('pageerror');
+    await page.evaluate(() => { setTimeout(() => { throw new Error('fixture page error'); }, 0); });
+    await pageError;
+    await lib.section(run, 'fixture error', ['E9-error-V16-dark'], () => lib.shot(run, page, 'E9-error-V16-dark', 'fixture'));
+    assert.equal(run.items.get('E9-error-V16-dark').status, 'missing', 'runtime error is not absent and does not crash the run');
+    await page.context().close();
+
+    const refused = await lib.open(run, browser, 'V16', 'dark', { noWebgl: true });
+    assert.deepEqual(await refused.evaluate(() => ['webgl', 'webgl2'].map((kind) => document.createElement('canvas').getContext(kind) === null)), [true, true]);
+    await refused.context().close();
+
+    // Same public hooks as the brief; no product source or live route is modified.
+    const fixtureBrowser = { newContext: async (options) => {
+      const context = await browser.newContext(options);
+      await context.route('http://localhost:3000/**', (route) => route.fulfill({ contentType: 'text/html', body: '<html data-theme="dark"><body><main data-nd-stage data-ready="true" data-busy="false" data-shot="MAIN" data-weather="clear" data-device="fixture">fixture</main><script>window.__nd={scene:{setWeather(){},anchors(){return {}},info(){return {boxes:{}}}}}</script></body></html>' }));
+      return context;
+    } };
+    lib.need(run, 'E3-main-V16-dark');
+    const start = Date.now();
+    await stage.rest(run, fixtureBrowser, 'V16', 'dark');
+    assert.ok(Date.now() - start >= 10000, 'E3 waits ten seconds');
+    assert.equal(run.items.get('E3-main-V16-dark').status, 'captured');
+    run.only = ['E3', 'E9'];
+    assert.ok(lib.wanted(run, 'E3-main-V16-dark') && lib.wanted(run, 'E9-summary-first-V16-dark'));
+    assert.equal(lib.wanted(run, 'E6-project-first-V16-dark'), false);
+    lib.need(run, 'E6-filtered-V16-dark');
+    lib.done(run, 'E6-filtered-V16-dark', 'not-written.png');
+    assert.equal(run.items.get('E6-filtered-V16-dark').status, 'skipped');
+    run.only = null;
+    run.name = 'fixture';
+    run.started = new Date();
+    const question = { inputs: 'fixture', q: '1', question: 'Fixture question?', url: '/?ask=1', facts: [valid], text: `Fixture answer: ${valid}`, frames: ['E3-quiet-V16-dark.png'] };
+    run.l5 = [{ ...question, kind: 'Pressed, bare' }, { ...question, kind: 'Pressed, record' }, { ...question, kind: 'Typed', facts: [], echoed: true, youAsked: true, unavailable: 'Fixture unavailable', sent: [] }];
+    lib.need(run, 'L5-ask');
+    stage.writeAsk(run);
+    assert.equal(run.items.get('L5-ask').status, 'captured');
+    const answerLog = fs.readFileSync(path.join(out, 'L5-ask.md'), 'utf8');
+    assert.ok(answerLog.includes(`| ${valid} | ${f.strings.get(valid).join(', ')} | ${valid} |`), 'L5 includes the actual source string beside the answer');
+    assert.ok(answerLog.includes('Fixture unavailable') && answerLog.includes(`Fixture answer: ${valid}`), 'L5 keeps verbatim responses');
+    lib.need(run, 'L5-ask');
+    run.l5.pop();
+    stage.writeAsk(run);
+    assert.equal(run.items.get('L5-ask').status, 'missing', 'an incomplete L5 is not counted complete');
+    console.log('self-check passed: busy refusal, exact facts, print diagnostics, page-error isolation, WebGL refusal, ten-second E3, two-ID filter, L5 source text and incompleteness');
+  } finally { await browser.close(); }
+}
+main().catch((error) => { console.error(error); process.exitCode = 1; });

@@ -8,10 +8,19 @@ const { root } = require('./lib.cjs');
 const ts = require(path.join(root, 'node_modules', 'typescript'));
 
 const FILES = ['lib/projects/catalog.ts', 'lib/portfolio/profile.ts'];
-const norm = (s) => String(s).replace(/\s+/g, ' ').trim();
+
+// Resolve only literal concatenation, without executing either source file.
+function stringValue(node) {
+  if (ts.isStringLiteralLike(node)) return node.text;
+  if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken) {
+    const a = stringValue(node.left), b = stringValue(node.right);
+    if (a !== null && b !== null) return a + b;
+  }
+  return null;
+}
 
 /**
- * Every string and number literal of the two files, whitespace-normalised, with where it stands.
+ * Exact string values in PROJECTS and PROFILE, with their source locations; not type unions or helpers.
  * Returns { strings: Map(text -> ["file:line"]), slugs (catalogue order), titles (slug -> title), profileName }.
  */
 function readFacts() {
@@ -26,9 +35,10 @@ function readFacts() {
       return p && ts.isStringLiteralLike(p.initializer) ? p.initializer.text : null;
     };
     const walk = (node) => {
-      if (ts.isStringLiteralLike(node) || ts.isNumericLiteral(node)) {
-        const text = norm(node.text);
+      const text = stringValue(node);
+      if (text !== null) {
         if (text) strings.set(text, [...(strings.get(text) || []), `${file}:${source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1}`]);
+        return;
       }
       if (ts.isObjectLiteralExpression(node)) {
         const [slug, title, name] = [prop(node, 'slug'), prop(node, 'title'), prop(node, 'name')];
@@ -37,12 +47,17 @@ function readFacts() {
       }
       ts.forEachChild(node, walk);
     };
-    walk(source);
+    const name = file === FILES[0] ? 'PROJECTS' : 'PROFILE';
+    const declaration = source.statements.filter(ts.isVariableStatement).flatMap((s) => [...s.declarationList.declarations]).find((d) => d.name.getText(source) === name);
+    assert.ok(declaration?.initializer, `${name} initializer exists`);
+    walk(declaration.initializer);
   }
   return { strings, slugs, titles, profileName };
 }
 
 function selfCheck() {
+  const sample = ts.createSourceFile('fixture.ts', 'const text = "a " + "b" + " c";', ts.ScriptTarget.Latest, true);
+  assert.strictEqual(stringValue(sample.statements[0].declarationList.declarations[0].initializer), 'a b c', 'concatenated public strings stay whole and exact');
   const f = readFacts();
   assert.strictEqual(f.slugs.length, 6, 'six catalogue projects');
   assert.ok(f.slugs.includes('songofmaka') && f.slugs.includes('tencentgames'), 'the two captured projects are in the catalogue');
@@ -51,4 +66,4 @@ function selfCheck() {
 
 if (require.main === module) { selfCheck(); const f = readFacts(); console.log(`facts.cjs self-check passed: ${f.strings.size} strings, slugs ${f.slugs.join(', ')}, profile name "${f.profileName}"`); }
 
-module.exports = { FILES, norm, readFacts, selfCheck };
+module.exports = { FILES, readFacts, selfCheck };

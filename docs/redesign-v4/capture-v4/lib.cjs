@@ -39,12 +39,12 @@ function createRun(name, { base, only, allowAbsent }) {
 
 const group = (id) => id.split('-')[0];
 /** `--only=E5,L2` selects by ID group; E5 covers E5a to E5d. */
-const wanted = (run, id) => !run.only || run.only.some((t) => group(id) === t || group(id).replace(/[a-d]$/, '') === t);
+const wanted = (run, id) => !run.only || id === 'contact-sheet' || run.only.some((t) => group(id) === t || group(id).replace(/[a-d]$/, '') === t || (t === 'E9' && /^(EX|T17-EX)-summary-/.test(id)));
 const need = (run, ...ids) => { for (const id of ids) run.items.set(id, { id, status: 'pending' }); };
 function set(run, id, status, fields) {
   const item = run.items.get(id);
   if (!item) throw new Error(`${id} is not in the capture manifest`);
-  return Object.assign(item, { status, ...fields });
+  return Object.assign(item, wanted(run, id) ? { status, ...fields } : { status: 'skipped' });
 }
 /** `file` is a name in the run folder, or a list of names (a sequence of bars). */
 const done = (run, id, file, meta = {}) => set(run, id, 'captured', { file, why: undefined, ...meta });
@@ -69,7 +69,7 @@ async function section(run, title, ids, fn) {
     failure = e;
   }
   for (const id of ids) {
-    if (run.items.get(id).status !== 'pending') continue;
+    if (run.items.get(id).status !== 'pending' || !wanted(run, id)) continue;
     if (failure instanceof Absent) absent(run, id, failure);
     else missing(run, id, failure || 'the section ended without writing it');
   }
@@ -95,12 +95,12 @@ async function open(run, browser, size, theme, { noWebgl = false } = {}) {
     });
   }
   const page = await ctx.newPage();
-  page.nd = { size, theme, tag: theme, noWebgl };
+  page.nd = { size, theme, tag: theme, noWebgl, errors: [] };
   const seen = (type, text) => {
     const entry = { where: `${size} ${theme}${noWebgl ? ' no-webgl' : ''}`, type, text: text.replace(/\s+/g, ' ').slice(0, 300) };
     if (!run.errors.some((e) => e.type === entry.type && e.text === entry.text)) run.errors.push(entry);
   };
-  page.on('pageerror', (e) => seen('pageerror', e.message));
+  page.on('pageerror', (e) => { page.nd.errors.push(e.message); seen('pageerror', e.message); });
   page.on('console', (m) => { if (m.type() === 'error') seen('console.error', m.text()); });
   page.on('response', (r) => { if (r.status() >= 400 && r.url().startsWith(run.base)) seen(`http ${r.status()}`, r.url().replace(run.base, '')); });
   return page;
@@ -116,6 +116,7 @@ async function goto(run, page, url, waitUntil = 'load') {
   let last = '';
   for (let i = 0; i < 4; i++) {
     try {
+      page.nd.errors = [];
       const res = await page.goto(run.base + url, { waitUntil, timeout: 90000 });
       if (!res || res.status() < 500) return res;
       last = `HTTP ${res.status()}`;
@@ -152,7 +153,9 @@ async function load(run, page, url, waitUntil = 'load') {
   if (page.nd.theme !== THEMES[0] && run.unthemed.has(key)) throw new Absent(`${key} carries no <html data-theme> (seen earlier in this run): no ${page.nd.theme} rendering`);
   const res = await goto(run, page, url, waitUntil);
   if (res && res.status() === 404) throw new Absent(`${url} answers 404`);
+  if (res && res.status() >= 400) throw new Error(`${url} answers HTTP ${res.status()}`);
   if (waitUntil !== 'commit') await page.evaluate(() => document.fonts.ready).catch(() => {});
+  await healthy(page);
   await themeTag(run, page, key);
   return res;
 }
@@ -190,8 +193,7 @@ const scan = (page) => page.evaluate((sel) => {
     busy: stage ? stage.dataset.busy || null : null,
     weather: stage ? stage.dataset.weather || null : null,
     h1: [...document.querySelectorAll('h1')].map(text),
-    // leaves only: a data-fact wrapper round other data-fact nodes is tested through them
-    facts: [...document.querySelectorAll('[data-fact]')].filter((n) => !n.querySelector('[data-fact]')).map(text).filter(Boolean),
+    facts: [...document.querySelectorAll('[data-fact]')].map((n) => n.textContent),
     era,
     devices: [...document.querySelectorAll('[data-device]')].map((n) => { const r = n.getBoundingClientRect(); return { device: n.dataset.device, x: r.left, y: r.top, w: r.width, h: r.height }; }).filter((r) => r.w > 0 && r.h > 0 && r.x < vw && r.y < vh && r.x + r.w > 0 && r.y + r.h > 0),
     scrollY: Math.round(scrollY),
@@ -201,25 +203,47 @@ const scan = (page) => page.evaluate((sel) => {
 
 const brief = (d) => `url ${d.url} | data-shot ${d.shot} | busy ${d.busy} | weather ${d.weather} | h1 ${JSON.stringify(d.h1)}`;
 
-/**
- * One frame into the run folder under its evidence ID, as PNG. Never while `data-busy="true"`,
- * except a `timed` frame, which is a moment of a change in flight and says so in the manifest.
- */
-async function shot(run, page, id, how, { timed = false, clip } = {}) {
-  const file = `${id.replace(new RegExp(`-${page.nd.theme}(?=$|-)`), `-${page.nd.tag}`)}.png`;
-  const take = () => page.screenshot({ path: path.join(run.out, file), type: 'png', style: HIDE, ...(clip ? { clip } : {}) });
+/** Runtime/build errors are capture failures, not evidence of an absent view. */
+async function healthy(page) {
+  if (page.nd.errors.length) throw new Error(`page error: ${page.nd.errors[0]}`);
+  const error = await page.evaluate(() => Boolean(document.querySelector('nextjs-portal')?.shadowRoot?.querySelector('[data-nextjs-dialog-overlay]')) || /Application error:|Internal Server Error|Build Error/.test(document.body?.innerText || ''));
+  if (error) throw new Error('the page shows a Next.js error screen');
+}
+
+/** All DOM frames, including logs and bars, use this guard and exact facts scan. */
+async function frame(run, page, file, { timed = false, clip } = {}) {
   if (!timed) await calm(page);
-  await take();
-  let dom = await scan(page);
-  if (!timed && dom.busy === 'true') { // a change began under the frame: once more
-    await calm(page);
-    await take();
-    dom = await scan(page);
-    if (dom.busy === 'true') throw new Error('data-busy was "true" at the frame, twice');
+  await healthy(page);
+  const before = await scan(page);
+  if (before.busy === 'true') throw new Error('data-busy="true": refused frame (including timed frames; brief item 5)');
+  const started = Date.now();
+  const buffer = await page.screenshot({ type: 'png', style: HIDE, ...(clip ? { clip } : {}) });
+  const dom = await scan(page);
+  await healthy(page);
+  if (dom.busy === 'true') throw new Error('data-busy became "true" during screenshot: discarded frame');
+  fs.writeFileSync(path.join(run.out, file), buffer);
+  run.scans[file] = dom;
+  return { dom, meta: { capturedAt: new Date(started).toISOString(), captureMs: Date.now() - started, url: dom.url, shot: dom.shot, busy: dom.busy, weather: dom.weather, h1: dom.h1, theme: dom.theme || 'unthemed', timed: timed || undefined, facts: dom.facts.length, factsBad: dom.facts.filter((t) => !run.facts.has(t)), printEra: dom.era, devices: dom.devices.length } };
+}
+
+/** Keep old views as diagnostics, never count them as Needle Drop evidence. */
+async function shot(run, page, id, how, options = {}) {
+  if (!wanted(run, id)) return null;
+  const file = `${id.replace(new RegExp(`-${page.nd.theme}(?=$|-)`), `-${page.nd.tag}`)}.png`;
+  try {
+    const { dom, meta } = await frame(run, page, file, options);
+    run.scans[id] = dom;
+    if (!dom.devices.length && !dom.stage) {
+      const item = absent(run, id, `${dom.url} has no [data-device] or [data-nd-stage]: the new-system view is not built`);
+      Object.assign(item, meta, { diagnosticFile: file, how });
+      return item;
+    }
+    return done(run, id, file, { how, ...meta });
+  } catch (e) {
+    // A timed frame cannot wait out busy without lying about its time; keep the sequence running.
+    if (options.timed) return missing(run, id, e);
+    throw e;
   }
-  run.scans[id] = dom;
-  const factsBad = dom.facts.filter((t) => !run.facts.has(t));
-  return done(run, id, file, { how, url: dom.url, shot: dom.shot, busy: dom.busy, weather: dom.weather, h1: dom.h1, theme: page.nd.tag, pageTheme: dom.theme, timed: timed || undefined, facts: dom.facts.length, factsBad, printEra: dom.era, devices: dom.devices.length });
 }
 
 const raw = async (file) => { const { data, info } = await sharp(file).removeAlpha().raw().toBuffer({ resolveWithObject: true }); return { data, w: info.width, h: info.height }; };
@@ -232,4 +256,4 @@ async function changed(run, a, b) {
   return n / (p.w * p.h);
 }
 
-module.exports = { root, sharp, MARKER, HIDE, SIZES, THEMES, STAGE, SOFTWARE, sleep, line, Absent, createRun, group, wanted, need, done, absent, missing, note, captured, section, launch, open, withPage, goto, load, idle, calm, scan, brief, shot, raw, changed };
+module.exports = { root, sharp, MARKER, HIDE, SIZES, THEMES, STAGE, SOFTWARE, sleep, line, Absent, createRun, group, wanted, need, done, absent, missing, note, captured, section, launch, open, withPage, goto, load, idle, calm, scan, brief, healthy, frame, shot, raw, changed };

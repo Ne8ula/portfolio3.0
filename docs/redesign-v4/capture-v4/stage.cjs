@@ -3,7 +3,7 @@
 // keys as direction-03 §7 lists them. A missing hook throws `Absent`, never a crash.
 const path = require('path');
 const fs = require('fs');
-const { HIDE, STAGE, SOFTWARE, sleep, Absent, withPage, goto, load, idle, calm, scan, brief, shot, changed, done, absent, missing, line } = require('./lib.cjs');
+const { STAGE, SOFTWARE, sleep, Absent, withPage, goto, load, calm, scan, brief, healthy, frame: captureFrame, shot, changed, done, absent, missing, line } = require('./lib.cjs');
 
 /** A page on the stage. `Absent` at once when the build has none; an error (missing) when `/` could not be read. Settled once, by the probe. */
 function onStage(run, browser, size, theme, fn) {
@@ -15,6 +15,9 @@ function onStage(run, browser, size, theme, fn) {
 /** Load a stage URL and wait until the scene is ready and Arrive has ended. */
 async function enter(run, page, url = '/') {
   await load(run, page, url);
+  if (!(await page.locator(STAGE).count())) throw new Absent(`${url} has no ${STAGE}`);
+  const ready = await page.locator(STAGE).getAttribute('data-ready');
+  if (ready === null) throw new Absent('the stage has no data-ready hook');
   await page.waitForSelector(`${STAGE}[data-ready="true"]`, { timeout: 45000 });
   await calm(page);
 }
@@ -36,7 +39,6 @@ async function point(page, names, dy = 0) {
 }
 // the top edge is the part of a sleeve no neighbour covers: 14 px below it is on its face
 const sleevePoint = (page, n) => point(page, [`sleeveTop-${n}`, `sleeve-${n}`], 14);
-const stageText = (page) => page.evaluate((sel) => document.querySelector(sel).innerText, STAGE);
 const expectShot = (want) => (d) => (want instanceof RegExp ? want.test(d.shot || '') : d.shot === want) || `data-shot is ${d.shot}, expected ${want}`;
 
 /** E3: MAIN, CLEAR, 10 s idle, the pointer never on the page. At V16 it also keeps what L2 needs. */
@@ -44,11 +46,20 @@ async function rest(run, browser, size, theme) {
   await onStage(run, browser, size, theme, async (page) => {
     await enter(run, page);
     const held = await page.evaluate(() => { const s = window.__nd && window.__nd.scene; if (!s || !s.setWeather) return false; s.setWeather('clear', { instant: true }); return true; });
-    await sleep(10000);
+    if (!held) throw new Absent('window.__nd.scene.setWeather is not exposed');
+    await page.mouse.move(-100, -100);
+    const idleStart = Date.now();
+    let quietSince = idleStart;
+    while (Date.now() - quietSince < 10000) {
+      if ((await scan(page)).busy === 'true') quietSince = Date.now();
+      if (Date.now() - idleStart > 45000) throw new Error('E3 never stayed idle for ten continuous seconds');
+      await sleep(120);
+    }
     const d = await scan(page);
-    if (d.shot && d.shot !== 'MAIN') throw new Error(`data-shot is ${d.shot} after 10 s idle on /, expected MAIN`);
+    if (!d.shot || !d.weather || d.busy === null) throw new Absent('the stage lacks data-shot, data-weather or data-busy');
+    if (d.shot !== 'MAIN') throw new Error(`data-shot is ${d.shot} after 10 s idle on /, expected MAIN`);
     if (d.weather && !/^clear$/i.test(d.weather)) throw new Error(`data-weather is ${d.weather} after 10 s idle, expected CLEAR`);
-    await shot(run, page, `E3-main-${size}-${theme}`, `/ loaded, Arrive over, ${held ? 'the weather held at CLEAR by __nd.scene.setWeather("clear", { instant: true })' : 'no setWeather hook, the weather left to its cycle'}, then 10 s with no input; the mouse was never moved on this page`);
+    await shot(run, page, `E3-main-${size}-${theme}`, '/ loaded, Arrive over, weather held CLEAR by __nd.scene.setWeather("clear", { instant: true }); pointer at (-100, -100), ten continuous seconds idle');
     if (size !== 'V16') return;
     run.l2[theme] = await page.evaluate((sel) => {
       const scene = window.__nd && window.__nd.scene;
@@ -114,9 +125,8 @@ async function road(run, browser, size, theme, slug, ids, log) {
     const frame = async (label) => {
       if (!log) return null;
       const file = `L1-${String(k++).padStart(2, '0')}-${label}-${size}-${page.nd.tag}.png`;
-      await calm(page);
-      await page.screenshot({ path: path.join(run.out, file), type: 'png', style: HIDE });
-      run.extras.push({ file, of: 'L1-input-log', what: `the frame after "${label}"` });
+      const { meta } = await captureFrame(run, page, file);
+      run.extras.push({ file, of: 'L1-input-log', what: `the frame after "${label}"`, ...meta });
       return file;
     };
     const head = () => page.evaluate(() => { const h = document.querySelector('[data-device*="arm" i] [data-part="head"]'); return h ? Math.round(h.getBoundingClientRect().left) : null; });
@@ -173,7 +183,7 @@ async function road(run, browser, size, theme, slug, ids, log) {
 /** Read the answer the single gave: the question in play, the bar label, the fact strings and the stage's text. */
 const askState = (page) => page.evaluate((sel) => {
   const stage = document.querySelector(sel);
-  const text = (n) => n.textContent.replace(/\s+/g, ' ').trim();
+  const text = (n) => n.textContent;
   const pressed = stage.querySelector('button[aria-pressed="true"]');
   const bar = /BAR\s+(\d+)\s*\/\s*(\d+)/.exec(stage.innerText);
   return { q: new URLSearchParams(location.search).get('q'), url: location.pathname + location.search, question: pressed ? text(pressed) : null, bar: bar ? [Number(bar[1]), Number(bar[2])] : null, facts: [...stage.querySelectorAll('[data-fact]')].filter((n) => !n.querySelector('[data-fact]')).map(text).filter(Boolean), text: stage.innerText };
@@ -217,22 +227,27 @@ async function askBars(run, browser, slug) {
     await key(page, 'Enter', 'ASK');
     const files = [];
     const facts = [];
+    const texts = [];
     let a = await askState(page);
     const first = a;
     for (let i = 1; i <= 12; i++) {
       const file = `E11-bars-${i}-V16-${page.nd.tag}.png`;
-      await calm(page);
-      await page.screenshot({ path: path.join(run.out, file), type: 'png', style: HIDE });
+      await captureFrame(run, page, file);
       files.push(file);
+      run.extras.push({ file, of: 'E11-bars-V16-dark', what: `answer bar ${i}` });
+      texts.push(a.text);
       for (const s of a.facts) if (!facts.includes(s)) facts.push(s);
       if (!a.bar || a.bar[0] >= a.bar[1]) break;
+      const previousBar = a.bar[0];
       await key(page, 'ArrowDown', 'ASK');
       a = await askState(page);
+      if (!a.bar || a.bar[0] !== previousBar + 1) throw new Error('ArrowDown did not advance exactly one answer bar');
     }
+    if (a.bar && a.bar[0] < a.bar[1]) throw new Error('long answer exceeds the 12-bar safety limit; not captured to its end');
     const d = await scan(page);
     run.scans['E11-bars-V16-dark'] = d;
     done(run, 'E11-bars-V16-dark', files, { how: `Key ${run.slugs.indexOf(slug) + 1} (${slug} to the deck), Q, ArrowDown, Enter; then ArrowDown once per bar. ${first.bar ? `The label read BAR 1/${first.bar[1]} at the first frame` : 'No "BAR n/m" label on screen: the answer stands in one bar'}; ${files.length} frame(s)`, url: d.url, shot: d.shot, busy: d.busy, theme: page.nd.tag, facts: facts.length, factsBad: facts.filter((s) => !run.facts.has(s)), printEra: d.era });
-    run.l5.push({ kind: `Pressed, over a record (${slug})`, inputs: `key ${run.slugs.indexOf(slug) + 1}, Q, ArrowDown, Enter, then ArrowDown per bar`, ...first, facts, frames: files });
+    run.l5.push({ kind: `Pressed, over a record (${slug})`, inputs: `key ${run.slugs.indexOf(slug) + 1}, Q, ArrowDown, Enter, then ArrowDown per bar`, ...first, facts, texts, frames: files });
   });
 }
 
@@ -271,6 +286,8 @@ function writeAsk(run) {
   const lines = ['# L5: three questions put to the jade single', '', `Run ${run.name}, ${run.started.toISOString()}. Answers are the \`data-fact\` strings inside the stage after the needle dropped, verbatim; the source column is read from lib/projects/catalog.ts and lib/portfolio/profile.ts, not from the page.`, ''];
   for (const [i, q] of run.l5.entries()) {
     lines.push(`## ${i + 1}. ${q.kind}`, '', `- Inputs: ${q.inputs}`, `- URL after: \`${q.url}\` (q = ${q.q})`, `- Question as the site shows it (the pressed band): ${q.question === null ? 'NOT FOUND (no button[aria-pressed="true"] in the stage)' : `"${q.question}"`}`, `- Frames: ${q.frames.map((f) => `\`${f}\``).join(', ')}`);
+    lines.push('', 'Stage text, verbatim (all bars, including labels):', '');
+    for (const text of q.texts || [q.text]) lines.push('<pre>', text.replace(/&/g, '&amp;').replace(/</g, '&lt;'), '</pre>', '');
     if (q.kind === 'Typed') {
       lines.push(`- The typed question is still on screen: ${q.echoed ? 'yes' : 'NO'}; under \`YOU ASKED\`: ${q.youAsked ? 'yes' : 'NO'}`, `- The unavailable line, verbatim: ${q.unavailable ? `"${q.unavailable.trim()}"` : 'NOT ON SCREEN'}`, `- Requests the page sent after Enter: ${q.sent.length ? q.sent.join('; ') : 'none'}`, '');
       continue;
@@ -278,14 +295,17 @@ function writeAsk(run) {
     lines.push('', '| What the site answered | Source | Source string |', '|---|---|---|');
     for (const s of q.facts) {
       const where = run.facts.get(s);
-      lines.push(`| ${s.replace(/\|/g, '\\|')} | ${where ? where.join(', ') : 'NOT IN THE FACT FILES'} | ${where ? 'equal, after whitespace is collapsed' : ''} |`);
+      lines.push(`| ${s.replace(/\|/g, '\\|')} | ${where ? where.join(', ') : 'NOT IN THE FACT FILES'} | ${where ? [...run.facts.keys()].find((source) => source === s).replace(/\|/g, '\\|') : 'NO MATCH'} |`);
     }
     if (!q.facts.length) lines.push('| NO data-fact STRING IN THE STAGE | | |');
     lines.push('');
   }
   if (run.l5.length < 3) lines.push(`Only ${run.l5.length} of the three questions could be put in this run; the E11 rows of INDEX.md say why.`, '');
   fs.writeFileSync(path.join(run.out, 'L5-ask.md'), lines.join('\n'));
-  done(run, 'L5-ask', 'L5-ask.md', { how: `${run.l5.length} of 3 questions, written as each was put`, questions: run.l5.length });
+  if (run.l5.length < 3 || run.l5.some((q) => q.kind !== 'Typed' && !q.facts.length)) {
+    missing(run, 'L5-ask', 'not all three questions produced their required answer evidence');
+    run.items.get('L5-ask').diagnosticFile = 'L5-ask.md';
+  } else done(run, 'L5-ask', 'L5-ask.md', { how: 'All three questions with verbatim stage text and exact source strings', questions: run.l5.length });
 }
 
 /** E12: two frames one turn apart, the first at phase 0.15 of a title turn; `info().turn` logged with each. */
@@ -302,7 +322,7 @@ async function nowPlaying(run, browser, slug) {
       const tick = () => {
         const turn = window.__nd.scene.info().turn;
         const text = document.querySelector('[data-device*="now" i]').textContent.replace(/\s+/g, ' ').trim();
-        const hit = turn.phase >= 0.15 && turn.phase < 0.4 && (c0 === null ? text.includes(t) : turn.count > c0);
+        const hit = turn.phase >= 0.15 && turn.phase < 0.18 && text.includes(t) && (c0 === null || turn.count === c0 + 1);
         if (hit || performance.now() - t0 > 12000) resolve({ hit, turn: { count: turn.count, phase: turn.phase, angle: turn.angle }, text });
         else requestAnimationFrame(tick);
       };
@@ -311,7 +331,8 @@ async function nowPlaying(run, browser, slug) {
     const one = await at(run.titles[slug], null);
     if (!one.hit) throw new Error(`no title turn passed phase 0.15 in 12 s: the now-playing line read "${one.text}", turn ${JSON.stringify(one.turn)}`);
     await shot(run, page, 'E12-turn-1-V16-dark', `${slug} on the deck by key ${run.slugs.indexOf(slug) + 1}; requested in the frame info().turn read ${JSON.stringify(one.turn)}; the now-playing line read "${one.text}"`, { timed: true });
-    const two = await at('', one.turn.count);
+    const two = await at(run.profileName, one.turn.count);
+    if (!two.hit) throw new Error(`the next turn did not show PROFILE.name at phase 0.15: ${JSON.stringify(two)}`);
     await shot(run, page, 'E12-turn-2-V16-dark', `One turn later; requested in the frame info().turn read ${JSON.stringify(two.turn)}; the now-playing line read "${two.text}" (profile name "${run.profileName}" ${two.text.includes(run.profileName) ? 'is' : 'IS NOT'} in it)`, { timed: true });
     Object.assign(run.items.get('E12-turn-1-V16-dark'), { turn: one.turn, nowPlaying: one.text });
     Object.assign(run.items.get('E12-turn-2-V16-dark'), { turn: two.turn, nowPlaying: two.text });
@@ -337,6 +358,12 @@ const SEQUENCES = [
   ['ask-close', 400, 'Escape', 'MAIN'],
   ['theme', 240, 't', 'MAIN'],
 ];
+const seqAliases = Object.fromEntries([
+  ['loading', ['E1-first-paint-V16-dark', 'SEQ-loading-held-V16-dark', 'E1-loading-ready-V16-dark']],
+  ['arrive', ['E2-arrive-0000-V16-dark', 'E2-arrive-1000-V16-dark', 'E2-arrive-2000-V16-dark']],
+  ['record-to-deck', ['SEQ-choose-half-V16-dark', 'SEQ-choose-landing-V16-dark', 'SEQ-choose-end-V16-dark']],
+].flatMap(([row, sources]) => ['start', 'half', 'end'].map((state, i) => [`SEQ-${row}-${state}-V16-dark`, sources[i]])));
+const weatherIds = ['start', 'half', 'end'].map((state) => `SEQ-weather-${state}-V16-dark`);
 const seqIds = () => SEQUENCES.flatMap(([row, , , , extra = []]) => ['start', 'half', ...extra.map(([label]) => label), 'end'].map((f) => `SEQ-${row}-${f}-V16-dark`));
 
 /** Every row: the frame before the input, at half its time, and after `busy` has ended, each timestamped. Also the extras' T1. */
@@ -349,6 +376,7 @@ async function sequences(run, browser) {
       const ids = ['start', 'half', ...extra.map(([label]) => label), 'end'].map(id);
       if (stopped) { for (const i of ids) missing(run, i, `the session stopped at ${stopped}`); continue; }
       try {
+        if (row === 'needle-drop') await key(page, '1', 'DECK'); // the extra is T1, not the band selected by the cursor test
         if (row === 'ask-close') { // out of the answer by Escape, however many levels that is, then Ask open again: the row is Ask's own close
           for (let i = 0; i < 3 && (await scan(page)).shot === 'ASK'; i++) await key(page, 'Escape');
           await key(page, 'q', 'ASK');
@@ -387,13 +415,14 @@ async function weather(run, browser) {
     await set('clear', true);
     await is('^clear$');
     await calm(page);
+    await shot(run, page, weatherIds[0], 'Before requesting RAIN from held CLEAR');
     await set('rain', false);
     await is('coming');
     const t0 = Date.now();
     // direction-03 §5: the awning arrives from 0.4 s: blueprint 1.6 s, wireframe 1.4 s, object 1.8 s; each frame at the middle of its phase
-    for (const [label, at] of [['1-blueprint', 1200], ['2-wireframe', 2700], ['3-object', 4300]]) {
+    for (const [id, at] of [['EX-awning-1-blueprint-V16-dark', 1200], ['EX-awning-2-wireframe-V16-dark', 2700], [weatherIds[1], 2800], ['EX-awning-3-object-V16-dark', 4300], [weatherIds[2], 5200]]) {
       await sleep(Math.max(0, t0 + at - Date.now()));
-      await shot(run, page, `EX-awning-${label}-V16-dark`, `Requested ${Date.now() - t0} ms after data-weather turned RAIN COMING (set by __nd.scene.setWeather("rain") from a held CLEAR); nominal ${at} ms`, { timed: true });
+      await shot(run, page, id, `Requested ${Date.now() - t0} ms after RAIN COMING; awning begins at 400 ms, nominal ${at} ms`, { timed: id !== weatherIds[2] });
     }
   });
 }
@@ -415,6 +444,11 @@ async function probe(run, browser) {
       run.stageWhy = `the stage could not be looked for: ${res instanceof Error ? line(res) : `/ answers ${res.status()}`}`;
     } else {
       const found = await page.waitForSelector(STAGE, { state: 'attached', timeout: 10000 }).then(() => true, () => false);
+      try { await healthy(page); } catch (e) {
+        run.stage = 'unknown';
+        run.stageWhy = line(e);
+        return;
+      }
       const scene = found && (await page.evaluate(() => Boolean(window.__nd && window.__nd.scene)));
       run.stage = found ? 'present' : 'absent';
       run.stageWhy = found ? `window.__nd.scene ${scene ? 'present' : 'ABSENT'}` : `/ has no ${STAGE} (waited 10 s after load): the stage is not built`;
@@ -423,4 +457,4 @@ async function probe(run, browser) {
   });
 }
 
-module.exports = { probe, rest, hover, loadingReady, arrive, road, askFrames, askBars, askTyped, writeAsk, nowPlaying, sequences, seqIds, weather };
+module.exports = { probe, rest, hover, loadingReady, arrive, road, askFrames, askBars, askTyped, writeAsk, nowPlaying, sequences, seqIds, seqAliases, weatherIds, weather };

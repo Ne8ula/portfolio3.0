@@ -26,8 +26,8 @@ const f = (v) => v.toFixed(4);
 
 /** Page tokens (name -> #RRGGBB, names lower-case without dashes) over the spec's, when the page gives `top`. */
 function tokensFor(theme, page) {
-  const own = Object.fromEntries(Object.entries(page || {}).filter(([, v]) => /^#[0-9a-f]{6}$/i.test(v)));
-  return own.top ? { tokens: own, from: 'the page\'s --nd-* variables' } : { tokens: SPEC[theme], from: 'direction-03 §2\'s table (the page exposes no --nd-top)' };
+  const own = Object.fromEntries(Object.entries(page || {}).filter(([name, v]) => name in SPEC[theme] && /^#[0-9a-f]{6}$/i.test(v)));
+  return own.top ? { tokens: { ...SPEC[theme], ...own }, from: 'the page\'s --nd-* variables (missing tokens use the spec)' } : { tokens: SPEC[theme], from: 'direction-03 §2\'s table (the page exposes no --nd-top)' };
 }
 
 /**
@@ -147,12 +147,13 @@ function brightestWindow(data, cls, w, { x0, y0, x1, y1 }, target) {
     for (let y = 0; y + s <= H; y += 2) {
       for (let x = 0; x + s <= W; x += 2) {
         const c = boxed(cnt, x, y, s);
-        if (c < target) continue;
+        if (c < target || c > Math.ceil(target * 1.2)) continue;
         const m = boxed(sum, x, y, s) / c;
         if (m > best.mean + 1e-12) best = { mean: m, x: x0 + x, y: y0 + y, side: s, pixels: c };
       }
     }
   }
+  if (best.mean < 0) throw new Error('no patch covering 5–6% of the visible desk top was found');
   return best;
 }
 
@@ -191,8 +192,9 @@ async function measure(frameFile, maskFile, theme, hooks = {}) {
     `- Desk-top extent: ${r.region === 'polygon' ? 'the scene\'s own polygon, `anchors().slabTop`' : `found from the pixels (no \`anchors().slabTop\`): the largest connected patch of pixels nearest \`top\`${box ? ' inside `info().boxes.slab`' : ' in the whole frame'}, and on each row everything between that patch's two ends`}. ${all} px.`,
     `- Tokens: ${from}. top ${tokens.top}, topShade ${tokens.topshade}. Each pixel takes the name of its nearest token (sRGB distance): ${Object.entries(r.byToken).sort((p, q) => q[1] - p[1]).map(([name, count]) => `${name} ${pct(count, all)}`).join(', ')}.`,
     `- Objects (nearest ${[...OBJECT].join(', ')}${theme === 'dark' ? ', bed' : ''}): ${r.counts[OBJ]} px (${pct(r.counts[OBJ], all)}), left out of A and B. Shadows (nearest ${[...SHADOW].join(', ')}): ${r.counts[SHADE]} px (${pct(r.counts[SHADE], all)}), in A's desk top, left out of B.`,
+    `- Mask qualification: token classification is provisional, not an object-ID mask. A reviewer must inspect the blue/magenta/orange mask for occluders sharing slab colours and for a lit patch touching the inferred boundary; do not certify H3 from the ratio alone.`,
     `- Visible desk top: ${r.n} px (${r.counts[TOP]} unshadowed).`,
-    `- **A = ${f(r.a)}**: mean linear luminance of the desk-top pixels in the ${r.window.side} x ${r.window.side} px window at (${r.window.x}, ${r.window.y}), which holds ${r.window.pixels} of them (${pct(r.window.pixels, r.n)} of the visible desk top). The window is the brightest of six sizes, from the smallest square that can hold 5% up to twice that side, stride 2 px.`,
+    `- **A = ${f(r.a)}**: mean linear luminance of the desk-top pixels in the ${r.window.side} x ${r.window.side} px window at (${r.window.x}, ${r.window.y}), which holds ${r.window.pixels} of them (${pct(r.window.pixels, r.n)} of the visible desk top). The window is the brightest of six sizes, from the smallest square that can hold 5% up to twice that side, stride 2 px; only patches covering 5–6% are eligible.`,
     `- **B = ${f(r.b)}**: median linear luminance of the ${r.counts[TOP]} unshadowed desk-top pixels.`,
     `- **A:B = ${ratio.toFixed(2)}:1** (H3 fails above 2:1; direction-03 test 6 asks 1.6:1 or less).`,
     `- Clipping: the highest channel value on the desk top is ${r.maxChannel}; ${r.white} px inside the extent, objects included, are 250 or more in all three channels.`,
@@ -217,6 +219,7 @@ function selfCheck() {
   assert.strictEqual(r.region, 'pixels');
   assert.deepStrictEqual([r.counts[TOP], r.counts[SHADE], r.counts[OBJ]], [4100, 800, 100], 'top, shadow, object'); // 5000 less the shadow's 40 rows x 20 and the object
   assert.ok(Math.abs(r.b - lum(...rgb(t.top))) < 1e-9, 'B is the plain top');
+  assert.ok(r.window.pixels >= r.target && r.window.pixels <= Math.ceil(r.target * 1.2), 'A is a 5–6% patch, not an arbitrarily large bright window');
   assert.ok(r.a > r.b && r.a <= lum(0x3a, 0x53, 0x46) + 1e-9, 'A sits on the lit patch and cannot beat it');
   const poly = analyse(data, w, h, 'dark', t, { polygon: [{ x: 40, y: 20 }, { x: 140, y: 20 }, { x: 140, y: 70 }, { x: 40, y: 70 }] });
   assert.strictEqual(poly.region, 'polygon');

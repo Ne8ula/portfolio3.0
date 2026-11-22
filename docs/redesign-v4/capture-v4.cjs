@@ -26,7 +26,7 @@ const PAGES = ['songofmaka', 'tencentgames'];
 const WIDE = ['V16', 'V21', 'V32'];
 const each = (...lists) => lists.reduce((acc, list) => acc.flatMap((a) => list.map((b) => [...a, b])), [[]]);
 // what a derived item is made from, so --only=L2 also takes E3
-const DEPENDS = { L2: ['E3'], L4: ['E3', 'E5', 'E6', 'E9'], L5: ['E11'], T17: ['E3', 'E5', 'E6', 'E9', 'E11'] };
+const DEPENDS = { L2: ['E3'], L4: ['E3', 'E5', 'E6', 'E9'], L5: ['E11'], T17: ['E3', 'E5', 'E6', 'E9', 'E11'], SEQ: ['E1', 'E2', 'EX'] };
 
 function args(argv) {
   const out = { name: null, allowAbsent: false, only: null, base: 'http://localhost:3000' };
@@ -37,6 +37,11 @@ function args(argv) {
     else if (a.startsWith('--') || out.name) throw new Error(`usage: unknown argument ${a}`);
     else out.name = a;
   }
+  if (out.only && (!out.only.length || out.only.some((t) => !/^(E([1-9]|1[0-2])|E5[a-d]|L[1-5]|T17|SEQ|EX)$/.test(t)))) throw new Error('usage: --only expects evidence groups E1..E12, E5a..E5d, L1..L5, T17, SEQ or EX');
+  let base;
+  try { base = new URL(out.base); } catch { throw new Error('usage: --base must be an HTTP(S) origin'); }
+  if (!/^https?:$/.test(base.protocol) || base.username || base.password || base.pathname !== '/' || base.search || base.hash) throw new Error('usage: --base must be an HTTP(S) origin without credentials, path, query or hash');
+  out.base = base.origin;
   if (out.only) out.only = [...new Set(out.only.flatMap((t) => [t, ...(DEPENDS[t] || [])]))];
   return out;
 }
@@ -58,6 +63,7 @@ async function main() {
   const t17 = [
     ...THEMES.flatMap((t) => [`E3-main-V16-${t}`, `E5c-deck-V16-${t}`, ...PAGES.map((s) => `E6-${s}-first-V16-${t}`), `E9-summary-first-V16-${t}`, `E9-summary-scrolled-V16-${t}`, `E11-1-rest-V16-${t}`, `E11-2-open-V16-${t}`, `E11-3-answer-V16-${t}`]),
     ...PAGES.map((s) => `E6-${s}-scrolled-V16-dark`),
+    ...each(THEMES, ['first', 'scrolled']).map(([t, state]) => `EX-summary-${state}-V16-${t}`),
   ];
   need(run, 'E1-first-paint-V16-dark', 'E1-loading-ready-V16-dark');
   need(run, ...each(THEMES, ['0000', '1000', '2000']).map(([theme, ms]) => `E2-arrive-${ms}-V16-${theme}`));
@@ -69,16 +75,18 @@ async function main() {
   need(run, 'E10-back-main-V16-dark');
   need(run, ...THEMES.flatMap((t) => [`E11-1-rest-V16-${t}`, `E11-2-open-V16-${t}`, `E11-3-answer-V16-${t}`]), 'E11-bars-V16-dark', 'E11-typed-V16-dark');
   need(run, 'E12-turn-1-V16-dark', 'E12-turn-2-V16-dark');
-  need(run, ...stage.seqIds());
+  need(run, ...stage.seqIds(), ...Object.keys(stage.seqAliases), 'SEQ-loading-held-V16-dark', ...stage.weatherIds);
   need(run, 'EX-rain-main-V16-dark', 'EX-awning-1-blueprint-V16-dark', 'EX-awning-2-wireframe-V16-dark', 'EX-awning-3-object-V16-dark', 'EX-t1-V16-dark', 'EX-main-1024x768-dark', 'EX-deck-1024x768-dark');
+  need(run, ...each(THEMES, ['first', 'scrolled']).map(([t, state]) => `EX-summary-${state}-V16-${t}`));
   need(run, ...t17.map(sheets.t17Id));
   need(run, 'L1-input-log', 'L2-lamp', ...THEMES.map((t) => `L2-mask-V16-${t}`), 'L3-facts', ...sheets.l4Ids(), 'L5-ask', 'contact-sheet');
 
-  const browser = await launch();
+  let browser;
   try {
+    browser = await launch();
     await stage.probe(run, browser);
 
-    await section(run, 'E1 first paint', ['E1-first-paint-V16-dark'], () => docs.firstPaint(run, browser));
+    await section(run, 'E1 first paint', ['E1-first-paint-V16-dark', 'SEQ-loading-held-V16-dark'], () => docs.firstPaint(run, browser));
     await section(run, 'E1 loading at ready', ['E1-loading-ready-V16-dark'], () => stage.loadingReady(run, browser));
     for (const theme of THEMES) await section(run, `E2 Arrive, ${theme}`, ['0000', '1000', '2000'].map((ms) => `E2-arrive-${ms}-V16-${theme}`), () => stage.arrive(run, browser, theme));
     for (const [size, theme] of each(WIDE, THEMES)) await section(run, `E3 ${size} ${theme}`, [`E3-main-${size}-${theme}`], () => stage.rest(run, browser, size, theme));
@@ -93,7 +101,7 @@ async function main() {
         stopped = e;
         throw e;
       } finally {
-        if (log.length) { // a road that stopped half way is still logged: where it stopped is H1's evidence
+        if (log.length && wanted(run, 'L1-input-log')) { // a road that stopped half way is still logged: where it stopped is H1's evidence
           fs.writeFileSync(path.join(run.out, 'L1-input-log.md'), [`# L1: input log, E3 to E5d to E10 (${ROAD}, 1920 x 1080, dark)`, '', `Run ${run.name}, ${run.started.toISOString()}; renderer ${run.renderer}. Real mouse and keys; each line is a DOM read or a pixel count, taken once \`data-busy\` was false.`, '', ...log, ...(stopped ? ['', `**THE ROAD STOPPED: ${line(stopped)}**`] : []), ''].join('\n'));
           done(run, 'L1-input-log', 'L1-input-log.md', { how: stopped ? `Written as each input was made; THE ROAD STOPPED: ${line(stopped)}` : 'Written as each input was made: the road to the notes and the three returns' });
         }
@@ -113,23 +121,35 @@ async function main() {
       await section(run, `E9 ${size} ${theme}, WebGL refused`, ids, () => docs.pageFrames(run, browser, size, theme, '/', { first: ids[0], scrolled: ids[1], anchor: '#records', noWebgl: true, how: 'Direct load of / with HTMLCanvasElement.prototype.getContext returning null for webgl and webgl2' }));
     }
 
+    for (const theme of THEMES) {
+      const ids = [`EX-summary-first-V16-${theme}`, `EX-summary-scrolled-V16-${theme}`];
+      await section(run, `Direct /summary, ${theme} (not a substitute for forced failure E9)`, ids, () => docs.pageFrames(run, browser, 'V16', theme, '/summary', { first: ids[0], scrolled: ids[1], anchor: '#records', how: 'Direct /summary; supplemental evidence, never substituted for / with WebGL refused' }));
+    }
+
     for (const theme of THEMES) await section(run, `E11 the single, ${theme}`, [`E11-1-rest-V16-${theme}`, `E11-2-open-V16-${theme}`, `E11-3-answer-V16-${theme}`], () => stage.askFrames(run, browser, theme));
     await section(run, 'E11 the longest answer by bars', ['E11-bars-V16-dark'], () => stage.askBars(run, browser, ROAD));
     await section(run, 'E11 the typed question', ['E11-typed-V16-dark'], () => stage.askTyped(run, browser));
     await section(run, 'E12 now playing', ['E12-turn-1-V16-dark', 'E12-turn-2-V16-dark'], () => stage.nowPlaying(run, browser, ROAD));
     await section(run, 'Sequences: each row of §4, and T1', [...stage.seqIds(), 'EX-t1-V16-dark'], () => stage.sequences(run, browser));
-    await section(run, 'Extras: rain and the awning', ['EX-rain-main-V16-dark', 'EX-awning-1-blueprint-V16-dark', 'EX-awning-2-wireframe-V16-dark', 'EX-awning-3-object-V16-dark'], () => stage.weather(run, browser));
+    await section(run, 'Extras: rain and the awning', [...stage.weatherIds, 'EX-rain-main-V16-dark', 'EX-awning-1-blueprint-V16-dark', 'EX-awning-2-wireframe-V16-dark', 'EX-awning-3-object-V16-dark'], () => stage.weather(run, browser));
     await section(run, 'Extras: 1024 x 768 MAIN and DECK', ['EX-main-1024x768-dark', 'EX-deck-1024x768-dark'], () => stage.road(run, browser, '1024x768', 'dark', ROAD, { main: 'EX-main-1024x768-dark', c: 'EX-deck-1024x768-dark' }, null));
   } catch (e) {
-    if (!run.software) throw e; // a software renderer ends the captures: the manifest is still written, exit 2
+    run.stageWhy = line(e);
     console.error(e.message);
   } finally {
-    await browser.close();
+    if (browser) await browser.close().catch((e) => run.errors.push({ where: 'browser close', type: 'error', text: line(e) }));
     console.log('\nbrowser closed');
   }
 
   // from here on nothing needs the browser
   if (!run.software) {
+    for (const [id, sourceId] of Object.entries(stage.seqAliases)) await sheets.derive(run, id, () => {
+      const source = sheets.follow(run, id, sourceId);
+      if (!source) return;
+      const file = `${id}.png`;
+      fs.copyFileSync(path.join(run.out, source.file), path.join(run.out, file));
+      done(run, id, file, { source: sourceId, capturedAt: source.capturedAt, how: `Shared frame from ${sourceId}: ${source.how}` });
+    });
     for (const id of e3) await sheets.small(run, id);
     const l2 = [];
     for (const theme of THEMES) {
@@ -146,26 +166,31 @@ async function main() {
       const masks = THEMES.map((t) => run.items.get(`L2-mask-V16-${t}`));
       if (!l2.length) return masks.every((m) => m.status === 'absent') ? absent(run, 'L2-lamp', masks[0].why) : missing(run, 'L2-lamp', masks.find((m) => m.status !== 'absent').why || 'no theme was measured');
       fs.writeFileSync(path.join(run.out, 'L2-lamp.md'), ['# L2: lamp measurement (rubric H3), linear luminance', '', `Run ${run.name}, ${run.started.toISOString()}; renderer ${run.renderer}. Rubric method: A = mean of the brightest patch covering about 5% of the visible desk top; B = median of the desk top excluding objects and their shadows. Luminance is sRGB decoded, Y = 0.2126 R + 0.7152 G + 0.0722 B. Pure pixel work on the lossless E3 V16 frame of each theme.`, '', ...l2, ...masks.filter((m) => m.status !== 'captured').map((m) => `### ${m.id}: NOT MEASURED (${m.status}: ${m.why})`), ''].join('\n'));
-      done(run, 'L2-lamp', 'L2-lamp.md', { how: 'A, B, A:B, clipping and the method, per theme', ratios: Object.fromEntries(masks.filter((m) => m.status === 'captured').map((m) => [m.id, m.ratio])) });
+      if (masks.some((m) => m.status !== 'captured')) {
+        const unavailable = masks.find((m) => m.status !== 'captured');
+        (unavailable.status === 'absent' ? absent : missing)(run, 'L2-lamp', `both themes required: ${unavailable.id} ${unavailable.why}`);
+        run.items.get('L2-lamp').diagnosticFile = 'L2-lamp.md';
+      } else done(run, 'L2-lamp', 'L2-lamp.md', { how: 'A, B, A:B, clipping and provisional masks, both themes', ratios: Object.fromEntries(masks.map((m) => [m.id, m.ratio])) });
     });
     for (const frameId of t17) await sheets.cropSheet(run, frameId);
     await sheets.sideBySides(run);
     await sheets.factsDiff(run);
-    if (wanted(run, 'L5-ask')) stage.writeAsk(run);
+    if (wanted(run, 'L5-ask')) await sheets.derive(run, 'L5-ask', () => stage.writeAsk(run));
     await sheets.contactSheet(run);
   }
   for (const item of run.items.values()) {
     if (item.status !== 'pending') continue;
     if (!wanted(run, item.id)) item.status = 'skipped';
-    else missing(run, item.id, run.software ? `software renderer: ${run.renderer}` : 'no section wrote it');
+    else missing(run, item.id, run.software ? `software renderer: ${run.renderer}` : run.stageWhy || 'no section wrote it');
   }
 
   const of = (status) => [...run.items.values()].filter((it) => it.status === status);
   const exit = run.software ? 2 : of('missing').length ? 3 : of('absent').length && !run.allowAbsent ? 4 : 0;
   const seconds = Math.round((Date.now() - t0) / 1000);
   const counts = sheets.writeIndex(run, { seconds, exit, argv: process.argv.slice(2).join(' ') });
-  const bad = of('captured').filter((it) => it.factsBad && it.factsBad.length);
-  const era = of('captured').filter((it) => it.printEra && Object.keys(it.printEra).length);
+  const checked = [...run.items.values(), ...run.extras];
+  const bad = checked.filter((it) => it.factsBad && it.factsBad.length);
+  const era = checked.filter((it) => it.printEra && Object.keys(it.printEra).length);
   console.log(`\n${run.name}: ${fs.readdirSync(run.out).length} files in ${run.out}`);
   console.log(`renderer: ${run.renderer}`);
   console.log(`captured ${counts.captured}, absent ${counts.absent}, missing ${counts.missing}, skipped ${counts.skipped}`);

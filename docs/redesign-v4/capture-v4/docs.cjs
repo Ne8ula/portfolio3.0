@@ -1,7 +1,7 @@
 // capture-v4: the frames that need no canvas: E1's first paint, E6 liner notes, E7 listing and its
 // covers, E8 about and the insert card, E9 the recruiter sheet with WebGL refused.
 const path = require('path');
-const { HIDE, STAGE, sleep, Absent, withPage, load, calm, shot, done } = require('./lib.cjs');
+const { STAGE, sharp, sleep, Absent, withPage, load, calm, shot, done } = require('./lib.cjs');
 const { tileSheet } = require('./sheets.cjs');
 
 /** A document page has settled: the network is quiet (soft: a dev server keeps sockets open) and half a second has passed. */
@@ -20,11 +20,12 @@ async function pageFrames(run, browser, size, theme, url, { first, scrolled, anc
     await settle(page);
     await shot(run, page, first, `${how}; first screen`);
     if (!scrolled) return;
+    if (run.items.get(first).status === 'captured' && !(await page.locator(anchor).count())) throw new Absent(`${url} lacks the ${anchor} scrolled-view hook`);
     const moved = await page.evaluate((sel) => {
       const el = document.querySelector(sel);
       if (el) {
-        el.style.scrollMarginTop = '170px'; // works whichever element scrolls
         el.scrollIntoView({ block: 'start', behavior: 'instant' });
+        scrollBy({ top: el.getBoundingClientRect().top - 170, behavior: 'instant' });
         return `anchor ${sel} brought to y ${Math.round(el.getBoundingClientRect().top)}`;
       }
       scrollBy({ top: innerHeight, behavior: 'instant' });
@@ -45,6 +46,7 @@ async function firstPaint(run, browser) {
     await page.waitForFunction(() => document.body && document.readyState !== 'loading', null, { timeout: 15000 }).catch(() => {});
     await sleep(1000);
     await shot(run, page, 'E1-first-paint-V16-dark', `First visit to / with every script request held (${held} held, never answered): the server's HTML and styles alone, 1 s after the document was parsed`, { timed: true });
+    await shot(run, page, 'SEQ-loading-held-V16-dark', 'Loading held before script release; requested after the first-paint screenshot', { timed: true });
     await page.unrouteAll({ behavior: 'ignoreErrors' });
   });
 }
@@ -55,16 +57,16 @@ async function listing(run, browser) {
     await load(run, page, '/projects');
     await settle(page);
     await shot(run, page, 'E7-projects-V16-dark', 'Direct load of /projects; first screen');
-    let covers = null;
-    for (const sel of ['[data-cover]', '.cover-plate']) {
-      if ((await page.locator(sel).count()) >= 6) { covers = sel; break; }
-    }
-    if (!covers) throw new Absent('/projects holds fewer than six [data-cover] nodes');
-    await calm(page);
+    if (run.items.get('E7-projects-V16-dark').status === 'absent') throw new Absent('/projects is still the print-era listing; its covers are not Needle Drop evidence');
+    const covers = '[data-cover]';
+    if ((await page.locator(covers).count()) < 6) throw new Absent('/projects holds fewer than six [data-cover] nodes');
     const tiles = [];
+    const source = path.join(run.out, run.items.get('E7-projects-V16-dark').file);
     for (let i = 0; i < 6; i++) {
       const el = page.locator(covers).nth(i);
-      tiles.push({ input: await el.screenshot({ type: 'png', style: HIDE }), label: (await el.getAttribute('data-cover')) || `cover ${i + 1}` });
+      const b = await el.boundingBox();
+      if (!b || b.x < 0 || b.y < 0 || b.x + b.width > 1920 || b.y + b.height > 1080) throw new Error(`cover ${i + 1} is not wholly in the listing's first screen`);
+      tiles.push({ input: await sharp(source).extract({ left: Math.floor(b.x), top: Math.floor(b.y), width: Math.floor(b.width), height: Math.floor(b.height) }).png().toBuffer(), label: (await el.getAttribute('data-cover')) || `cover ${i + 1}` });
     }
     const file = `E7-covers-V16-${page.nd.tag}.png`;
     await tileSheet(path.join(run.out, file), tiles, { tw: 400, th: 400, cols: 6 });

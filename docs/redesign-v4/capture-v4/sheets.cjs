@@ -56,12 +56,11 @@ const small = (run, sourceId) => derive(run, `${sourceId}-320`, async () => {
 
 /** One sheet of every E frame captured, all viewports and themes, in ID order, each labelled with its file name. */
 const contactSheet = (run) => derive(run, 'contact-sheet', async () => {
-  const order = (id) => { const m = /^E(\d+)([a-d]?)/.exec(id); return [Number(m[1]), m[2]]; };
-  const frames = [...run.items.values()].filter((it) => it.status === 'captured' && /^E\d/.test(it.id) && !it.id.endsWith('-320')).sort((p, q) => order(p.id)[0] - order(q.id)[0] || order(p.id)[1].localeCompare(order(q.id)[1]) || p.id.localeCompare(q.id));
-  const files = frames.flatMap((it) => [].concat(it.file));
-  if (!files.length) return absent(run, 'contact-sheet', 'no E frame was captured');
-  await tileSheet(path.join(run.out, 'contact-sheet.png'), files.map((file) => ({ input: path.join(run.out, file), label: file.replace(/\.png$/, '') })), { tw: 480, th: 270, cols: 8 });
-  done(run, 'contact-sheet', 'contact-sheet.png', { how: `The ${files.length} E frames captured, every viewport and theme, in ID order, 8 per row, each fitted whole into 480 x 270 and labelled with its file name` });
+  const frames = [...run.items.values()].filter((it) => (it.file || it.diagnosticFile) && /^(E\d|EX-summary)/.test(it.id) && !it.id.endsWith('-320'));
+  const tiles = frames.flatMap((it) => [].concat(it.file || it.diagnosticFile).map((file) => ({ input: path.join(run.out, file), label: `${it.status === 'absent' ? 'ABSENT / OLD VIEW ' : ''}${file.replace(/\.png$/, '')}` })));
+  if (!tiles.length) return absent(run, 'contact-sheet', 'no E frame was captured');
+  await tileSheet(path.join(run.out, 'contact-sheet.png'), tiles, { tw: 480, th: 270, cols: 8 });
+  done(run, 'contact-sheet', 'contact-sheet.png', { how: `${tiles.length} E and direct-summary frames, every viewport and theme; old-view diagnostics labelled ABSENT / OLD VIEW, not new-system evidence` });
 });
 
 // the baseline's captures of the same four views (docs/redesign-v4/captures/baseline, 1920x1080, both themes)
@@ -74,7 +73,8 @@ async function sideBySides(run) {
     for (const theme of THEMES) {
       const id = `L4-${k}-V16-${theme}`;
       await derive(run, id, async () => {
-        const source = follow(run, id, `${candidate}-${theme}`);
+        const candidateItem = run.items.get(`${candidate}-${theme}`);
+        const source = candidateItem.diagnosticFile ? { ...candidateItem, file: candidateItem.diagnosticFile } : follow(run, id, `${candidate}-${theme}`);
         if (!source) return;
         const baseline = `${stem}-${theme}-1920x1080.jpg`;
         const [left, right] = [path.join(__dirname, '..', 'captures', 'baseline', baseline), path.join(run.out, source.file)];
@@ -88,11 +88,11 @@ async function sideBySides(run) {
             { input: left, left: 0, top: 0 },
             { input: right, left: a.width + gap, top: 0 },
             { input: chip(`BASELINE  ${baseline}`, { size: 20, invert: true, max: a.width }), left: 0, top: a.height - 32 },
-            { input: chip(`CANDIDATE ${run.name}  ${source.file}`, { size: 20, invert: true, max: a.width }), left: a.width + gap, top: a.height - 32 },
+            { input: chip(`${source.diagnosticFile ? 'ABSENT / OLD VIEW' : 'CANDIDATE'} ${run.name}  ${source.file}`, { size: 20, invert: true, max: a.width }), left: a.width + gap, top: a.height - 32 },
           ])
           .png()
           .toFile(path.join(run.out, file));
-        done(run, id, file, { how: `captures/baseline/${baseline} on the left, ${source.file} on the right, both 1920 x 1080 at 100%, each labelled at its bottom-left corner` });
+        done(run, id, file, { candidateStatus: source.status, how: `captures/baseline/${baseline} left, ${source.file} right, both 1920 x 1080 at 100%. ${source.diagnosticFile ? 'OLD VIEW DIAGNOSTIC: the Needle Drop view is absent; this is not evidence that it is built.' : 'Candidate captured.'}` });
       });
     }
   }
@@ -103,7 +103,7 @@ const factsDiff = (run) => derive(run, 'L3-facts', async () => {
   const args = ['diff', 'main', '--', ...FILES];
   const diff = execFileSync('git', args, { cwd: root, encoding: 'utf8' });
   const count = diff ? diff.replace(/\n$/, '').split('\n').length : 0;
-  fs.writeFileSync(path.join(run.out, 'L3-facts.diff'), `# $ git ${args.join(' ')}\n# ${count} line(s) of diff output${count ? '' : ': the two fact files are identical to main'}\n${diff}`);
+  fs.writeFileSync(path.join(run.out, 'L3-facts.diff'), diff);
   done(run, 'L3-facts', 'L3-facts.diff', { how: `Output of git ${args.join(' ')}, read-only, in the working tree: ${count} line(s)`, diffLines: count });
 });
 
@@ -141,9 +141,10 @@ function writeIndex(run, summary) {
   const of = (status) => items.filter((it) => it.status === status);
   const counts = Object.fromEntries(['captured', 'absent', 'missing', 'skipped'].map((s) => [s, of(s).length]));
   const head = { branch: git('rev-parse', '--abbrev-ref', 'HEAD'), head: git('rev-parse', '--short', 'HEAD'), dirty: git('status', '--porcelain').split('\n').filter(Boolean).length };
-  const factsBad = of('captured').filter((it) => it.factsBad && it.factsBad.length).map((it) => ({ id: it.id, url: it.url, strings: it.factsBad }));
-  const printEra = of('captured').filter((it) => it.printEra && Object.keys(it.printEra).length).map((it) => ({ id: it.id, url: it.url, classes: it.printEra }));
-  const factNodes = of('captured').reduce((n, it) => n + (it.facts || 0), 0);
+  const scans = Object.entries(run.scans).filter(([id]) => id.endsWith('.png'));
+  const factsBad = scans.map(([id, d]) => ({ id, url: d.url, strings: d.facts.filter((s) => !run.facts.has(s)) })).filter((d) => d.strings.length);
+  const printEra = scans.filter(([, d]) => Object.keys(d.era).length).map(([id, d]) => ({ id, url: d.url, classes: d.era }));
+  const factNodes = scans.reduce((n, [, d]) => n + d.facts.length, 0);
   const manifest = {
     script: MARKER, name: run.name, taken: run.started.toISOString(), base: run.base, ...head, renderer: run.renderer,
     stage: `${run.stage}: ${run.stageWhy}`,
@@ -152,14 +153,14 @@ function writeIndex(run, summary) {
     items: Object.fromEntries(items.map((it) => [it.id, it.status === 'captured' ? it.file : it.status])),
     detail: Object.fromEntries(items.map(({ id, ...rest }) => [id, rest])),
     extras: run.extras,
-    checks: { factNodes, factsNotInTheFactFiles: factsBad, printEraNodes: printEra },
+    checks: { domFrames: scans.length, factNodes, factsNotInTheFactFiles: factsBad, printEraNodes: printEra },
     errors: run.errors, notes: run.notes,
   };
   fs.writeFileSync(path.join(run.out, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
 
   const cell = (s) => String(s === undefined || s === null ? '' : s).replace(/\|/g, '\\|').replace(/\n/g, ' ');
   const state = (it) => (it.url ? `url ${it.url}${it.shot ? `, data-shot ${it.shot}` : ''}${it.busy ? `, busy ${it.busy}` : ''}${it.weather ? `, weather ${it.weather}` : ''}${it.timed ? ', TIMED frame (a moment, not a rest state)' : ''}${it.theme === 'unthemed' ? ', UNTHEMED page (no data-theme)' : ''}` : '');
-  const listed = new Set(['INDEX.md', 'manifest.json', ...of('captured').flatMap((it) => [].concat(it.file)), ...run.extras.map((e) => e.file)]);
+  const listed = new Set(['INDEX.md', 'manifest.json', ...items.flatMap((it) => [].concat(it.file || it.diagnosticFile || [])), ...run.extras.map((e) => e.file)]);
   const stray = fs.readdirSync(run.out).filter((file) => !listed.has(file));
   const lost = [...listed].filter((file) => !fs.existsSync(path.join(run.out, file)));
   const lines = [
@@ -179,7 +180,7 @@ function writeIndex(run, summary) {
     '',
     '## Absent: the build has no such view',
     '',
-    ...(of('absent').length ? of('absent').map((it) => `- ${it.id}: ${it.why}`) : ['- none']),
+    ...(of('absent').length ? of('absent').map((it) => `- ${it.id}: ${it.why}${it.diagnosticFile ? `; old-view diagnostic: ${it.diagnosticFile}` : ''}`) : ['- none']),
     '',
     '## Captured',
     '',
@@ -189,7 +190,7 @@ function writeIndex(run, summary) {
     '',
     '## Checks over every DOM capture',
     '',
-    `- Facts (H6, test 34): ${factNodes} \`data-fact\` node(s) read across the captures; each must equal a string of ${FILES.join(' or ')} after whitespace is collapsed. ${factsBad.length ? 'NOT IN THE FACT FILES:' : factNodes ? 'All equal.' : 'No page carried a `data-fact` node, so nothing was tested.'}`,
+    `- Facts (H6, test 34): ${factNodes} \`data-fact\` node(s) read across ${scans.length} DOM frames, including diagnostics, logs and bars; each must exactly equal a string in PROJECTS or PROFILE from ${FILES.join(' or ')} (no whitespace or case normalization). ${factsBad.length ? 'NOT IN THE FACT FILES:' : factNodes ? 'All equal.' : 'No page carried a `data-fact` node, so nothing was tested.'}`,
     ...factsBad.flatMap((b) => b.strings.map((s) => `  - ${b.id} (${b.url}): "${s}"`)),
     `- Print-era nodes (H8, test 8: \`.sheet-edge\`, classes containing \`perf\`, \`bail\`, \`stub\`): ${printEra.length ? `found in ${printEra.length} capture(s):` : 'none found.'}`,
     ...printEra.map((p) => `  - ${p.id} (${p.url}): ${Object.entries(p.classes).map(([c, n]) => `${c} x ${n}`).join(', ')}`),
@@ -203,9 +204,9 @@ function writeIndex(run, summary) {
     '## Reading notes',
     '',
     ...run.notes.map((n) => `- ${n}`),
-    '- No frame is taken while `data-busy="true"`, except the frames marked TIMED (E1 ready, E2, E5b, E12, the sequences\' half-time frames, the awning\'s phases): those are moments of a change in flight, and the manifest gives the `busy` value read just after each.',
+    '- Every frame is guarded before and after capture; busy frames are refused/discarded, including TIMED frames. A requested middle frame while busy is MISSING, not silently delayed. The brief\'s busy prohibition conflicts with the spec\'s busy transition stills; no exception is invented.',
     '- "Real input" means Playwright page.mouse and page.keyboard at viewport coordinates. The weather extras and E3\'s CLEAR hold call `window.__nd.scene.setWeather`; nothing else is driven through the scene handle.',
-    '- The mouse is never moved on an E3 page, so the pointer is outside the window.',
+    '- E3 explicitly moves the pointer to (-100, -100), then requires ten continuous seconds idle.',
     '',
     '## Console and page errors',
     '',
