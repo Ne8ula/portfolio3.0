@@ -11,7 +11,7 @@ const { COVER_COMPOSITIONS } = require(path.join(root, 'components/notes/covers.
 const { INK_DARK, INK_LIGHT } = require(path.join(root, 'components/feed/scene/inks.ts'))
 const { NOTES_LABELS, NUMERALS } = require(path.join(root, 'components/notes/labels.ts'))
 const { pressedQuestions } = require(path.join(root, 'components/notes/ask-data.ts'))
-const out = path.join(root, 'docs/redesign-v4/captures/d03e-pages')
+const out = path.join(root, 'docs/redesign-v4/captures/d03g-pages')
 fs.mkdirSync(out, { recursive: true })
 const facts = {}
 function flatten(value, prefix) {
@@ -20,7 +20,16 @@ function flatten(value, prefix) {
 }
 flatten(PROFILE, 'profile'); PROJECTS.forEach(project => flatten(project, `projects.${project.slug}`))
 assert.equal(Object.keys(facts).filter(key => /^projects\.[^.]+\.title$/.test(key)).length, 6)
-const checks = { renderer: '', captures: [], routes: [], covers: [], noScript: [], interactions: [], rowRelation: [], tests: {}, departures: [] }
+const checks = { renderer: '', captures: [], routes: [], covers: [], summary: [], noScript: [], interactions: [], rowRelation: [], tests: {}, departures: [] }
+const prior = JSON.parse(fs.readFileSync(path.join(root, 'docs/redesign-v4/captures/d03e-pages/checks.json'), 'utf8')).routes.flatMap(route => route.snapshots)
+const failureCount = (snapshots, field) => ({ states: snapshots.filter(item => item[field]?.length).length, rects: snapshots.reduce((sum, item) => sum + (item[field]?.length ?? 0), 0) })
+checks.previous = { chromeClearance: failureCount(prior, 'chromeClearance'), coverOverlaps: failureCount(prior, 'coverOverlaps') }
+function clipRect(r, bottom, width, height) {
+  const x = Math.max(0, r.x), y = Math.max(bottom, 0, r.y), right = Math.min(width, r.right), end = Math.min(height, r.bottom)
+  return right > x && end > y ? { x, y, right, bottom: end, width: right - x, height: end - y } : null
+}
+assert.equal(clipRect({ x: 0, y: 20, right: 100, bottom: 80 }, 100, 200, 200), null)
+assert.deepEqual(clipRect({ x: -5, y: 80, right: 100, bottom: 220 }, 100, 200, 200), { x: 0, y: 100, right: 100, bottom: 200, width: 100, height: 100 })
 const vocabulary = [...NOTES_LABELS, ...NUMERALS, '熊', '浩', '辰', '熊浩辰', '唱片', '联系', '问', '答', '渝', ...[undefined, ...PROJECTS].flatMap(project => pressedQuestions(project).map(item => item.question))]
 const quick = process.argv.includes('--quick'), coversOnly = process.argv.includes('--covers')
 const hideIndicator = 'nextjs-portal, [data-nextjs-toast], #next-logo { display:none !important; }'
@@ -100,14 +109,34 @@ function inspect({ facts, vocabulary, palette }) {
     const r = rect(node); if (r.x < Math.max(12, 16 * u) || r.right > innerWidth - Math.max(12, 16 * u) || r.y < Math.max(12, 16 * u)) result.chromeMargins.push({ text: node.textContent, rect: r })
   }
   const chrome = [...document.querySelectorAll('[data-chrome]')].filter(visible)
+  const band = document.querySelector('.notes-topline'), style = band && getComputedStyle(band), after = band && getComputedStyle(band, '::after')
+  const pinned = style && ['fixed', 'sticky'].includes(style.position)
+  const opaque = style && hex(style.backgroundColor) === token('bed').toLowerCase() && !style.backgroundColor.startsWith('rgba') && style.opacity === '1'
+  const afterOpaque = after && after.display !== 'none' && after.content !== 'none' && hex(after.backgroundColor) === token('bed').toLowerCase() && !after.backgroundColor.startsWith('rgba') && after.opacity === '1'
+  const bandBottom = pinned && opaque ? rect(band).bottom + (afterOpaque ? parseFloat(after.height) || 0 : 0) : 0
+  result.bandOpacity = { pinned, opaque, afterOpaque, bandBottom }
+  result.bandOpacityErrors = pinned && !opaque ? [result.bandOpacity] : []
+  const clipped = node => window.clipRect(rect(node), bandBottom, innerWidth, innerHeight)
   const content = [...document.querySelectorAll('.notes-page main :is(h1,h2,h3,p,[data-cover-art])')].filter(visible)
+  result.legacyChromeClearance = []
   for (const node of content) {
     const r = rect(node), x = Math.min(innerWidth - 1, Math.max(0, r.x + r.width / 2)), y = Math.min(innerHeight - 1, Math.max(0, r.y + r.height / 2))
     const top = document.elementFromPoint(x, y)
     if (top && !node.contains(top) && top !== node) continue
+    for (const band of chrome) { const b = rect(band), expanded = { x: b.x - 16 * u, y: b.y - 16 * u, right: b.right + 16 * u, bottom: b.bottom + 16 * u }; if (overlap(r, expanded)) result.legacyChromeClearance.push({ text: node.textContent, content: r, chrome: band.dataset.chrome }) }
+  }
+  const text = all.filter(node => node.closest('.notes-page main') && !node.closest('.notes-visually-hidden') && visible(node) && [...node.childNodes].some(child => child.nodeType === Node.TEXT_NODE && child.textContent.trim()))
+  for (const node of new Set([...content, ...text])) {
+    const r = clipped(node)
+    if (!r) continue
     for (const band of chrome) { const b = rect(band), expanded = { x: b.x - 16 * u, y: b.y - 16 * u, right: b.right + 16 * u, bottom: b.bottom + 16 * u }; if (overlap(r, expanded)) result.chromeClearance.push({ text: node.textContent, content: r, chrome: band.dataset.chrome }) }
   }
-  for (const art of [...document.querySelectorAll('[data-cover-art]')].filter(visible)) for (const node of all.filter(node => node.matches('[data-part],h1,h2,h3,[data-control-text]') && visible(node) && !art.contains(node))) if (overlap(rect(art), rect(node)) > .5) result.coverOverlaps.push({ text: node.textContent, area: overlap(rect(art), rect(node)) })
+  result.legacyCoverOverlaps = []
+  for (const art of [...document.querySelectorAll('[data-cover-art]')].filter(visible)) for (const node of all.filter(node => node.matches('[data-part],h1,h2,h3,[data-control-text]') && visible(node) && !art.contains(node))) {
+    if (overlap(rect(art), rect(node)) > .5) result.legacyCoverOverlaps.push({ text: node.textContent, area: overlap(rect(art), rect(node)) })
+    const a = clipped(art), b = node.closest('[data-chrome]') ? rect(node) : clipped(node)
+    if (a && b && overlap(a, b) > .5) result.coverOverlaps.push({ text: node.textContent, area: overlap(a, b) })
+  }
   result.relation = { destinationArms: document.querySelectorAll('.notes-sides [data-pose="lowered"]').length, themeArms: document.querySelectorAll('.notes-theme [data-pose="lowered"]').length, sectionPlayers: [...document.querySelectorAll('.notes-page [data-section-player]')].filter(visible).map(node => ({ name: node.dataset.sectionPlayer, lowered: node.querySelector('[data-form="arm"]')?.dataset.pose })), scrollLabel: document.querySelector('.player-scroll')?.getAttribute('aria-valuetext') }
   const heads = [...document.querySelectorAll('.notes-page [data-track], .notes-page [data-section-player]')].filter(node => node.checkVisibility())
   const presentHead = heads.filter(node => node.getBoundingClientRect().top <= innerHeight * .4).at(-1) ?? heads[0]
@@ -153,26 +182,58 @@ async function covers(page) {
         if (theme === 'dark' ? hex !== ink : hex !== sheet) mass++
         bins[Math.min(2, Math.floor(y * 3 / size)) * 3 + Math.min(2, Math.floor(x * 3 / size))][hex === ink ? 0 : hex === sheet ? 2 : 1]++
       }
-      return { slug: canvas.dataset.coverSlug, png: canvas.toDataURL(), size, theme, share: mass / size ** 2, opaque, palette: [...palette], signature: bins.map(bin => bin.indexOf(Math.max(...bin))) }
+      let cellFloor = true
+      if (size < 160) {
+        const cells = Math.floor(size / 3)
+        for (let cy = 0; cy < cells; cy++) for (let cx = 0; cx < cells; cx++) {
+          const x0 = Math.floor(cx * size / cells), y0 = Math.floor(cy * size / cells), first = (y0 * size + x0) * 4
+          for (let y = y0; y < Math.floor((cy + 1) * size / cells); y++) for (let x = x0; x < Math.floor((cx + 1) * size / cells); x++) for (let c = 0; c < 4; c++) if (pixels[(y * size + x) * 4 + c] !== pixels[first + c]) cellFloor = false
+        }
+      }
+      const allowed = ['ink', 'sheet', 'row', 'topShade', 'jade'].map(key => colors.getPropertyValue(`--nd-${key}`).trim().toLowerCase())
+      return { slug: canvas.dataset.coverSlug, png: canvas.toDataURL(), size, theme, share: mass / size ** 2, opaque, cellFloor, tokenOnly: [...palette].every(color => allowed.includes(color)), palette: [...palette], signature: bins.map(bin => bin.indexOf(Math.max(...bin))) }
     }), { size, theme })
     data.forEach(item => { (fallback[`${item.slug}-${theme}`] ??= {})[size] = item.png })
-    if (size !== 440) {
+    {
       const pairwise = []
       for (let i = 0; i < data.length; i++) for (let j = i + 1; j < data.length; j++) pairwise.push({ pair: [data[i].slug, data[j].slug], different: data[i].signature.filter((v, k) => v !== data[j].signature[k]).length })
-      checks.covers.push({ theme, size, manifest: COVER_COMPOSITIONS, covers: data.map(({ png: _png, ...rest }) => rest), pairwise, pass: data.every(item => item.share >= .3 && item.share <= .75 && item.opaque) && pairwise.every(pair => pair.different >= 3) })
+      checks.covers.push({ theme, size, manifest: COVER_COMPOSITIONS, covers: data.map(({ png: _png, ...rest }) => rest), pairwise, pass: data.every(item => item.share >= .3 && item.share <= .75 && item.opaque && item.cellFloor && item.tokenOnly) && pairwise.every(pair => pair.different >= 3) })
       await page.evaluate(({ data, size }) => {
         const sheet = document.createElement('div'); sheet.id = 'cover-proof'; sheet.style.cssText = `position:fixed;inset:0;z-index:999;background:var(--nd-bed);color:var(--nd-letter);display:flex;align-items:center;gap:24px;padding:24px;font:16px autarchist-vf;`
         for (const item of data) { const cell = document.createElement('div'); cell.style.width = `${size}px`; const image = new Image(); image.src = item.png; image.width = image.height = size; cell.append(image); const caption = document.createElement('p'); caption.textContent = item.slug; cell.append(caption); sheet.append(cell) } document.body.append(sheet)
       }, { data, size })
+      await page.setViewportSize({ width: Math.max(1920, size * 6 + 168), height: 1080 })
       await shot(page, `covers-${theme}-${size}`)
     }
   }
+  const earlierPainter = require('esbuild').buildSync({ entryPoints: [path.join(root, 'components/print/covers.ts')], bundle: true, write: false, format: 'iife', globalName: 'EarlierCovers', platform: 'browser' }).outputFiles[0].text
+  for (const theme of ['dark', 'light']) {
+    await open(page, '/projects', theme, 1920, 1080)
+    await page.addScriptTag({ content: earlierPainter })
+    await page.evaluate(async ({ theme, fallback, slugs }) => {
+      await EarlierCovers.prepareCovers()
+      const token = key => getComputedStyle(document.documentElement).getPropertyValue(`--nd-${key}`).trim()
+      const palette = { ink: token('ink'), sheet: token('sheet'), jade: token('jade'), top: token('top'), shade: token('topShade') }
+      const sheet = document.createElement('div'); sheet.id = 'cover-comparison'; sheet.style.cssText = 'position:absolute;left:0;top:0;z-index:999;background:var(--nd-bed);color:var(--nd-letter);display:grid;grid-template-columns:96px 256px 440px 256px;gap:24px;padding:24px;font:16px autarchist-vf;width:max-content;'
+      for (const label of ['CURRENT 96', 'CURRENT 256', 'CURRENT 440', 'EARLIER 256']) { const head = document.createElement('div'); head.textContent = label; sheet.append(head) }
+      for (const slug of slugs) for (const size of [96, 256, 440, 'earlier']) {
+        const cell = document.createElement('div'), caption = document.createElement('p'); caption.textContent = slug
+        if (size === 'earlier') { const canvas = document.createElement('canvas'); canvas.width = canvas.height = 256; EarlierCovers.paintCover(canvas.getContext('2d'), slug, 256, 'poster', { palette }); cell.append(canvas) }
+        else { const image = new Image(); image.src = fallback[`${slug}-${theme}`][size]; image.width = image.height = size; await image.decode(); cell.append(image) }
+        cell.append(caption); sheet.append(cell)
+      }
+      document.body.append(sheet)
+    }, { theme, fallback, slugs: PROJECTS.map(project => project.slug) })
+    const file = path.join(out, `covers-${theme}-comparison.png`); await page.locator('#cover-comparison').screenshot({ path: file }); checks.captures.push(file)
+  }
+  fs.readFileSync(fallbackFile, 'utf8')
   fs.writeFileSync(fallbackFile, JSON.stringify(fallback))
 }
 ;(async () => {
   const browser = await chromium.launch({ channel: 'chromium', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] })
   try {
     const context = await browser.newContext({ deviceScaleFactor: 1, reducedMotion: 'reduce' })
+    await context.addInitScript(`window.clipRect = ${clipRect.toString()}`)
     const page = await context.newPage()
     await open(page, '/projects/songofmaka', 'dark', 1920, 1080)
     checks.renderer = await page.evaluate(() => { const gl = document.createElement('canvas').getContext('webgl'); if (!gl) return 'No WebGL context'; const ext = gl.getExtension('WEBGL_debug_renderer_info'); return gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER) })
@@ -196,8 +257,18 @@ async function covers(page) {
       for (const project of PROJECTS.filter(project => !['songofmaka', 'tencentgames'].includes(project.slug))) await capture(`/projects/${project.slug}`, 'dark', 1920, 1080)
       for (const theme of ['dark', 'light']) { await capture('/projects', theme, 1920, 1080); await capture('/about', theme, 1920, 1080); await capture('/summary', theme, 390, 844) }
       for (const width of [3440, 3840]) await capture('/projects', 'dark', width, width === 3440 ? 1440 : 1080)
-      await open(page, '/summary', 'dark', 1920, 1080); await shot(page, 'summary-dark-1920-1'); await page.evaluate(() => scrollTo(0, 1080)); await shot(page, 'summary-dark-1920-2'); await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight)); await shot(page, 'summary-dark-1920-contact'); await measure(page, '/summary', 'dark', 1920, 1080, true)
+      for (const theme of ['dark', 'light']) for (const [width, height] of [[1920, 1080], [3440, 1440], [3840, 1080]]) {
+        await open(page, '/summary', theme, width, height); await shot(page, `summary-${theme}-${width}-1`)
+        await page.evaluate(y => scrollTo(0, y), height); await page.waitForTimeout(50); await shot(page, `summary-${theme}-${width}-2`)
+        checks.summary.push(await page.evaluate(({ theme }) => {
+          const u = Math.min(innerWidth / 1500, innerHeight / 1080), box = selector => { const r = document.querySelector(selector).getBoundingClientRect(); return { x: r.x / u, top: (r.top + scrollY) / u, bottom: (r.bottom + scrollY) / u, height: r.height / u } }
+          const capabilities = box('.notes-capabilities'), contact = box('.notes-summary-links'), sleeves = [...document.querySelectorAll('main [data-device="sleeve-unit"]')].map(node => { const r = node.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right } })
+          return { theme, width: innerWidth, height: innerHeight, documentHeight: document.documentElement.scrollHeight / u, capabilities, contact, gap: contact.top - capabilities.bottom, sleeves, sixWhole: sleeves.length === 6 && sleeves.every(r => r.top >= 196 * u && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth) }
+        }, { theme }))
+        await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight)); await shot(page, `summary-${theme}-${width}-contact`); await measure(page, '/summary', theme, width, height, true)
+      }
       for (const route of ['/projects/songofmaka', '/projects', '/about']) for (const theme of ['dark', 'light']) { await capture(route, theme, 390, 844); await capture(route, theme, 360, 640) }
+      for (const theme of ['dark', 'light']) await capture('/about', theme, 768, 768, true)
       await capture('/not-a-record', 'dark', 1920, 1080)
       for (const route of [...PROJECTS.map(project => `/projects/${project.slug}`), '/projects', '/about', '/summary', '/not-a-record']) for (const width of [1280, 1024, 768]) { await open(page, route, 'dark', width, 768); await measure(page, route, 'dark', width, 768, true) }
       for (const route of [...PROJECTS.map(project => `/projects/${project.slug}`), '/projects', '/about', '/summary', '/not-a-record']) {
@@ -232,6 +303,7 @@ async function covers(page) {
     }
     const snapshots = checks.routes.flatMap(route => route.snapshots)
     const hasFailures = field => snapshots.some(snapshot => snapshot[field].length)
+    checks.clearanceCounts = { legacy: failureCount(snapshots, 'legacyChromeClearance'), visible: failureCount(snapshots, 'chromeClearance'), legacyCoverOverlaps: failureCount(snapshots, 'legacyCoverOverlaps'), visibleCoverOverlaps: failureCount(snapshots, 'coverOverlaps') }
     checks.tests = {
       28: { pass: false, reason: 'Weather is a scene test, not measured by this document capture.' },
       29: { pass: checks.routes.filter(item => item.route === '/projects' && item.width >= 1920).every(item => item.snapshots[0].sleeves.length === 6 && item.snapshots[0].sleeves.every(r => r.bottom <= item.height && r.right <= item.width)) && checks.covers.every(item => item.pass), reason: 'Six whole sleeves plus the strict pairwise tone signatures.' },
@@ -249,20 +321,25 @@ async function covers(page) {
       'A03-1': { pass: !hasFailures('containment') }, 'A03-2': { pass: !hasFailures('forms') },
       'A03-3': { pass: checks.rowRelation.length > 0 && checks.rowRelation.every(item => item.pass) && snapshots.every(({ relation: r }) => r.destinationArms === 1 && r.themeArms === 1 && (!r.sectionCount || r.sectionLowered === 1) && (!r.expectedLabel || r.expectedLabel === r.scrollLabel)), reason: 'Real pointer on every list row: solved stylus radius within 2u, jade band, lowered arm. Rest destination/theme counts, one current section and scroll label checked every 200px.' },
       'A03-4': { pass: !hasFailures('targets') && !hasFailures('textFloors') && !hasFailures('contrast') && !hasFailures('chromeClearance') && !hasFailures('chromeMargins') },
-      F1: { pass: !hasFailures('chromeClearance') }, F2: { pass: !hasFailures('chromeMargins') },
-      'D-1': { pass: checks.covers.length === 4 && checks.covers.every(item => item.pass) }, 'D-2': { pass: !hasFailures('coverOverlaps') },
+      F1: { pass: !hasFailures('chromeClearance') && !hasFailures('bandOpacityErrors') }, F2: { pass: !hasFailures('chromeMargins') },
+      'D-1': { pass: checks.covers.length === 6 && checks.covers.every(item => item.pass) }, 'D-2': { pass: !hasFailures('coverOverlaps') },
+      'C-1': { pass: checks.summary.length === 6 && checks.summary.every(item => item.sixWhole) },
+      'C-3': { pass: checks.summary.length === 6 && checks.summary.every(item => item.capabilities.bottom <= 1040), reason: 'The permitted pairing fallback moves capabilities below the records, not into the first screen.' },
+      summaryPair: { pass: checks.summary.length === 6 && checks.summary.every(item => Math.abs(item.gap - 96) < .1 && item.capabilities.x === item.contact.x) },
+      summaryTwoScreens: { pass: checks.summary.length === 6 && checks.summary.every(item => item.documentHeight <= 2160), reason: 'The allowed fallback preserves the 96u pair and six whole sleeves, without compressing the real strings.' },
       oldPaper: { pass: !hasFailures('oldPaper') }, effects: { pass: !hasFailures('effects') }, smallWordContrast: { pass: !hasFailures('contrast') }, noScript: { pass: checks.noScript.length > 0 && checks.noScript.every(item => item.pass) },
     }
     checks.departures = [
       'Phone: band 438px → 284px, in flow after the 4:3 plate rather than pinned; return Player and scroll Side at foot. D88 floors kept, destinations 2×2 with 16px gaps, theme pair a third column. Name Chinese 64px, 24px lead-in; 390px name box measured in routes.',
-      'Summary screen two: RECORDS starts at document y1296u (216u after one viewport), not y1140u/60u; this clears the 172u pinned band. CONTACT follows the sleeves by 96u, rather than sitting above/beside RECORDS, and therefore extends beyond screen two. The literal capabilities-to-CONTACT 96u condition remains unsatisfied.',
+      'Summary: RECORDS remains at document y1296u to clear the pinned band when scrolled one viewport. The capabilities and CONTACT follow the six whole sleeves on the content edge, 96u apart. This preserves the two explicit fallback priorities, but exceeds two screens; exact heights are in summary.',
       'Light active plinth numeral uses existing rain #085E41, 5.12094:1 on top #C3D6C7; jadeDeep would remain 4.27767:1.',
       'DOM scroll Side shifted 6u right (centre 54u from edge instead of 60u) for its full chrome rectangle; 768–1499px content margins are 108px instead of 96px.',
       'Liner cover at V16 is x120,y276,440px square; tab y220,56px. Title cap72u, index row cap20u instead of26u. Only the index stays sticky after the 440u cover scrolls away.',
       'Phone liner title/meta/tagline precede the full-width cover so title and tagline remain in screen one; the full index Player is in flow rather than the older sticky numeral-only strip.',
       'Listing covers are256u, not272u: six plus 28.8u gutters fit the standing1680u column without shortening strings.',
       'Chu sash is adjacent to the cover, not over its artwork (amendment01 D wins); the newer grammar omits the former square stylus marks in ProcGen cells. Composed SVG text has a CSS11px floor.',
-      'The cover quantiser uses minimum3×3 cells at every target size, not only below160px. NYU is re-toned on a mid field; ProcGen’s same eight artwork cells are raised from .27s to .10s to meet the signature separation.',
+      'Cover cells are 3px only below160 device pixels and one pixel from160 upwards. Earlier artwork frames and catalogue title compositions are restored; the common spine is omitted because the tab now lives outside the artwork. Token tone-floor quantisation remains at every size; small lettering is inset by .06s. D signature separation retains the NYU light inversion, lifts the horror/alley wash, and makes the light dungeon two-tone. Dungeon cells are back at .17s, as in the earlier lettered painter.',
+      'About uses one content column from768 to1023px, keeping visible body and Player text clear of the scroll Side.',
     ]
     fs.writeFileSync(path.join(out, quick ? 'quick-checks.json' : 'checks.json'), JSON.stringify(checks, null, 2))
     console.log(JSON.stringify({ renderer: checks.renderer, captures: checks.captures.length, tests: checks.tests }, null, 2))

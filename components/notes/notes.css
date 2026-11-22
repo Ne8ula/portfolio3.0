@@ -94,7 +94,7 @@ html[data-theme='light'] .notes-tab { border: calc(1.5 * var(--u)) solid var(--n
 .notes-page > .notes-plate { top: calc(var(--band-height) + 24 * var(--u)); }
 .notes-summary { position: relative; width: var(--notes-column); min-height: calc(2160 * var(--u)); margin: 0 auto; padding: calc(1296 * var(--u)) 0 calc(64 * var(--u)); }
 .notes-summary-name { position: absolute; left: 0; top: calc(var(--band-height) + 48 * var(--u)); }
-.notes-capabilities { position: absolute; top: calc(718 * var(--u)); right: 0; width: calc(800 * var(--u)); }
+.notes-capabilities { position: relative; width: calc(800 * var(--u)); margin-top: calc(96 * var(--u)); }
 .notes-records { position: relative; width: 100%; }
 .notes-sleeves { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: calc(28.8 * var(--u)); margin-top: calc(24 * var(--u)); align-items: start; }
 .notes-summary-links { position: relative; width: calc(800 * var(--u)); margin-top: calc(96 * var(--u)); }

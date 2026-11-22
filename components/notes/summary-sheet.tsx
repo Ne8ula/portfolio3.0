@@ -9,12 +9,12 @@ export function SummarySheet({ rendererFailure = false }: { rendererFailure?: bo
     <main className="notes-summary" data-device="liner-notes">
       <div className="notes-summary-name" data-device="name-block"><HeaderB /></div>
       <p className="notes-summary-copy" data-fact="profile.summary">{PROFILE.summary}</p>
-      <section className="notes-capabilities" aria-label="Capabilities" data-device="track-list">
-        <ListPlayer han="熊浩辰" rows={PROFILE.capabilities.map((title, i) => ({ title, fact: `profile.capabilities.${i}` }))} />
-      </section>
       <section id="records" className="notes-records" aria-labelledby="notes-records-title" data-device="sleeve-list">
         <SectionHead id="notes-records-title" word="RECORDS" han="唱片" levelOne />
         <SleeveList />
+      </section>
+      <section className="notes-capabilities" aria-label="Capabilities" data-device="track-list">
+        <ListPlayer han="熊浩辰" rows={PROFILE.capabilities.map((title, i) => ({ title, fact: `profile.capabilities.${i}` }))} />
       </section>
       <section className="notes-summary-links" aria-label="Contact and résumé" data-device="record-controls"><ContactLinks section /></section>
     </main>

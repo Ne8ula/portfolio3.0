@@ -65,6 +65,10 @@
   .notes-about-record .player-loose { --pu: calc(2.4 * var(--u)); }
   .notes-listing .notes-record-row { --cover-side: 96px; }
 }
+@media (min-width: 768px) and (max-width: 1023px) {
+  .notes-about { display: block; }
+  .notes-about-record { display: none; }
+}
 @media (max-width: 767px) {
   .notes-document { width: calc(100% - 40px); padding-top: 32px; padding-bottom: 64px; }
   .notes-phone-plate { display: block; }
