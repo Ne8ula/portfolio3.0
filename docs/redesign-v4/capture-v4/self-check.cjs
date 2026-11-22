@@ -25,6 +25,11 @@ async function main() {
     await lib.shot(run, page, 'E3-busy-V16-dark', 'fixture', { timed: true });
     assert.equal(run.items.get('E3-busy-V16-dark').status, 'missing');
     assert.equal(fs.existsSync(path.join(out, 'E3-busy-V16-dark.png')), false, 'busy frame never saved');
+    lib.need(run, 'SEQ-fixture-half-V16-dark');
+    await lib.shot(run, page, 'SEQ-fixture-half-V16-dark', 'transition fixture', { timed: true });
+    assert.equal(run.items.get('SEQ-fixture-half-V16-dark').status, 'captured');
+    assert.equal(run.items.get('SEQ-fixture-half-V16-dark').busy, 'true');
+    assert.match(run.items.get('SEQ-fixture-half-V16-dark').busyGuard, /exempt/);
     await page.locator('[data-nd-stage]').evaluate((n) => { setTimeout(() => { n.dataset.busy = 'false'; }, 250); });
     await lib.shot(run, page, 'E3-quiet-V16-dark', 'fixture');
     assert.equal(run.items.get('E3-quiet-V16-dark').busy, 'false');

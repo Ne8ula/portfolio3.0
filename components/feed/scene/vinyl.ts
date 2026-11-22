@@ -127,10 +127,12 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
     deck.records.forEach((r) => (r.group.visible = false))
     empty(loaded, true)
     swing(loaded === null ? 0 : 1)
-    if (loaded === null) return land(false, -1)
-    show(0, loaded)
+    // Rest-state ruling: the marked pressing sits on the platter without taking a sleeve out.
+    if (loaded === null && !needle) return land(false, -1)
+    const label = loaded ?? mark ?? 0
+    show(0, label)
     land(true, 0)
-    place(0, loaded, 3)
+    place(0, label, 3)
   }
 
   const move = (at: number, dur: number, run: Clip['run'], ease?: Clip['ease']): Clip => ({ at, dur, run, ease, group: 'move', cast: true })
@@ -138,7 +140,8 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
   const setRecord = (next: number | null, instant: boolean) => {
     const skipped = timeline.finish('move') // a new state during a move: the old one jumps to its end first
     if (next === loaded) {
-      if (skipped) invalidate(true)
+      if (instant || !deck.records.some(r => r.group.visible)) settle()
+      if (skipped || instant) invalidate(true)
       return
     }
     const prev = loaded
@@ -190,7 +193,7 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
       )
       end = t0 + slide + over + drop + arm
     }
-    clips.push({ at: end, dur: 0, group: 'move', run: () => onBusy(false) })
+    clips.push({ at: end, dur: 0, group: 'move', run: () => { if (loaded === null) settle(); onBusy(false) } })
     onBusy(true)
     timeline.add(now(), clips)
     invalidate(true)
@@ -236,6 +239,7 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
     setRecord,
     setMark(index: number | null) {
       mark = index !== null && sleeves[index] ? index : null
+      if (loaded === null && !timeline.active('move')) settle()
       sleeves.forEach((s, i) => s.setJade(i === highlight || i === mark))
       retarget(false)
     },

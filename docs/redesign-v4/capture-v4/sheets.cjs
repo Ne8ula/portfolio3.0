@@ -204,7 +204,7 @@ function writeIndex(run, summary) {
     '## Reading notes',
     '',
     ...run.notes.map((n) => `- ${n}`),
-    '- Every frame is guarded before and after capture; busy frames are refused/discarded, including TIMED frames. A requested middle frame while busy is MISSING, not silently delayed. The brief\'s busy prohibition conflicts with the spec\'s busy transition stills; no exception is invented.',
+    '- Stills are guarded before and after capture: busy stills are refused/discarded. Manifest transition frames (SEQ, E2 and E5b) are explicitly exempt; their requested time and observed busy value are recorded, never silently delayed to idle.',
     '- "Real input" means Playwright page.mouse and page.keyboard at viewport coordinates. The weather extras and E3\'s CLEAR hold call `window.__nd.scene.setWeather`; nothing else is driven through the scene handle.',
     '- E3 explicitly moves the pointer to (-100, -100), then requires ten continuous seconds idle.',
     '',

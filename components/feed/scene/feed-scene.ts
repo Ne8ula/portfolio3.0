@@ -23,7 +23,7 @@ import { BAR, BLUR, CORE, PANEL, SPRIG_AT, WALL, buildScreen } from './screen'
 import { SS } from './shaders'
 import { BLOCK, NAME_CLEAR, PLATES, RAIN_POSES, ZONES, cutFor, fitPose, isShot, shotPose, zoneOf } from './shots'
 import type { Shot, ShotName, Zone } from './shots'
-import { buildSingle, questionRadius } from './single'
+import { buildSingle, questionRadius, SINGLE } from './single'
 import { buildSleeveTurn } from './sleeve-turn'
 import { buildTea } from './tea'
 import { FAN, LIFT, createVinyl } from './vinyl'
@@ -198,6 +198,8 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
   let question: number | null = 0
   let blankBand: 'cut' | 'uncut' = 'uncut'
   const questionCount = () => askOver === null ? 5 : 3
+  // The project questions draw on WHAT IT IS, THE WORK and OUTCOMES respectively.
+  const playedBand = () => ask ? askOver === null || question === null ? null : [0, 2, 3][question] ?? null : band
   /** measurement only (`tryPose`): a pose that stands in for the shot's until the next `setShot` */
   let trial: Shot | null = null
   // direction 02 §4: the change in flight. The scene's clock leads: `busy` is true for exactly its length, and
@@ -504,7 +506,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     deck.arm.rotation.y = yawDue()
     deck.arm.rotation.x = ask ? -.025 : band !== null && isTrack(shot) ? DIP : 0
     deck.arm.updateMatrixWorld(true)
-    deck.setBand(band)
+    deck.setBand(playedBand())
     single?.question(question, questionCount(), answerProgress)
   }
   const syncBusy = () => {
@@ -523,7 +525,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       applyBand()
       return invalidate(true)
     }
-    const [from, to, lit] = [deck.arm.rotation.y, yawDue(), band]
+    const [from, to, lit] = [deck.arm.rotation.y, yawDue(), playedBand()]
     if (relight) deck.setBand(null)
     const run = (k: number) => {
       deck.arm.rotation.y = from + ((to - from) * (k >= 1 ? 3 : Math.floor(k * 3) + 1)) / 3
@@ -710,6 +712,14 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     raycaster.setFromCamera(ndc, camera)
     const hits = raycaster.intersectObjects(pickable, false).filter((h) => h.object.visible && h.object.parent?.visible)
     const named = (h?: THREE.Intersection) => h?.object.userData.object as string | undefined
+    if (ask && single?.progress === 1 && named(hits[0]) === 'single') {
+      const { origin, direction } = raycaster.ray
+      const t = (single.group.position.y + SINGLE.h / 2 - origin.y) / direction.y
+      const r = Math.hypot(origin.x + direction.x * t - single.group.position.x, origin.z + direction.z * t - single.group.position.z)
+      const k = (SINGLE.r - 9 - r) / ((SINGLE.r - 45) / questionCount())
+      if (t > 0 && k >= 0 && k < questionCount()) return { target: 'band', index: Math.floor(k) }
+      if (t > 0 && r >= 32 && r < 45) return { target: 'band', index: questionCount() }
+    }
     // ink look, any shot past the crate, a record on the platter (direction 02 §5): the pointer's distance from P
     // picks the band; it keeps the band it has until it is 2 mm past that band's edge
     if (look && shot !== 'MAIN' && shot !== 'CRATE' && vinyl.loaded !== null && named(hits[0]) === 'deck') {
@@ -1147,7 +1157,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     return {
       shot,
       sleeveTurn: { index: sleeveTurn.index, amount: sleeveTurn.amount, target: coverTarget, id: sleeveTurn.cover.userData.id },
-      ask: { on: ask, over: askOver, question, answering, progress: answerProgress, blankBand, flight: single?.progress ?? 0 },
+      ask: { on: ask, over: askOver, question, answering, progress: answerProgress, blankBand, flight: single?.progress ?? 0, sourceBand: playedBand() },
       /**
        * Direction 03 §14: the disc on the platter, the lantern (shade and halo), the crate and the wall's glass: each
        * one's share of the frame and median relative luminance (`glass`: its core; `mid`: the fall's share; `sprigs`:
@@ -1456,7 +1466,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       if (k === 1) applyBand()
     }
     lightWall(3, on)
-    if (reduced || opts?.instant || !ready) { timeline.drop('single'); run(1); invalidate(true); return }
+    if (reduced || opts?.instant || !ready || from === (on ? 1 : 0)) { timeline.drop('single'); run(1); invalidate(true); return }
     device = { kind: 'single', back: !on }
     timeline.add(performance.now(), [{ at: 0, dur: on ? 600 : 400, key: 'single', group: 'cut', cast: true, steps: 14, run }])
     syncBusy(); schedule()
@@ -1491,11 +1501,11 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     setAnswering(on) {
       answering = on
       timeline.drop('answer')
-      const run = (k: number) => { answerProgress = k; applyBand(); if (k === 1) answering = false }
+      const run = (k: number) => { answerProgress = k * (bar[0] + 1) / bar[1]; applyBand(); if (k === 1) answering = false }
       if (!on || reduced) { run(1); invalidate(true); return }
       device = { kind: 'answer', back: false }
-      timeline.add(performance.now(), [{ at: 0, dur: 400, key: 'answer', group: 'fx', steps: 4, cast: true, run }])
-      schedule()
+      timeline.add(performance.now(), [{ at: 0, dur: 400, key: 'answer', group: 'cut', steps: 4, cast: true, run }])
+      syncBusy(); schedule()
     },
     setBlankBand(next) {
       blankBand = next
@@ -1555,7 +1565,8 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       const k = Math.min(n - 1, Math.max(0, Math.floor(at) || 0))
       if (!look || (k === bar[0] && n === bar[1])) return
       bar = [k, n]
-      if (band === null) return
+      if (ask) answerProgress = (k + 1) / n
+      if (!ask && band === null) return
       if (!opts?.instant) return stepArm(false)
       // a correction (the lettering has counted its bars), not a move: the arm is stood there
       timeline.drop('arm')
@@ -1766,12 +1777,13 @@ const REPLAY = ['setState', 'setFan', 'setHighlight', 'setBand', 'setBar', 'setS
 export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, debug: FeedSceneDebug = {}): FeedSceneWithInfo {
   type Call = (...args: unknown[]) => unknown
   let theme = options.look?.theme ?? 'dark'
+  let reducedMotion = options.reducedMotion
   let ready = false
   let fx = true
   let sheet: unknown[] | null = null
   const told = new Map<string, unknown[]>()
   const make = () =>
-    buildFeedScene(canvas, { ...options, look: { ...options.look, name: 'ink', theme }, onEvent: (e) => {
+    buildFeedScene(canvas, { ...options, reducedMotion, look: { ...options.look, name: 'ink', theme }, onEvent: (e) => {
       // the stage hears `ready` once: a rebuilt scene is the same scene to it
       if (e.type === 'ready' && ready) return
       if (e.type === 'ready') ready = true
@@ -1788,10 +1800,8 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
       return call(name, args)
     }
   }
-  api.setTheme = (next) => {
-    if ((next !== 'dark' && next !== 'light') || next === theme) return
+  const rebuild = () => {
     const was = (inner.info().weather ?? null) as { state: string; held: boolean } | null
-    theme = next
     inner.dispose()
     inner = make()
     if (sheet) call('resize', sheet)
@@ -1806,6 +1816,14 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     if (was && (was.held || raining)) inner.setWeather?.(raining ? 'rain' : 'clear', { instant: true })
     if (was && !was.held) inner.setWeather?.('auto')
     inner.mask?.(false) // prints the frame now: the canvas never shows a cleared buffer
+  }
+  api.setTheme = (next) => {
+    if ((next !== 'dark' && next !== 'light') || next === theme) return
+    theme = next; rebuild()
+  }
+  api.setReducedMotion = (next) => {
+    if (typeof next !== 'boolean' || next === reducedMotion) return
+    reducedMotion = next; rebuild()
   }
   return api as unknown as FeedSceneWithInfo
 }

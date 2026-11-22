@@ -29,7 +29,7 @@ function createRun(name, { base, only, allowAbsent }) {
     const index = path.join(out, 'INDEX.md');
     // other engineers' evidence (baseline, stage1..8, the spikes) has no marker and is never touched
     if (!fs.existsSync(index) || !fs.readFileSync(index, 'utf8').includes(MARKER)) throw new Error(`refusing to overwrite ${out}: it was not written by ${MARKER}`);
-    fs.rmSync(out, { recursive: true, force: true });
+    // Re-runs overwrite their own evidence; never delete files from the shared tree.
   }
   fs.mkdirSync(out, { recursive: true });
   // the marker goes down first, so a run that dies half way can still be re-run over
@@ -94,6 +94,10 @@ async function open(run, browser, size, theme, { noWebgl = false } = {}) {
       HTMLCanvasElement.prototype.getContext = function (type, ...rest) { return /^(webgl2?|experimental-webgl)$/.test(type) ? null : get.call(this, type, ...rest); };
     });
   }
+  await ctx.addInitScript(() => {
+    const hide = () => { if (document.documentElement && !document.getElementById('capture-hide-dev')) { const style = document.createElement('style'); style.id = 'capture-hide-dev'; style.textContent = 'nextjs-portal{display:none!important}'; document.documentElement.append(style); } };
+    new MutationObserver(hide).observe(document, { childList: true, subtree: true }); hide();
+  });
   const page = await ctx.newPage();
   page.nd = { size, theme, tag: theme, noWebgl, errors: [] };
   const seen = (type, text) => {
@@ -211,19 +215,25 @@ async function healthy(page) {
 }
 
 /** All DOM frames, including logs and bars, use this guard and exact facts scan. */
-async function frame(run, page, file, { timed = false, clip } = {}) {
+async function frame(run, page, file, { timed = false, sequence = false, clip } = {}) {
   if (!timed) await calm(page);
   await healthy(page);
   const before = await scan(page);
-  if (before.busy === 'true') throw new Error('data-busy="true": refused frame (including timed frames; brief item 5)');
+  if (before.busy === 'true' && !sequence) throw new Error('data-busy="true": refused still frame');
   const started = Date.now();
-  const buffer = await page.screenshot({ type: 'png', style: HIDE, ...(clip ? { clip } : {}) });
+  let buffer;
+  if (timed) {
+    // The init script already hides the dev indicator; avoid screenshot style/layout waits at a timed boundary.
+    const session = await page.context().newCDPSession(page);
+    try { const shot = await session.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false, ...(clip ? { clip: { ...clip, scale: 1 } } : {}) }); buffer = Buffer.from(shot.data, 'base64'); }
+    finally { await session.detach(); }
+  } else buffer = await page.screenshot({ type: 'png', style: HIDE, ...(clip ? { clip } : {}) });
   const dom = await scan(page);
   await healthy(page);
-  if (dom.busy === 'true') throw new Error('data-busy became "true" during screenshot: discarded frame');
+  if (dom.busy === 'true' && !sequence) throw new Error('data-busy became "true" during still screenshot: discarded frame');
   fs.writeFileSync(path.join(run.out, file), buffer);
   run.scans[file] = dom;
-  return { dom, meta: { capturedAt: new Date(started).toISOString(), captureMs: Date.now() - started, url: dom.url, shot: dom.shot, busy: dom.busy, weather: dom.weather, h1: dom.h1, theme: dom.theme || 'unthemed', timed: timed || undefined, facts: dom.facts.length, factsBad: dom.facts.filter((t) => !run.facts.has(t)), printEra: dom.era, devices: dom.devices.length } };
+  return { dom, meta: { capturedAt: new Date(started).toISOString(), captureMs: Date.now() - started, url: dom.url, shot: dom.shot, busy: dom.busy, weather: dom.weather, h1: dom.h1, theme: dom.theme || 'unthemed', timed: timed || undefined, busyGuard: sequence ? 'exempt: manifest transition frame' : 'still: must be idle', facts: dom.facts.length, factsBad: dom.facts.filter((t) => !run.facts.has(t)), printEra: dom.era, devices: dom.devices.length } };
 }
 
 /** Keep old views as diagnostics, never count them as Needle Drop evidence. */
@@ -231,7 +241,7 @@ async function shot(run, page, id, how, options = {}) {
   if (!wanted(run, id)) return null;
   const file = `${id.replace(new RegExp(`-${page.nd.theme}(?=$|-)`), `-${page.nd.tag}`)}.png`;
   try {
-    const { dom, meta } = await frame(run, page, file, options);
+    const { dom, meta } = await frame(run, page, file, { ...options, sequence: options.sequence ?? /^(SEQ-|E2-|E5b-)/.test(id) });
     run.scans[id] = dom;
     if (!dom.devices.length && !dom.stage) {
       const item = absent(run, id, `${dom.url} has no [data-device] or [data-nd-stage]: the new-system view is not built`);

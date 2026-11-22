@@ -15,7 +15,7 @@ function onStage(run, browser, size, theme, fn) {
 /** Load a stage URL and wait until the scene is ready and Arrive has ended. */
 async function enter(run, page, url = '/') {
   await load(run, page, url);
-  if (!(await page.locator(STAGE).count())) throw new Absent(`${url} has no ${STAGE}`);
+  await page.waitForSelector(STAGE, { state: 'attached', timeout: 45000 });
   const ready = await page.locator(STAGE).getAttribute('data-ready');
   if (ready === null) throw new Absent('the stage has no data-ready hook');
   await page.waitForSelector(`${STAGE}[data-ready="true"]`, { timeout: 45000 });
@@ -161,7 +161,7 @@ async function road(run, browser, size, theme, slug, ids, log) {
     const sleeve = await sleevePoint(page, n);
     await step('browse', `mouse moved onto sleeve ${n + 1} (${slug}) at (${Math.round(sleeve.x)}, ${Math.round(sleeve.y)})`, false, () => page.mouse.move(sleeve.x, sleeve.y, { steps: 8 }), expectShot('CRATE'));
     if (ids.a) await shot(run, page, ids.a, `The crate opened by a real click, then the pointer moved onto sleeve ${n + 1} (${slug})`);
-    await step('choose', 'mouse click on that sleeve', true, () => page.mouse.click(sleeve.x, sleeve.y), (d) => (d.shot === 'DECK' && d.url.includes(`record=${slug}`)) || `data-shot ${d.shot}, url ${d.url}; expected DECK at ?record=${slug}`, ids.b && (async () => {
+    await step('choose', 'mouse click on that sleeve', true, async () => { const raised = await sleevePoint(page, n); await page.mouse.click(raised.x, raised.y); }, (d) => (d.shot === 'DECK' && d.url.includes(`record=${slug}`)) || `data-shot ${d.shot}, url ${d.url}; expected DECK at ?record=${slug}`, ids.b && (async () => {
       await sleep(350);
       await shot(run, page, ids.b, 'Requested 350 ms after the click on the sleeve: half of Choose (0.7 s), the disc in flight', { timed: true });
     }));
@@ -184,7 +184,7 @@ async function road(run, browser, size, theme, slug, ids, log) {
 const askState = (page) => page.evaluate((sel) => {
   const stage = document.querySelector(sel);
   const text = (n) => n.textContent;
-  const pressed = stage.querySelector('button[aria-pressed="true"]');
+  const pressed = stage.querySelector('[data-device="question"]') || stage.querySelector('button[aria-pressed="true"]');
   const bar = /BAR\s+(\d+)\s*\/\s*(\d+)/.exec(stage.innerText);
   return { q: new URLSearchParams(location.search).get('q'), url: location.pathname + location.search, question: pressed ? text(pressed) : null, bar: bar ? [Number(bar[1]), Number(bar[2])] : null, facts: [...stage.querySelectorAll('[data-fact]')].filter((n) => !n.querySelector('[data-fact]')).map(text).filter(Boolean), text: stage.innerText };
 }, STAGE);
@@ -320,7 +320,7 @@ async function nowPlaying(run, browser, slug) {
     const at = (title, after) => page.evaluate(([t, c0]) => new Promise((resolve) => {
       const t0 = performance.now();
       const tick = () => {
-        const turn = window.__nd.scene.info().turn;
+        const turn = window.__nd.scene.turn?.() ?? window.__nd.scene.info().turn;
         const text = document.querySelector('[data-device*="now" i]').textContent.replace(/\s+/g, ' ').trim();
         const hit = turn.phase >= 0.15 && turn.phase < 0.18 && text.includes(t) && (c0 === null || turn.count === c0 + 1);
         if (hit || performance.now() - t0 > 12000) resolve({ hit, turn: { count: turn.count, phase: turn.phase, angle: turn.angle }, text });
@@ -389,10 +389,11 @@ async function sequences(run, browser) {
           await shot(run, page, id(label), `Requested ${Date.now() - t0} ms after the input (${input}); nominal ${at} ms of the row's ${ms} ms`, { timed: true });
         }
         await sleep(Math.max(0, t0 + ms - Date.now()));
+        await calm(page);
+        const d = await scan(page);
+        if (want) { const ok = expectShot(want)(d); if (ok !== true) throw new Error(ok); } else if (!d.url.startsWith('/projects/')) throw new Error(`url ${d.url}; expected /projects/<slug>`);
         await shot(run, page, id('end'), `After the input (${input}), once data-busy was false`);
         Object.assign(run.items.get(id('end')), { how: `${run.items.get(id('end')).how}; taken ${Date.now() - t0} ms after the input` });
-        const d = run.scans[id('end')];
-        if (want) { const ok = expectShot(want)(d); if (ok !== true) throw new Error(ok); } else if (!d.url.startsWith('/projects/')) throw new Error(`url ${d.url}; expected /projects/<slug>`);
         if (row === 'needle-drop') await shot(run, page, 'EX-t1-V16-dark', `The track shot after the needle drop of the sequences (data-shot ${d.shot}), body set`);
       } catch (e) {
         if (e instanceof Absent) throw e;

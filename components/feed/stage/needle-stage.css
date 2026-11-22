@@ -1,9 +1,13 @@
 .needle-stage { position: relative; min-height: 100svh; }
+.needle-liner[data-phase='preparing'] { position: fixed; inset: 0; visibility: hidden; pointer-events: none; }
+.needle-stage[data-notes='open'] > .needle-page { position: fixed; inset: 0; visibility: hidden; pointer-events: none; }
+.needle-stage[data-notes='open'] > .needle-page * { visibility: hidden !important; }
+.needle-liner[data-phase='preparing'] * { visibility: hidden !important; }
 .needle-stage .needle-page { position: relative; height: 100svh; overflow: hidden; background: var(--nd-bed); }
 .needle-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .needle-chrome { position: absolute; z-index: 4; inset: 0 0 auto; height: calc(172 * var(--u)); pointer-events: none; }
 .needle-chrome a, .needle-chrome button { pointer-events: auto; }
-.needle-name { position: absolute; left: calc(120 * var(--u)); top: calc(210 * var(--u)); }
+.needle-name { position: absolute; left: calc(48 * var(--u)); top: calc(210 * var(--u)); }
 .needle-cue { position: absolute; left: calc(120 * var(--u)); top: calc(530 * var(--u)); }
 .needle-column { position: absolute; left: calc(48 * var(--u)); top: calc(210 * var(--u)); width: calc(590 * var(--u)); max-height: calc(720 * var(--u)); }
 .needle-title { font-size: max(28px, calc(60 * var(--u))); font-weight: 500; line-height: 1.08; margin: 0 0 calc(24 * var(--u)); padding-bottom: calc(16 * var(--u)); border-bottom: calc(4 * var(--u)) solid var(--nd-jade); overflow-wrap: anywhere; }
@@ -34,9 +38,9 @@
 .needle-column input { width: 100%; min-height: 44px; padding: 8px; margin: 12px 0; background: var(--nd-bed); color: var(--nd-letter); border: 1px solid var(--nd-rule); caret-color: var(--nd-jade); font: inherit; }
 .needle-column input:focus-visible { outline: 1.5px solid var(--nd-jade); outline-offset: 4px; }
 @media (min-width: 768px) and (max-width: 1279px) {
-  .needle-chrome { height: calc(268 * var(--u)); }
-  .needle-name { left: calc(48 * var(--u)); top: calc(300 * var(--u)); }
-  .needle-column { top: calc(300 * var(--u)); width: calc(420 * var(--u)); max-height: calc(740 * var(--u)); }
+  .needle-chrome { height: var(--band-height); }
+  .needle-name { left: calc(48 * var(--u)); top: calc(var(--band-height) + 40 * var(--u)); }
+  .needle-column { top: calc(var(--band-height) + 40 * var(--u)); width: calc(600 * var(--u)); max-height: calc(740 * var(--u)); }
   .needle-title { font-size: max(28px, calc(48 * var(--u))); }
   .needle-proof { --cover-side: calc(300 * var(--u)); }
   .needle-bands { margin-top: calc(16 * var(--u)); gap: 0; }

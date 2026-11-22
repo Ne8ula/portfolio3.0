@@ -128,6 +128,8 @@ export type FeedSceneOptions = {
 
 /** Handle returned by A's `createFeedScene`. The scene never reads the URL or touches DOM outside its canvas. */
 export type FeedScene = {
+  /** Rebuild in the current theme when the live OS motion preference changes. */
+  setReducedMotion?(on: boolean): void;
   setAsk?(on: boolean, options?: { over: number | null; instant?: boolean }): void;
   setQuestion?(band: number | null): void;
   setAnswering?(on: boolean): void;

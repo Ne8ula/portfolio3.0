@@ -151,4 +151,208 @@ async function main() {
   await browser.close();
   if (report.errors.length) process.exitCode = 1;
 }
-main().catch(error => { console.error(error); process.exitCode = 1; });
+// Timed reads avoid Playwright's per-screenshot style waits and the expensive whole-scene info() sampler.
+async function captureSequence(page, dir, name, input, ms) {
+  await page.addStyleTag({ content: 'nextjs-portal{display:none!important}' });
+  const session = await page.context().newCDPSession(page), frames = [];
+  let start = Date.now();
+  const frame = async fraction => {
+    const requested = Date.now(), image = await session.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+    const file = `${name}-${fraction}.png`; fs.writeFileSync(path.join(dir, file), Buffer.from(image.data, 'base64'));
+    const state = await page.evaluate(() => { const n = document.querySelector('[data-nd-stage]'); return { url: location.pathname + location.search, shot: n?.dataset.shot, busy: n?.dataset.busy, history: history.length }; });
+    frames.push({ file, at: requested - start, finishedAt: Date.now() - start, fraction, state });
+  };
+  try {
+    await frame(0); const beforeInput = start; start = Date.now(); frames[0].at += beforeInput - start; frames[0].finishedAt += beforeInput - start;
+    await page.keyboard.press(input);
+    for (const fraction of [.25, .5, .75, 1]) { await sleep(Math.max(0, start + ms * fraction - Date.now())); await frame(fraction); }
+    return frames;
+  } finally { await session.detach(); }
+}
+// The first-turn mode above remains reproducible; --d03f measures the integrated stage.
+async function secondTurn() {
+  const dir = path.resolve(__dirname, '../captures/d03f-stage'); fs.mkdirSync(dir, { recursive: true });
+  const report = { renderer: '', captures: [], inputs: [], tests: {}, errors: [], sequences: [], hovers: [], handoffs: [] };
+  const browser = await chromium.launch({ channel: 'chromium', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
+  const test = (id, pass, evidence) => report.tests[id] = { pass: !!pass, evidence };
+  const open = async (w = 1920, h = 1080, theme = 'dark', options = {}) => {
+    const context = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, reducedMotion: options.reduced ? 'reduce' : 'no-preference', javaScriptEnabled: !options.noJS });
+    await context.addInitScript(({ theme, noGL }) => {
+      localStorage.setItem('nd-theme', theme);
+      if (noGL) { const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function(type, ...args) { return /webgl/.test(type) ? null : get.call(this, type, ...args); }; }
+    }, { theme, noGL: options.noGL });
+    const page = await context.newPage(); page.on('pageerror', e => report.errors.push(e.message)); return page;
+  };
+  const state = page => page.evaluate(() => {
+    const n = document.querySelector('[data-nd-stage]'), scene = window.__nd?.scene, info = scene?.info();
+    return { url: location.pathname + location.search + location.hash, shot: n?.dataset.shot, busy: n?.dataset.busy, history: history.length, cue: document.querySelectorAll('[data-device="cue"]').length, raised: history.state?.nd?.state.raised, band: history.state?.nd?.state.band, bar: history.state?.nd?.state.bar, ask: info?.ask, fx: info?.fx, particles: info?.particles, sleeves: info?.sleeves, records: info?.records, turn: info?.turn, handoff: window.__nd?.handoff, reduced: n?.dataset.reduced };
+  });
+  const idle = async page => { await page.waitForFunction(() => document.querySelector('[data-nd-stage]')?.dataset.busy !== 'true', null, { timeout: 12000 }); await sleep(180); };
+  const load = async (page, url = '/', live = true) => { await page.goto('http://localhost:3000' + url); await page.evaluate(() => document.fonts.ready); if (live) await page.waitForSelector('[data-ready="true"]', { timeout: 45000 }); await idle(page); };
+  const snap = async (page, name) => { const file = path.join(dir, name + '.png'); await page.screenshot({ path: file, style: 'nextjs-portal{display:none!important}' }); return file; };
+  const measure = page => page.evaluate(() => {
+    const u = Math.min(innerHeight / 1080, innerWidth / 1500);
+    const visible = n => { const r = n.getBoundingClientRect(), s = getComputedStyle(n); return r.width > 0 && r.height > 0 && s.visibility === 'visible' && s.display !== 'none' && r.bottom > 0 && r.top < innerHeight && !n.closest('noscript,[data-phase="preparing"]'); };
+    const box = r => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
+    const hit = (a, b, gap = 0) => a.left < b.right + gap && a.right > b.left - gap && a.top < b.bottom + gap && a.bottom > b.top - gap;
+    const ink = scope => {
+      const result = [], walk = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT), context = document.createElement('canvas').getContext('2d');
+      while (walk.nextNode()) {
+        const n = walk.currentNode, e = n.parentElement; if (!n.textContent.trim() || !e || !visible(e) || e.closest('script,style')) continue;
+        const css = getComputedStyle(e); context.font = `${css.fontStyle} ${css.fontWeight} ${css.fontSize} ${css.fontFamily}`;
+        const metrics = context.measureText(css.textTransform === 'uppercase' ? n.textContent.toUpperCase() : n.textContent);
+        const r = document.createRange(); r.selectNodeContents(n);
+        for (const b of r.getClientRects()) if (b.width && b.height) { const scale = b.height / (metrics.fontBoundingBoxAscent + metrics.fontBoundingBoxDescent); result.push({ text: n.textContent.trim(), ...box(b), top: b.top + (metrics.fontBoundingBoxAscent - metrics.actualBoundingBoxAscent) * scale, bottom: b.bottom - (metrics.fontBoundingBoxDescent - metrics.actualBoundingBoxDescent) * scale }); }
+      }
+      for (const e of scope.querySelectorAll('svg[data-device],canvas,[data-part="disc"],[data-part="head"]')) if (visible(e) && !e.classList.contains('needle-canvas')) result.push({ text: e.getAttribute('data-part') || e.getAttribute('data-device'), ...box(e.getBoundingClientRect()) });
+      return result;
+    };
+    const chromeNodes = [...document.querySelectorAll('.needle-chrome,.notes-document-frame > .notes-page > .notes-topline,.notes-document-frame > .notes-page > .notes-way-back')].filter(visible);
+    const chrome = chromeNodes.flatMap(ink), contentNodes = [...document.querySelectorAll('.needle-name,.needle-column,.notes-document')].filter(visible), content = contentNodes.flatMap(ink);
+    const nodes = [...document.querySelectorAll('[data-layout-group],.notes-destinations,.notes-record-index,.notes-theme,.notes-way-back')].filter(visible);
+    const groups = nodes.map(n => ({ name: n.className, ...box(n.getBoundingClientRect()) }));
+    const solids = document.querySelector('[data-shot="NOTES"]') ? [] : window.__nd?.scene.anchors().solids ?? [];
+    const lettering = [...chrome, ...content, ...[...document.querySelectorAll('.needle-now,.needle-weather,.needle-cue,.needle-hover')].filter(visible).flatMap(ink)];
+    const overlaps = groups.flatMap((a, i) => groups.slice(i + 1).filter(b => hit(a, b)).map(b => [a.name, b.name]));
+    const clearance = lettering.flatMap(a => solids.filter(b => hit(a, b, 16 * u)).map(b => ({ text: a.text, solid: b.name, ink: a, box: b })));
+    const f1 = chrome.flatMap(a => content.filter(b => hit(a, b, 16 * u)).map(b => [a, b]));
+    const f2 = chrome.filter(a => a.left < Math.max(12, 16 * u) || a.right > innerWidth - Math.max(12, 16 * u) || a.top < Math.max(12, 16 * u));
+    const smallTargets = [...document.querySelectorAll('a,button,input,summary')].filter(visible).map(n => ({ text: n.textContent.trim(), width: n.getBoundingClientRect().width, height: n.getBoundingClientRect().height })).filter(r => r.width < 43.9 || r.height < 43.9);
+    const lines = [...document.querySelectorAll('[data-fact]')].filter(visible).map(n => ({ source: n.dataset.fact, text: n.textContent }));
+    const leader = document.querySelector('[data-stylus-leader]'), tip = window.__nd?.scene.anchors().objects.stylus, row = document.querySelector('[data-band][aria-pressed="true"] .notes-band')?.getBoundingClientRect();
+    const endpoint = leader && tip && row ? [Math.hypot(Number(leader.getAttribute('x1')) - tip.x, Number(leader.getAttribute('y1')) - tip.y) / u, Math.hypot(Number(leader.getAttribute('x2')) - row.right, Number(leader.getAttribute('y2')) - (row.top + row.bottom) / 2) / u] : null;
+    return { shot: document.querySelector('[data-nd-stage]')?.dataset.shot, groups, chrome, overlaps, clearance, f1, f2, smallTargets, facts: lines, endpoint, horizontalOverflow: document.documentElement.scrollWidth > innerWidth };
+  });
+  const capture = async (page, name) => { const file = await snap(page, name), m = await measure(page); report.captures.push({ file: path.basename(file), ...m, factsBad: m.facts.filter(f => !facts.strings.has(f.text)) }); return file; };
+  const point = (page, name) => page.evaluate(name => window.__nd.scene.anchors().objects[name], name);
+  const press = async (page, key) => { await page.keyboard.press(key); await idle(page); };
+  try {
+    const probe = await open(); report.renderer = await probe.evaluate(() => { const gl = document.createElement('canvas').getContext('webgl2'), ext = gl?.getExtension('WEBGL_debug_renderer_info'); return gl && ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : 'no WebGL'; }); await probe.context().close();
+    assert(!/swiftshader|software|no WebGL/i.test(report.renderer)); console.log(report.renderer);
+    for (const theme of ['dark', 'light']) {
+      const page = await open(1920, 1080, theme);
+      for (const [shot, url] of [['MAIN', '/'], ['CRATE', '/?view=crate'], ['DECK', '/?record=songofmaka'], ['T1', '/?record=songofmaka&track=1'], ['T3', '/?record=songofmaka&track=3'], ['ASK', '/?ask=1']]) { await load(page, url); await capture(page, `${shot}-${theme}-1920`); }
+      await page.context().close();
+    }
+    if (!process.argv.includes('--smoke')) {
+      for (const [w, h] of [[3440, 1440], [3840, 1080], [1024, 768]]) { const page = await open(w, h); for (const [shot, url] of [['MAIN', '/'], ['DECK', '/?record=songofmaka']]) { await load(page, url); await capture(page, `${shot}-dark-${w}`); } await page.context().close(); }
+      for (const [name, w, h, opt] of [['phone', 390, 844, {}], ['no-webgl', 1920, 1080, { noGL: true }], ['scripts-off', 1920, 1080, { noJS: true }]]) { const page = await open(w, h, 'dark', opt); await load(page, '/', false); await capture(page, name); if (opt.noJS) { const count = await page.locator('h1:visible').count(); await page.locator('a[href="#contact"]:visible').first().click(); const contact = await page.locator('#contact').isVisible(); await page.locator('a[href="/projects"]:visible').first().click(); test(13, contact && page.url().endsWith('/projects') && count === 1, { contact, url: page.url(), visibleHeadings: count }); } await page.context().close(); }
+      const paint = await open(); await paint.route('**/*.js*', route => route.abort()); await paint.goto('http://localhost:3000', { waitUntil: 'domcontentloaded' }); await capture(paint, 'first-paint'); await paint.context().close();
+      for (const reduced of [false, true]) {
+        const page = await open(1920, 1080, 'dark', { reduced }); await load(page);
+        let num = 0;
+        const step = async (label, act, want, photo = false) => {
+          const before = await state(page), t = Date.now(), a = photo ? await snap(page, `input-${reduced}-${num}-before`) : null;
+          await act(); await idle(page); const after = await state(page), b = photo ? await snap(page, `input-${reduced}-${num}-after`) : null;
+          const result = { reduced, label, before, after, elapsed: Date.now() - t, pass: !want || after.shot === want, pixelsChanged: a && b ? await changed(a, b) : null }; report.inputs.push(result); num++; return result;
+        };
+        await step('click-crate', async () => { const p = await point(page, 'crate'); await page.mouse.click(p.x, p.y); }, 'CRATE', true);
+        await step('choose-sleeve', async () => { const p = await point(page, 'sleeveTop-0'); await page.mouse.move(p.x, p.y + 14); await sleep(200); const q = await point(page, 'sleeveTop-0'); await page.mouse.click(q.x, q.y + 14); }, 'DECK', true);
+        await step('notes', () => page.keyboard.press('f'), 'NOTES', true); report.handoffs.push((await state(page)).handoff);
+        await step('notes-back', () => page.keyboard.press('Escape'), 'DECK');
+        await step('back-crate', () => page.locator('.needle-page .notes-way-back a').click(), 'CRATE');
+        await step('back-main', () => page.keyboard.press('Escape'), 'MAIN');
+        await step('reopen-crate', () => page.keyboard.press('Enter'), 'CRATE'); await step('rechoose', () => page.keyboard.press('Enter'), 'DECK');
+        await step('browser-back-crate', () => page.goBack(), 'CRATE'); await step('browser-back-main', () => page.goBack(), 'MAIN');
+        await step('browser-forward-crate', () => page.goForward(), 'CRATE'); await step('browser-forward-deck', () => page.goForward(), 'DECK');
+        for (let i = 0; i < facts.slugs.length; i++) {
+          await step(`record-${i + 1}-index`, () => page.locator('.needle-page .notes-record-index a').nth(i).click(), 'DECK');
+          for (let band = 0; band < 5; band++) {
+            await step(`record-${i + 1}-track-${band + 1}`, async () => { if (i % 2) { await page.keyboard.press(String(band + 1)); await page.keyboard.press('Enter'); } else await page.locator(`button[data-band="${band}"]`).click(); }, `T${band + 1}`);
+            await step(`record-${i + 1}-track-${band + 1}-back`, () => page.keyboard.press('Escape'), 'DECK');
+          }
+        }
+        await press(page, 'Escape'); await press(page, 'Escape');
+        for (const k of ['7', '8', '9']) await step('placeholder-' + k, () => page.keyboard.press(k), 'MAIN', true);
+        await step('ask', () => page.keyboard.press('q'), 'ASK'); await step('answer', () => page.keyboard.press('Enter'), 'ASK'); await step('back-questions', () => page.keyboard.press('Escape'), 'ASK');
+        for (let i = 0; i < 5; i++) await press(page, 'ArrowDown'); await press(page, 'Enter');
+        const focusedBefore = await state(page); await page.keyboard.type('q123fpc'); const focusedAfter = await state(page);
+        test('12-focus-' + reduced, focusedBefore.url === focusedAfter.url && focusedBefore.shot === focusedAfter.shot && await page.locator('#needle-question').inputValue() === 'q123fpc', { focusedBefore, focusedAfter });
+        const requests = []; const watch = r => { if (!r.url().includes('_next')) requests.push(r.url()); }; page.on('request', watch);
+        await step('typed-unavailable', () => page.keyboard.press('Enter'), 'ASK'); await capture(page, `typed-${reduced}`); page.off('request', watch);
+        const typed = await page.locator('[data-device="unavailable"]').innerText(); test('27-typed-' + reduced, typed.includes('q123fpc') && typed.includes('IMPROVISED ANSWERS ARE NOT CUT YET') && (await state(page)).ask.question === 0 && requests.length === 0, { typed, requests, state: await state(page) });
+        await press(page, 'Escape'); await press(page, '1'); await press(page, 'q'); await press(page, 'ArrowDown'); await press(page, 'Enter');
+        const bars = []; for (let i = 0; i < 20; i++) { const m = await measure(page), s = await state(page); bars.push({ facts: m.facts, ask: s.ask, bar: s.bar, clipped: await page.locator('.needle-column').evaluate(n => n.getBoundingClientRect().bottom > innerHeight) }); const label = await page.locator('[data-device="bar-counter"]').innerText(); const [a, b] = label.match(/\d+/g).map(Number); if (a === b) break; await press(page, 'ArrowDown'); }
+        test('27-bars-' + reduced, bars.length > 1 && bars.every(b => !b.clipped && b.facts.every(f => facts.strings.has(f.text))) && new Set(bars.map(b => b.ask.progress)).size === bars.length, bars);
+        for (const [url, shot] of [['/?record=unknown', 'CRATE'], ['/?record=7', 'CRATE'], ['/?record=songofmaka&track=0', 'DECK'], ['/?record=songofmaka&track=6', 'DECK'], ['/?ask=1&q=5', 'ASK'], ['/?ask=1&record=songofmaka&q=8', 'ASK'], ...facts.slugs.flatMap(slug => [[`/?record=${slug}`, 'DECK'], ...[1, 2, 3, 4, 5].map(t => [`/?record=${slug}&track=${t}`, `T${t}`])])]) await step('deep-link-' + url, () => load(page, url), shot);
+        await load(page); await page.emulateMedia({ reducedMotion: reduced ? 'no-preference' : 'reduce' }); await sleep(600); test('live-motion-' + reduced, (await state(page)).reduced === String(!reduced), await state(page));
+        await page.context().close();
+      }
+      // Five real, elapsed-time samples per device; no animation is staged or frozen for the capture.
+      const page = await open(); await load(page);
+      for (const [name, setup, input, ms] of [['ask-open', '/', 'q', 600], ['handoff', '/?record=songofmaka', 'f', 500]]) {
+        await load(page, setup); const frames = await captureSequence(page, dir, name, input, ms);
+        report.sequences.push({ name, frames }); await idle(page);
+      }
+      await page.context().close();
+      test('sequence-quarter-times', report.sequences.every(s => s.frames.slice(1).every(f => Math.abs(f.at - (s.name === 'ask-open' ? 600 : 500) * f.fraction) <= 1000 / 60)), report.sequences);
+      const hoverPage = await open(); await load(hoverPage);
+      for (const name of ['crate', 'single', 'lamp']) { await hoverPage.mouse.move(-1, -1); const a = await snap(hoverPage, `hover-${name}-before`), p = await point(hoverPage, name); await hoverPage.mouse.move(p.x, p.y); await sleep(200); const b = await snap(hoverPage, `hover-${name}-after`); report.hovers.push({ name, changed: await changed(a, b), tag: await hoverPage.locator('.needle-hover').textContent().catch(() => '') }); }
+      for (const selector of ['.needle-page .notes-sides a', '.needle-page .notes-theme button']) for (const n of await hoverPage.locator(selector).all()) { await hoverPage.mouse.move(-1, -1); const a = await snap(hoverPage, 'hover-top-before'); await n.hover(); const b = await snap(hoverPage, 'hover-top-after'); report.hovers.push({ name: await n.textContent(), changed: await changed(a, b) }); }
+      await hoverPage.context().close();
+      const devices = [
+        ['crate-open', '/', 'Enter', 400], ['browse', '/?view=crate', 'ArrowDown', 120], ['choose', '/?view=crate', 'Enter', 700],
+        ['arm-cursor', '/?record=songofmaka', 'ArrowDown', 120], ['needle-drop', '/?record=songofmaka', 'Enter', 400],
+        ['track-to-track', '/?record=songofmaka&track=1', 'ArrowRight', 400], ['back-track-deck', '/?record=songofmaka&track=1', 'Escape', 300],
+        ['open-notes', '/?record=songofmaka', 'f', 500], ['back-deck-crate', '/?record=songofmaka', 'Escape', 500], ['back-crate-main', '/?view=crate', 'Escape', 300],
+        ['ask-open', '/', 'q', 600], ['ask-answer', '/?ask=1', 'Enter', 400], ['ask-close', '/?ask=1', 'Escape', 400], ['theme', '/', 't', 240],
+      ];
+      const measured = [];
+      for (const reduced of [false, true]) {
+        const p = await open(1920, 1080, 'dark', { reduced });
+        for (const [name, url, key, duration] of devices) {
+          await load(p, url); await p.evaluate(() => window.__nd.scene.setWeather('clear', { instant: true }));
+          await p.evaluate(() => { window.__busySamples = []; const start = performance.now(); const sample = () => { window.__busySamples.push({ t: performance.now() - start, busy: window.__nd?.scene.busy() }); if (performance.now() - start < 2100) requestAnimationFrame(sample); }; sample(); });
+          const start = Date.now(); await p.keyboard.press(key); const immediate = reduced ? await snap(p, 'device-' + name + '-true-immediate') : null; const immediateMs = Date.now() - start; await sleep(Math.max(0, start + duration / 2 - Date.now()));
+          const half = await state(p); const a = await snap(p, 'device-' + name + '-' + reduced + '-half');
+          await idle(p); const b = await snap(p, 'device-' + name + '-' + reduced + '-end'); await sleep(1000); const c = await snap(p, 'device-' + name + '-' + reduced + '-later');
+          const later = await state(p), samples = await p.evaluate(() => window.__busySamples);
+          const active = samples.filter(s => s.busy), last = active.at(-1), first = active[0], end = last && samples.find(s => s.t > last.t && !s.busy);
+          const raw = await Promise.all([immediate || b, c].map(f => sharp(f).raw().toBuffer()));
+          measured.push({ name, reduced, expectedMs: duration, expectedBusyMs: ['browse', 'arm-cursor'].includes(name) ? 0 : duration, busyMs: first && end ? end.t - first.t : 0, half, later, frames: [immediate, a, b, c].filter(Boolean).map(f => path.basename(f)), immediateMs: reduced ? immediateMs : null, reducedEqual: raw[0].equals(raw[1]) });
+        }
+        await p.context().close();
+      }
+      report.devices = measured;
+      const motion = measured.filter(m => !m.reduced);
+      test(22, new Set(motion.map(m => m.half.fx?.kind)).size === motion.length, { devices: motion.map(m => ({ name: m.name, kind: m.half.fx?.kind })), strict: 'Device identity measured; pixel-cell reach and the reviewer’s three visual parts remain a strict incomplete failure.' });
+      test(23, motion.every(m => Math.abs(m.busyMs - m.expectedBusyMs) <= 1000 / 60 && (m.half.fx?.quads ?? 0) <= 256 && !(m.later.fx?.quads)), motion.map(m => ({ name: m.name, duration: m.expectedMs, expectedBusy: m.expectedBusyMs, busy: m.busyMs, marks: m.half.fx, remaining: m.later.fx })));
+      test(24, measured.filter(m => m.reduced).every(m => m.reducedEqual), measured.filter(m => m.reduced).map(m => ({ name: m.name, equal: m.reducedEqual, frames: m.frames })));
+      const arrival = await open();
+      await arrival.goto('http://localhost:3000'); await arrival.waitForSelector('[data-ready="true"]');
+      const at = Date.now(); await idle(arrival); const duration = Date.now() - at - 180; await capture(arrival, 'arrive-end');
+      await arrival.reload(); await arrival.waitForSelector('[data-ready="true"]'); await sleep(50); await press(arrival, 'Enter');
+      test(15, duration <= 2017 && (await state(arrival)).shot === 'CRATE', { duration, afterEarlyInput: await state(arrival) });
+      await load(arrival, '/?record=songofmaka');
+      const turns = []; for (const text of [facts.titles.songofmaka, facts.profileName]) {
+        await arrival.waitForFunction(text => { const t = window.__nd.scene.turn(); return t.phase >= .15 && t.phase < .19 && document.querySelector('[data-device="now-playing"]').textContent.includes(text); }, text, { polling: 'raf' });
+        turns.push({ ...await state(arrival), text: await arrival.locator('[data-device="now-playing"]').textContent(), frame: path.basename(await snap(arrival, 'turn-' + turns.length)) });
+      }
+      test(26, turns[1].turn.count === turns[0].turn.count + 1 && turns[0].text.includes(facts.titles.songofmaka) && turns[1].text.includes(facts.profileName), turns);
+      await load(arrival); const rest = await state(arrival); await capture(arrival, 'rest-record-label');
+      test('platter-record', rest.records.length === 1, { records: rest.records, frame: 'rest-record-label.png', labelSource: 'PROJECTS[marked ?? 0].title and PROFILE.name; RECORD_BODY grooves' });
+      await arrival.context().close();
+
+    }
+  } catch (e) { report.errors.push(e.stack); }
+  const normal = report.inputs.filter(x => !x.reduced), by = label => normal.find(x => x.label === label);
+  test(9, ['click-crate', 'choose-sleeve', 'notes'].every(k => by(k)?.pass && by(k)?.pixelsChanged >= .03), ['click-crate', 'choose-sleeve', 'notes'].map(by));
+  test(10, by('click-crate')?.before.cue === 1 && by('click-crate')?.after.cue === 0, by('click-crate'));
+  test(11, report.hovers.length >= 9 && report.hovers.every(h => h.changed > 0), report.hovers);
+  test(12, report.tests['12-focus-false']?.pass && report.tests['12-focus-true']?.pass, 'Live input isolation measured above; the shared Player replaces the retired arm scale.');
+  test(14, ['notes-back', 'back-crate', 'back-main', 'rechoose', 'browser-back-crate', 'browser-back-main', 'browser-forward-crate', 'browser-forward-deck'].every(k => by(k)?.pass), normal.filter(x => /back|forward|rechoose/.test(x.label)));
+  test(16, normal.filter(x => x.label.startsWith('placeholder')).length === 3 && normal.filter(x => x.label.startsWith('placeholder')).every(x => x.after.url === x.before.url && x.after.shot === x.before.shot), normal.filter(x => x.label.startsWith('placeholder')));
+  test(25, report.captures.filter(c => c.shot === 'DECK').every(c => c.endpoint?.every(e => e <= 4)), report.captures.filter(c => c.shot === 'DECK').map(c => ({ file: c.file, endpoint: c.endpoint })));
+  test(27, ['27-typed-false', '27-typed-true', '27-bars-false', '27-bars-true'].every(k => report.tests[k]?.pass), report.sequences.find(s => s.name === 'ask-open'));
+  test('handoff-2px', report.handoffs.length === 2 && report.handoffs.every(h => h?.error !== null && h?.error <= 2), report.handoffs);
+  test('road', report.inputs.length > 150 && report.inputs.every(x => x.pass), report.inputs.filter(x => !x.pass));
+  test('facts', report.captures.every(c => !c.factsBad.length), report.captures.filter(c => c.factsBad.length));
+  for (const [id, field] of [['overlaps', 'overlaps'], ['solids-16u', 'clearance'], ['F1', 'f1'], ['F2', 'f2'], ['targets-44px', 'smallTargets']]) test(id, report.captures.every(c => !c[field].length), report.captures.filter(c => c[field].length).map(c => ({ file: c.file, failures: c[field] })));
+  const incomplete = { 12: 'Focused-input isolation is covered; every off-road activation/return is not.', 16: 'URL and shot hold for all placeholders; the 8 mm, three-shake trajectory was not measured.', 24: 'Fourteen post-input frames equal +1 s, but first-paint/loading, notes return and weather rows remain unmeasured; screenshot latency is logged.', 25: 'Both leader endpoints are measured; exactly one physical lit ring was not pixel-verified.' };
+  for (const [id, reason] of Object.entries(incomplete)) { report.tests[id].measuredPass = report.tests[id].pass; report.tests[id].pass = false; report.tests[id].incomplete = reason; }
+  fs.writeFileSync(path.join(dir, 'checks.json'), JSON.stringify(report, null, 2)); fs.writeFileSync(path.join(dir, 'input-log.json'), JSON.stringify(report.inputs, null, 2));
+  console.log(JSON.stringify({ captures: report.captures.length, inputs: report.inputs.length, errors: report.errors, failures: Object.entries(report.tests).filter(([, t]) => !t.pass).map(([id]) => id) }, null, 2));
+  await browser.close(); if (report.errors.length) process.exitCode = 1;
+}
+module.exports = { captureSequence };
+if (require.main === module) (process.argv.includes('--d03f') ? secondTurn() : main()).catch(error => { console.error(error); process.exitCode = 1; });
