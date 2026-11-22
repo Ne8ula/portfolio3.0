@@ -272,16 +272,34 @@ marked DONE. Steps R1 and R2 touch different files and run in parallel.
   record is "timid"; the jade numerals damage the capability words;
   the sheet wastes its width; the warm area reads as a stain; the
   surroundings outweigh the player; the rendering is short of ink.
-- Design amendment IN PROGRESS (`portfolio-design`):
-  `direction-03-amendment-01.md`, sections A to G (furniture language,
-  numerals, sheet layout, covers, the deck shot, the plate, the
-  scene's three defects), plus `DESIGN.md` where a rule changes.
-  NEXT after it lands: commit it; a prototype of section A on
-  `/summary` (chrome engineer) and of the deck shot and plate (scene
-  engineer), both on `portfolio-engineer-astra`, disjoint files as in
-  pass 1; one build; a fresh spot check on six crops and the deck
-  frames; only then pass 2. The wide rollout stays stopped until the
-  crop test passes on the summary sheet.
+- Design amendment DONE (`7ea081f`, `direction-03-amendment-01.md`,
+  Fable 5.2 confirmed, 180k tokens; it wins over direction 03 where
+  they differ; `DESIGN.md` edited to match). Nothing in it is
+  rendered. A: four forms (fused word, track row, record mark,
+  credits); the square head, every groove rule, the pair, the legend,
+  the place rail and the labels `ROLE`, `DATE`, `CATEGORY`, `STATUS`,
+  `EMAIL` are deleted. B: numerals beside words, never behind; `jade`
+  glyphs become `jadeDeep` in light. C: the sheet in two screens, six
+  256u sleeve units in one row. D: the tab above the cover; a
+  small-size treatment for the replacement painter. E: DECK is the
+  whole compact table from a high three-quarter, disc 470u ± 30, the
+  crate undrawn at V16; the table is re-proportioned in every shot.
+  F: a `PLATE` pose with the wall at both edges. G: the warm floor
+  wash removed, luminance ceilings on wall, canopy and halo, the
+  second outlines deleted. Its own list of what is most at risk is at
+  its end.
+- Owner checkpoint recorded, not blocking: DECK's disc is capped near
+  470u at 1920 by the whole table, and he found 572u small; T1 and T3
+  stay the large-record shots.
+- Prototype IN PROGRESS, two `portfolio-engineer-astra` on disjoint
+  files as in pass 1. Chrome: A, B, C and D's tab on `/summary`
+  (evidence `captures/d03a-chrome/`, crops `captures/d03a-crops/`).
+  Scene: E, F, G1 and the outline deletions of G3, plates re-rendered
+  (evidence `captures/d03a-deck/`, `captures/d03a-scene/`). NEXT: verify
+  and commit each, re-run the chrome capture on the new plates, one
+  build, a fresh reviewer on test A-1's crops and the DECK frames.
+  Pass 2 only if A-1 passes; if the record mark fails, section A goes
+  back to design.
 
 ### Assumptions taken in the automated run (the owner is not asked)
 
