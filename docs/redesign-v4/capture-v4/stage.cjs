@@ -37,8 +37,8 @@ async function point(page, names, dy = 0) {
   if (!p) throw new Absent(`window.__nd.scene.anchors().objects has none of ${names.join(', ')}`);
   return { ...p, y: p.y + (p.name.startsWith('sleeveTop') ? dy : 0) };
 }
-// the top edge is the part of a sleeve no neighbour covers: 14 px below it is on its face
-const sleevePoint = (page, n) => point(page, [`sleeveTop-${n}`, `sleeve-${n}`], 14);
+// The seat anchor belongs to a stable hit region; a lifted top edge can cross other sleeves.
+const sleevePoint = (page, n) => point(page, [`sleeve-${n}`]);
 const expectShot = (want) => (d) => (want instanceof RegExp ? want.test(d.shot || '') : d.shot === want) || `data-shot is ${d.shot}, expected ${want}`;
 
 /** E3: MAIN, CLEAR, 10 s idle, the pointer never on the page. At V16 it also keeps what L2 needs. */
@@ -188,8 +188,10 @@ async function road(run, browser, size, theme, slug, ids, log) {
     await step('crate-open', `mouse click on the crate at (${Math.round(crate.x)}, ${Math.round(crate.y)})`, true, () => page.mouse.click(crate.x, crate.y), expectShot('CRATE'));
     const sleeve = await sleevePoint(page, n);
     await step('browse', `mouse moved onto sleeve ${n + 1} (${slug}) at (${Math.round(sleeve.x)}, ${Math.round(sleeve.y)})`, false, () => page.mouse.move(sleeve.x, sleeve.y, { steps: 8 }), expectShot('CRATE'));
+    const hovered = await page.locator('.needle-page h1').textContent();
+    if (hovered !== run.titles[slug]) throw new Error(`sleeve ${n + 1} anchor titled ${hovered}; expected ${run.titles[slug]}`);
     if (ids.a) await shot(run, page, ids.a, `The crate opened by a real click, then the pointer moved onto sleeve ${n + 1} (${slug})`);
-    await step('choose', 'mouse click on that sleeve', true, async () => { const raised = await sleevePoint(page, n); await page.mouse.click(raised.x, raised.y); }, (d) => (d.shot === 'DECK' && d.url.includes(`record=${slug}`)) || `data-shot ${d.shot}, url ${d.url}; expected DECK at ?record=${slug}`, ids.b && (async () => {
+    await step('choose', 'mouse click on that sleeve', true, () => page.mouse.click(sleeve.x, sleeve.y), (d) => (d.shot === 'DECK' && d.url.includes(`record=${slug}`)) || `data-shot ${d.shot}, url ${d.url}; expected DECK at ?record=${slug}`, ids.b && (async () => {
       await sleep(350);
       await shot(run, page, ids.b, 'Requested 350 ms after the click on the sleeve: half of Choose (0.7 s), the disc in flight', { timed: true });
     }));

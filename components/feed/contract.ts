@@ -170,7 +170,7 @@ export type FeedScene = {
    * 16u), so rain runs between lines of text. Rain falls everywhere else, and the awning is never cut for them. Until
    * the first call the scene keeps clear of `anchors().zones.text` instead. Each call replaces the rects of the one before.
    */
-  setKeepOut?(rects: Array<{ left: number; top: number; right: number; bottom: number }>): void;
+  setKeepOut?(rects: Array<{ left: number; top: number; right: number; bottom: number }>, options?: { topInset: number }): void;
   /** Record on the platter, arm, platter speed (§A3 objects). The tape is not the scene's business. */
   setState(state: FeedState, options?: { instant?: boolean }): void;
   setHover(target: SceneTarget, index?: number): void;

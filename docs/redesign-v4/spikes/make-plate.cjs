@@ -64,6 +64,12 @@ async function renderPlates(browser, evidence=path.resolve(__dirname,'../capture
       const png=await page.locator('main > canvas').screenshot({path:path.join(out,file),type:'png',style:HIDE}),meta=await sharp(png).metadata()
       assert.equal(meta.width,width*dpr);assert.equal(meta.height,height*dpr)
       fs.copyFileSync(path.join(out,file),path.join(evidence,file));fs.writeFileSync(path.join(evidence,file.replace('.png','.json')),JSON.stringify(info,null,2))
+      await page.evaluate(()=>window.__feedScene.scene.mask('pool'))
+      const mask=await raw(await page.locator('main > canvas').screenshot({style:HIDE}))
+      await page.evaluate(()=>window.__feedScene.scene.mask(false))
+      let x0=mask.info.width,y0=mask.info.height,x1=-1,y1=-1,pixels=0
+      for(let y=0;y<mask.info.height;y++)for(let x=0;x<mask.info.width;x++)if(mask.data[(y*mask.info.width+x)*3]>127){x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y);pixels++}
+      const pool={pixels,boundsCssPx:pixels?[x0/dpr,y0/dpr,(x1+1)/dpr,(y1+1)/dpr]:null,result:verdict(pixels>0&&x0>0&&y0>0&&x1<mask.info.width-1&&y1<mask.info.height-1)}
       const F1=await wallColumns(page,width,height,dpr),F3=await toneCheck(png,info.boxes,theme,u*dpr)
       F3.minimumSupportWidthCssPx=Math.min(...['supportL','supportR'].map(n=>(info.boxes[n].right-info.boxes[n].left)*u))
       if(F3.minimumSupportWidthCssPx<20)F3.result='FAIL'
@@ -80,11 +86,12 @@ async function renderPlates(browser, evidence=path.resolve(__dirname,'../capture
         const objectHits=Object.entries(info.boxes).filter(([,b])=>b.visible!==false&&b.left*u<1740&&b.right*u>1040&&b.top*u<380&&b.bottom*u>20).map(([n])=>n)
         nameGround={rectCssPx:[1040,20,1740,380],median,flatShare,panelFootAtRightCssPx:panelFootAtRight,coreLeftCssPx:coreLeft,objectHits,result:verdict(flatShare>=.97&&!objectHits.length&&panelFootAtRight>=380&&b.x>=1740&&coreLeft>=1760)}
       }
-      checks[file]={renderer:info.renderer,size:[meta.width,meta.height],boundsCssPx:bounds,targetCssPx:target,boxes:info.boxes,pose:info.look.pose,F1,F3,nameGround,layout:{result:verdict(layout)},errors,result:verdict(layout&&F1.result==='pass'&&F3.result==='pass'&&(!nameGround||nameGround.result==='pass')&&!errors.length)}
+      checks[file]={renderer:info.renderer,size:[meta.width,meta.height],boundsCssPx:bounds,targetCssPx:target,boxes:info.boxes,pose:info.look.pose,F1,F3,pool,nameGround,layout:{result:verdict(layout)},errors,result:verdict(layout&&pool.result==='pass'&&F1.result==='pass'&&F3.result==='pass'&&(!nameGround||nameGround.result==='pass')&&!errors.length)}
       fs.writeFileSync(path.join(evidence,'plates.json'),JSON.stringify(checks,null,2));console.log(file,checks[file].result,JSON.stringify(bounds),'wall',JSON.stringify(F1.columns),info.renderer)
     }finally{await page.close()}
   }
   // Keep every plate and its failure evidence before failing the command.
+  assert(Object.values(checks).every(c=>c.pool.result==='pass'),'H2: a floor pool touches a plate edge')
   assert(Object.values(checks).every(c=>c.F1.result==='pass'),'F-1: an edge column is not wall for the required height with floor below')
   return checks
 }

@@ -1,15 +1,9 @@
 // Redesign v4 — which sleeve the pointer is on while the fan is up (amendment 02 §B5).
 // Pure maths on the covers' faces; no three.js, no rendering.
 //
-// Hit regions are the sleeves at their SEATS in the fan (rise and slide): each one owns
-// the band and the right strip of its cover that the stair exposes, front to back,
-// exactly as it is drawn when nothing is highlighted. The highlighted sleeve is drawn
-// out toward the deck; it keeps its seat (so highlighting it never hands the pointer to
-// the sleeve behind) and also owns its extra strip, in front of the sleeves behind it,
-// as drawn. Poses are the ones the sleeves are going to, never a pose half way through
-// a move, so the answer depends on the pointer, the fan and the highlight alone: it is
-// either the seat under the pointer or the highlighted sleeve, and following it with
-// the highlight cannot hand the pointer on. Hover and pick both call this, on the same state.
+// Stable seats win over every lifted cover: lifting must not steal a different seat.
+// The highlighted sleeve also answers outside the seated fan. Both hover and click
+// use this same partition, independent of animation progress.
 import type { V3 } from './camera'
 import { add, dot } from './camera'
 
@@ -24,8 +18,8 @@ const PAD = 24
 const TOP = 6
 
 /**
- * The sleeve under a ray (origin, unit direction): the seats exactly, front to back, the highlighted
- * sleeve (`out`) answering at its turn for where it stands as well; then the back sleeve's seat with `PAD` above its top.
+ * The sleeve under a ray (origin, unit direction): seats front to back, then the
+ * highlighted cover outside those seats, then padding above the back sleeve.
  * `distance` is along the ray, for the caller to weigh against whatever else the ray meets (the tray's front wall).
  */
 export function pickSleeve(origin: V3, dir: V3, seats: SleeveFace[], out: { index: number; face: SleeveFace } | null, size: number): SleeveHit | null {
@@ -40,9 +34,11 @@ export function pickSleeve(origin: V3, dir: V3, seats: SleeveFace[], out: { inde
     return Math.abs(q[0]) <= size / 2 && y >= 0 && y <= size + TOP + pad ? t : null
   }
   for (let k = 0; k < seats.length; k++) {
-    const t = at(seats[k], 0) ?? (out?.index === k ? at(out.face, 0) : null)
+    const t = at(seats[k], 0)
     if (t !== null) return { index: k, distance: t }
   }
+  const lifted = out ? at(out.face, 0) : null
+  if (out && lifted !== null) return { index: out.index, distance: lifted }
   const back = seats.length - 1
   const t = back >= 0 ? at(seats[back], PAD) : null
   return t === null ? null : { index: back, distance: t }

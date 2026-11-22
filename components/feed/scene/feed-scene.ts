@@ -17,7 +17,7 @@ import { STEP_MS, createMarks } from './marks'
 import type { Fx, P2 } from './marks'
 import { createTimeline, easeOut } from './motion'
 import type { Clip } from './motion'
-import { createPasses } from './passes'
+import { createPasses, FLOOR_WASH } from './passes'
 import { pickSleeve } from './pick'
 import { BAR, BLUR, CORE, PANEL, SPRIG_AT, WALL, buildScreen } from './screen'
 import { SS } from './shaders'
@@ -163,6 +163,8 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
 
   let sheet = { width: 0, left: -1 }
   let size = { w: 0, h: 0, u: 1, dpr: 1 }
+  let topInset = 0
+  const safeTop = () => Math.max(narrow() ? 166 : 116, topInset / size.u + 16)
   let pose: { pos: V3; d: number; f: number } | null = null
   let steamStep = -1
   /** the leaves' sway: its step (0..23) and when it was last taken (the weather sets its pace, §A5) */
@@ -253,21 +255,28 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     if (name === 'PLATE' || name === 'PLATE-P') {
       const k = PLATES[name]
       const points = all.map((p) => ({ p, m: w - (k.x[1] - 3) / size.u, left: (k.x[0] + 3) / size.u, top: (k.y[0] + 3) / size.u, bottom: 1080 - (k.y[1] - 3) / size.u }))
+      for (let i = 0; i < 96; i++) {
+        const angle = i * Math.PI / 48
+        points.push({ p: [FLOOR_WASH[0] + FLOOR_WASH[2] * Math.cos(angle), FLOOR_Y, FLOOR_WASH[1] + FLOOR_WASH[3] * Math.sin(angle)], m: 8 / size.u, left: 8 / size.u, top: 8 / size.u, bottom: 1080 - (size.h - 8) / size.u })
+      }
       if (name === 'PLATE') points.push({ p: [PANEL.x[1], FLOOR_Y, PANEL.z], m: 0, left: 0, top: 382 / size.u, bottom: 0 })
       return memo(`${name}|${w}|${foot}`, () => fitPose(a, points, w, FLOOR_Y + 60))
     }
+    // Track lenses keep their direction, but their surrounding objects must also clear the band.
+    if (isTrack(name) && topInset > 0) return memo(`${name}|stage|${w}|${foot}|${safeTop()}`, () => fitPose(a,
+      all.map(p => ({ p, m: 48, left: narrow() ? 500 : 740, top: safeTop(), bottom: 100 - (narrow() ? foot : 0) })), narrow() ? w : 1920, FLOOR_Y + 60))
     if (isTrack(name)) {
       const subject = name === 'T2' ? deck.arm.children.flatMap(cornersOf)
         : name === 'T4' && lantern ? [...corners(lantern.glow), ...corners({ min: [-99, 649, -29], max: [19, 650, 89] })]
         : name === 'T5' && tea ? [tea.all, tea.cup, tea.steamBox].flatMap(corners)
         : narrow() ? [...deck.cartridge.flatMap(cornersOf), ...corners({ min: [-99, 649, -29], max: [19, 650, 89] })] : []
-      return subject.length ? fitPose(a, subject.map(p => ({ p, m: 48, left: narrow() ? 500 : 740, top: narrow() ? 166 : 116, bottom: 100 - (narrow() ? foot : 0) })), narrow() ? w : 1920, FLOOR_Y + 60) : a
+      return subject.length ? fitPose(a, subject.map(p => ({ p, m: 48, left: narrow() ? 500 : 740, top: safeTop(), bottom: 100 - (narrow() ? foot : 0) })), narrow() ? w : 1920, FLOOR_Y + 60) : a
     }
     // Fit against V16 once: wider canvases add field, never scale the furniture.
     const fw = narrow() ? w : 1920
     const left = (deckShot(name) ? 680 : narrow() ? 468 : name === 'CRATE' ? 860 : 680) + 20
-    return memo(`${name}|base|${fw}|${narrow() ? foot : 0}`, () => fitPose(a,
-      [...all.map((p) => ({ p, m: deckShot(name) ? 56 : 48, left: name === 'MAIN' && !narrow() ? undefined : left, top: narrow() ? 166 : 116, bottom: 88 - (narrow() ? foot : 0) })),
+    return memo(`${name}|base|${fw}|${safeTop()}|${narrow() ? foot : 0}`, () => fitPose(a,
+      [...all.map((p) => ({ p, m: deckShot(name) ? 56 : 48, left: name === 'MAIN' && !narrow() ? undefined : left, top: safeTop(), bottom: 88 - (narrow() ? foot : 0) })),
         ...(name === 'MAIN' && !narrow() ? corners(crate.box).map((p) => ({ p, m: 48, top: 500, bottom: 88 })) : [])], fw, FLOOR_Y + 60))
   }
   /**
@@ -289,7 +298,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     const text = said.filter((r) => (r[1] + r[3]) / 2 > 100 && (r[0] + r[2]) / 2 < zone[2] && (r[1] + r[3]) / 2 < zone[3])
     const left = Math.ceil(keepOut ? Math.max(0, ...text.map((r) => r[2])) : zone[2]) + NAME_CLEAR + 4
     const band = said.filter((r) => r[1] < 100)
-    const top = Math.ceil(keepOut && band.length ? Math.max(...band.map((r) => r[3])) : narrow() ? 150 : 100) + 16
+    const top = Math.max(safeTop(), Math.ceil(keepOut && band.length ? Math.max(...band.map((r) => r[3])) : narrow() ? 150 : 100) + 16)
     const from = (!narrow() && RAIN_POSES[name]) || a
     return memo(`${name}|rain|${w}|${foot}|${left}|${top}`, () => {
       const solid = [...weather.roofPoints.eave, ...weather.roofPoints.post]
@@ -1637,11 +1646,13 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       invalidate()
     },
     /** Amendment 02 §B3, §B7, ink look: no rain mark within 4u of these rects (CSS px of the canvas; round 5: was 16u). */
-    setKeepOut(rects) {
+    setKeepOut(rects, options) {
+      const nextTop = options && Number.isFinite(options.topInset) ? Math.max(0, options.topInset) : topInset
+      const changedTop = nextTop !== topInset
+      topInset = nextTop
       keepOut = rects.filter((r) => [r.left, r.top, r.right, r.bottom].every(Number.isFinite) && r.right > r.left && r.bottom > r.top).map((r) => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom }))
       weather?.stale()
-      // round 5: the awning's pose keeps clear of the name block: if that moved while the awning is up, the lens is laid out anew
-      if (fitK > 0 && !whip && !trial && rest(shot) !== lastRest && layout()) return print()
+      if ((changedTop || fitK > 0) && !whip && !trial && rest(shot) !== lastRest && layout()) return print()
       invalidate()
     },
     /** Direction 02 §5, ink look: a sleeve not yet pressed shakes sideways, six half-swings in 240 ms. */

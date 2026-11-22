@@ -35,7 +35,12 @@ export function needleHref(s: NeedleState): string {
   if (s.shot === 'ASK' && s.question !== null) q.set('q', String(s.question))
   return q.size ? `/?${q}` : '/'
 }
-export function parentNeedle(s: NeedleState): NeedleState {
+export function returnLabel(s: NeedleState): string {
+  return s.shot === 'CRATE' ? 'BACK TO THE CRATE' : s.shot === 'DECK' ? 'BACK TO THE DECK' : s.shot === 'ASK' ? 'BACK TO THE QUESTIONS' : /^T[1-5]$/.test(s.shot) ? 'BACK TO THE TRACK' : 'BACK TO THE DESK'
+}
+export function parentNeedle(s: NeedleState, askFrom?: string): NeedleState {
+  if (s.shot === 'ASK' && s.question !== null) return { ...s, question: null, bar: 0 }
+  if (s.shot === 'ASK' && askFrom) return readNeedle(askFrom.split('?')[1] ?? '', undefined, s.raised)
   if (s.shot === 'ASK') return { ...s, shot: s.record === null ? 'MAIN' : 'DECK', question: null, bar: 0 }
   if (/^T[1-5]$/.test(s.shot)) return { ...s, shot: 'DECK', bar: 0 }
   if (s.shot === 'DECK') return { ...s, shot: 'CRATE', raised: s.record ?? s.raised, record: null, bar: 0 }

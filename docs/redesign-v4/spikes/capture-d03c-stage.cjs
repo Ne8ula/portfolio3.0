@@ -354,5 +354,92 @@ async function secondTurn() {
   console.log(JSON.stringify({ captures: report.captures.length, inputs: report.inputs.length, errors: report.errors, failures: Object.entries(report.tests).filter(([, t]) => !t.pass).map(([id]) => id) }, null, 2));
   await browser.close(); if (report.errors.length) process.exitCode = 1;
 }
+async function round3Fix() {
+  const dir = path.resolve(__dirname, '../captures/r3fix-stage'); fs.mkdirSync(dir, { recursive: true });
+  const report = { renderer: '', captures: [], selection: [], returns: [], tests: {}, errors: [] };
+  const browser = await chromium.launch({ channel: 'chromium', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
+  const test = (name, pass, evidence) => report.tests[name] = { pass: !!pass, evidence };
+  const idle = async p => { await p.waitForFunction(() => document.querySelector('[data-nd-stage]')?.dataset.busy === 'false'); await sleep(350); };
+  const load = async (p, url) => { await p.goto('http://localhost:3000' + url); await p.waitForSelector('[data-ready="true"]', { timeout: 45000 }); await p.evaluate(() => document.fonts.ready); await idle(p); };
+  const measure = p => p.evaluate(() => {
+    const stage = document.querySelector('[data-nd-stage]'), scene = window.__nd?.scene, info = scene?.info();
+    const u = Math.min(innerHeight / 1080, innerWidth / 1500);
+    const box = r => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
+    const visible = n => { const s = getComputedStyle(n), r = n.getBoundingClientRect(); return s.display !== 'none' && s.visibility === 'visible' && r.width > 0 && r.height > 0 && !n.closest('noscript'); };
+    const band = document.querySelector('.needle-page .notes-topline');
+    const bandBottom = band ? band.getBoundingClientRect().bottom + parseFloat(getComputedStyle(band, '::after').height) : 0;
+    const rects = [], walk = document.createTreeWalker(stage || document.body, NodeFilter.SHOW_TEXT);
+    while (walk.nextNode()) {
+      const n = walk.currentNode, e = n.parentElement;
+      if (!n.textContent.trim() || !e || !visible(e) || e.closest('script,style,nextjs-portal')) continue;
+      const range = document.createRange(); range.selectNodeContents(n);
+      for (const r of range.getClientRects()) if (r.width && r.height) rects.push({ text: n.textContent.trim(), chrome: !!e.closest('.needle-chrome'), ...box(r) });
+    }
+    for (const e of document.querySelectorAll('.needle-chrome svg,.needle-proof canvas')) if (visible(e)) rects.push({ text: e.tagName, chrome: !!e.closest('.needle-chrome'), ...box(e.getBoundingClientRect()) });
+    const inside = b => b.left >= 0 && b.top >= 0 && b.right <= innerWidth && b.bottom <= innerHeight;
+    const clipped = rects.filter(b => !inside(b) || !b.chrome && b.top < bandBottom);
+    const objects = Object.entries(info?.boxes || {}).map(([name, b]) => { const r = Object.fromEntries(['left','top','right','bottom'].map(k => [k,b[k]*u])); return { name, ...r, visible: b.visible, absent: b.absent, pass: b.visible === false || b.absent || inside(r) && r.top >= bandBottom }; });
+    const index = document.querySelector('.needle-page .notes-record-index')?.getBoundingClientRect();
+    return { shot: stage?.dataset.shot, size: [innerWidth,innerHeight], u, bandBottom, objects, rects, clipped, index: index ? { top: index.top/u, right: (innerWidth-index.right)/u } : null, h1: [...document.querySelectorAll('h1')].map(e=>e.textContent), renderer: info?.renderer };
+  });
+  const capture = async (p, name) => {
+    const m = await measure(p), file = name + '.png';
+    await p.screenshot({ path: path.join(dir, file), style: 'nextjs-portal{display:none!important}' });
+    // Canvas-only pixels: DOM ink cannot conceal a change of scene tone behind its line.
+    const png = await p.locator('.needle-canvas').evaluate(c => c.toDataURL()).catch(() => null);
+    if (png) {
+      const { data, info } = await sharp(Buffer.from(png.split(',')[1], 'base64')).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+      const linear = n => n <= 10 ? n/3294.6 : ((n/255+.055)/1.055)**2.4;
+      m.ground = m.rects.filter(r => !r.chrome && r.text !== 'CANVAS').map(r => {
+        const values = [], sx = info.width/m.size[0], sy = info.height/m.size[1];
+        for(let y=Math.max(0,Math.floor(r.top*sy));y<Math.min(info.height,Math.ceil(r.bottom*sy));y++) for(let x=Math.max(0,Math.floor(r.left*sx));x<Math.min(info.width,Math.ceil(r.right*sx));x++) { const k=(y*info.width+x)*3; values.push(.2126*linear(data[k])+.7152*linear(data[k+1])+.0722*linear(data[k+2])); }
+        values.sort((a,b)=>a-b); const median=values[Math.floor(values.length/2)], flatShare=values.filter(v=>Math.abs(v-median)<=.04).length/values.length;
+        return { text:r.text, rect:r, flatShare, pass:values.length>0&&flatShare>=.97 };
+      });
+    }
+    report.renderer ||= m.renderer; report.captures.push({ file, ...m }); return m;
+  };
+  const open = async (w,h,theme) => { const p=await browser.newPage({viewport:{width:w,height:h},deviceScaleFactor:1}); await p.addInitScript(t=>localStorage.setItem('nd-theme',t),theme); p.on('pageerror',e=>report.errors.push(e.message)); return p; };
+  const selected = p => p.evaluate(() => ({ title:document.querySelector('.needle-page h1')?.textContent, raised:history.state?.nd?.state.raised, index:document.querySelector('.needle-page .notes-record-index [data-current="true"]')?.getAttribute('href'), url:location.pathname+location.search, highlight:window.__nd.scene.info().sleeves }));
+  try {
+    for(const theme of ['dark','light']) for(const [w,h] of [[1920,1080],[3440,1440],[3840,1080]]) {
+      const p=await open(w,h,theme);
+      for(const [shot,url] of [['MAIN','/'],['CRATE','/?view=crate'],['DECK','/?record=songofmaka'],['T1','/?record=songofmaka&track=1'],['ASK','/?ask=1']]) { await load(p,url); await capture(p,`${shot}-${w}-${theme}`); }
+      if(w!==1920) { await p.goto('http://localhost:3000/summary'); await p.evaluate(()=>document.fonts.ready); await p.screenshot({path:path.join(dir,`summary-${w}-${theme}.png`),style:'nextjs-portal{display:none!important}'}); }
+      await p.close();
+    }
+    if (!process.argv.includes('--smoke')) {
+      const p=await open(1920,1080,'dark');
+      for(const mode of ['pointer','arrows','numbers']) for(let i=0;i<facts.slugs.length;i++) {
+        await load(p,'/?view=crate'); await p.mouse.move(0,1000);
+        if(mode==='pointer') { const a=await p.evaluate(i=>window.__nd.scene.anchors().objects['sleeve-'+i],i); await p.mouse.move(a.x,a.y); await sleep(300); await capture(p,`sleeve-${i+1}-pointer`); }
+        if(mode==='arrows') { const from=(await selected(p)).raised; for(let n=0;n<(i-from+9)%9;n++) await p.keyboard.press('ArrowDown'); await sleep(200); }
+        const before=await selected(p);
+        if(mode==='pointer') await p.mouse.down().then(()=>p.mouse.up()); else await p.keyboard.press(mode==='numbers'?String(i+1):'Enter');
+        await idle(p); const after=await selected(p);
+        const hover=mode==='numbers'||before.raised===i&&before.title===facts.titles[facts.slugs[i]]&&before.index?.includes(facts.slugs[i]);
+        report.selection.push({mode,index:i,before,after,pass:hover&&after.url==='/?record='+facts.slugs[i]&&after.title===facts.titles[facts.slugs[i]]});
+      }
+      for(const [url,key,want] of [['/?view=crate',null,'BACK TO THE DESK'],['/?record=songofmaka',null,'BACK TO THE CRATE'],['/?record=songofmaka&track=1',null,'BACK TO THE DECK'],['/?ask=1',null,'BACK TO THE DESK'],['/?record=songofmaka','q','BACK TO THE DECK'],['/?record=songofmaka','f','BACK TO THE DECK']]) {
+        await load(p,url); if(key){await p.keyboard.press(key);await idle(p);} const label=await p.locator('.notes-way-back:visible').innerText(), m=await measure(p); report.returns.push({url,key,want,label,h1:m.h1,pass:label.includes(want)});
+      }
+      await p.close();
+      try { report.plates=await require('./make-plate.cjs').renderPlates(browser,dir); } catch(e) { report.errors.push(String(e)); if(fs.existsSync(path.join(dir,'plates.json'))) report.plates=JSON.parse(fs.readFileSync(path.join(dir,'plates.json'))); }
+    }
+  } catch(e) { report.errors.push(e.stack); }
+  const failures=field=>report.captures.flatMap(c=>(c[field]||[]).filter(x=>!x.pass).map(x=>({file:c.file,...x})));
+  test('objects-whole',report.captures.length>=30&&!failures('objects').length,failures('objects'));
+  test('lettering-and-chrome',report.captures.length>=30&&report.captures.every(c=>!c.clipped.length),report.captures.filter(c=>c.clipped.length).map(c=>({file:c.file,clipped:c.clipped})));
+  const indices=report.captures.filter(c=>c.index).map(c=>({file:c.file,...c.index}));
+  test('index-margins',indices.length>=30&&indices.every(c=>Math.abs(c.top-indices[0].top)<.1&&Math.abs(c.right-indices[0].right)<.1),indices);
+  test('selection',report.selection.length===18&&report.selection.every(c=>c.pass),report.selection);
+  test('return-labels',report.returns.length===6&&report.returns.every(c=>c.pass),report.returns);
+  test('flat-lettering-ground',report.captures.length>=30&&!failures('ground').length,failures('ground'));
+  test('one-h1',report.captures.every(c=>c.h1.length===1)&&report.returns.length===6&&report.returns.every(c=>c.h1.length===1),[...report.captures,...report.returns].filter(c=>c.h1.length!==1).map(c=>({file:c.file,url:c.url,key:c.key,h1:c.h1})));
+  test('plate-pool',Object.keys(report.plates||{}).length===6&&Object.values(report.plates).every(c=>c.pool?.result==='pass'),Object.entries(report.plates||{}).map(([file,c])=>({file,pool:c.pool})));
+  fs.writeFileSync(path.join(dir,'checks.json'),JSON.stringify(report,null,2));
+  console.log(JSON.stringify({renderer:report.renderer,captures:report.captures.length,errors:report.errors,failures:Object.entries(report.tests).filter(([,t])=>!t.pass).map(([n])=>n)},null,2));
+  await browser.close(); if(report.errors.length) process.exitCode=1;
+}
 module.exports = { captureSequence };
-if (require.main === module) (process.argv.includes('--d03f') ? secondTurn() : main()).catch(error => { console.error(error); process.exitCode = 1; });
+if (require.main === module) (process.argv.includes('--r3fix') ? round3Fix() : process.argv.includes('--d03f') ? secondTurn() : main()).catch(error => { console.error(error); process.exitCode = 1; });

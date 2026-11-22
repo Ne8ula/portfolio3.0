@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { PROJECTS } from '@/lib/projects/catalog'
-import { MAIN, needleHref, parentNeedle, readNeedle } from './needle-state'
+import { MAIN, needleHref, parentNeedle, readNeedle, returnLabel } from './needle-state'
 
 describe('Needle Drop URL state', () => {
   it('round trips every record, band and Ask scope', () => {
@@ -15,6 +15,14 @@ describe('Needle Drop URL state', () => {
       }
       expect(readNeedle(`?ask=1&record=${project.slug}&q=7`).question).toBe(7)
     }
+  })
+  it('names the same parent used by Escape, including Ask answers and its origin', () => {
+    const answer = readNeedle('?ask=1&q=2')
+    expect(returnLabel(parentNeedle(answer))).toBe('BACK TO THE QUESTIONS')
+    const track = `/?record=${PROJECTS[0].slug}&track=3`
+    expect(returnLabel(parentNeedle(readNeedle('?ask=1'), track))).toBe('BACK TO THE TRACK')
+    expect(needleHref(parentNeedle(readNeedle('?ask=1'), track))).toBe(track)
+    expect(returnLabel(readNeedle(`?record=${PROJECTS[0].slug}`))).toBe('BACK TO THE DECK')
   })
   it('rejects untrusted slugs, tracks and history cursors', () => {
     expect(needleHref(readNeedle('?record=7'))).toBe('/?view=crate')
