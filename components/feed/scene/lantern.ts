@@ -13,10 +13,10 @@ import { SHADE_BODY } from './shaders'
 /**
  * §2: the shade, on a 44 cord from the end of a 14 x 14 x 290 rod at y 1010 (amendment 01 §A1: on a 14 x 14 mast, y
  * 570..1010). Round 5 (owner: "the lantern out-shining the player in CRATE"; the brief: shrink the lantern's lit area,
- * do not hide it): r50 x 78, centre (200, 921, 40); it was r80 x 120 at y 900, three times the platter's lit area as
+ * do not hide it): r44 x 78, centre (200, 921, 40); it was r80 x 120 at y 900, three times the platter's lit area as
  * CRATE's level lens sees the two. Its top hangs where it did. Its two ends are ink collars (shaders.ts SHADE_BODY).
  */
-export const LANTERN = { x: 200, y: 921, z: 40, r: 50, h: 78, rodY: 1010 }
+export const LANTERN = { x: 200, y: 921, z: 40, r: 44, h: 78, rodY: 1010 }
 const HANG = { cord: 44, cap: 6, ring: 8, tassel: 56, block: 40 }
 
 

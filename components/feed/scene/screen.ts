@@ -39,7 +39,7 @@ export const LUM = { flank: 0, core: 1, mid: 0.5, off: -0.65, dark: { rib: [0.06
 /** §A1: sway +-6 mm at 4 steps a second. */
 const SWAY = 6
 /** The leaf mask: 0.5 px per mm, repeating in X only every 8192 mm (no frame of the spike is that wide on the wall). */
-const TILE = { x0: -1300, y0: WALL.y[0], w: 8192, h: 1024, px: 0.5 } as const
+const TILE = { x0: -1300, y0: WALL.y[0], w: 8192, h: 1536, px: 0.5 } as const
 /**
  * §A1 edge blur, 2u, 8u and 22u in MAIN (0.84u per mm at the wall), as the 10-90% width of the edge: gaussian sigma
  * = width / 2.56, mm. Baked, so a closer shot sees the same shadow larger. §A6's ceiling is 22u on the wall in every
@@ -55,11 +55,10 @@ export const BAR = { half: 150, lean: Math.tan((16 * Math.PI) / 180) } as const
 /**
  * Direction 03 §2 "The wall": small sprigs (60 to 140 mm) in three depth layers, 22 to 30 of them in MAIN's frame at
  * 1920 x 1080; no stalks but two or three thin ones in the far layer. One sprig per `cell` mm of wall, a third of the
- * cells left empty; shape `(col + 3 row) mod 7`, so the same shape never stands within 600 mm (the nearest repeat is
- * 2.2 cells off), and each is turned and may be mirrored besides.
+ * cells left empty. Seeded choices exclude any shape already within 600 mm; each is turned and may be mirrored.
  */
-const SPRIGS = { cell: 300, skip: 3, y: [330, 1230] } as const
-/** seven sprig shapes: leaves, the fan they open over (degrees), its droop under the horizontal (degrees), and each leaf's length as a share of the sprig's */
+const SPRIGS = { cell: 240, skip: 3, y: [330, 1770] } as const
+/** Eight sprig shapes: leaves, the fan they open over (degrees), its droop under the horizontal, and relative leaf lengths. */
 const SHAPES: { fan: number; droop: number; leaves: number[] }[] = [
   { fan: 70, droop: 30, leaves: [0.8, 1, 0.7] },
   { fan: 95, droop: 20, leaves: [0.6, 0.9, 1, 0.75] },
@@ -68,6 +67,7 @@ const SHAPES: { fan: number; droop: number; leaves: number[] }[] = [
   { fan: 80, droop: 55, leaves: [0.7, 1, 0.9, 0.5] },
   { fan: 40, droop: 10, leaves: [0.9, 1, 0.8] },
   { fan: 140, droop: 35, leaves: [0.5, 0.75, 1, 0.95, 0.7, 0.5] },
+  { fan: 60, droop: 40, leaves: [1, 0.55, 0.85, 0.6] },
 ]
 /** the far layer's thin stalks: x at the wall's foot and drift over the tile's height, mm; MAIN sees the first three */
 const STALKS: [number, number][] = [[250, -40], [1010, 55], [1590, -30], [2600, 45], [3500, -50], [4400, 35], [5300, -45], [6200, 50]]
@@ -97,6 +97,13 @@ function sprigs(): Sprig[] {
       turn: (turn - 0.5) * 80,
       flip: flip < 0.5 ? -1 : 1,
     })
+  }
+  for (let i = 0; i < out.length; i++) {
+    const s = out[i]
+    const used = new Set(out.slice(0, i).filter((p) => Math.hypot(s.x - p.x, s.y - p.y) < 600).map((p) => p.shape))
+    const shape = SHAPES.map((_, k) => (s.shape + k) % SHAPES.length).find((k) => !used.has(k))
+    if (shape === undefined) throw new Error('Sprig layout needs another shape to preserve 600 mm spacing')
+    s.shape = shape
   }
   return out
 }

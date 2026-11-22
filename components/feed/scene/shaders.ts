@@ -404,7 +404,8 @@ uniform float uU;       // device px per u
 uniform float uLamp;    // 1: the lantern is on (its glaze, the cast shadows)
 uniform float uDark;    // 1 dark theme, 0 light
 uniform float uGrain;
-uniform float uOnly;    // measurement only: 1 prints the desk-top mask instead, 2 the glass wall's (wall and ribbed panel), 3 the bare field's
+uniform float uOnly;    // diagnostic masks: tops, wall, field, slab, unshadowed slab
+uniform float uMeasureId;
 uniform vec4 uHot;
 uniform sampler2D tGlow;  // 480 x 270 glow mask (GLOW_FRAG): r warm lit parts, g jade lit parts, blurred
 uniform float uGlowK;     // glaze strength (1 dark, 0.4 light)
@@ -562,12 +563,14 @@ void main() {
   vec2 c0 = (p + 0.5) / uRes;
   if (uOnly > 0.5) {
     // the family asked for: 3 a desk top, 6 the wall (flank, panel, mid and core), 0 the bare field
-    float want = uOnly < 1.5 ? 3.0 : uOnly < 2.5 ? 6.0 : 0.0;
+    float want = uOnly > 3.5 || uOnly < 1.5 ? 3.0 : uOnly < 2.5 ? 6.0 : 0.0;
     float miss = 0.0;
     for (int i = 0; i < SS * SS; i++) {
       vec2 o = (vec2(float(i % SS), float(i / SS)) + 0.5) / float(SS);
       float code = floor(textureLod(tCol, (p + o) / uRes, 0.0).a * 255.0 + 0.5);
       if (abs(mod(code, 8.0) - want) > 0.5) miss = 1.0;
+      if (uOnly > 3.5 && abs(textureLod(tND, (p + o) / uRes, 0.0).w - uMeasureId) > 0.5) miss = 1.0;
+      if (uOnly > 4.5 && textureLod(tLit, (p + o) / uRes, 0.0).a > 0.05) miss = 1.0;
     }
     gl_FragColor = vec4(vec3(1.0 - miss), 1.0);
     return;

@@ -100,6 +100,7 @@ export function createPasses(
         uDark: { value: dark ? 1 : 0 },
         uGrain: { value: look.grain === false ? 0 : 1 },
         uOnly: { value: 0 },
+        uMeasureId: { value: 0 },
         tGlow: { value: rtGlow!.texture },
         uGlowK: { value: strength },
         uCam: { value: new THREE.Vector3() },
@@ -218,8 +219,11 @@ export function createPasses(
     printMat.uniforms.uPool?.value.set(x, z, radius, foot)
   }
   /** Ink look only, measurement: print the desk-top mask, the glass wall's or the bare field's instead of the picture. */
-  const setOnly = (on: boolean | 'wall' | 'field') => {
-    if (printMat.uniforms.uOnly) printMat.uniforms.uOnly.value = on === 'field' ? 3 : on === 'wall' ? 2 : on ? 1 : 0
+  const setOnly = (on: boolean | 'wall' | 'field' | 'slab' | 'slab-lit', slabId = 0) => {
+    if (printMat.uniforms.uOnly) {
+      printMat.uniforms.uOnly.value = on === 'slab-lit' ? 5 : on === 'slab' ? 4 : on === 'field' ? 3 : on === 'wall' ? 2 : on ? 1 : 0
+      printMat.uniforms.uMeasureId.value = slabId
+    }
   }
   /** The print program's uniform names (the capture script checks that the line screen is gone from the ink look). */
   const uniformNames = () => Object.keys(printMat.uniforms)

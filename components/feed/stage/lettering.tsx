@@ -250,7 +250,7 @@ export function Lettering({ state, palette, theme, reducedMotion, anchors, onInp
     <svg className="nd-leader" aria-hidden="true">{leader && <line {...leader} />}{state.shot === 'MAIN' && cueLeader && <line {...cueLeader} />}</svg>
     <Masthead state={state} onInput={onInput} />
     {state.shot !== 'MAIN' && <>
-      <button className="nd-back nd-label" data-chrome onClick={() => inputKey('Escape')}>{BACK_LABELS[back]}</button>
+      <button className="nd-back nd-label" data-chrome onClick={() => inputKey('Escape')}>{back in BACK_LABELS ? BACK_LABELS[back as keyof typeof BACK_LABELS] : null}</button>
       <div className="nd-key-legend nd-label" data-chrome>{state.shot === 'CRATE' ? LABELS.crateKeys : state.shot === 'DECK' ? LABELS.deckKeys : state.shot === 'ASK' ? LABELS.askKeys : LABELS.trackKeys}</div>
     </>}
     {column && <div className="nd-loop nd-label" data-chrome><i aria-hidden="true" /><span data-profile="name">{PROFILE.name}</span></div>}

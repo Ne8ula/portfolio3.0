@@ -36,10 +36,10 @@ const RAIN = {
   lean: (16 * Math.PI) / 180,
   n: [6, 14],
   cell: 24,
-  pitch: 26,
+  pitch: 24,
   cap: [36, 56],
   cols: 8,
-  han: 32,
+  han: 40,
   life: 5,
   drips: 4,
   clear: 60,
@@ -59,8 +59,8 @@ const UP: V3 = [-Math.sin(RAIN.lean) * WIND[0], Math.cos(RAIN.lean), -Math.sin(R
  */
 const COMING = { roof: 400, out: ROOF_SEQ.end, lines: [4400, 5000, 5600], back: 2000 }
 const END = ROOF_SEQ.end
-/** Round 5: no rain mark within 4u of a keep-out rect (`WeatherView.zones`): rain runs between lines of text (amendment 02 §B3 had 16u). */
-const ZPAD = 4
+/** Direction 03: only the live text lines have an 8u rain keep-out. */
+const ZPAD = 8
 const MAX_QUADS = 4096
 
 export type WeatherView = {
@@ -469,7 +469,7 @@ void main() {
     if ((kind === 'floor' && onFoot(a)) || depth(v, a) <= v.near || (inFrame(v, v.proj(a)) && !free(v, a, 12))) return null
     // a landing's place is its own: no other within 220 mm
     if (kind === 'floor' && streams.some((q) => q.kind === 'floor' && Math.hypot(q.a[0] - a[0], q.a[2] - a[2]) < 220)) return null
-    const han = born % 12 === 11 && !streams.some((q) => q.han)
+    const han = born % 8 === 7 && !streams.some((q) => q.han)
     born++
     return { a, kind, h: RAIN.pitch * Math.round(lerp(6, 20, rnd())), n: Math.round(lerp(RAIN.n[0], RAIN.n[1], rnd())), han, age: -1, q }
   }

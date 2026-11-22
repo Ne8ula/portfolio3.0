@@ -10,7 +10,7 @@ import * as THREE from 'three'
 
 import type { AnchorBox, Anchors, FeedScene, FeedSceneOptions, FeedState, SceneTarget } from '@/components/feed/contract'
 
-import { FOV_DEG, FRAME_U, PITCH_DEG, SHEET_U, SHEET_W, YAW_DEG, add, cross, dot, solvePose, unit } from './camera'
+import { FOV_DEG, FRAME_U, PITCH_DEG, SHEET_U, SHEET_W, YAW_DEG, add, solvePose } from './camera'
 import type { V3 } from './camera'
 import { buildCrate, REST, SLEEVE, face } from './crate'
 import type { SleevePose } from './crate'
@@ -42,7 +42,7 @@ import type { Box, WeatherView } from './weather'
 export type FeedSceneDebug = { yawDeg?: number; pitchDeg?: number; fovDeg?: number; foldYU?: number }
 export type FeedSceneWithInfo = FeedScene & {
   info(): Record<string, unknown>
-  mask?(on: boolean | 'wall' | 'field'): void
+  mask?(on: boolean | 'wall' | 'field' | 'slab' | 'slab-lit'): void
   tryPose?(c: V3, t: V3, fov?: number, up?: V3): void
   leaves?(on: boolean): void
   /** Ink look, the harness's `?fx=0` and the Reach measure: draw the marks of the devices (true) or not, at once. */
@@ -256,7 +256,14 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
   const memo = (key: string, make: () => Shot) => fits.get(key) ?? fits.set(key, make()).get(key)!
   const corners = (b: { min: V3; max: V3 }) => [b.min[0], b.max[0]].flatMap((x) => [b.min[1], b.max[1]].flatMap((y) => [b.min[2], b.max[2]].map((z): V3 => [x, y, z])))
   /** the desk and every object on it, as boxes at rest (mm): what a frame may not cut (direction 03 §3 "whole or absent") */
-  const things = (): { min: V3; max: V3 }[] => [...Object.values(desk.boxes ?? {}), crate.box, deck.box, ...(tea ? [tea.tray, tea.pot, tea.cup] : []), ...(lantern ? [lantern.all] : []), ...(single ? [single.box] : [])] as { min: V3; max: V3 }[]
+  const things = (name: ShotName = shot): { min: V3; max: V3 }[] => [
+    ...Object.values(desk.boxes ?? {}),
+    { min: crate.box.min, max: [crate.box.max[0], crate.box.max[1] + (name === 'CRATE' ? LIFT.max : 0), crate.box.max[2]] },
+    { min: [deck.box.min[0] - 60, deck.box.min[1], deck.box.min[2]], max: deck.box.max },
+    ...(tea ? [{ min: tea.tray.min, max: [tea.tray.max[0], TOP_Y + 340, tea.tray.max[2]] }] : []),
+    ...(lantern && !steep(shotPose(name)) ? [lantern.all] : []),
+    ...(single ? [single.box] : []),
+  ] as { min: V3; max: V3 }[]
   /** the frame: its width in u, and the rows it adds under the 1080u line (a taller canvas only adds rows below) */
   const frameW = () => Math.round(size.w / size.u)
   const footRows = () => Math.round(size.h / size.u) - FRAME_U
@@ -273,31 +280,18 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     const a = shotPose(name)
     if (!look || !size.u) return a
     const [w, foot] = [frameW(), footRows()]
-    const all = things().flatMap(corners)
+    const all = things(name).flatMap(corners)
     if (name === 'PLATE' || name === 'PLATE-P') {
       const k = PLATES[name]
       return memo(`${name}|${w}|${foot}`, () => fitPose(a, all.map((p) => ({ p, m: Math.max(8, w / 2 - k.half), top: k.top, bottom: k.bottom })), w, FLOOR_Y + 60))
     }
-    if (!narrow() || isTrack(name)) return a
-    return memo(`${name}|narrow|${w}|${foot}`, () => {
-      const fit = (left?: number) => fitPose(a, all.map((p) => ({ p, m: 8, top: 150, bottom: 80 - foot, left })), w, FLOOR_Y + 60)
-      if (name !== 'MAIN') return fit(468 + 16)
-      // MAIN's zone is the flank beside the desk, not a whole column: the lens slides only if an object would stand in it
-      const free = fit()
-      const [x0, y0, x1, y1] = zoneOf('MAIN', true)
-      const f = FRAME_U / 2 / Math.tan((free.fov * Math.PI) / 360)
-      const fwd = unit(add(free.t, free.c, -1))
-      const right = unit(cross(fwd, free.up ?? [0, 1, 0]))
-      const up = cross(right, fwd)
-      const enters = things().some((b) => {
-        const q = corners(b).map((p) => {
-          const r = add(p, free.c, -1)
-          return [w / 2 + (f * dot(r, right)) / dot(r, fwd), FRAME_U / 2 - (f * dot(r, up)) / dot(r, fwd)]
-        })
-        return Math.min(...q.map((v) => v[0])) < x1 + 16 && Math.max(...q.map((v) => v[0])) > x0 - 16 && Math.min(...q.map((v) => v[1])) < y1 + 16 && Math.max(...q.map((v) => v[1])) > y0 - 16
-      })
-      return enters ? fit(468 + 16) : free
-    })
+    if (isTrack(name)) return a
+    // Fit against V16 once: wider canvases add field, never scale the furniture.
+    const fw = narrow() ? w : 1920
+    const left = (narrow() ? 468 : name === 'CRATE' ? 860 : 680) + 20
+    return memo(`${name}|base|${fw}|${narrow() ? foot : 0}`, () => fitPose(a,
+      [...all.map((p) => ({ p, m: 48, left: name === 'MAIN' && !narrow() ? undefined : left, top: narrow() ? 166 : 116, bottom: 88 - (narrow() ? foot : 0) })),
+        ...(name === 'MAIN' && !narrow() ? corners(crate.box).map((p) => ({ p, m: 48, top: 500, bottom: 88 })) : [])], fw, FLOOR_Y + 60))
   }
   /**
    * Direction 03 §5 "The pull-back": the shot's rain pose, used while the awning is up (MAIN-R, CRATE-R): shots.ts's
@@ -1732,7 +1726,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     },
     /** Ink look, measurement only: print the desk-top mask (white), the glass wall's ('wall') or the bare field's ('field') instead of the picture, at once. */
     mask(on) {
-      passes.setOnly(on)
+      passes.setOnly(on, desk.slabId)
       print()
     },
     dispose() {

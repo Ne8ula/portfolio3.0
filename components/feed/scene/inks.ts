@@ -168,8 +168,13 @@ export const lumOf = (c: Rgb) => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.072
  * (`glass` is the day's lightest large tone). Between the two the fall is a mix of them; `jade` is not used.
  */
 export function wallEnds(pal: Palette, theme: InkTheme): { flank: Rgb; glass: Rgb } {
-  const [deep, glass] = [rgb(pal.jadeDeep).map(lin), rgb(pal.glass).map(lin)]
-  const k = 0.04 / lumOf(rgb(pal.jadeDeep))
+  const source = rgb(pal.jadeDeep)
+  const mid = (Math.max(...source) + Math.min(...source)) / 2
+  const chroma = Math.max(...source) - Math.min(...source)
+  const saturation = chroma / (1 - Math.abs(2 * mid - 1))
+  const muted = source.map((v) => mid + (v - mid) * Math.min(1, 0.20 / saturation)) as unknown as Rgb
+  const [deep, glass] = [muted.map(lin), rgb(pal.glass).map(lin)]
+  const k = 0.04 / lumOf(muted)
   const flank = theme === 'dark' ? deep.map((d) => d * k) : glass.map((g, i) => g + (deep[i] - g) * 0.1)
   return { flank: [flank[0], flank[1], flank[2]], glass: [glass[0], glass[1], glass[2]] }
 }

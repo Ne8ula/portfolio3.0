@@ -16,7 +16,7 @@ export type Shot = {
   t: V3
   /** vertical field of view over the 1080u frame, degrees */
   fov: number
-  /** which way is up on screen (default +Y); the overhead shots look straight down with -X up */
+  /** which way is up on screen (default +Y); DECK/ASK look straight down with -Z up */
   up?: V3
   /** §A2: the shot's text zone in block points: real ground the lettering stands on (wall flank, floor, slab top) */
   zone: Zone
@@ -70,24 +70,17 @@ export const PLATES = { PLATE: { half: 1033, top: 85, bottom: 85 }, 'PLATE-P': {
  * writes them to checks.json). 贰, 肆 and 伍 reuse 壹's pose in this spike; their §3 poses looked at the blade and are void.
  */
 const GROOVE = shot([-25, 675, 375], [-88, 770, -112], 34, [48, 110, 700, 930])
-const OVER = shot([-42.1, 1712.8, 242.2], [-42.1, 649, 242.2], 30, [48, 110, 600, 970], DOWN)
+const OVER = shot([-42.1, 1712.8, -40], [-42.1, 649, -40], 30, [48, 110, 640, 970], [0, 0, -1])
 const MAIN = shot([-825, 1358, 1670], [-85, 586, 8], 30, ZONES.z1)
 export const SHOTS: Record<ShotName, Shot> = {
-  // Lens 23.0 down, yaw -24.0. Deck box 693..1275 (30.3% of the frame's width, centre at 55.0% x), platter ellipse
-  // 0.366. Core 676..1312, its fall ends at 600..638 on the left; ribbed panel's edge 316..394. Z2 holds from 940
-  // (the contact shadow ends at 938). Not held: Z1's foot (sleeve tops from y 356 at x 173..579; the slab's back
-  // corner at 579, 396), and the base line at y 540..680 (it stands at 770 left of the shelf and 478 right of the
-  // teapot: at yaw -24 it cannot lie level). With Z1 held instead, the desk stands 75u lower and Z2 starts at about y 1015.
+  // Direction 03 seeds are fitted against whole objects and lettering at a fixed 1920u width in feed-scene.ts.
+  // d03-scene-r1: deck share 24.74% (30–33% target FAIL); the name zone is clear.
   MAIN,
-  // Level and frontal, 2.6 down: the ribbed panel is the whole zone (its foot at y 1010). Crate box 941..1594
-  // (653u), raised cover 464u tall, shelf from x 871. The awning rail stands in the frame's top 70u right of the panel.
-  CRATE: shot([-770, 760, 1340], [-770, 699, 0], 30, [48, 110, 860, 970]),
-  // Overhead, -X up. Round 3b, fix 1: disc 572u (1004..1576), P at (1290, 544), not §A2's 630 +-10u at (1290, 570).
-  // The arm swings its counterweight up the frame as it goes in: over band 5 the counterweight's box stands 56 mm
-  // past the plinth's edge. Plinth (to y 1038) and counterweight (from y 102 over band 5; 173.6 parked) are inside
-  // y 100..1040 for the parked arm and all five bands only at 1.894u per mm, which is this disc. Round 3a's 620u held
-  // the parked arm alone (band 5 stood at y 23, in the top strip). The lantern is swung clear (STEEP in
-  // feed-scene.ts); the tea tray's edge shows in the frame's last 25u.
+  // Raised cover 314.17u (440u target FAIL); the oblique seed keeps shelf, deck and tea whole.
+  CRATE: shot([-1500, 1100, 1500], [-200, 650, 0], 30, [48, 110, 860, 970]),
+  // d03-scene-r1: fitted DECK disc 248.83u wide (208.70u at 1024×768), not the cropped predecessor's 572u.
+  // The fit keeps slab, shelf, crate, arm travel and steam inside the frame; lantern and mast are absent.
+  // shortcut: maximal fit for this orientation, not an exhaustive camera-roll search; revisit for a larger disc.
   DECK: OVER,
   // Low over the record (26 mm), looking 11 up at the wall: flank left, core right. Zone 98.2% flank; the arm
   // and the counterweight (top at y 866) stand in its foot: with them under y 930 the label leaves the frame.
