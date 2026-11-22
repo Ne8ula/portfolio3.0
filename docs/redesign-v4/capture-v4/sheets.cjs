@@ -1,140 +1,211 @@
-// capture-v4: everything made from the captures rather than from the browser. The 320 px and
-// 200% derivatives of E3, the contact sheet, the L4 side-by-sides, L3 and the INDEX.md manifest.
+// capture-v4: everything made from the captures rather than from the browser: E3 at 320 px, the
+// contact sheet, test 17's crop sheets, the L4 side-by-sides, L3, INDEX.md and manifest.json.
+//   node docs/redesign-v4/capture-v4/sheets.cjs --self-check
 const path = require('path');
 const fs = require('fs');
+const assert = require('assert');
 const { execFileSync } = require('child_process');
-const { root, sharp, MARKER, record, miss } = require('./lib.cjs');
+const { root, sharp, MARKER, THEMES, wanted, done, absent, missing } = require('./lib.cjs');
+const { FILES } = require('./facts.cjs');
 
 const BED = '#E9E5D6';
 const INK = '#13251E';
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-/** A small solid label chip as an SVG overlay (ink on bed, or bed on ink). */
-const chip = (text, { size = 16, invert = false } = {}) => {
-  const w = Math.ceil(text.length * size * 0.62 + 16);
+/** A small label as an SVG overlay, never wider than `max` px (evidence sheets only, not site furniture). */
+const chip = (text, { size = 13, invert = false, max = 4000 } = {}) => {
+  const shown = text.slice(0, Math.max(1, Math.floor((max - 16) / (size * 0.62))));
+  const w = Math.ceil(shown.length * size * 0.62 + 16);
   const h = size + 12;
-  return { input: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="${w}" height="${h}" fill="${invert ? INK : BED}"/><text x="8" y="${size + 3}" font-family="Consolas, 'Courier New', monospace" font-size="${size}" fill="${invert ? BED : INK}">${esc(text)}</text></svg>`), w, h };
+  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="${w}" height="${h}" fill="${invert ? INK : BED}"/><text x="8" y="${size + 3}" font-family="Consolas, 'Courier New', monospace" font-size="${size}" fill="${invert ? BED : INK}">${esc(shown)}</text></svg>`);
 };
 
-/** E3 at 320 px wide, and the desk region of the 3440 frame at 200%, nearest neighbour. */
-async function derivatives(run, restFile, clipFile, clip) {
-  await sharp(path.join(run.out, restFile)).resize({ width: 320 }).jpeg({ quality: 80 }).toFile(path.join(run.out, 'E3-320.jpg'));
-  record(run, 'E3-320.jpg', 'E3', 'The E3 1920x1080 frame downscaled to 320 px wide (320 x 180)', `Resized from ${restFile} (Lanczos)`);
-  if (!clipFile) return;
-  await sharp(clipFile).resize({ width: clip.width * 2, height: clip.height * 2, kernel: 'nearest' }).png().toFile(path.join(run.out, 'E3-crop200-3440.png'));
-  fs.rmSync(clipFile, { force: true });
-  record(run, 'E3-crop200-3440.png', 'E3', `The desk region of E3 at 3440x1440 enlarged 200%, nearest neighbour, lossless (source region x ${clip.x}, y ${clip.y}, ${clip.width} x ${clip.height} px: the stage's plate box plus 24 px)`, 'Lossless clip taken in the same idle moment as E3-rest-3440x1440.jpg, then enlarged');
+/** Tiles of one size on an ink ground, each with its label at the top left. `tiles`: [{ input: file or buffer, label }]. */
+async function tileSheet(outFile, tiles, { tw, th, cols }) {
+  const gap = 8;
+  const layers = [];
+  for (const [i, t] of tiles.entries()) {
+    const [left, top] = [gap + (i % cols) * (tw + gap), gap + Math.floor(i / cols) * (th + gap)];
+    layers.push({ input: await sharp(t.input).resize(tw, th, { fit: 'contain', background: INK }).png().toBuffer(), left, top });
+    layers.push({ input: chip(t.label, { max: tw }), left, top });
+  }
+  await sharp({ create: { width: gap + Math.min(cols, tiles.length) * (tw + gap), height: gap + Math.ceil(tiles.length / cols) * (th + gap), channels: 3, background: INK } }).composite(layers).png().toFile(outFile);
 }
 
-/** One image tiling every E1-E10 capture taken at 1920x1080, in ID order, IDs burned in. */
-async function contactSheet(run) {
-  const order = ['E1', 'E2', 'E3', 'E4', 'E5a', 'E5b', 'E5c', 'E5d', 'E6', 'E7', 'E8', 'E9', 'E10'];
-  const rank = (f) => order.findIndex((id) => f.startsWith(id + '-'));
-  const files = [];
-  for (const { file } of run.files) {
-    if (!/^E\d+[a-d]?-.*\.jpg$/.test(file) || !file.includes('1920x1080') || files.includes(file)) continue;
-    const meta = await sharp(path.join(run.out, file)).metadata();
-    if (meta.width === 1920 && meta.height === 1080) files.push(file); // first screens only: whole-page captures are taller
-  }
-  files.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
-  if (!files.length) return miss(run, 'contact-sheet.jpg', 'no 1920x1080 E captures were written');
-  const [tw, th, gap, cols] = [640, 360, 8, 6];
-  const rows = Math.ceil(files.length / cols);
-  const layers = [];
-  for (const [i, file] of files.entries()) {
-    const left = gap + (i % cols) * (tw + gap);
-    const top = gap + Math.floor(i / cols) * (th + gap);
-    layers.push({ input: await sharp(path.join(run.out, file)).resize(tw, th).toBuffer(), left, top });
-    layers.push({ input: chip(file.replace(/-1920x1080\.jpg$/, ''), { size: 13 }).input, left, top });
-  }
-  await sharp({ create: { width: gap + cols * (tw + gap), height: gap + rows * (th + gap), channels: 3, background: INK } }).composite(layers).jpeg({ quality: 80 }).toFile(path.join(run.out, 'contact-sheet.jpg'));
-  record(run, 'contact-sheet.jpg', 'E1-E10', `Contact sheet: the ${files.length} E1-E10 first-screen captures at 1920x1080 in ID order, ${cols} per row at 640x360, each labelled with its file name (minus the size)`, `Tiled from: ${files.join(', ')}`);
+/** A derived item follows its source: absent when the source is absent, missing when it failed. Returns the source when captured. */
+function follow(run, id, sourceId) {
+  const source = run.items.get(sourceId);
+  if (source.status === 'captured') return source;
+  if (source.status === 'absent') absent(run, id, `${sourceId} is absent: ${source.why}`);
+  else missing(run, id, `${sourceId} was not captured${source.why ? `: ${source.why}` : ''}`);
+  return null;
 }
+/** Derived items are made after the browser has closed; one that throws is missing. */
+async function derive(run, id, fn) {
+  if (!wanted(run, id) || run.items.get(id).status !== 'pending') return;
+  try { await fn(); } catch (e) { missing(run, id, e); }
+}
+
+/** An E3 frame at 320 px wide (axis 1's silhouette test). */
+const small = (run, sourceId) => derive(run, `${sourceId}-320`, async () => {
+  const source = follow(run, `${sourceId}-320`, sourceId);
+  if (!source) return;
+  const file = source.file.replace(/\.png$/, '-320.png');
+  await sharp(path.join(run.out, source.file)).resize({ width: 320 }).png().toFile(path.join(run.out, file));
+  done(run, `${sourceId}-320`, file, { how: `Resized from ${source.file} to 320 px wide (Lanczos)` });
+});
+
+/** One sheet of every E frame captured, all viewports and themes, in ID order, each labelled with its file name. */
+const contactSheet = (run) => derive(run, 'contact-sheet', async () => {
+  const order = (id) => { const m = /^E(\d+)([a-d]?)/.exec(id); return [Number(m[1]), m[2]]; };
+  const frames = [...run.items.values()].filter((it) => it.status === 'captured' && /^E\d/.test(it.id) && !it.id.endsWith('-320')).sort((p, q) => order(p.id)[0] - order(q.id)[0] || order(p.id)[1].localeCompare(order(q.id)[1]) || p.id.localeCompare(q.id));
+  const files = frames.flatMap((it) => [].concat(it.file));
+  if (!files.length) return absent(run, 'contact-sheet', 'no E frame was captured');
+  await tileSheet(path.join(run.out, 'contact-sheet.png'), files.map((file) => ({ input: path.join(run.out, file), label: file.replace(/\.png$/, '') })), { tw: 480, th: 270, cols: 8 });
+  done(run, 'contact-sheet', 'contact-sheet.png', { how: `The ${files.length} E frames captured, every viewport and theme, in ID order, 8 per row, each fitted whole into 480 x 270 and labelled with its file name` });
+});
+
+// the baseline's captures of the same four views (docs/redesign-v4/captures/baseline, 1920x1080, both themes)
+const BASELINE = { E3: ['cockpit-rest', 'E3-main-V16'], E5c: ['deck-playing', 'E5c-deck-V16'], E6: ['project-page', 'E6-songofmaka-first-V16'], E9: ['fallback-unavailable', 'E9-summary-first-V16'] };
+const l4Ids = () => Object.keys(BASELINE).flatMap((k) => THEMES.map((theme) => `L4-${k}-V16-${theme}`));
 
 /** L4: baseline (left) beside the candidate (right), same viewport, labelled. */
-async function sideBySides(run, pairs) {
-  const baseDir = path.join(__dirname, '..', 'captures', 'baseline');
-  for (const { id, size, baseline, candidate } of pairs) {
-    const out = `L4-${id}-${size}.jpg`;
-    try {
-      const [left, right] = [path.join(baseDir, baseline), path.join(run.out, candidate || 'not-captured')];
-      if (!candidate || !fs.existsSync(right)) throw new Error(`the candidate ${id} ${size} frame was not captured`);
-      if (!fs.existsSync(left)) throw new Error(`baseline file ${baseline} is missing`);
-      const [a, b] = [await sharp(left).metadata(), await sharp(right).metadata()];
-      if (a.width !== b.width || a.height !== b.height) throw new Error(`sizes differ: baseline ${a.width}x${a.height}, candidate ${b.width}x${b.height}`);
-      const gap = 12;
-      await sharp({ create: { width: a.width * 2 + gap, height: a.height, channels: 3, background: INK } })
-        .composite([
-          { input: left, left: 0, top: 0 },
-          { input: right, left: a.width + gap, top: 0 },
-          { input: chip(`BASELINE  ${baseline}`, { size: 20, invert: true }).input, left: 0, top: a.height - 32 },
-          { input: chip(`CANDIDATE ${run.name}  ${candidate}`, { size: 20, invert: true }).input, left: a.width + gap, top: a.height - 32 },
-        ])
-        .jpeg({ quality: 80 })
-        .toFile(path.join(run.out, out));
-      record(run, out, `L4 (${id})`, `Baseline on the left, candidate on the right, both ${size} at 100% (the image is ${a.width * 2 + gap} x ${a.height} px), each labelled at its bottom-left corner`, `Composited from captures/baseline/${baseline} and ${candidate}`);
-    } catch (e) {
-      miss(run, out, e.message);
+async function sideBySides(run) {
+  for (const [k, [stem, candidate]] of Object.entries(BASELINE)) {
+    for (const theme of THEMES) {
+      const id = `L4-${k}-V16-${theme}`;
+      await derive(run, id, async () => {
+        const source = follow(run, id, `${candidate}-${theme}`);
+        if (!source) return;
+        const baseline = `${stem}-${theme}-1920x1080.jpg`;
+        const [left, right] = [path.join(__dirname, '..', 'captures', 'baseline', baseline), path.join(run.out, source.file)];
+        if (!fs.existsSync(left)) throw new Error(`baseline file ${baseline} is not in captures/baseline`);
+        const [a, b] = [await sharp(left).metadata(), await sharp(right).metadata()];
+        if (a.width !== b.width || a.height !== b.height) throw new Error(`sizes differ: baseline ${a.width}x${a.height}, candidate ${b.width}x${b.height}`);
+        const gap = 12;
+        const file = `L4-${k}-V16-${source.theme || theme}.png`;
+        await sharp({ create: { width: a.width * 2 + gap, height: a.height, channels: 3, background: INK } })
+          .composite([
+            { input: left, left: 0, top: 0 },
+            { input: right, left: a.width + gap, top: 0 },
+            { input: chip(`BASELINE  ${baseline}`, { size: 20, invert: true, max: a.width }), left: 0, top: a.height - 32 },
+            { input: chip(`CANDIDATE ${run.name}  ${source.file}`, { size: 20, invert: true, max: a.width }), left: a.width + gap, top: a.height - 32 },
+          ])
+          .png()
+          .toFile(path.join(run.out, file));
+        done(run, id, file, { how: `captures/baseline/${baseline} on the left, ${source.file} on the right, both 1920 x 1080 at 100%, each labelled at its bottom-left corner` });
+      });
     }
   }
 }
 
 /** L3: the facts diff against main, by a read-only git command. */
-function factsDiff(run) {
-  const args = ['diff', 'main', '--', 'lib/projects/catalog.ts', 'lib/portfolio/profile.ts'];
+const factsDiff = (run) => derive(run, 'L3-facts', async () => {
+  const args = ['diff', 'main', '--', ...FILES];
   const diff = execFileSync('git', args, { cwd: root, encoding: 'utf8' });
   const count = diff ? diff.replace(/\n$/, '').split('\n').length : 0;
-  fs.writeFileSync(path.join(run.out, 'L3-facts-diff.txt'), `$ git ${args.join(' ')}\n${diff}\n[${count} line(s) of diff output${count ? '' : ': the two files are identical to main'}]\n`);
-  record(run, 'L3-facts-diff.txt', 'L3', `Output of git ${args.join(' ')}: ${count} line(s)`, 'Read-only git command run in the working tree');
-  return count;
-}
+  fs.writeFileSync(path.join(run.out, 'L3-facts.diff'), `# $ git ${args.join(' ')}\n# ${count} line(s) of diff output${count ? '' : ': the two fact files are identical to main'}\n${diff}`);
+  done(run, 'L3-facts', 'L3-facts.diff', { how: `Output of git ${args.join(' ')}, read-only, in the working tree: ${count} line(s)`, diffLines: count });
+});
 
-/** The manifest. A claim to check against the pixels: it states only what the script read or did. */
+/** Test 17's windows: 400 x 300 on a 200 px grid (the last column and row clamped to the frame), kept when they touch a furniture rect. */
+function cropGrid(w, h, rects) {
+  const steps = (size, span) => { const out = []; for (let v = 0; v + span < size; v += 200) out.push(v); out.push(Math.max(0, size - span)); return out; };
+  const windows = [];
+  for (const y of steps(h, 300)) for (const x of steps(w, 400)) if (rects.some((r) => r.x < x + 400 && r.x + r.w > x && r.y < y + 300 && r.y + r.h > y)) windows.push({ x, y });
+  return windows;
+}
+const t17Id = (frameId) => `T17-${frameId}`;
+
+/** Test 17: the crops over one captured frame's `data-device` nodes, on a sheet for the reviewer. */
+const cropSheet = (run, frameId) => derive(run, t17Id(frameId), async () => {
+  const id = t17Id(frameId);
+  const source = follow(run, id, frameId);
+  if (!source) return;
+  const rects = (run.scans[frameId] || { devices: [] }).devices;
+  if (!rects.length) return absent(run, id, `${source.file} holds no [data-device] node: no furniture region to cut`);
+  const frame = path.join(run.out, source.file);
+  const { width, height } = await sharp(frame).metadata();
+  const windows = cropGrid(width, height, rects);
+  const tiles = [];
+  for (const { x, y } of windows) tiles.push({ input: await sharp(frame).extract({ left: x, top: y, width: Math.min(400, width - x), height: Math.min(300, height - y) }).png().toBuffer(), label: `x ${x} y ${y}` });
+  const file = `${id.replace(/-(dark|light)$/, `-${source.theme || '$1'}`)}.png`;
+  await tileSheet(path.join(run.out, file), tiles, { tw: 400, th: 300, cols: 8 });
+  done(run, id, file, { how: `${windows.length} crops of 400 x 300 at 100% from ${source.file}, on a 200 px grid, kept where they touch one of its ${rects.length} [data-device] rects; each labelled with its top-left corner in the frame`, crops: windows.length });
+});
+
+const git = (...args) => { try { return execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim(); } catch { return 'unknown'; } };
+
+/** manifest.json (machine-readable) and INDEX.md. A claim to check against the pixels: only what the script read or did. */
 function writeIndex(run, summary) {
-  const cell = (s) => String(s).replace(/\|/g, '\\|').replace(/\n/g, ' ');
-  const listed = new Set(run.files.map((f) => f.file));
-  const onDisk = fs.readdirSync(run.out).filter((f) => f !== 'INDEX.md');
-  const stray = onDisk.filter((f) => !listed.has(f));
-  const lost = [...listed].filter((f) => !onDisk.includes(f));
+  const items = [...run.items.values()];
+  const of = (status) => items.filter((it) => it.status === status);
+  const counts = Object.fromEntries(['captured', 'absent', 'missing', 'skipped'].map((s) => [s, of(s).length]));
+  const head = { branch: git('rev-parse', '--abbrev-ref', 'HEAD'), head: git('rev-parse', '--short', 'HEAD'), dirty: git('status', '--porcelain').split('\n').filter(Boolean).length };
+  const factsBad = of('captured').filter((it) => it.factsBad && it.factsBad.length).map((it) => ({ id: it.id, url: it.url, strings: it.factsBad }));
+  const printEra = of('captured').filter((it) => it.printEra && Object.keys(it.printEra).length).map((it) => ({ id: it.id, url: it.url, classes: it.printEra }));
+  const factNodes = of('captured').reduce((n, it) => n + (it.facts || 0), 0);
+  const manifest = {
+    script: MARKER, name: run.name, taken: run.started.toISOString(), base: run.base, ...head, renderer: run.renderer,
+    stage: `${run.stage}: ${run.stageWhy}`,
+    args: { only: run.only || null, allowAbsent: run.allowAbsent }, seconds: summary.seconds, exit: summary.exit, counts,
+    // every required ID -> its file (or files), or "absent" (the build has no such view), or "missing" (the view exists, the capture failed)
+    items: Object.fromEntries(items.map((it) => [it.id, it.status === 'captured' ? it.file : it.status])),
+    detail: Object.fromEntries(items.map(({ id, ...rest }) => [id, rest])),
+    extras: run.extras,
+    checks: { factNodes, factsNotInTheFactFiles: factsBad, printEraNodes: printEra },
+    errors: run.errors, notes: run.notes,
+  };
+  fs.writeFileSync(path.join(run.out, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
+
+  const cell = (s) => String(s === undefined || s === null ? '' : s).replace(/\|/g, '\\|').replace(/\n/g, ' ');
+  const state = (it) => (it.url ? `url ${it.url}${it.shot ? `, data-shot ${it.shot}` : ''}${it.busy ? `, busy ${it.busy}` : ''}${it.weather ? `, weather ${it.weather}` : ''}${it.timed ? ', TIMED frame (a moment, not a rest state)' : ''}${it.theme === 'unthemed' ? ', UNTHEMED page (no data-theme)' : ''}` : '');
+  const listed = new Set(['INDEX.md', 'manifest.json', ...of('captured').flatMap((it) => [].concat(it.file)), ...run.extras.map((e) => e.file)]);
+  const stray = fs.readdirSync(run.out).filter((file) => !listed.has(file));
+  const lost = [...listed].filter((file) => !fs.existsSync(path.join(run.out, file)));
   const lines = [
     `# Captures: ${run.name}`,
     '',
-    `- Taken: ${run.started.toISOString()} against http://localhost:3000 (dev server), branch ${summary.branch}, HEAD ${summary.head}${summary.dirty ? ` with ${summary.dirty} uncommitted file(s) in the working tree` : ''}`,
+    `- Taken: ${run.started.toISOString()} against ${run.base} (dev server), branch ${head.branch}, HEAD ${head.head}${head.dirty ? ` with ${head.dirty} uncommitted file(s) in the working tree` : ''}`,
     `- WebGL renderer: \`${run.renderer || 'not read'}\``,
-    `- Script: \`node docs/redesign-v4/capture-v4.cjs ${run.name}\` (${MARKER}); ran ${summary.seconds} s; exit code ${summary.exit}`,
-    `- Files: ${onDisk.length + 1} including this one. JPEG quality 80, device scale factor 1; PNG where a measurement or an enlargement needs lossless pixels`,
-    '- One theme: the build ships a single theme, so every "all themes" row of the rubric is this one',
-    '- The only thing hidden on the page is the Next.js dev indicator (`nextjs-portal`)',
-    `- Projects used: vinyl road ${summary.roadSlug}; second project ${summary.secondSlug}`,
+    `- Script: \`node docs/redesign-v4/${MARKER} ${summary.argv}\`; ran ${summary.seconds} s; exit code ${summary.exit}`,
+    `- The stage (\`[data-nd-stage]\` on /): ${manifest.stage}`,
+    `- Result: ${counts.captured} captured, ${counts.absent} absent, ${counts.missing} missing${counts.skipped ? `, ${counts.skipped} skipped by --only` : ''}. The same mapping, machine-readable: \`manifest.json\``,
+    '- Files are `<ID>-<state>-<viewport>-<theme>.png` (V16 1920x1080, V21 3440x1440, V32 3840x1080), PNG, device scale factor 1. A page with no `<html data-theme>` has one rendering: it is filed once, in the dark slot, with `unthemed` in place of the theme, and its light slot is absent',
+    '- The only thing hidden on a page is the Next.js dev indicator (`nextjs-portal`)',
     '',
-    '## Files',
+    '## Missing: the view exists, the capture failed',
     '',
-    '| File | Evidence | State shown | How it was reached |',
+    ...(of('missing').length ? of('missing').map((it) => `- ${it.id}: ${it.why}`) : ['- none']),
+    '',
+    '## Absent: the build has no such view',
+    '',
+    ...(of('absent').length ? of('absent').map((it) => `- ${it.id}: ${it.why}`) : ['- none']),
+    '',
+    '## Captured',
+    '',
+    '| ID | File | State at the frame | How it was reached |',
     '|---|---|---|---|',
-    ...run.files.map((f) => `| ${f.file} | ${cell(f.id)} | ${cell(f.state)} | ${cell(f.how)} |`),
+    ...of('captured').map((it) => `| ${it.id} | ${cell([].concat(it.file).join(', '))} | ${cell(state(it))} | ${cell(it.how)} |`),
     '',
-    '## Vinyl road, real mouse input',
+    '## Checks over every DOM capture',
     '',
-    ...(run.steps.length ? run.steps.map((s) => `- ${s.ok ? 'WORKED' : 'FAILED'}: ${s.name} (${s.detail})`) : ['- not run']),
-    `- Inputs from rest to project content: ${summary.inputs}`,
+    `- Facts (H6, test 34): ${factNodes} \`data-fact\` node(s) read across the captures; each must equal a string of ${FILES.join(' or ')} after whitespace is collapsed. ${factsBad.length ? 'NOT IN THE FACT FILES:' : factNodes ? 'All equal.' : 'No page carried a `data-fact` node, so nothing was tested.'}`,
+    ...factsBad.flatMap((b) => b.strings.map((s) => `  - ${b.id} (${b.url}): "${s}"`)),
+    `- Print-era nodes (H8, test 8: \`.sheet-edge\`, classes containing \`perf\`, \`bail\`, \`stub\`): ${printEra.length ? `found in ${printEra.length} capture(s):` : 'none found.'}`,
+    ...printEra.map((p) => `  - ${p.id} (${p.url}): ${Object.entries(p.classes).map(([c, n]) => `${c} x ${n}`).join(', ')}`),
     '',
-    '## Evidence not produced',
+    '## Other files',
     '',
-    ...(run.missing.length ? run.missing.map((m) => `- ${m.id}: ${m.why}`) : ['- none']),
-    ...(lost.length ? [`- listed above but not on disk: ${lost.join(', ')}`] : []),
-    ...(stray.length ? [`- on disk but not listed above: ${stray.join(', ')}`] : []),
-    '',
-    '## Optional probes not produced',
-    '',
-    'Amendment 03 (C5) probes: E9 at 1280x720, crop-E9-3 to -5, crop-E7-1, crop-E6-3 to -6 with E6-songofmaka-4-form05, M-offline.txt, the unheld entry timing in L1. Not counted in the exit code.',
-    '',
-    ...(run.optional.length ? run.optional.map((m) => `- ${m.id}: ${m.why}`) : ['- none']),
+    ...(run.extras.length ? run.extras.map((e) => `- ${e.file}: ${e.what} (for ${e.of})`) : ['- none']),
+    ...(lost.length ? [`- listed but not on disk: ${lost.join(', ')}`] : []),
+    ...(stray.length ? [`- on disk but not listed: ${stray.join(', ')}`] : []),
     '',
     '## Reading notes',
     '',
     ...run.notes.map((n) => `- ${n}`),
-    '- "Real mouse" means Playwright page.mouse move and click at viewport coordinates; "direct load" means the URL was typed, with no input after it.',
-    '- Timed frames (E2, E5b, E5d-1) are single screenshots of a running animation; the stated milliseconds are the script clock when the screenshot was requested.',
-    '- Whole-page files (`*-full-*`) are taller than the viewport and are left out of the contact sheet.',
+    '- No frame is taken while `data-busy="true"`, except the frames marked TIMED (E1 ready, E2, E5b, E12, the sequences\' half-time frames, the awning\'s phases): those are moments of a change in flight, and the manifest gives the `busy` value read just after each.',
+    '- "Real input" means Playwright page.mouse and page.keyboard at viewport coordinates. The weather extras and E3\'s CLEAR hold call `window.__nd.scene.setWeather`; nothing else is driven through the scene handle.',
+    '- The mouse is never moved on an E3 page, so the pointer is outside the window.',
     '',
     '## Console and page errors',
     '',
@@ -142,6 +213,16 @@ function writeIndex(run, summary) {
     '',
   ];
   fs.writeFileSync(path.join(run.out, 'INDEX.md'), lines.join('\n'));
+  return counts;
 }
 
-module.exports = { derivatives, contactSheet, sideBySides, factsDiff, writeIndex };
+function selfCheck() {
+  assert.deepStrictEqual(cropGrid(1920, 1080, [{ x: 0, y: 0, w: 10, h: 10 }]), [{ x: 0, y: 0 }]);
+  assert.deepStrictEqual(cropGrid(1920, 1080, [{ x: 450, y: 350, w: 10, h: 10 }]), [{ x: 200, y: 200 }, { x: 400, y: 200 }]);
+  assert.deepStrictEqual(cropGrid(1920, 1080, [{ x: 1900, y: 1070, w: 20, h: 10 }]), [{ x: 1520, y: 780 }], 'the last window is clamped to the frame');
+  assert.deepStrictEqual(cropGrid(1920, 1080, []), []);
+}
+
+if (require.main === module) { selfCheck(); console.log('sheets.cjs self-check passed'); }
+
+module.exports = { tileSheet, follow, derive, small, contactSheet, sideBySides, l4Ids, factsDiff, cropSheet, t17Id, writeIndex, selfCheck };

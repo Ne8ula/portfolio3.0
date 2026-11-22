@@ -1,101 +1,127 @@
-// Redesign v4: the complete evidence set for one review round (rubric.md "Evidence set").
-//   node docs/redesign-v4/capture-v4.cjs <name>      writes docs/redesign-v4/captures/<name>/
-// E1-E10, the 1280x720 extra pass, chrome crops, the contact sheet, L1-L4 and INDEX.md.
-// Reuses the dev server on http://localhost:3000; never starts one. Re-runnable: it replaces
-// only a folder it wrote itself. Exit codes: 0 clean; 2 software renderer; 3 an evidence item
-// is missing or a vinyl-road step failed; 1 bad usage.
-// Amendment 03 (C5) adds optional probes: E9 at 1280x720, crop-E9-3..5, crop-E7-1, crop-E6-3..6,
-// M-offline.txt (M4-M8) and an unheld entry timing in L1. A missing probe is listed, never fatal.
-// Helpers: capture-v4/{lib,home,road,docs,lamp,sheets,probes}.cjs.
+// Redesign v4 "Needle Drop": the rubric's whole evidence set for one review round
+// (rubric.md "Evidence set"; direction-03.md §14 "Capture manifest").
+//   node docs/redesign-v4/capture-v4.cjs <name> [--allow-absent] [--only=E3,E9] [--base=http://localhost:3000]
+// Writes docs/redesign-v4/captures/<name>/: every frame as <ID>-<state>-<viewport>-<theme>.png, L1 to L5,
+// the 320 px E3s, test 17's crop sheets, the contact sheet, INDEX.md and manifest.json, which maps every
+// required ID to its file, to "absent" (the build has no such view) or to "missing" (the view exists, the
+// capture failed).
+// Exit: 0 complete; 3 something is missing; 4 something is absent and --allow-absent was not given;
+// 2 software renderer; 1 bad usage. --only selects ID groups (E5 covers E5a to E5d; L2, L4, L5 and T17
+// bring the frames they are made from); the rest is "skipped" and does not count.
+// Reuses the dev server; never starts one. Re-runnable: it replaces only a folder it wrote itself.
+// Helpers: capture-v4/{lib,facts,stage,docs,lamp,sheets}.cjs. The site's hooks it reads are listed in lib.cjs
+// (data-nd-stage, data-theme, data-fact, data-device) and stage.cjs (window.__nd.scene).
 const path = require('path');
 const fs = require('fs');
-const { execFileSync } = require('child_process');
-const { root, V16, V21, V32, createRun, launch, section, probe, miss, note } = require('./capture-v4/lib.cjs');
-const probes = require('./capture-v4/probes.cjs');
-const home = require('./capture-v4/home.cjs');
-const { road, viaTab } = require('./capture-v4/road.cjs');
+const { THEMES, createRun, need, wanted, section, launch, done, absent, missing, line } = require('./capture-v4/lib.cjs');
+const facts = require('./capture-v4/facts.cjs');
+const stage = require('./capture-v4/stage.cjs');
 const docs = require('./capture-v4/docs.cjs');
 const lamp = require('./capture-v4/lamp.cjs');
 const sheets = require('./capture-v4/sheets.cjs');
 
-const X = [1280, 720];
-// The road's record must not be 01: entering the crate highlights 01, so only another sleeve
-// proves the scene answered the pointer. The second is the baseline's project (L4 compares like with like).
-const ROAD_SLUG = 'tencentgames';
-const SECOND_SLUG = 'songofmaka';
-/** The road once more if it threw (the dev server may hot-reload under it); only the last attempt's steps are kept. */
-async function twice(run, pass, fn) {
-  try {
-    return await fn();
-  } catch (e) {
-    if (run.software) throw e;
-    note(run, `${pass || 'evidence pass '}vinyl road: the first attempt stopped with "${e.message.split('\n')[0]}"; it was run a second time and the files and steps listed are the second attempt's`);
-    run.steps = run.steps.filter((s) => (pass ? !s.name.startsWith(pass) : s.name.startsWith('X pass ')));
-    return fn();
+// direction-03's manifest: the road and E6's first project are Song of Maka; E6's second is Tencent Games
+const ROAD = 'songofmaka';
+const PAGES = ['songofmaka', 'tencentgames'];
+const WIDE = ['V16', 'V21', 'V32'];
+const each = (...lists) => lists.reduce((acc, list) => acc.flatMap((a) => list.map((b) => [...a, b])), [[]]);
+// what a derived item is made from, so --only=L2 also takes E3
+const DEPENDS = { L2: ['E3'], L4: ['E3', 'E5', 'E6', 'E9'], L5: ['E11'], T17: ['E3', 'E5', 'E6', 'E9', 'E11'] };
+
+function args(argv) {
+  const out = { name: null, allowAbsent: false, only: null, base: 'http://localhost:3000' };
+  for (const a of argv) {
+    if (a === '--allow-absent') out.allowAbsent = true;
+    else if (a.startsWith('--only=')) out.only = a.slice(7).split(',').map((s) => s.trim()).filter(Boolean);
+    else if (a.startsWith('--base=')) out.base = a.slice(7).replace(/\/$/, '');
+    else if (a.startsWith('--') || out.name) throw new Error(`usage: unknown argument ${a}`);
+    else out.name = a;
   }
+  if (out.only) out.only = [...new Set(out.only.flatMap((t) => [t, ...(DEPENDS[t] || [])]))];
+  return out;
 }
-const git = (...args) => { try { return execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim(); } catch { return 'unknown'; } };
 
 async function main() {
   lamp.selfCheck();
-  const run = createRun(process.argv[2]);
+  sheets.selfCheck();
+  facts.selfCheck();
+  const options = args(process.argv.slice(2));
+  const run = createRun(options.name, options);
   const t0 = Date.now();
-  const l1 = [];
-  const unheld = []; // the entry timing with nothing held: appended to L1 after the road
-  const found = {}; // file names later sections need
-  let roadSlug = ROAD_SLUG;
-  let secondSlug = SECOND_SLUG;
-  let inputs = 'not measured: the road did not run';
+  Object.assign(run, (({ strings, slugs, titles, profileName }) => ({ facts: strings, slugs, titles, profileName }))(facts.readFacts()));
+
+  // every required item, in the manifest's order
+  const e3 = each(WIDE, THEMES).map(([size, theme]) => `E3-main-${size}-${theme}`);
+  const e5c = each(WIDE, THEMES).map(([size, theme]) => `E5c-deck-${size}-${theme}`);
+  const e6 = each(PAGES, ['V16', 'V21'], THEMES);
+  const e9 = [...each(['V16', 'V32'], THEMES, [true]), ...each(['V21'], THEMES, [false])];
+  const t17 = [
+    ...THEMES.flatMap((t) => [`E3-main-V16-${t}`, `E5c-deck-V16-${t}`, ...PAGES.map((s) => `E6-${s}-first-V16-${t}`), `E9-summary-first-V16-${t}`, `E9-summary-scrolled-V16-${t}`, `E11-1-rest-V16-${t}`, `E11-2-open-V16-${t}`, `E11-3-answer-V16-${t}`]),
+    ...PAGES.map((s) => `E6-${s}-scrolled-V16-dark`),
+  ];
+  need(run, 'E1-first-paint-V16-dark', 'E1-loading-ready-V16-dark');
+  need(run, ...each(THEMES, ['0000', '1000', '2000']).map(([theme, ms]) => `E2-arrive-${ms}-V16-${theme}`));
+  need(run, ...e3.flatMap((id) => [id, `${id}-320`]));
+  need(run, 'E4-hover-crate-V16-dark', 'E5a-crate-V16-dark', 'E5b-chosen-V16-dark', ...e5c, 'E5d-notes-V16-dark');
+  need(run, ...e6.map(([slug, size, theme]) => `E6-${slug}-first-${size}-${theme}`), ...PAGES.map((slug) => `E6-${slug}-scrolled-V16-dark`));
+  need(run, 'E7-projects-V16-dark', 'E7-covers-V16-dark', 'E8-about-V16-dark', 'E8-contact-V16-dark');
+  need(run, ...e9.flatMap(([size, theme, scrolled]) => [`E9-summary-first-${size}-${theme}`, ...(scrolled ? [`E9-summary-scrolled-${size}-${theme}`] : [])]));
+  need(run, 'E10-back-main-V16-dark');
+  need(run, ...THEMES.flatMap((t) => [`E11-1-rest-V16-${t}`, `E11-2-open-V16-${t}`, `E11-3-answer-V16-${t}`]), 'E11-bars-V16-dark', 'E11-typed-V16-dark');
+  need(run, 'E12-turn-1-V16-dark', 'E12-turn-2-V16-dark');
+  need(run, ...stage.seqIds());
+  need(run, 'EX-rain-main-V16-dark', 'EX-awning-1-blueprint-V16-dark', 'EX-awning-2-wireframe-V16-dark', 'EX-awning-3-object-V16-dark', 'EX-t1-V16-dark', 'EX-main-1024x768-dark', 'EX-deck-1024x768-dark');
+  need(run, ...t17.map(sheets.t17Id));
+  need(run, 'L1-input-log', 'L2-lamp', ...THEMES.map((t) => `L2-mask-V16-${t}`), 'L3-facts', ...sheets.l4Ids(), 'L5-ask', 'contact-sheet');
+
   const browser = await launch();
   try {
-    await section(run, 'E1-E2 entry', () => home.entry(run, browser));
-    await probe(run, 'L1 unheld entry timing', async () => { unheld.push('', ...(await home.entryUnheld(run, browser))); });
+    await stage.probe(run, browser);
 
-    await section(run, 'E3 1920x1080, E5a-E5d, E10, L1 (vinyl road)', async () => {
-      const r = await twice(run, '', () => road(run, browser, V16, ROAD_SLUG, { restOptions: { png: true, crops: true } })).catch((e) => { l1.push(`THE ROAD STOPPED: ${e.message.split('\n')[0]}`); throw e; });
-      roadSlug = r.slug;
-      Object.assign(found, { clip16: r.clip, rest16: r.restFile });
-      inputs = `${r.inputsToInfo} to the record on the deck (title and cover on the fall; category, date, status, role, tagline and link on the lip); ${r.inputsToSheet} to the opened project sheet (/projects/${r.slug}); 1 more to return`;
-      l1.push(...r.lines, `input count, rest to project content: ${inputs}`);
+    await section(run, 'E1 first paint', ['E1-first-paint-V16-dark'], () => docs.firstPaint(run, browser));
+    await section(run, 'E1 loading at ready', ['E1-loading-ready-V16-dark'], () => stage.loadingReady(run, browser));
+    for (const theme of THEMES) await section(run, `E2 Arrive, ${theme}`, ['0000', '1000', '2000'].map((ms) => `E2-arrive-${ms}-V16-${theme}`), () => stage.arrive(run, browser, theme));
+    for (const [size, theme] of each(WIDE, THEMES)) await section(run, `E3 ${size} ${theme}`, [`E3-main-${size}-${theme}`], () => stage.rest(run, browser, size, theme));
+    await section(run, 'E4 pointer over the crate', ['E4-hover-crate-V16-dark'], () => stage.hover(run, browser));
+
+    await section(run, 'E5a-E5d, E10, L1: the vinyl road, V16 dark', ['E5a-crate-V16-dark', 'E5b-chosen-V16-dark', 'E5c-deck-V16-dark', 'E5d-notes-V16-dark', 'E10-back-main-V16-dark', 'L1-input-log'], async () => {
+      const log = [];
+      let stopped = null;
+      try {
+        await stage.road(run, browser, 'V16', 'dark', ROAD, { a: 'E5a-crate-V16-dark', b: 'E5b-chosen-V16-dark', c: 'E5c-deck-V16-dark', d: 'E5d-notes-V16-dark', back: 'E10-back-main-V16-dark' }, log);
+      } catch (e) {
+        stopped = e;
+        throw e;
+      } finally {
+        if (log.length) { // a road that stopped half way is still logged: where it stopped is H1's evidence
+          fs.writeFileSync(path.join(run.out, 'L1-input-log.md'), [`# L1: input log, E3 to E5d to E10 (${ROAD}, 1920 x 1080, dark)`, '', `Run ${run.name}, ${run.started.toISOString()}; renderer ${run.renderer}. Real mouse and keys; each line is a DOM read or a pixel count, taken once \`data-busy\` was false.`, '', ...log, ...(stopped ? ['', `**THE ROAD STOPPED: ${line(stopped)}**`] : []), ''].join('\n'));
+          done(run, 'L1-input-log', 'L1-input-log.md', { how: stopped ? `Written as each input was made; THE ROAD STOPPED: ${line(stopped)}` : 'Written as each input was made: the road to the notes and the three returns' });
+        }
+      }
     });
-    if (!found.rest16) await section(run, 'E3 1920x1080 (the road failed before or at its rest frame)', async () => { const r = await home.rest(run, browser, V16, { png: true, crops: true }); Object.assign(found, { clip16: r.clip, rest16: r.file }); });
+    for (const [size, theme] of each(WIDE, THEMES).slice(1)) await section(run, `E5c ${size} ${theme}, by the road`, [`E5c-deck-${size}-${theme}`], () => stage.road(run, browser, size, theme, ROAD, { c: `E5c-deck-${size}-${theme}` }, null));
 
-    const clipFile = path.join(run.out, '.e3-3440-desk.png');
-    await section(run, 'E3 3440x1440', async () => { found.clip21 = (await home.rest(run, browser, V21, { clipFile })).clip; });
-    await section(run, 'E3 3840x1080', () => home.rest(run, browser, V32));
-    await section(run, 'E4 hovers, L2 control frame', () => home.hovers(run, browser));
-    await section(run, 'L2 lamp measurement', async () => {
-      const r = await lamp.measure(run, 'E3-rest-1920x1080.png', 'L2-lamp-off-1920x1080.png', found.clip16);
-      found.l2 = r;
-      console.log(r.text);
-    });
+    for (const [slug, size, theme] of e6) {
+      const scrolled = size === 'V16' && theme === 'dark' ? `E6-${slug}-scrolled-V16-dark` : null;
+      await section(run, `E6 ${slug} ${size} ${theme}`, [`E6-${slug}-first-${size}-${theme}`, ...(scrolled ? [scrolled] : [])], () => docs.pageFrames(run, browser, size, theme, `/projects/${slug}`, { first: `E6-${slug}-first-${size}-${theme}`, scrolled, anchor: '#element', how: `Direct load of /projects/${slug}` }));
+    }
+    await section(run, 'E7 listing and covers', ['E7-projects-V16-dark', 'E7-covers-V16-dark'], () => docs.listing(run, browser));
+    await section(run, 'E8 about', ['E8-about-V16-dark'], () => docs.pageFrames(run, browser, 'V16', 'dark', '/about', { first: 'E8-about-V16-dark', how: 'Direct load of /about' }));
+    await section(run, 'E8 insert card', ['E8-contact-V16-dark'], () => docs.contact(run, browser));
+    for (const [size, theme, scrolled] of e9) {
+      const ids = [`E9-summary-first-${size}-${theme}`, ...(scrolled ? [`E9-summary-scrolled-${size}-${theme}`] : [])];
+      await section(run, `E9 ${size} ${theme}, WebGL refused`, ids, () => docs.pageFrames(run, browser, size, theme, '/', { first: ids[0], scrolled: ids[1], anchor: '#records', noWebgl: true, how: 'Direct load of / with HTMLCanvasElement.prototype.getContext returning null for webgl and webgl2' }));
+    }
 
-    await section(run, 'E5c second project, by its tab', async () => {
-      const r = await viaTab(run, browser, V16, SECOND_SLUG);
-      secondSlug = r.slug;
-      l1.push('', ...r.lines);
-    });
-    for (const size of [V21, V32]) await section(run, `E5c ${size.join('x')} by direct load`, () => home.deckDirect(run, browser, size, [roadSlug, secondSlug]));
-
-    await section(run, 'E6 project pages 1920x1080', () => docs.projects(run, browser, V16, [roadSlug, secondSlug], { crops: true }));
-    await section(run, 'E6 first screens 3440x1440', () => docs.projects(run, browser, V21, [roadSlug, secondSlug], { firstOnly: true }));
-    await probe(run, 'E6 probes: crop-E6-3 to crop-E6-6', () => probes.projects(run, browser));
-    await section(run, 'E8 about', () => docs.about(run, browser));
-    await section(run, 'E8 contact slip, E7 listing, E8 summary: from the bail', async () => { l1.push('', 'routes that skip the 3D path, one real click each', ...(await docs.fromNav(run, browser))); });
-
-    const offline = [];
-    await section(run, 'E9 recruiter version 1920x1080', async () => { offline.push(await docs.recruiter(run, browser, V16, { crops: true, full: true })); });
-    await section(run, 'E9 recruiter version 3840x1080', async () => { offline.push(await docs.recruiter(run, browser, V32)); });
-    await probe(run, 'E9 recruiter version 1280x720', async () => { offline.push(await docs.recruiter(run, browser, X)); });
-    offline.forEach((line) => note(run, line));
-
-    await section(run, 'X pass 1280x720: E3, E5a, E5c', async () => {
-      const r = await twice(run, 'X pass ', () => road(run, browser, X, roadSlug, { prefix: 'X-', only: ['fanned', 'highlighted', 'E5c'], until: 'E5c' }));
-      l1.push('', 'extra pass at 1280x720 (rest -> crate -> sleeve -> deck)', ...r.lines);
-    });
-    await section(run, 'X pass 1280x720: E6 first screens', () => docs.projects(run, browser, X, [roadSlug, secondSlug], { prefix: 'X-E6', id: 'X (E6)', firstOnly: true }));
+    for (const theme of THEMES) await section(run, `E11 the single, ${theme}`, [`E11-1-rest-V16-${theme}`, `E11-2-open-V16-${theme}`, `E11-3-answer-V16-${theme}`], () => stage.askFrames(run, browser, theme));
+    await section(run, 'E11 the longest answer by bars', ['E11-bars-V16-dark'], () => stage.askBars(run, browser, ROAD));
+    await section(run, 'E11 the typed question', ['E11-typed-V16-dark'], () => stage.askTyped(run, browser));
+    await section(run, 'E12 now playing', ['E12-turn-1-V16-dark', 'E12-turn-2-V16-dark'], () => stage.nowPlaying(run, browser, ROAD));
+    await section(run, 'Sequences: each row of §4, and T1', [...stage.seqIds(), 'EX-t1-V16-dark'], () => stage.sequences(run, browser));
+    await section(run, 'Extras: rain and the awning', ['EX-rain-main-V16-dark', 'EX-awning-1-blueprint-V16-dark', 'EX-awning-2-wireframe-V16-dark', 'EX-awning-3-object-V16-dark'], () => stage.weather(run, browser));
+    await section(run, 'Extras: 1024 x 768 MAIN and DECK', ['EX-main-1024x768-dark', 'EX-deck-1024x768-dark'], () => stage.road(run, browser, '1024x768', 'dark', ROAD, { main: 'EX-main-1024x768-dark', c: 'EX-deck-1024x768-dark' }, null));
   } catch (e) {
-    if (!run.software) throw e; // a software renderer ends the captures; the manifest is still written and the exit is 2
+    if (!run.software) throw e; // a software renderer ends the captures: the manifest is still written, exit 2
     console.error(e.message);
   } finally {
     await browser.close();
@@ -103,42 +129,53 @@ async function main() {
   }
 
   // from here on nothing needs the browser
-  const wrote = (file) => run.files.some((f) => f.file === file) && fs.existsSync(path.join(run.out, file));
-  const soft = async (id, fn) => { try { await fn(); } catch (e) { miss(run, id, e.message); } };
   if (!run.software) {
-    await soft('E3-320 / E3-crop200-3440', () => (found.rest16 ? sheets.derivatives(run, found.rest16, found.clip21 && path.join(run.out, '.e3-3440-desk.png'), found.clip21) : Promise.reject(new Error('no E3 1920x1080 frame'))));
-    if (!found.clip21) miss(run, 'E3-crop200-3440', 'no E3 3440x1440 frame to enlarge');
-    await soft('contact-sheet.jpg', () => sheets.contactSheet(run));
-    const pick = (file) => (wrote(file) ? file : null);
-    await sheets.sideBySides(run, [
-      { id: 'E3', size: '1920x1080', baseline: 'cockpit-rest-light-1920x1080.jpg', candidate: pick('E3-rest-1920x1080.jpg') },
-      { id: 'E3', size: '3840x1080', baseline: 'cockpit-rest-light-3840x1080.jpg', candidate: pick('E3-rest-3840x1080.jpg') },
-      { id: 'E5c', size: '1920x1080', baseline: 'deck-playing-light-1920x1080.jpg', candidate: pick(`E5c-${secondSlug}-1920x1080.jpg`) },
-      { id: 'E6', size: '1920x1080', baseline: 'project-page-light-1920x1080.jpg', candidate: pick(`E6-${secondSlug}-1-first-1920x1080.jpg`) },
-      { id: 'E9', size: '1920x1080', baseline: 'fallback-unavailable-light-1920x1080.jpg', candidate: pick('E9-1-first-1920x1080.jpg') },
-    ]);
-    await soft('L3-facts-diff.txt', () => sheets.factsDiff(run));
-    try { probes.writeOffline(run); } catch (e) { run.optional.push({ id: 'M-offline.txt', why: e.message }); }
-    fs.writeFileSync(path.join(run.out, 'L1-input-log.txt'), [...l1, ...unheld].join('\n') + '\n');
-    run.files.push({ file: 'L1-input-log.txt', id: 'L1', state: `Input log: the road E3 -> E5d -> E10 at 1920x1080 with the input count, the second project by its tab, the bail routes, the 1280x720 pass, and ${unheld.length ? 'the entry timing with nothing held (navigation start to data-print="live" and to rest, zero inputs)' : 'NO unheld entry timing (it could not be taken)'}`, how: 'Written by the script as it made each input; every "changed" line is a DOM read before and after' });
-    for (const id of ['E1', 'E2', 'E3', 'E4', 'E5a', 'E5b', 'E5c', 'E5d', 'E6', 'E7', 'E8', 'E9', 'E10']) {
-      if (!run.files.some((f) => f.file.startsWith(id + '-')) && !run.missing.some((m) => m.id.includes(id))) miss(run, id, 'no file with this evidence ID was written');
+    for (const id of e3) await sheets.small(run, id);
+    const l2 = [];
+    for (const theme of THEMES) {
+      await sheets.derive(run, `L2-mask-V16-${theme}`, async () => {
+        const source = sheets.follow(run, `L2-mask-V16-${theme}`, `E3-main-V16-${theme}`);
+        if (!source) return;
+        const file = `L2-mask-V16-${source.theme}.png`;
+        const r = await lamp.measure(path.join(run.out, source.file), path.join(run.out, file), theme, run.l2[theme]);
+        l2.push(...r.lines);
+        done(run, `L2-mask-V16-${theme}`, file, { how: `Computed from ${source.file}: the desk-top classes and the A patch over the dimmed frame`, ratio: Number(r.ratio.toFixed(3)) });
+      });
     }
+    await sheets.derive(run, 'L2-lamp', async () => {
+      const masks = THEMES.map((t) => run.items.get(`L2-mask-V16-${t}`));
+      if (!l2.length) return masks.every((m) => m.status === 'absent') ? absent(run, 'L2-lamp', masks[0].why) : missing(run, 'L2-lamp', masks.find((m) => m.status !== 'absent').why || 'no theme was measured');
+      fs.writeFileSync(path.join(run.out, 'L2-lamp.md'), ['# L2: lamp measurement (rubric H3), linear luminance', '', `Run ${run.name}, ${run.started.toISOString()}; renderer ${run.renderer}. Rubric method: A = mean of the brightest patch covering about 5% of the visible desk top; B = median of the desk top excluding objects and their shadows. Luminance is sRGB decoded, Y = 0.2126 R + 0.7152 G + 0.0722 B. Pure pixel work on the lossless E3 V16 frame of each theme.`, '', ...l2, ...masks.filter((m) => m.status !== 'captured').map((m) => `### ${m.id}: NOT MEASURED (${m.status}: ${m.why})`), ''].join('\n'));
+      done(run, 'L2-lamp', 'L2-lamp.md', { how: 'A, B, A:B, clipping and the method, per theme', ratios: Object.fromEntries(masks.filter((m) => m.status === 'captured').map((m) => [m.id, m.ratio])) });
+    });
+    for (const frameId of t17) await sheets.cropSheet(run, frameId);
+    await sheets.sideBySides(run);
+    await sheets.factsDiff(run);
+    if (wanted(run, 'L5-ask')) stage.writeAsk(run);
+    await sheets.contactSheet(run);
   }
-  fs.rmSync(path.join(run.out, '.e3-3440-desk.png'), { force: true });
+  for (const item of run.items.values()) {
+    if (item.status !== 'pending') continue;
+    if (!wanted(run, item.id)) item.status = 'skipped';
+    else missing(run, item.id, run.software ? `software renderer: ${run.renderer}` : 'no section wrote it');
+  }
 
-  const failed = run.steps.filter((s) => !s.ok);
-  const exit = run.software ? 2 : run.missing.length || failed.length ? 3 : 0;
+  const of = (status) => [...run.items.values()].filter((it) => it.status === status);
+  const exit = run.software ? 2 : of('missing').length ? 3 : of('absent').length && !run.allowAbsent ? 4 : 0;
   const seconds = Math.round((Date.now() - t0) / 1000);
-  sheets.writeIndex(run, { branch: git('rev-parse', '--abbrev-ref', 'HEAD'), head: git('rev-parse', '--short', 'HEAD'), dirty: git('status', '--porcelain').split('\n').filter(Boolean).length, seconds, exit, roadSlug, secondSlug, inputs });
+  const counts = sheets.writeIndex(run, { seconds, exit, argv: process.argv.slice(2).join(' ') });
+  const bad = of('captured').filter((it) => it.factsBad && it.factsBad.length);
+  const era = of('captured').filter((it) => it.printEra && Object.keys(it.printEra).length);
   console.log(`\n${run.name}: ${fs.readdirSync(run.out).length} files in ${run.out}`);
   console.log(`renderer: ${run.renderer}`);
-  console.log(`vinyl road: ${run.steps.map((s) => `${s.ok ? 'ok' : 'FAILED'} ${s.name}`).join('; ') || 'not run'}`);
-  console.log(`missing: ${run.missing.map((m) => m.id).join('; ') || 'none'}`);
-  console.log(`optional probes not produced: ${run.optional.map((m) => m.id).join('; ') || 'none'}`);
+  console.log(`captured ${counts.captured}, absent ${counts.absent}, missing ${counts.missing}, skipped ${counts.skipped}`);
+  console.log(`absent (${run.allowAbsent ? 'allowed' : 'NOT allowed: pass --allow-absent'}):${of('absent').map((it) => `\n  ${it.id}: ${it.why}`).join('') || ' none'}`);
+  console.log(`MISSING:${of('missing').map((it) => `\n  ${it.id}: ${it.why}`).join('') || ' none'}`);
+  console.log(`data-fact strings not in the fact files: ${bad.length ? bad.map((it) => `${it.id} (${it.factsBad.length})`).join(', ') : 'none'}`);
+  console.log(`captures holding print-era nodes (H8): ${era.length ? era.map((it) => it.id).join(', ') : 'none'}`);
   console.log(`console/page errors: ${run.errors.length}`);
   console.log(`${seconds} s; exit ${exit}`);
   process.exitCode = exit;
 }
 
-main().catch((e) => { console.error(e); process.exitCode = /usage|refusing/.test(e.message) ? 1 : 3; });
+main().catch((e) => { console.error(/usage|refusing/.test(e.message) ? e.message : e); process.exitCode = /usage|refusing/.test(e.message) ? 1 : 3; });

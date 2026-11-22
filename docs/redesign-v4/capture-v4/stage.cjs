@@ -1,0 +1,426 @@
+// capture-v4: everything on the canvas stage (`[data-nd-stage]`): E1 ready, E2, E3, E4, the vinyl
+// road (E5a-d, E10, L1), E11 and L5, E12, the sequences and the extras. Inputs are real mouse and
+// keys as direction-03 §7 lists them. A missing hook throws `Absent`, never a crash.
+const path = require('path');
+const fs = require('fs');
+const { HIDE, STAGE, SOFTWARE, sleep, Absent, withPage, goto, load, idle, calm, scan, brief, shot, changed, done, absent, missing, line } = require('./lib.cjs');
+
+/** A page on the stage. `Absent` at once when the build has none; an error (missing) when `/` could not be read. Settled once, by the probe. */
+function onStage(run, browser, size, theme, fn) {
+  if (run.stage === 'absent') throw new Absent(run.stageWhy);
+  if (run.stage !== 'present') throw new Error(run.stageWhy);
+  return withPage(run, browser, size, theme, {}, fn);
+}
+
+/** Load a stage URL and wait until the scene is ready and Arrive has ended. */
+async function enter(run, page, url = '/') {
+  await load(run, page, url);
+  await page.waitForSelector(`${STAGE}[data-ready="true"]`, { timeout: 45000 });
+  await calm(page);
+}
+
+/** A scene object's point in the viewport, from `__nd.scene.anchors().objects` (canvas px) plus the canvas's own corner. */
+async function point(page, names, dy = 0) {
+  const p = await page.evaluate(([sel, list]) => {
+    const scene = window.__nd && window.__nd.scene;
+    const canvas = document.querySelector(`${sel} canvas`);
+    if (!scene || !scene.anchors || !canvas) return null;
+    const objects = scene.anchors().objects || {};
+    const name = list.find((n) => objects[n]);
+    if (!name) return null;
+    const r = canvas.getBoundingClientRect();
+    return { x: r.left + objects[name].x, y: r.top + objects[name].y, name };
+  }, [STAGE, names]);
+  if (!p) throw new Absent(`window.__nd.scene.anchors().objects has none of ${names.join(', ')}`);
+  return { ...p, y: p.y + (p.name.startsWith('sleeveTop') ? dy : 0) };
+}
+// the top edge is the part of a sleeve no neighbour covers: 14 px below it is on its face
+const sleevePoint = (page, n) => point(page, [`sleeveTop-${n}`, `sleeve-${n}`], 14);
+const stageText = (page) => page.evaluate((sel) => document.querySelector(sel).innerText, STAGE);
+const expectShot = (want) => (d) => (want instanceof RegExp ? want.test(d.shot || '') : d.shot === want) || `data-shot is ${d.shot}, expected ${want}`;
+
+/** E3: MAIN, CLEAR, 10 s idle, the pointer never on the page. At V16 it also keeps what L2 needs. */
+async function rest(run, browser, size, theme) {
+  await onStage(run, browser, size, theme, async (page) => {
+    await enter(run, page);
+    const held = await page.evaluate(() => { const s = window.__nd && window.__nd.scene; if (!s || !s.setWeather) return false; s.setWeather('clear', { instant: true }); return true; });
+    await sleep(10000);
+    const d = await scan(page);
+    if (d.shot && d.shot !== 'MAIN') throw new Error(`data-shot is ${d.shot} after 10 s idle on /, expected MAIN`);
+    if (d.weather && !/^clear$/i.test(d.weather)) throw new Error(`data-weather is ${d.weather} after 10 s idle, expected CLEAR`);
+    await shot(run, page, `E3-main-${size}-${theme}`, `/ loaded, Arrive over, ${held ? 'the weather held at CLEAR by __nd.scene.setWeather("clear", { instant: true })' : 'no setWeather hook, the weather left to its cycle'}, then 10 s with no input; the mouse was never moved on this page`);
+    if (size !== 'V16') return;
+    run.l2[theme] = await page.evaluate((sel) => {
+      const scene = window.__nd && window.__nd.scene;
+      const canvas = document.querySelector(`${sel} canvas`);
+      const r = canvas ? canvas.getBoundingClientRect() : { left: 0, top: 0 };
+      const cs = getComputedStyle(document.documentElement);
+      const tokens = {};
+      for (const p of cs) if (p.startsWith('--nd-')) tokens[p.slice(5).replace(/-/g, '').toLowerCase()] = cs.getPropertyValue(p).trim();
+      let slabTop = null, box = null;
+      try { slabTop = scene.anchors().slabTop || null; } catch { /* hook not there */ }
+      try { const b = scene.info().boxes.slab; box = b.px || b; } catch { /* hook not there */ }
+      return { tokens, offset: { x: r.left, y: r.top }, slabTop, box };
+    }, STAGE);
+  });
+}
+
+/** E4: the pointer over the crate. */
+async function hover(run, browser) {
+  await onStage(run, browser, 'V16', 'dark', async (page) => {
+    await enter(run, page);
+    const crate = await point(page, ['crate']);
+    await page.mouse.move(crate.x, crate.y, { steps: 12 });
+    await sleep(500);
+    await shot(run, page, 'E4-hover-crate-V16-dark', `MAIN at rest, then the real mouse moved onto the crate at (${Math.round(crate.x)}, ${Math.round(crate.y)}), anchors().objects.crate, and held there`);
+  });
+}
+
+/** E1's second frame: the loading screen at its ready state, the ring whole. */
+async function loadingReady(run, browser) {
+  await onStage(run, browser, 'V16', 'dark', async (page) => {
+    await load(run, page, '/', 'commit');
+    // polled every frame: the ready state lasts until Arrive begins
+    const ready = await page.waitForFunction(() => { const n = document.querySelector('[data-device*="lead" i]'); return n && /READY/.test(n.textContent); }, null, { polling: 'raf', timeout: 30000 }).then(() => true, () => false);
+    if (!ready) throw new Absent('no [data-device*="lead"] node read READY within 30 s of navigation: the lead-in ring is not built');
+    await shot(run, page, 'E1-loading-ready-V16-dark', 'First visit to /; the frame in which the lead-in node ([data-device*="lead"]) first read READY', { timed: true });
+  });
+}
+
+/** E2: Arrive at 0, 1.0 and 2.0 s after the stage turns ready, one theme. */
+async function arrive(run, browser, theme) {
+  await onStage(run, browser, 'V16', theme, async (page) => {
+    await load(run, page, '/', 'commit');
+    await page.waitForSelector(`${STAGE}[data-ready="true"]`, { timeout: 45000 });
+    const t0 = Date.now();
+    for (const ms of [0, 1000, 2000]) {
+      await sleep(Math.max(0, t0 + ms - Date.now()));
+      const at = Date.now() - t0;
+      await shot(run, page, `E2-arrive-${String(ms).padStart(4, '0')}-V16-${theme}`, `First visit to /, no input; screenshot requested ${at} ms after data-ready turned "true" (Arrive starts on ready; nominal ${ms} ms)`, { timed: true });
+    }
+  });
+}
+
+/**
+ * The vinyl road by real inputs, to the deck or (with `ids.d`) on to the notes and back to MAIN.
+ * `ids`: the evidence ID to write at each point ({ main, a, b, c, d, back }, any may be left out).
+ * `log`: L1's lines; with it every input also gets a frame after it and the share of pixels changed.
+ */
+async function road(run, browser, size, theme, slug, ids, log) {
+  await onStage(run, browser, size, theme, async (page) => {
+    await enter(run, page);
+    const n = run.slugs.indexOf(slug);
+    let [k, inputs, prev] = [0, 0, null];
+    const frame = async (label) => {
+      if (!log) return null;
+      const file = `L1-${String(k++).padStart(2, '0')}-${label}-${size}-${page.nd.tag}.png`;
+      await calm(page);
+      await page.screenshot({ path: path.join(run.out, file), type: 'png', style: HIDE });
+      run.extras.push({ file, of: 'L1-input-log', what: `the frame after "${label}"` });
+      return file;
+    };
+    const head = () => page.evaluate(() => { const h = document.querySelector('[data-device*="arm" i] [data-part="head"]'); return h ? Math.round(h.getBoundingClientRect().left) : null; });
+    /** One input: act, wait out `busy`, log what changed, then hold the road to what §7 says it shows. */
+    const step = async (label, input, counted, act, expect, mid) => {
+      const [h0, d0] = [await head(), await scan(page)];
+      await act();
+      if (mid) await mid();
+      await calm(page);
+      const [h1, d1] = [await head(), await scan(page)];
+      const file = await frame(label);
+      if (log) {
+        const share = await changed(run, prev, file);
+        log.push(
+          '',
+          counted ? `### Input ${++inputs}: ${input}` : `### Pointer move, not counted as an input: ${input}`,
+          `- before: \`${prev}\` | ${brief(d0)}`,
+          `- after: \`${file}\` | ${brief(d1)}`,
+          `- pixels changed: ${(share * 100).toFixed(1)}% of the frame${share >= 0.03 ? '' : counted ? ' (UNDER the 3% of test 9)' : ''}`,
+          `- arm scale's head (\`[data-device*="arm"] [data-part="head"]\`): ${h0 === null || h1 === null ? 'not found' : h0 === h1 ? `did not move (x ${h0})` : `moved, x ${h0} to ${h1}`}`,
+        );
+        prev = file;
+      }
+      const ok = expect(d1);
+      if (ok !== true) throw new Error(`after ${input}: ${ok}`);
+    };
+    prev = await frame('main');
+    if (log) log.push(`Start: MAIN at rest after Arrive, \`${prev}\` | ${brief(await scan(page))}`);
+    if (ids.main) await shot(run, page, ids.main, 'MAIN at rest after Arrive, before any input');
+    const crate = await point(page, ['crate']);
+    await step('crate-open', `mouse click on the crate at (${Math.round(crate.x)}, ${Math.round(crate.y)})`, true, () => page.mouse.click(crate.x, crate.y), expectShot('CRATE'));
+    const sleeve = await sleevePoint(page, n);
+    await step('browse', `mouse moved onto sleeve ${n + 1} (${slug}) at (${Math.round(sleeve.x)}, ${Math.round(sleeve.y)})`, false, () => page.mouse.move(sleeve.x, sleeve.y, { steps: 8 }), expectShot('CRATE'));
+    if (ids.a) await shot(run, page, ids.a, `The crate opened by a real click, then the pointer moved onto sleeve ${n + 1} (${slug})`);
+    await step('choose', 'mouse click on that sleeve', true, () => page.mouse.click(sleeve.x, sleeve.y), (d) => (d.shot === 'DECK' && d.url.includes(`record=${slug}`)) || `data-shot ${d.shot}, url ${d.url}; expected DECK at ?record=${slug}`, ids.b && (async () => {
+      await sleep(350);
+      await shot(run, page, ids.b, 'Requested 350 ms after the click on the sleeve: half of Choose (0.7 s), the disc in flight', { timed: true });
+    }));
+    const title = run.titles[slug];
+    const onScreen = await page.evaluate((t) => document.body.innerText.includes(t), title);
+    if (log) log.push(`- project facts at DECK: the title "${title}" ${onScreen ? 'is' : 'IS NOT'} in the page's text`);
+    if (ids.c) await shot(run, page, ids.c, `By the road: a real click on the crate, then on sleeve ${n + 1} (${slug}); the record on the deck with its column`);
+    if (!ids.d) return;
+    await step('open-notes', 'key F', true, () => page.keyboard.press('f'), (d) => d.url.startsWith(`/projects/${slug}`) || `url ${d.url}; expected /projects/${slug}`);
+    await shot(run, page, ids.d, `From the deck by key F: ${slug}'s liner notes, the scene still mounted`);
+    if (log) log.push('', `**Inputs from MAIN to project content: ${inputs}** (facts are on screen at DECK after input 2; the notes open on input 3). Then the in-app return, three times:`);
+    await step('return-1', 'key Escape (notes to DECK)', true, () => page.keyboard.press('Escape'), (d) => (d.shot === 'DECK' && d.url.includes(`record=${slug}`)) || `data-shot ${d.shot}, url ${d.url}; expected DECK at ?record=${slug}`);
+    await step('return-2', 'key Escape (DECK to CRATE)', true, () => page.keyboard.press('Escape'), expectShot('CRATE'));
+    await step('return-3', 'key Escape (CRATE to MAIN)', true, () => page.keyboard.press('Escape'), (d) => (d.shot === 'MAIN' && /^\/(\?.*)?$/.test(d.url) && !/record=|view=/.test(d.url)) || `data-shot ${d.shot}, url ${d.url}; expected MAIN at /`);
+    await shot(run, page, ids.back, `After the road to ${slug}'s notes, the in-app return (Escape) three times: the frame after the last one`);
+  });
+}
+
+/** Read the answer the single gave: the question in play, the bar label, the fact strings and the stage's text. */
+const askState = (page) => page.evaluate((sel) => {
+  const stage = document.querySelector(sel);
+  const text = (n) => n.textContent.replace(/\s+/g, ' ').trim();
+  const pressed = stage.querySelector('button[aria-pressed="true"]');
+  const bar = /BAR\s+(\d+)\s*\/\s*(\d+)/.exec(stage.innerText);
+  return { q: new URLSearchParams(location.search).get('q'), url: location.pathname + location.search, question: pressed ? text(pressed) : null, bar: bar ? [Number(bar[1]), Number(bar[2])] : null, facts: [...stage.querySelectorAll('[data-fact]')].filter((n) => !n.querySelector('[data-fact]')).map(text).filter(Boolean), text: stage.innerText };
+}, STAGE);
+const key = async (page, k, want) => {
+  await page.keyboard.press(k);
+  await calm(page);
+  if (!want) return;
+  const d = await scan(page);
+  const ok = expectShot(want)(d);
+  if (ok !== true) throw new Error(`after key ${k}: ${ok}`);
+};
+
+/** E11's three ordered frames in one theme; in dark, question 1's answer goes to L5. */
+async function askFrames(run, browser, theme) {
+  await onStage(run, browser, 'V16', theme, async (page) => {
+    await enter(run, page);
+    const single = await point(page, ['single']);
+    await page.mouse.move(single.x, single.y, { steps: 12 });
+    await sleep(500);
+    await shot(run, page, `E11-1-rest-V16-${theme}`, `MAIN at rest, the real mouse on the jade single at (${Math.round(single.x)}, ${Math.round(single.y)}), anchors().objects.single`);
+    await page.mouse.click(single.x, single.y);
+    await calm(page);
+    const opened = await scan(page);
+    if (opened.shot !== 'ASK') throw new Error(`data-shot is ${opened.shot} after the click on the single, expected ASK`);
+    await shot(run, page, `E11-2-open-V16-${theme}`, 'A real click on the single: Ask opened on the bare platter');
+    await key(page, 'Enter', 'ASK');
+    const a = await askState(page);
+    await shot(run, page, `E11-3-answer-V16-${theme}`, `Enter on the band lit on arrival: the needle dropped on it (url ${a.url})`);
+    if (theme === 'dark') run.l5.push({ kind: 'Pressed, on the bare platter', inputs: 'click the single, Enter', ...a, frames: [run.items.get('E11-3-answer-V16-dark').file] });
+  });
+}
+
+/** The longest pressed answer, bar by bar: question 7 ("What did Alex do on it?") over Song of Maka. Also L5's second question. */
+async function askBars(run, browser, slug) {
+  await onStage(run, browser, 'V16', 'dark', async (page) => {
+    await enter(run, page);
+    await key(page, String(run.slugs.indexOf(slug) + 1), 'DECK');
+    await key(page, 'q', 'ASK');
+    await key(page, 'ArrowDown', 'ASK'); // a record's bands are questions 6, 7, 8: the second is 7
+    await key(page, 'Enter', 'ASK');
+    const files = [];
+    const facts = [];
+    let a = await askState(page);
+    const first = a;
+    for (let i = 1; i <= 12; i++) {
+      const file = `E11-bars-${i}-V16-${page.nd.tag}.png`;
+      await calm(page);
+      await page.screenshot({ path: path.join(run.out, file), type: 'png', style: HIDE });
+      files.push(file);
+      for (const s of a.facts) if (!facts.includes(s)) facts.push(s);
+      if (!a.bar || a.bar[0] >= a.bar[1]) break;
+      await key(page, 'ArrowDown', 'ASK');
+      a = await askState(page);
+    }
+    const d = await scan(page);
+    run.scans['E11-bars-V16-dark'] = d;
+    done(run, 'E11-bars-V16-dark', files, { how: `Key ${run.slugs.indexOf(slug) + 1} (${slug} to the deck), Q, ArrowDown, Enter; then ArrowDown once per bar. ${first.bar ? `The label read BAR 1/${first.bar[1]} at the first frame` : 'No "BAR n/m" label on screen: the answer stands in one bar'}; ${files.length} frame(s)`, url: d.url, shot: d.shot, busy: d.busy, theme: page.nd.tag, facts: facts.length, factsBad: facts.filter((s) => !run.facts.has(s)), printEra: d.era });
+    run.l5.push({ kind: `Pressed, over a record (${slug})`, inputs: `key ${run.slugs.indexOf(slug) + 1}, Q, ArrowDown, Enter, then ArrowDown per bar`, ...first, facts, frames: files });
+  });
+}
+
+/** The typed question: stays on screen with the unavailable line; nothing leaves the browser. L5's third question. */
+async function askTyped(run, browser) {
+  const typed = 'What would he build next?';
+  await onStage(run, browser, 'V16', 'dark', async (page) => {
+    await enter(run, page);
+    await key(page, 'q', 'ASK');
+    for (let i = 0; i < 5; i++) await key(page, 'ArrowDown', 'ASK'); // the bare platter's five bands, then the blank one
+    await key(page, 'Enter', 'ASK');
+    const focused = await page.evaluate((sel) => { const el = document.activeElement; return Boolean(el && el.closest(sel) && /^(INPUT|TEXTAREA)$/.test(el.tagName)); }, STAGE);
+    if (!focused) throw new Absent('Q, ArrowDown x 5, Enter did not put the focus in an input inside the stage: the typed question is not built');
+    await page.keyboard.type(typed, { delay: 20 });
+    const sent = [];
+    const watch = (r) => { if (!/^(data|blob):/.test(r.url())) sent.push(`${r.method()} ${r.url().replace(run.base, '')}`); };
+    page.on('request', watch);
+    await page.keyboard.press('Enter');
+    await calm(page);
+    await sleep(1200);
+    page.off('request', watch);
+    const a = await askState(page);
+    await shot(run, page, 'E11-typed-V16-dark', `Q, ArrowDown x 5 (the blank band), Enter, "${typed}" typed, Enter`);
+    run.l5.push({ kind: 'Typed', inputs: `Q, ArrowDown x 5, Enter, type, Enter`, ...a, question: typed, facts: [], unavailable: (/IMPROVISED[^\n]*/.exec(a.text) || [null])[0], youAsked: /YOU ASKED/.test(a.text), echoed: a.text.includes(typed), sent, frames: [run.items.get('E11-typed-V16-dark').file] });
+  });
+}
+
+/** L5-ask.md: the three questions, what the site answered, verbatim, beside the source strings of the two fact files. */
+function writeAsk(run) {
+  const item = run.items.get('L5-ask');
+  if (item.status !== 'pending') return;
+  if (!run.l5.length) {
+    const e11 = ['E11-3-answer-V16-dark', 'E11-bars-V16-dark', 'E11-typed-V16-dark'].map((id) => run.items.get(id));
+    return e11.every((it) => it.status === 'absent') ? absent(run, 'L5-ask', `no question could be put: ${e11[0].why}`) : missing(run, 'L5-ask', 'no question was answered in this run');
+  }
+  const lines = ['# L5: three questions put to the jade single', '', `Run ${run.name}, ${run.started.toISOString()}. Answers are the \`data-fact\` strings inside the stage after the needle dropped, verbatim; the source column is read from lib/projects/catalog.ts and lib/portfolio/profile.ts, not from the page.`, ''];
+  for (const [i, q] of run.l5.entries()) {
+    lines.push(`## ${i + 1}. ${q.kind}`, '', `- Inputs: ${q.inputs}`, `- URL after: \`${q.url}\` (q = ${q.q})`, `- Question as the site shows it (the pressed band): ${q.question === null ? 'NOT FOUND (no button[aria-pressed="true"] in the stage)' : `"${q.question}"`}`, `- Frames: ${q.frames.map((f) => `\`${f}\``).join(', ')}`);
+    if (q.kind === 'Typed') {
+      lines.push(`- The typed question is still on screen: ${q.echoed ? 'yes' : 'NO'}; under \`YOU ASKED\`: ${q.youAsked ? 'yes' : 'NO'}`, `- The unavailable line, verbatim: ${q.unavailable ? `"${q.unavailable.trim()}"` : 'NOT ON SCREEN'}`, `- Requests the page sent after Enter: ${q.sent.length ? q.sent.join('; ') : 'none'}`, '');
+      continue;
+    }
+    lines.push('', '| What the site answered | Source | Source string |', '|---|---|---|');
+    for (const s of q.facts) {
+      const where = run.facts.get(s);
+      lines.push(`| ${s.replace(/\|/g, '\\|')} | ${where ? where.join(', ') : 'NOT IN THE FACT FILES'} | ${where ? 'equal, after whitespace is collapsed' : ''} |`);
+    }
+    if (!q.facts.length) lines.push('| NO data-fact STRING IN THE STAGE | | |');
+    lines.push('');
+  }
+  if (run.l5.length < 3) lines.push(`Only ${run.l5.length} of the three questions could be put in this run; the E11 rows of INDEX.md say why.`, '');
+  fs.writeFileSync(path.join(run.out, 'L5-ask.md'), lines.join('\n'));
+  done(run, 'L5-ask', 'L5-ask.md', { how: `${run.l5.length} of 3 questions, written as each was put`, questions: run.l5.length });
+}
+
+/** E12: two frames one turn apart, the first at phase 0.15 of a title turn; `info().turn` logged with each. */
+async function nowPlaying(run, browser, slug) {
+  await onStage(run, browser, 'V16', 'dark', async (page) => {
+    await enter(run, page);
+    await key(page, String(run.slugs.indexOf(slug) + 1), 'DECK');
+    const has = await page.evaluate(() => { const s = window.__nd && window.__nd.scene; let turn = null; try { turn = s.info().turn; } catch { /* hook not there */ } return { turn: Boolean(turn && typeof turn.phase === 'number'), line: Boolean(document.querySelector('[data-device*="now" i]')) }; });
+    if (!has.turn) throw new Absent('window.__nd.scene.info().turn ({ count, phase, angle }) is not exposed');
+    if (!has.line) throw new Absent('no now-playing node ([data-device*="now"]) at DECK');
+    // polled every frame in the page: resolves in the frame the platter passes phase 0.15
+    const at = (title, after) => page.evaluate(([t, c0]) => new Promise((resolve) => {
+      const t0 = performance.now();
+      const tick = () => {
+        const turn = window.__nd.scene.info().turn;
+        const text = document.querySelector('[data-device*="now" i]').textContent.replace(/\s+/g, ' ').trim();
+        const hit = turn.phase >= 0.15 && turn.phase < 0.4 && (c0 === null ? text.includes(t) : turn.count > c0);
+        if (hit || performance.now() - t0 > 12000) resolve({ hit, turn: { count: turn.count, phase: turn.phase, angle: turn.angle }, text });
+        else requestAnimationFrame(tick);
+      };
+      tick();
+    }), [title, after]);
+    const one = await at(run.titles[slug], null);
+    if (!one.hit) throw new Error(`no title turn passed phase 0.15 in 12 s: the now-playing line read "${one.text}", turn ${JSON.stringify(one.turn)}`);
+    await shot(run, page, 'E12-turn-1-V16-dark', `${slug} on the deck by key ${run.slugs.indexOf(slug) + 1}; requested in the frame info().turn read ${JSON.stringify(one.turn)}; the now-playing line read "${one.text}"`, { timed: true });
+    const two = await at('', one.turn.count);
+    await shot(run, page, 'E12-turn-2-V16-dark', `One turn later; requested in the frame info().turn read ${JSON.stringify(two.turn)}; the now-playing line read "${two.text}" (profile name "${run.profileName}" ${two.text.includes(run.profileName) ? 'is' : 'IS NOT'} in it)`, { timed: true });
+    Object.assign(run.items.get('E12-turn-1-V16-dark'), { turn: one.turn, nowPlaying: one.text });
+    Object.assign(run.items.get('E12-turn-2-V16-dark'), { turn: two.turn, nowPlaying: two.text });
+  });
+}
+
+// direction-03 §4's rows, in one session from MAIN. [row, its Time in ms, the input, data-shot after, extra timed frames].
+// Loading and Arrive are E1 and E2; Record to the deck is inside Choose (its `landing` frame); Weather is the extras' awning.
+const SEQUENCES = [
+  ['crate-open', 400, 'click:crate', 'CRATE'],
+  ['browse', 120, 'ArrowDown', 'CRATE'],
+  ['choose', 700, 'Enter', 'DECK', [['landing', 600]]],
+  ['arm-cursor', 120, 'ArrowDown', 'DECK'],
+  ['needle-drop', 400, 'Enter', /^T[1-5]$/],
+  ['track-to-track', 400, 'ArrowRight', /^T[1-5]$/],
+  ['back-track-deck', 300, 'Escape', 'DECK'],
+  ['open-notes', 500, 'f', null],
+  ['back-notes-deck', 400, 'Escape', 'DECK'],
+  ['back-deck-crate', 500, 'Escape', 'CRATE'],
+  ['back-crate-main', 300, 'Escape', 'MAIN'],
+  ['ask-open', 600, 'q', 'ASK'],
+  ['ask-answer', 400, 'Enter', 'ASK'],
+  ['ask-close', 400, 'Escape', 'MAIN'],
+  ['theme', 240, 't', 'MAIN'],
+];
+const seqIds = () => SEQUENCES.flatMap(([row, , , , extra = []]) => ['start', 'half', ...extra.map(([label]) => label), 'end'].map((f) => `SEQ-${row}-${f}-V16-dark`));
+
+/** Every row: the frame before the input, at half its time, and after `busy` has ended, each timestamped. Also the extras' T1. */
+async function sequences(run, browser) {
+  await onStage(run, browser, 'V16', 'dark', async (page) => {
+    await enter(run, page);
+    let stopped = null;
+    for (const [row, ms, input, want, extra = []] of SEQUENCES) {
+      const id = (f) => `SEQ-${row}-${f}-V16-dark`;
+      const ids = ['start', 'half', ...extra.map(([label]) => label), 'end'].map(id);
+      if (stopped) { for (const i of ids) missing(run, i, `the session stopped at ${stopped}`); continue; }
+      try {
+        if (row === 'ask-close') { // out of the answer by Escape, however many levels that is, then Ask open again: the row is Ask's own close
+          for (let i = 0; i < 3 && (await scan(page)).shot === 'ASK'; i++) await key(page, 'Escape');
+          await key(page, 'q', 'ASK');
+        }
+        await shot(run, page, id('start'), `Before the input of "${row}" (${input})`);
+        const t0 = Date.now();
+        if (input === 'click:crate') { const c = await point(page, ['crate']); await page.mouse.click(c.x, c.y); } else await page.keyboard.press(input);
+        for (const [label, at] of [['half', ms / 2], ...extra]) {
+          await sleep(Math.max(0, t0 + at - Date.now()));
+          await shot(run, page, id(label), `Requested ${Date.now() - t0} ms after the input (${input}); nominal ${at} ms of the row's ${ms} ms`, { timed: true });
+        }
+        await sleep(Math.max(0, t0 + ms - Date.now()));
+        await shot(run, page, id('end'), `After the input (${input}), once data-busy was false`);
+        Object.assign(run.items.get(id('end')), { how: `${run.items.get(id('end')).how}; taken ${Date.now() - t0} ms after the input` });
+        const d = run.scans[id('end')];
+        if (want) { const ok = expectShot(want)(d); if (ok !== true) throw new Error(ok); } else if (!d.url.startsWith('/projects/')) throw new Error(`url ${d.url}; expected /projects/<slug>`);
+        if (row === 'needle-drop') await shot(run, page, 'EX-t1-V16-dark', `The track shot after the needle drop of the sequences (data-shot ${d.shot}), body set`);
+      } catch (e) {
+        if (e instanceof Absent) throw e;
+        stopped = `${row}: ${line(e)}`;
+        for (const i of ids) if (run.items.get(i).status !== 'captured') missing(run, i, stopped);
+      }
+    }
+  });
+}
+
+/** Extras: RAIN in MAIN, and the awning's three phases as it arrives. */
+async function weather(run, browser) {
+  await onStage(run, browser, 'V16', 'dark', async (page) => {
+    await enter(run, page);
+    const set = (state, instant) => page.evaluate(([s, i]) => { const scene = window.__nd && window.__nd.scene; if (!scene || !scene.setWeather) return false; scene.setWeather(s, { instant: i }); return true; }, [state, instant]);
+    const is = (re) => page.waitForFunction(([sel, source]) => new RegExp(source, 'i').test(document.querySelector(sel).dataset.weather || ''), [STAGE, re], { polling: 'raf', timeout: 15000 });
+    if (!(await set('rain', true))) throw new Absent('window.__nd.scene.setWeather is not exposed');
+    await is('^rain$');
+    await shot(run, page, 'EX-rain-main-V16-dark', 'MAIN, then __nd.scene.setWeather("rain", { instant: true }): full rain, held');
+    await set('clear', true);
+    await is('^clear$');
+    await calm(page);
+    await set('rain', false);
+    await is('coming');
+    const t0 = Date.now();
+    // direction-03 §5: the awning arrives from 0.4 s: blueprint 1.6 s, wireframe 1.4 s, object 1.8 s; each frame at the middle of its phase
+    for (const [label, at] of [['1-blueprint', 1200], ['2-wireframe', 2700], ['3-object', 4300]]) {
+      await sleep(Math.max(0, t0 + at - Date.now()));
+      await shot(run, page, `EX-awning-${label}-V16-dark`, `Requested ${Date.now() - t0} ms after data-weather turned RAIN COMING (set by __nd.scene.setWeather("rain") from a held CLEAR); nominal ${at} ms`, { timed: true });
+    }
+  });
+}
+
+/** Does `/` mount the stage at all, and on which renderer? Settles `run.stage` once for every stage section. */
+async function probe(run, browser) {
+  await withPage(run, browser, 'V16', 'dark', {}, async (page) => {
+    // read on the blank page, so the renderer is known even when the site is down
+    run.renderer = await page.evaluate(() => {
+      const gl = document.createElement('canvas').getContext('webgl2');
+      const dbg = gl && gl.getExtension('WEBGL_debug_renderer_info');
+      return gl ? (dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : 'no debug info') : 'no webgl';
+    });
+    console.log(`WebGL renderer: ${run.renderer}`);
+    if (SOFTWARE.test(run.renderer) || run.renderer === 'no webgl') { run.software = true; throw new Error(`software or absent WebGL renderer: ${run.renderer}`); }
+    const res = await goto(run, page, '/').catch((e) => e);
+    if (res instanceof Error || (res && res.status() >= 400)) { // the stage may exist: what needs it is missing, not absent
+      run.stage = 'unknown';
+      run.stageWhy = `the stage could not be looked for: ${res instanceof Error ? line(res) : `/ answers ${res.status()}`}`;
+    } else {
+      const found = await page.waitForSelector(STAGE, { state: 'attached', timeout: 10000 }).then(() => true, () => false);
+      const scene = found && (await page.evaluate(() => Boolean(window.__nd && window.__nd.scene)));
+      run.stage = found ? 'present' : 'absent';
+      run.stageWhy = found ? `window.__nd.scene ${scene ? 'present' : 'ABSENT'}` : `/ has no ${STAGE} (waited 10 s after load): the stage is not built`;
+    }
+    console.log(`stage: ${run.stage} (${run.stageWhy})`);
+  });
+}
+
+module.exports = { probe, rest, hover, loadingReady, arrive, road, askFrames, askBars, askTyped, writeAsk, nowPlaying, sequences, seqIds, weather };
