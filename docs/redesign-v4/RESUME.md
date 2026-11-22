@@ -426,24 +426,38 @@ marked DONE. Steps R1 and R2 touch different files and run in parallel.
   still imports `stage/tape.ts`. No agent deletes files from here on;
   dead modules are left unreferenced and listed. Deleting
   `components/print/**` and `/v4-print` waits on the same decision.
+- The player grammar DONE in the library (`fb7538f`, GPT-6 Astra
+  confirmed, 101k tokens): `components/notes/player.tsx` (Side, Arm,
+  Plinth, Player), all seven subjects, the recruiter sheet, the
+  insert card, `/v4-bakeoff` cut to the one grammar. Evidence
+  `captures/d03c/` (78 frames, `checks.json`); re-run with
+  `spikes/capture-d03c-chrome.cjs`. Pass: containment, forms,
+  relation, F1, F2, B-1, B-2, C-1, C-3, C-4, D-2, facts, tokens equal
+  to the scene's. Strict fails kept: active light numeral 4.28:1
+  (4.5), flat paint on the header's silk masks, capabilities to
+  contact 246u (96), the specimen's fixed width. `FusedWord` and
+  `RecordMark` are compatibility shims to remove once the stage no
+  longer imports them. Seen by the orchestrator: plainly the site's
+  own; the plinths are heavy; screen two is lopsided; on a 390 px
+  phone the band is 438 px and the name is below the fold.
 - IN PROGRESS, two `portfolio-engineer-astra` on disjoint files:
-  (1) the chrome: amendment 03 in `components/notes/**` (existing
-  exports kept working), the recruiter sheet with F1 and F2,
-  `--nd-glass` synced, `/v4-bakeoff` rebuilt. Evidence `captures/d03c/`.
-  (2) the scene, for the stage (owns scene files and `contract.ts`
-  this turn): grooves and label on the platter record in every shot,
-  T1 to T5 re-posed (test 42), the Ask device (single to spindle),
-  the sleeve-turn handoff, MAIN's last record, the ink look as the
-  only look with nothing of the old print site built or drawn.
-  Evidence `captures/d03d-scene/`.
+  (1) the scene, for the stage (scene files and `contract.ts`):
+  grooves and label on the platter record in every shot, T1 to T5
+  re-posed, the Ask device, the sleeve-turn handoff, MAIN's last
+  record, the ink look as the only look. Evidence
+  `captures/d03d-scene/`.
+  (2) pass 2, the pages from the library (`components/notes/**`,
+  `app/projects/**`, `app/about/**`, `app/not-found.tsx`,
+  `app/summary/**`, `lib/site/**`): liner notes for all six records,
+  the listing, about, the sheet's open faults and the phone band, a
+  cover painter in the library (amendment 01 D), Ask without a canvas
+  and not-found. Evidence `captures/d03e-pages/`.
   NEXT: commit each; one build. Then the stage's second turn (wire
-  the new scene API, verify the road by real inputs, no-script, the
-  overlaps, measured tests, the `capture-v4` dry run) and, on
-  disjoint files, pass 2's pages from the library (liner notes at
-  `/projects/<slug>`, the listing, about, Ask without canvas, phones)
-  with a replacement cover painter (amendment 01 D). Then the capture
-  script's busy guard for sequence frames, one build, and the first
-  full scored round (R5).
+  the scene's new API, the road by real inputs, no-script, overlaps,
+  measured tests, the `capture-v4` dry run), the scene taking its
+  sleeve textures from the library's painter, the capture script's
+  busy guard for sequence frames, one build, and the first full
+  scored round (R5).
 
 - For the capture owner before R5: hide the Next.js development
   indicator (the `N` badge) in every capture; the reviewer counted it
