@@ -390,27 +390,33 @@ marked DONE. Steps R1 and R2 touch different files and run in parallel.
   builds and three reviews while axes 1, 2, 4, 5 and 6 had no signal,
   because `/` is still the old site. So candidate A goes forward,
   reworked on the reviewer's direction, and the stage starts now.
-- IN PROGRESS, two agents on disjoint files:
-  `portfolio-design`: `direction-03-amendment-03.md`, candidate A
-  reworked into the one control grammar (relation and containment in
-  all seven subjects, at most three forms, whether the way back is
-  the miniature desk and the theme control the lantern).
-  `portfolio-engineer-astra`, the stage on `/` (pass 3 brought
-  forward): owns `components/feed/stage/**`, `app/page.tsx`,
-  `contract.ts`, `app/v4-lettering/**`, `spikes/capture-d03c-stage.cjs`;
-  may wire scene API only; imports the chrome from `components/notes`
-  unforked; the road by real inputs with the URL as state, lettering
-  in every shot, weather, theme, reduced motion, Ask without a live
-  model, the old FEED TABLE stage files deleted. Evidence
+- Amendment 03 DONE (`99dc168`, `direction-03-amendment-03.md`, Fable
+  5.2 confirmed, 134k tokens, unrendered): one control grammar, three
+  forms (Side, Arm, Plinth; together a Player). Every control is a
+  record on a player seen from above, its words on the label or the
+  plinth, the arm lowered on the one chosen. The miniature desk and
+  the lantern are not taken. It supersedes `DESIGN.md` §2, §6, §7 and
+  §12 in part; `DESIGN.md` is NOT yet edited (do it at R6, or when
+  the grammar has survived a scored round). Its named risks: `top`
+  plinths reading as panels; several parked arms as clutter.
+- IN PROGRESS, two `portfolio-engineer-astra` on disjoint files:
+  (1) the stage on `/`: owns `components/feed/stage/**`,
+  `app/page.tsx`, `contract.ts`, `app/v4-lettering/**`,
+  `spikes/capture-d03c-stage.cjs`; may wire scene API only; imports
+  the chrome from `components/notes` unforked. Evidence
   `captures/d03c-stage/`.
-  NEXT: commit each. Then the chrome engineer builds amendment 03 in
-  `components/notes/**` with F1 and F2 and `--nd-glass` synced, on
-  `/summary` first, then pass 2's pages (liner notes at
+  (2) the chrome: amendment 03 in `components/notes/**` (every
+  existing export kept working for the stage), the recruiter sheet
+  with F1 and F2, `--nd-glass` synced to the scene, `/v4-bakeoff`
+  rebuilt to the one grammar. Evidence `captures/d03c/`.
+  NEXT: commit each; one build; look at both together on `/` and
+  `/summary`. Then pass 2's pages from the library (liner notes at
   `/projects/<slug>`, the listing, about, Ask without canvas, phones)
   and a replacement cover painter (amendment 01 D); then
   `components/print/**`, `/v4-print` and the scene's old print look
   are deleted; the capture script's busy guard is fixed for sequence
-  frames; one build; the first full scored round (R5).
+  frames and the development indicator hidden; one build; the first
+  full scored round (R5).
 
 - For the capture owner before R5: hide the Next.js development
   indicator (the `N` badge) in every capture; the reviewer counted it
