@@ -120,7 +120,7 @@ marked DONE. Steps R1 and R2 touch different files and run in parallel.
   and perforations are deleted, since H8 trips if any appears in a
   capture. The orchestrator builds once per round. Risky parts first, on
   a few captures, before the wide rollout.
-- **R5. Scored rounds.** NOT STARTED. Each round: full capture, a fresh
+- **R5. Scored rounds.** IN PROGRESS: round 3 scored (`e95b101`), capped 6, 8, 7, 9, 3, 6, 6, raw 8, 8, 8, 9, 8, 7, 8; see "Round 3" below. Each round: full capture, a fresh
   reviewer on rubric 2.3, the review condensed into `reviews/`, the
   scores into `scores.md`, the orchestrator's audit of every cap against
   the captures (never relabel a result), then fixes. Repeat to the finish
@@ -507,19 +507,51 @@ marked DONE. Steps R1 and R2 touch different files and run in parallel.
   Fails kept: 28, 30, 44, 46, 47, A03-4, F2 (6 states), C-3.
 - Bar at `ee05c99`, the orchestrator's runs: lint, tsc, 184 of 184
   unit tests, one build (20 routes).
-- IN PROGRESS, one `portfolio-engineer-astra`, alone in the tree:
-  close the nine capture gaps (page hooks, the loading still's
-  timing, the light L2 mask), and if time the scene and stage on the
-  library's cover painter; proof is a full run without
-  `--allow-absent` into `captures/d03h-dryrun/` at exit 0.
-  NEXT, R5, the first full scored round on the new site: commit the
-  gap turn; lint, tsc, unit, build; `node
-  docs/redesign-v4/capture-v4.cjs round-3`; a fresh `portfolio-reviewer`
-  on rubric 2.3 with the whole set and the references (site in view,
-  not cold; split across two fresh reviewers by axis if one cannot
-  hold the image count, and say so in the review); condense into
-  `reviews/15-round-3.md`; scores into `scores.md`; audit every cap
-  against the captures; then fixes by the reviewer's ranking.
+- Capture gaps closed (`d8afa49`, GPT-6 Astra confirmed, 244k tokens):
+  `#element` on the project page's figure, `data-cover` on the listing,
+  the loading still held at READY, L2 from the scene's slab masks. The
+  full capture runs clean: `node docs/redesign-v4/capture-v4.cjs <name>`
+  (about 8 minutes, dev server on `localhost:3000`). E12's second
+  frame can be sampled early; if it comes out missing, re-run
+  `--only=E12` at the same commit and note it in the folder's index.
+
+### Round 3 (2026-11-22): the first scored round on Needle Drop
+
+- `reviews/15-round-3.md`, `scores.md`, captures `captures/round-3/`
+  at `d8afa49`. Two fresh reviewers by axis (stills: 1, 3, 6, 7 with
+  H2, H3, H4, H5, H7, H8, H9; road: 2, 4, 5 with H1, H6, H10), both
+  `claude-gpt-6.1-sol` confirmed, 149k and 170k tokens, site in view.
+  Reuse the two briefs' shape for the next round (they are in this
+  session's transcript; the file lists are in the review).
+- Raw 8, 8, 8, 9, 8, 7, 8. Capped 6, 8, 7, 9, 3, 6, 6. Minimum 3.
+  H2 fails (the top band clips objects and chrome at V21 and V32; the
+  plate's pool is cut). H5 fails on one crop (the way-back plinth's
+  text end). H6 fails. H1, H3, H4, H7, H8, H9, H10 pass. All three
+  tripped caps audited against the captures and held.
+- **OWNER INPUT NEEDED, AND IT NOW HOLDS A SCORE: H6.** 熊浩辰 is shown
+  as his name (E1, E3, E8) and is not in `lib/portfolio/profile.ts`.
+  Only he can add it (agents may not edit the fact files or the
+  approvals). Until then axis 5 is capped at 3 whatever else is
+  fixed. Do not remove the name: he asked for it. Carry on with every
+  other finding; without H6 the minimum is 6.
+- IN PROGRESS, two agents on disjoint files:
+  `portfolio-engineer-astra` (stage, scene, plates, capture script):
+  nothing cut by the band at the three widths; the index in one place
+  at every width; the plate's pool whole; the crate's hover, lift,
+  title and click agreeing; returns named for where they lead; no
+  scene edge behind lettering; one `h1`; if time, covers from the
+  library's painter. Evidence `captures/r3fix-stage/`,
+  `captures/r3fix-dryrun/`.
+  `portfolio-design`: `direction-03-amendment-04.md`: the text ends
+  of plinths and list rows; the project page (next and previous in
+  view, facts upright, one composed element per project); a quiet
+  field round the player; brush and wash; the notes landing.
+  NEXT: commit each; build amendment 04 (chrome and pages on
+  `components/notes/**` and `app/projects/**`; scene on the ink
+  treatment and MAIN's field; stage on the band), one build, then
+  round 4: full capture, two fresh reviewers as in round 3, review
+  16, scores, audit. Stop rule: every axis at 9 after caps, or six
+  scored rounds with no axis improved.
 
 - For the capture owner before R5: hide the Next.js development
   indicator (the `N` badge) in every capture; the reviewer counted it
