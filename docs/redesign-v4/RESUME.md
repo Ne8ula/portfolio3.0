@@ -369,16 +369,48 @@ marked DONE. Steps R1 and R2 touch different files and run in parallel.
   scene's is now `#4C7B64`.
 - Bar at `afad198`, the orchestrator's runs: lint, tsc, 179 of 179
   unit tests, one build (20 routes, `/v4-bakeoff` among them).
-- Bake-off cold read IN PROGRESS (fresh `portfolio-reviewer`; 21 dark
-  crops one at a time, the three light sheets, no intentions given).
-  NEXT: record it as `reviews/14-…`; if one candidate wins, its named
-  redraws go to `portfolio-design` only if they are design questions,
-  otherwise straight to the chrome engineer with F1 and F2 for the
-  rollout onto `/summary`, then a crop check on the real sheet, then
-  pass 2 (liner notes, listing, about, Ask without canvas, phones)
-  and pass 3 (the stage on `/`, the old print site deleted), then
-  the first full scored round (R5). If none wins, the strongest
-  crops' common trait goes back to design for one more bake-off.
+- Bake-off cold read DONE (`b958038`, `reviews/14-furniture-bake-off.md`,
+  GPT-6.1 Sol confirmed, 86k tokens, no scores): "Rank: A, C, B. Roll
+  out none." Two of 21 crops pass: `a-1` (the tonearm choosing among
+  labelled records) and `c-2` (the whole miniature desk as the way
+  back), because they "show relationships or complete equipment,
+  rather than attaching a generic object to text". H8 would not trip
+  on A or C, would on B. Recorded as given.
+- SECOND CHANGE OF APPROACH, from the orchestrator's audit in review
+  14. (1) The cold protocol of reviews 13 and 14 was stricter than the
+  rubric: its clause is "attributable to this site and to no
+  reference", and a scored round's reviewer has the whole site open;
+  shown cold, this site's own lantern is "generic cultural
+  illustration". The gate "no rollout until the crop test passes
+  cold" is withdrawn; the crop test is judged in a scored round. (2)
+  Two findings hold under any protocol: a picture beside an ordinary
+  text layout is "Own colours and fonts on conventional components";
+  what passes is relation and containment (words in or on the object).
+  (3) The gate had held the rollout through two design passes, two
+  builds and three reviews while axes 1, 2, 4, 5 and 6 had no signal,
+  because `/` is still the old site. So candidate A goes forward,
+  reworked on the reviewer's direction, and the stage starts now.
+- IN PROGRESS, two agents on disjoint files:
+  `portfolio-design`: `direction-03-amendment-03.md`, candidate A
+  reworked into the one control grammar (relation and containment in
+  all seven subjects, at most three forms, whether the way back is
+  the miniature desk and the theme control the lantern).
+  `portfolio-engineer-astra`, the stage on `/` (pass 3 brought
+  forward): owns `components/feed/stage/**`, `app/page.tsx`,
+  `contract.ts`, `app/v4-lettering/**`, `spikes/capture-d03c-stage.cjs`;
+  may wire scene API only; imports the chrome from `components/notes`
+  unforked; the road by real inputs with the URL as state, lettering
+  in every shot, weather, theme, reduced motion, Ask without a live
+  model, the old FEED TABLE stage files deleted. Evidence
+  `captures/d03c-stage/`.
+  NEXT: commit each. Then the chrome engineer builds amendment 03 in
+  `components/notes/**` with F1 and F2 and `--nd-glass` synced, on
+  `/summary` first, then pass 2's pages (liner notes at
+  `/projects/<slug>`, the listing, about, Ask without canvas, phones)
+  and a replacement cover painter (amendment 01 D); then
+  `components/print/**`, `/v4-print` and the scene's old print look
+  are deleted; the capture script's busy guard is fixed for sequence
+  frames; one build; the first full scored round (R5).
 
 - For the capture owner before R5: hide the Next.js development
   indicator (the `N` badge) in every capture; the reviewer counted it
