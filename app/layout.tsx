@@ -4,6 +4,7 @@ import { Archivo, IBM_Plex_Mono } from 'next/font/google'
 import { Analytics } from '@vercel/analytics/next'
 import { PROFILE } from '@/lib/portfolio/profile'
 import { SITE_URL } from '@/lib/site/site'
+import { spikeFonts } from '@/components/feed/stage/fonts'
 import './globals.css'
 
 const archivo = Archivo({
@@ -24,7 +25,11 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={`${archivo.variable} ${mono.variable}`}>
+    <html lang="en" className={`${archivo.variable} ${mono.variable} ${spikeFonts}`} data-theme="dark" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: `(function(){var t;try{t=localStorage.getItem('nd-theme')}catch(e){}document.documentElement.dataset.theme=t==='dark'||t==='light'?t:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'})()` }} />
+        <link rel="stylesheet" href="https://use.typekit.net/yoe5igz.css" />
+      </head>
       <body>{children}<Analytics /></body>
     </html>
   )

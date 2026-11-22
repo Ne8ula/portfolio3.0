@@ -36,6 +36,11 @@ export function deriveSiteNav(profile: PublicProfile): readonly SiteNavItem[] {
       href: contact.href,
       kind: 'contact',
     },
+    {
+      label: 'Ask',
+      href: '/?ask=1',
+      kind: 'internal',
+    },
   ]
 }
 

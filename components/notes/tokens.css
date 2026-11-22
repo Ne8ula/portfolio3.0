@@ -1,0 +1,40 @@
+:root, html[data-theme='dark'] {
+  --nd-bed: #0A1310;
+  --nd-ink: #040807;
+  --nd-letter: #CFCBB8;
+  --nd-sheet: #CFCBB8;
+  --nd-row: #435A4D;
+  --nd-rule: #1B2A24;
+  --nd-top: #2F4439;
+  --nd-topShade: #1B2A24;
+  --nd-jade: #58D9A0;
+  --nd-jadeDeep: #0F7F5A;
+  --nd-glass: #679E84;
+  --nd-warm: #BE2A1F;
+  --nd-glow: #F0622E;
+  --nd-rain: #C3F1DD;
+}
+html[data-theme='light'] {
+  --nd-bed: #EAE5D6;
+  --nd-ink: #13251E;
+  --nd-letter: #13251E;
+  --nd-sheet: #FAF7EE;
+  --nd-row: #DDE5D9;
+  --nd-rule: #9DB6A5;
+  --nd-top: #C3D6C7;
+  --nd-topShade: #9DB6A5;
+  --nd-jade: #0E9F6E;
+  --nd-jadeDeep: #0A6B4B;
+  --nd-glass: #D5E6D6;
+  --nd-warm: #BE2A1F;
+  /* The light token exists for parity, but glow is never drawn by day. */
+  --nd-glow: #F0622E;
+  --nd-rain: #085E41;
+}
+@media (forced-colors: active) {
+  :root, html[data-theme] {
+    --nd-bed: Canvas; --nd-sheet: Canvas; --nd-letter: CanvasText;
+    --nd-ink: CanvasText; --nd-row: GrayText; --nd-rule: CanvasText;
+    --nd-jade: Highlight; --nd-topShade: Canvas; --nd-warm: CanvasText;
+  }
+}
