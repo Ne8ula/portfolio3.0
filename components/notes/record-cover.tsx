@@ -6,7 +6,8 @@ import fallbacks from './cover-fallbacks.json'
 import { NUMERALS } from './chrome'
 import './covers.css'
 
-export function RecordCover({ slug, number }: { slug: string; number: number }) {
+/** gatefold: the artwork alone in the cover's motif (amendment 04 §2), no tab; the lettered pressing only with scripts off. */
+export function RecordCover({ slug, number = 1, gatefold = false }: { slug: string; number?: number; gatefold?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     let live = true
@@ -20,7 +21,7 @@ export function RecordCover({ slug, number }: { slug: string; number: number }) 
         canvas.width = canvas.height = px
         const ctx = canvas.getContext('2d')
         if (!ctx) return
-        paintCover(ctx, slug, px, document.documentElement.dataset.theme === 'light' ? 'light' : 'dark')
+        paintCover(ctx, slug, px, document.documentElement.dataset.theme === 'light' ? 'light' : 'dark', undefined, gatefold)
         canvas.dataset.painted = 'true'
       } catch { /* The server-rendered pressing and canonical title remain available. */ }
     }
@@ -29,10 +30,11 @@ export function RecordCover({ slug, number }: { slug: string; number: number }) 
     theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
     void paint()
     return () => { live = false; resize.disconnect(); theme.disconnect() }
-  }, [slug])
+  }, [slug, gatefold])
   const sources = fallbacks as Record<string, Record<string, string>>
-  return <span className="notes-cover" data-device="sleeve" aria-hidden="true"><span className="notes-tab notes-han" lang="zh-Hans" data-device="sleeve" data-part="tab">{NUMERALS[number - 1]}</span><span className="notes-cover-art" data-cover-art data-cover={slug}>
-    {(['dark', 'light'] as const).map(theme => sources[`${slug}-${theme}`]?.['440'] && <img key={theme} data-cover-theme={theme} src={sources[`${slug}-${theme}`]!['440']} width="440" height="440" alt="" />)}
+  const pressings = (['dark', 'light'] as const).map(theme => sources[`${slug}-${theme}`]?.['440'] && <img key={theme} data-cover-theme={theme} src={sources[`${slug}-${theme}`]!['440']} width="440" height="440" alt="" />)
+  return <span className="notes-cover" data-device="sleeve" data-gatefold={gatefold ? slug : undefined} aria-hidden="true">{!gatefold && <span className="notes-tab notes-han" lang="zh-Hans" data-device="sleeve" data-part="tab">{NUMERALS[number - 1]}</span>}<span className="notes-cover-art" data-cover-art data-cover={slug}>
+    {gatefold ? <noscript>{pressings}</noscript> : pressings}
     <canvas ref={ref} data-device="sleeve-art" data-cover-slug={slug} />
   </span></span>
 }

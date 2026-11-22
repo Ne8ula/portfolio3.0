@@ -7,6 +7,7 @@ import { SITE_NAV } from '@/lib/site/navigation'
 import { ThemeControl } from './theme'
 import { AskSheet } from './ask-sheet'
 import { ChoiceArm, ListPlayer, LooseSide, Player, ScrollSide } from './player'
+import { fitTitleRules } from './title-rule'
 import './notes.css'
 
 import { NUMERALS } from './labels'
@@ -25,9 +26,10 @@ export function Control({ href, children, onClick, current = false, className = 
   return href ? <a className={`notes-control ${className}`} data-device="control" data-current={current} href={href} onClick={onClick}>{content}</a>
     : <button type="button" className={`notes-control ${className}`} data-device="control" data-current={current} onClick={onClick}>{content}</button>
 }
-export function BandRow({ number, title, fact, children, href, current = false, unpressed = false }: { number: number; title: string; fact?: string; children?: ReactNode; href?: string; current?: boolean; unpressed?: boolean }) {
+/** numeral="end" (amendment 04 §1, for rows whose record is on their right): words right-aligned to the numeral. */
+export function BandRow({ number, title, fact, children, href, current = false, unpressed = false, numeral = 'start' }: { number: number; title: string; fact?: string; children?: ReactNode; href?: string; current?: boolean; unpressed?: boolean; numeral?: 'start' | 'end' }) {
   const titleGroup = <span className="notes-band-name" data-group="band" data-device="track-row"><span className="notes-numeral" lang="zh-Hans" data-device="track-row" data-part="numeral" aria-hidden="true">{NUMERALS[number - 1]}</span><span className="notes-band-word" data-device="track-row" data-fact={unpressed ? undefined : fact}>{unpressed ? 'NOT YET PRESSED' : title}</span></span>
-  return <div className="notes-band" data-device="track-row" data-current={current} data-unpressed={unpressed}>
+  return <div className="notes-band" data-device="track-row" data-current={current} data-unpressed={unpressed} data-numeral={numeral === 'end' ? 'end' : undefined}>
     {href && !unpressed ? <a className="notes-band-link" href={href} data-device="track-row">{titleGroup}</a> : titleGroup}
     {children}
   </div>
@@ -90,9 +92,14 @@ export function TopLine({ current, record, noWebGL = false, onRecord, documentPa
   </header>
 }
 
-export function BackPlayer({ href = '/', label = 'BACK TO THE DESK' }: { href?: string; label?: string }) {
+/** One link as a small Player: its word on the label (or its characters), one legend on the plinth. */
+export function LegendPlayer({ href, label, word, han, fact, device = 'legend-control' }: { href: string; label: string; word?: string; han?: string; fact?: string; device?: string }) {
   const [focused, setFocused] = useState(false)
-  return <a href={href} className="notes-back-link" data-device="way-back-control" onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}><Player size={96} margin={16} className="player-back" current={focused}><span className="player-mono" data-control-text="legend">{label}</span><span className="player-key player-mono" data-control-text="legend">ESC</span></Player></a>
+  return <a href={href} className="notes-back-link" data-device={device} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}><Player size={96} margin={16} word={word} han={han} hanSize={22} className="player-back" current={focused}><span className="player-mono" data-control-text="legend" data-fact={fact}>{label}</span></Player></a>
+}
+/** Amendment 04 §1: the label prints ESC; one legend. */
+export function BackPlayer({ href = '/', label = 'BACK TO THE DESK' }: { href?: string; label?: string }) {
+  return <LegendPlayer href={href} label={label} word="ESC" device="way-back-control" />
 }
 export function WayBack({ href = '/', label = 'BACK TO THE DESK' }: { href?: string; label?: string }) {
   return <nav className="notes-way-back" data-device="way-back" data-chrome="back" aria-label="Way back"><BackPlayer href={href} label={label} /></nav>
@@ -206,7 +213,13 @@ export function NotesFrame({ children, current, plate = false, noWebGL = false, 
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   }, [backHref])
-  return <div className="notes notes-document-frame" data-device="liner-notes" data-ask-open={ask ? '' : undefined}>
+  const frame = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const fit = () => { if (frame.current) fitTitleRules(frame.current) }
+    fit(); void document.fonts.ready.then(fit); addEventListener('resize', fit)
+    return () => removeEventListener('resize', fit)
+  }, [ask])
+  return <div ref={frame} className="notes notes-document-frame" data-device="liner-notes" data-ask-open={ask ? '' : undefined}>
     <div className="notes-page" data-device="liner-notes">
       {plate ? <DeskPlate /> : <div className="notes-phone-plate"><DeskPlate /></div>}<TopLine current={ask ? 'ASK' : current} noWebGL={noWebGL} documentPage /><WayBack href={backHref} label={backLabel} />
       {children}

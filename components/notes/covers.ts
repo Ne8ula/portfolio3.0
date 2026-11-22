@@ -64,8 +64,19 @@ export function quantizeCover(pixels: Uint8ClampedArray, size: number, theme: Co
   return output
 }
 
-/** Synchronous after prepareCovers. px is the exact destination backing-store size. */
-export function paintCover(ctx: CanvasRenderingContext2D, slug: string, px: number, theme: CoverTheme, palette: CoverPalette = coverPalette()): void {
+/** The motif each gatefold aperture is cut in (amendment 04 §2): the cover's own artwork frame, grown to the square. */
+export const GATEFOLD_MOTIFS = [
+  'songofmaka: the tree scene in its disc, the circle inscribed in the square',
+  'chuyuhong: the upright horror strip at full height on the right, its jade edge on the left',
+  'tencentgames: no artwork beyond typography; the two typographic fields as the cover holds them',
+  'nyuwelcome: the skyline band, full width, level, where the cover holds it',
+  'shanghainoir: the alley cut on the diagonal, the upper-left half, its jade edge on the cut',
+  'procgendungeon: the eight viewport cells, four by two, full width, centred',
+] as const
+
+/** Synchronous after prepareCovers. px is the exact destination backing-store size.
+ *  gatefold: the artwork alone in the cover's motif, transparent outside the cut. */
+export function paintCover(ctx: CanvasRenderingContext2D, slug: string, px: number, theme: CoverTheme, palette: CoverPalette = coverPalette(), gatefold = false): void {
   const project = PROJECTS.find(item => item.slug === slug)
   if (!project || !Number.isInteger(px) || px < 3 || px > 4096) throw new Error('Invalid cover request')
   const source = document.createElement('canvas'); source.width = source.height = px
@@ -75,9 +86,11 @@ export function paintCover(ctx: CanvasRenderingContext2D, slug: string, px: numb
   raw.fillStyle = slug === 'nyuwelcome' ? '#808080' : dark ? '#000000' : '#ffffff'
   raw.fillRect(0, 0, px, px)
   source.style.fontVariationSettings = 'normal'
-  const image = images.get(slug)
+  const image = images.get(slug), g = gatefold
+  let cut: (() => void) | undefined
   const picture = (clip: () => void, frame: readonly number[] = [0, 0, 1, 1], crop?: readonly number[]) => {
     if (!image) throw new Error(`Cover is not prepared: ${slug}`)
+    cut = clip
     const [sx, sy, sw, sh] = crop ?? [0, 0, image.width, image.height]
     const [x, y, w, h] = frame
     const scale = Math.max(w! * px / sw!, h! * px / sh!)
@@ -104,31 +117,38 @@ export function paintCover(ctx: CanvasRenderingContext2D, slug: string, px: numb
   // Keep the earlier artwork frames and catalogue lettering; the external tab replaces its shared spine.
   switch (slug) {
     case 'songofmaka':
-      picture(() => raw.arc(px * .5, px * .46, px * .31, 0, 2 * Math.PI))
-      title(words[0]!, .035, .57, .22, .91); title(words[1]!, .035, .78, .22, .93)
+      // The gatefold is the cover's own disc (r .31 about .5, .46) grown to the square, so it holds the same tree.
+      picture(() => raw.arc(px * .5, px * (g ? .5 : .46), px * (g ? .5 : .31), 0, 2 * Math.PI), g ? [.5 - .5 * (.5 / .31), .5 - .46 * (.5 / .31), .5 / .31, .5 / .31] : undefined)
+      if (!g) { title(words[0]!, .035, .57, .22, .91); title(words[1]!, .035, .78, .22, .93) }
       break
-    case 'chuyuhong':
-      picture(() => raw.rect(px * .58, px * .14, px * .42, px * .86), [.58, .14, .42, .86])
-      project.title.toUpperCase().split(' ').forEach((word, i) => title(word, .035, .18 + i * .25, .27, .51))
+    case 'chuyuhong': {
+      // The cover's strip is .42 x .86; at full height it is .488 wide.
+      const frame = g ? [.512, 0, .488, 1] : [.58, .14, .42, .86]
+      picture(() => raw.rect(px * frame[0]!, px * frame[1]!, px * frame[2]!, px * frame[3]!), frame)
+      if (!g) project.title.toUpperCase().split(' ').forEach((word, i) => title(word, .035, .18 + i * .25, .27, .51))
       break
+    }
     case 'tencentgames':
       title(words[0]!, .06, .2, .29, .88)
       raw.fillStyle = '#ffffff'; raw.fillRect(0, px * .55, px, px * .45)
       title(words[1]!, .06, .6, .4, .88, '#000000')
       break
     case 'nyuwelcome':
-      title(words[0]!, .025, .13, .32, .9)
+      if (!g) title(words[0]!, .025, .13, .32, .9)
       picture(() => raw.rect(0, px * .43, px, px * .38))
-      title(words[1]!, .045, .815, .18, .93)
+      if (!g) title(words[1]!, .045, .815, .18, .93)
       break
     case 'shanghainoir':
-      picture(() => { raw.moveTo(0, px * .14); raw.lineTo(px, px * .14); raw.lineTo(0, px); raw.closePath() })
-      title(words[0]!, .29, .66, .18, .69); title(words[1]!, .48, .825, .18, .5)
+      picture(() => { raw.moveTo(0, px * (g ? 0 : .14)); raw.lineTo(px, px * (g ? 0 : .14)); raw.lineTo(0, px); raw.closePath() })
+      if (!g) { title(words[0]!, .29, .66, .18, .69); title(words[1]!, .48, .825, .18, .5) }
       break
-    case 'procgendungeon':
-      picture(() => { for (let y = 0; y < 2; y++) for (let x = 0; x < 4; x++) raw.rect(px * (.035 + x * .24), px * (.17 + y * .24), px * .21, px * .21) }, [.035, .17, .93, .45], [3, 25, 334, 116])
-      title(words[0]!, .035, .66, .17, .93); title(words[1]!, .035, .825, .17, .93)
+    case 'procgendungeon': {
+      // The cover's cell block is .93 x .45; the gatefold grows it to the full width and centres it.
+      const s = g ? 1 / .93 : 1, x0 = g ? 0 : .035, y0 = g ? (1 - .45 / .93) / 2 : .17
+      picture(() => { for (let y = 0; y < 2; y++) for (let x = 0; x < 4; x++) raw.rect(px * (x0 + x * .24 * s), px * (y0 + y * .24 * s), px * .21 * s, px * .21 * s) }, [x0, y0, .93 * s, .45 * s], [3, 25, 334, 116])
+      if (!g) { title(words[0]!, .035, .66, .17, .93); title(words[1]!, .035, .825, .17, .93) }
       break
+    }
   }
   const data = raw.getImageData(0, 0, px, px)
   // Keep NYU's light pressing distinct from the dungeon's eight-cell signature (D).
@@ -137,12 +157,18 @@ export function paintCover(ctx: CanvasRenderingContext2D, slug: string, px: numb
   const tones = slug === 'procgendungeon' && theme === 'light' ? { ...palette, topShade: palette.ink } : palette
   const thresholds = slug === 'chuyuhong' ? [12, 51] : slug === 'shanghainoir' ? [40, 168] : slug === 'procgendungeon' ? [168, 190] : undefined
   data.data.set(quantizeCover(data.data, px, theme, tones, thresholds?.[0], thresholds?.[1]))
+  if (g && cut) {
+    // A hard cut: every pixel outside the motif is fully clear, none partly.
+    raw.clearRect(0, 0, px, px); raw.beginPath(); cut(); raw.fillStyle = '#ffffff'; raw.fill()
+    const mask = raw.getImageData(0, 0, px, px).data
+    for (let p = 0; p < mask.length; p += 4) if (mask[p + 3]! < 128) data.data.set([0, 0, 0, 0], p)
+  }
   ctx.putImageData(data, 0, 0)
   if (slug === 'chuyuhong' || slug === 'shanghainoir') {
     raw.clearRect(0, 0, px, px); raw.strokeStyle = '#ffffff'; raw.lineWidth = px < 160 ? 3 : 1.5
     raw.beginPath()
-    if (slug === 'chuyuhong') { raw.moveTo(px * .575, px * .14); raw.lineTo(px * .575, px) }
-    else { raw.moveTo(0, px); raw.lineTo(px, px * .14) }
+    if (slug === 'chuyuhong') { raw.moveTo(px * (g ? .507 : .575), px * (g ? 0 : .14)); raw.lineTo(px * (g ? .507 : .575), px) }
+    else { raw.moveTo(0, px); raw.lineTo(px, px * (g ? 0 : .14)) }
     raw.stroke()
     const mask = raw.getImageData(0, 0, px, px).data, cells = px < 160 ? Math.floor(px / 3) : px
     const jade = (palette.jade ?? palette.row).match(/[\da-f]{2}/gi)!.map(value => parseInt(value, 16))

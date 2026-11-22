@@ -49,6 +49,10 @@ html[data-theme='dark'] .notes [data-plate-theme='light'], html[data-theme='ligh
 .notes-name { position: relative; display: block; margin-top: calc(-20 * var(--u)); font: 500 calc(64 / .69 * var(--u)) / 1 'autarchist-vf', sans-serif; white-space: nowrap; }
 .notes-title-rule { display: block; height: calc(4 * var(--u)); width: calc(504 * var(--u)); margin-top: calc(16 * var(--u)); background: var(--nd-jade); }
 .notes-role { margin-top: calc(44 * var(--u)); }
+/* Document pages (amendment 04 §1): the rule is as long as its line, the name. The stage's name block keeps its rule this turn. */
+.notes-document-frame .notes-header-b > .notes-title-rule { display: none; }
+.notes-document-frame .notes-name { width: fit-content; }
+.notes-document-frame .notes-name::after { content: ''; display: block; height: calc(4 * var(--u)); width: var(--rule-width, 100%); margin: calc(16 * var(--u)) 0 0 var(--rule-left, 0); background: var(--nd-jade); }
 .notes-summary-copy { position: absolute; top: calc(750 * var(--u)); left: 0; width: calc(800 * var(--u)); }
 .notes-band { --band-cap: calc(26 * var(--u)); min-width: 0; }
 .notes-band-name { display: flex; align-items: baseline; gap: calc(.5 * var(--band-cap)); min-height: max(44px, calc(2.4 * var(--band-cap))); font-weight: 400; }
@@ -59,6 +63,9 @@ html[data-theme='dark'] .notes [data-plate-theme='light'], html[data-theme='ligh
 .notes-band[data-unpressed='true'] .notes-numeral { color: var(--notes-quiet); }
 .notes-band[data-unpressed='true'] .notes-band-word { font-family: var(--font-mono), monospace; font-size: max(11px, calc(13 * var(--u))); }
 .notes-band-link { display: block; min-height: 44px; }
+/* The numeral at the record's end: words 290u wide, right-aligned to it; never clipped. */
+.notes-band[data-numeral='end'] .notes-band-name { flex-direction: row-reverse; justify-content: flex-start; }
+.notes-band[data-numeral='end'] .notes-band-word { width: calc(290 * var(--u)); text-align: right; }
 .notes-record-row { --cover-side: min(calc(256 * var(--u)), calc((var(--notes-column) - 144 * var(--u)) / 6)); --tab-side: clamp(28px, calc(.19 * var(--cover-side)), calc(56 * var(--u))); display: block; min-width: 44px; min-height: 44px; }
 .notes-record-row:is(:hover, :focus-visible) { transform: translateY(calc(-12 * var(--u))); }
 .notes-record-row:is(:hover, :focus-visible) .notes-tab { background: var(--nd-jade); }
@@ -197,6 +204,7 @@ html:has(.notes)::-webkit-scrollbar { display: none; }
   .notes-document-frame .notes-summary-name { padding-top: 24px; }
   .notes-document-frame .notes-silk { font-size: 64px; }
   .notes-document-frame .notes-role { margin-top: 16px; }
+  .notes-document-frame .notes-name::after { height: 4px; margin-top: 12px; }
   .notes-document-frame .notes-header-b { width: 100%; }
   .notes-document-frame .notes-summary-copy { margin-top: 40px; }
   html:has(.notes-document-frame) { scroll-padding-top: 24px; }

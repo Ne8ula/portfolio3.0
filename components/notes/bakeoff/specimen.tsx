@@ -25,7 +25,7 @@ export function Bakeoff() {
       {states.map(state => <div className="bo-state-row" key={state}>
         <h2 className="notes-mono">{state.toUpperCase()}</h2>
         <LooseSide han="唱片" caption="PROJECTS" state={state} />
-        <Player size={96} margin={16} className="player-back" state={state}><span className="player-mono" data-control-text="legend">BACK TO THE DESK{state === 'unavailable' && ' · NOT YET PRESSED'}</span><span className="player-key player-mono" data-control-text="legend">ESC</span></Player>
+        <Player size={96} margin={16} word="ESC" className="player-back" state={state}><span className="player-mono" data-control-text="legend">BACK TO THE DESK{state === 'unavailable' && ' · NOT YET PRESSED'}</span></Player>
         <Player size={132} margin={20} han="唱片" state={state}><h2 data-control-text="legend">RECORDS</h2>{state === 'unavailable' && <span className="player-mono" data-control-text="legend">NOT YET PRESSED</span>}</Player>
       </div>)}
     </section>

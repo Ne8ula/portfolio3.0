@@ -11,7 +11,9 @@ const { COVER_COMPOSITIONS } = require(path.join(root, 'components/notes/covers.
 const { INK_DARK, INK_LIGHT } = require(path.join(root, 'components/feed/scene/inks.ts'))
 const { NOTES_LABELS, NUMERALS } = require(path.join(root, 'components/notes/labels.ts'))
 const { pressedQuestions } = require(path.join(root, 'components/notes/ask-data.ts'))
-const out = path.join(root, 'docs/redesign-v4/captures/d03g-pages')
+// --r3fix: amendment 04 sections 1 and 2 on the DOM pages (see r3fix() below); writes captures/r3fix-pages.
+const r3fixMode = process.argv.includes('--r3fix')
+const out = path.join(root, 'docs/redesign-v4/captures', r3fixMode ? 'r3fix-pages' : 'd03g-pages')
 fs.mkdirSync(out, { recursive: true })
 const facts = {}
 function flatten(value, prefix) {
@@ -149,7 +151,7 @@ function inspect({ facts, vocabulary, palette }) {
   result.paletteErrors = Object.entries(palette).filter(([key, value]) => token(key).toLowerCase() !== value.toLowerCase())
   result.fontsLoaded = ['autarchist-vf', 'ZCOOL XiaoWei', 'IBM Plex Mono'].every(family => document.fonts.check(`16px "${family}"`))
   result.compositions = [...document.querySelectorAll('[data-composition]')].map(node => ({ slug: node.dataset.composition, fields: [...node.querySelectorAll('[data-fact]')].map(item => item.dataset.fact), paths: node.querySelectorAll('defs path').length }))
-  result.neighbours = [...document.querySelectorAll('[data-neighbour] a')].map(node => node.getAttribute('href'))
+  result.neighbours = [...document.querySelectorAll('.liner-foot [data-neighbour] a')].map(node => node.getAttribute('href'))
   result.sleeves = [...document.querySelectorAll('main [data-device="sleeve-unit"]')].map(node => rect(node))
   result.name = document.querySelector('.notes-summary-name') && rect(document.querySelector('.notes-summary-name'))
   result.summaryLayout = Object.fromEntries(['notes-capabilities', 'notes-records', 'notes-summary-links'].map(name => [name, document.querySelector(`.${name}`) && rect(document.querySelector(`.${name}`))]))
@@ -229,6 +231,279 @@ async function covers(page) {
   fs.readFileSync(fallbackFile, 'utf8')
   fs.writeFileSync(fallbackFile, JSON.stringify(fallback))
 }
+// ── --r3fix: amendment 04 §1 (words never leave their record) and §2 (the project page) ──────────
+const sharp = require('sharp')
+/** In the page: every control's text, the marks a window may hold, the legends, the rules. */
+function a04Scan() {
+  const u = Math.min(innerWidth / 1500, innerHeight / 1080)
+  const band = document.querySelector('.notes-topline'), bandStyle = band && getComputedStyle(band), after = band && getComputedStyle(band, '::after')
+  const bandBottom = band && bandStyle.position === 'fixed' ? band.getBoundingClientRect().bottom + (after.content !== 'none' ? parseFloat(after.height) || 0 : 0) : 0
+  const chrome = node => !!node.closest('.notes-topline, .notes-way-back, .notes-scroll, .notes-contact')
+  const shown = node => node.checkVisibility({ visibilityProperty: true })
+  // What the band covers is not on screen.
+  const clip = (r, node) => { const y = chrome(node) ? r.y : Math.max(r.y, bandBottom), x = Math.max(0, r.x), right = Math.min(innerWidth, r.right), bottom = Math.min(innerHeight, r.bottom); return right - x > 0 && bottom - y > 0 ? { x, y, right, bottom, width: right - x, height: bottom - y } : null }
+  const rectOf = node => clip(node.getBoundingClientRect(), node)
+  const textRects = node => { const range = document.createRange(); range.selectNodeContents(node); return [...range.getClientRects()].map(r => clip(r, node.parentElement)).filter(Boolean) }
+  const kindOf = node => node.closest('.player-scroll') ? 'scroll-side' : node.closest('[data-form="side"]') ? 'label' : node.closest('[data-control-text="caption"]') ? 'caption' : node.closest('.player-legends') ? 'legend' : node.closest('.notes-band') ? 'numbered-row' : node.closest('.notes-record-row, .liner-artwork summary') ? 'sleeve-unit' : node.closest('.notes-answer, p') ? 'link-in-running-text' : 'bare'
+  const controlText = []
+  const walker = document.createTreeWalker(document.querySelector('.notes'), NodeFilter.SHOW_TEXT)
+  for (let text; (text = walker.nextNode());) {
+    const parent = text.parentElement
+    if (!text.textContent.trim() || !shown(parent) || parent.closest('.notes-visually-hidden, script, style, noscript')) continue
+    if (!parent.closest('a[href], button, summary, input, [role="slider"], [data-control-text], .player-row')) continue
+    // A numeral is the mark a window may hold whole, not a control's words.
+    if (parent.closest('[data-part="numeral"], .player-number, .notes-tab')) continue
+    for (const r of textRects(text)) controlText.push({ ...r, kind: kindOf(parent), text: text.textContent.trim().slice(0, 48) })
+  }
+  const plinths = [...document.querySelectorAll('[data-form="plinth"]')].filter(shown).map(node => {
+    const r = rectOf(node); if (!r) return null
+    const player = node.closest('.player'), arm = node.querySelector('[data-form="arm"]'), side = node.querySelector('[data-form="side"]')
+    const glyphs = [...player.querySelectorAll('.player-legends [data-control-text="legend"]')].filter(shown).flatMap(legend => { const out = [], w = document.createTreeWalker(legend, NodeFilter.SHOW_TEXT); for (let t; (t = w.nextNode());) if (t.textContent.trim()) out.push(...textRects(t).map(g => ({ ...g, text: t.textContent.trim().slice(0, 32) }))); return out })
+    return { ...r, arm: rectOf(arm), side: rectOf(side), glyphs }
+  }).filter(Boolean)
+  const sides = [...document.querySelectorAll('[data-form="side"]')].filter(shown).map(node => { const vinyl = node.querySelector('.player-vinyl').getBoundingClientRect(); return { cx: vinyl.x + vinyl.width / 2, cy: vinyl.y + vinyl.height / 2, r: vinyl.width / 2, top: chrome(node) ? 0 : bandBottom } })
+  const arms = [...document.querySelectorAll('[data-form="arm"]')].filter(shown).map(node => { const m = node.getScreenCTM(), tip = node.querySelector('[data-stylus]').getBoundingClientRect(); return { x0: m.a * 32 + m.c * 22 + m.e, y0: m.b * 32 + m.d * 22 + m.f, x1: tip.x + tip.width / 2, y1: tip.y + tip.height / 2, top: chrome(node) ? 0 : bandBottom } })
+  const numerals = [...document.querySelectorAll('[data-part="numeral"], .player-number, .notes-tab')].filter(shown).map(rectOf).filter(r => r && r.height > 8)
+  const token = key => getComputedStyle(document.documentElement).getPropertyValue(`--nd-${key}`).trim()
+  // Each rule with the line it underlines: the line's text rects and its ink colours.
+  const lineOf = nodes => { const rects = [], colours = new Set(); for (const node of nodes) { const w = document.createTreeWalker(node, NodeFilter.SHOW_TEXT); for (let t; (t = w.nextNode());) if (t.textContent.trim() && shown(t.parentElement)) { rects.push(...textRects(t)); colours.add(getComputedStyle(t.parentElement).color) } } return rects.length ? { x: Math.min(...rects.map(r => r.x)), y: Math.min(...rects.map(r => r.y)), right: Math.max(...rects.map(r => r.right)), bottom: Math.max(...rects.map(r => r.bottom)), colours: [...colours] } : null }
+  const rules = []
+  const add = (name, ruleRect, nodes) => { const line = lineOf(nodes); if (ruleRect && line) rules.push({ name, rule: ruleRect, line }) }
+  document.querySelectorAll('.player-title-rule').forEach(rule => { if (shown(rule)) add(`head: ${rule.previousElementSibling.textContent}`, rectOf(rule), [rule.previousElementSibling]) })
+  document.querySelectorAll('.liner-title-block > .notes-title-rule').forEach(rule => { if (shown(rule)) add('project title and seal', rectOf(rule), [rule.previousElementSibling]) })
+  document.querySelectorAll('.notes-ask h1 > .notes-title-rule').forEach(rule => { if (shown(rule)) add('ASK', rectOf(rule), [rule.parentElement]) })
+  document.querySelectorAll('.notes-document-frame .notes-name').forEach(name => { if (!shown(name)) return; const r = name.getBoundingClientRect(), pseudo = getComputedStyle(name, '::after'), h = parseFloat(pseudo.height); add('name (header b)', clip({ x: r.x, y: r.bottom - h, right: r.right, bottom: r.bottom }, name), [name]) })
+  const dividers = [...document.querySelectorAll('.notes hr, .notes-title-rule, .player-title-rule')].filter(shown).length
+  return { u, bandBottom, width: innerWidth, height: innerHeight, controlText, plinths, sides, arms, numerals, rules, dividers, tokens: { top: token('top'), topShade: token('topShade'), bed: token('bed'), jade: token('jade') } }
+}
+const rgbOf = value => value.startsWith('#') ? [1, 3, 5].map(i => parseInt(value.slice(i, i + 2), 16)) : value.match(/[\d.]+/g).slice(0, 3).map(Number)
+/** Tests 1 to 3 of amendment 04 §1 on one frame's pixels and its scan. */
+function a04Section1(frame, scan) {
+  const { data, width, height } = frame, u = scan.u
+  const top = rgbOf(scan.tokens.top), axis = rgbOf(scan.tokens.topShade).map((v, i) => v - top[i]), len2 = axis.reduce((sum, v) => sum + v * v, 0)
+  const pixel = (x, y) => { const i = (y * width + x) * 3; return [data[i], data[i + 1], data[i + 2]] }
+  // An arc pixel is topShade (or its antialiased half) inside a plinth, away from the outline, the Side, the Arm and the glyphs.
+  const arcAt = (x, y) => { const d = pixel(x, y).map((v, i) => v - top[i]), t = (d[0] * axis[0] + d[1] * axis[1] + d[2] * axis[2]) / len2; return t >= .5 && t <= 1.3 && Math.hypot(...d.map((v, i) => v - t * axis[i])) < 14 }
+  const inside = (x, y, r, pad = 0) => r && x >= r.x - pad && x < r.right + pad && y >= r.y - pad && y < r.bottom + pad
+  const arc = new Uint8Array(width * height)
+  for (const p of scan.plinths) for (let y = Math.ceil(p.y + 3); y < p.bottom - 3; y++) for (let x = Math.ceil(p.x + 3); x < p.right - 3; x++) {
+    if (inside(x, y, p.side, 3) || inside(x, y, p.arm, 2) || p.glyphs.some(g => inside(x, y, g, 1))) continue
+    if (arcAt(x, y)) arc[y * width + x] = 1
+  }
+  const sat = new Int32Array((width + 1) * (height + 1))
+  for (let y = 0; y < height; y++) for (let x = 0, row = 0; x < width; x++) { row += arc[y * width + x]; sat[(y + 1) * (width + 1) + x + 1] = sat[y * (width + 1) + x + 1] + row }
+  const arcPixels = (x0, y0, x1, y1) => { const a = Math.max(0, Math.floor(x0)), b = Math.max(0, Math.floor(y0)), c = Math.min(width, Math.ceil(x1)), d = Math.min(height, Math.ceil(y1)); return c > a && d > b ? sat[d * (width + 1) + c] - sat[b * (width + 1) + c] - sat[d * (width + 1) + a] + sat[b * (width + 1) + a] : 0 }
+  // Test 1: a 400 x 300 window stepped 20u.
+  const step = Math.round(20 * u), kinds = {}, examples = {}
+  let holding = 0, failing = 0
+  for (let y = 0; y + 300 <= height; y += step) for (let x = 0; x + 400 <= width; x += step) {
+    const held = scan.controlText.filter(t => Math.min(t.right, x + 400) - Math.max(t.x, x) >= 16 * u && Math.min(t.bottom, y + 300) - Math.max(t.y, y) >= Math.min(8 * u, t.height))
+    if (!held.length) continue
+    holding++
+    // 24u of a 1.5u arc is 36 square units of topShade.
+    if (arcPixels(x, y, x + 400, y + 300) >= 36 * u * u || scan.numerals.some(n => n.x >= x && n.right <= x + 400 && n.y >= y && n.bottom <= y + 300)) continue
+    const rim = scan.sides.some(s => { let n = 0; for (let k = 0; k < 720; k++) { const px = s.cx + s.r * Math.cos(k * Math.PI / 360), py = s.cy + s.r * Math.sin(k * Math.PI / 360); if (px >= x && px < x + 400 && py >= Math.max(y, s.top) && py < y + 300) n++ } return n * s.r * Math.PI / 360 >= 24 * u })
+    const arm = scan.arms.some(a => { let n = 0; for (let k = 0; k <= 100; k++) { const px = a.x0 + (a.x1 - a.x0) * k / 100, py = a.y0 + (a.y1 - a.y0) * k / 100; if (px >= x && px < x + 400 && py >= Math.max(y, a.top) && py < y + 300) n++ } return n * Math.hypot(a.x1 - a.x0, a.y1 - a.y0) / 100 >= 24 * u })
+    if (rim || arm) continue
+    failing++
+    for (const t of held) { kinds[t.kind] = (kinds[t.kind] ?? 0) + 1; examples[`${t.kind}: ${t.text}`] ??= { x, y } }
+  }
+  // Test 2: nothing of an arc within 8u of a legend's glyph box.
+  const near = []
+  for (const p of scan.plinths) for (const g of p.glyphs) {
+    let count = 0
+    for (let y = Math.max(Math.ceil(p.y + 3), Math.floor(g.y - 8 * u)); y < Math.min(p.bottom - 3, g.bottom + 8 * u); y++) for (let x = Math.max(Math.ceil(p.x + 3), Math.floor(g.x - 8 * u)); x < Math.min(p.right - 3, g.right + 8 * u); x++) count += arc[y * width + x]
+    if (count) near.push({ text: g.text, arcPixels: count })
+  }
+  // Test 3: the rule's width against the ink of its line, both read from the pixels.
+  const jade = rgbOf(scan.tokens.jade), close = (a, b, d) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < d
+  const rules = scan.rules.map(({ name, rule, line }) => {
+    const y = Math.min(height - 1, Math.round((rule.y + rule.bottom) / 2)), colours = line.colours.map(rgbOf)
+    // Half coverage counts: a pixel is ink (or rule) when it is nearer that colour than the ground beside the line.
+    const ground = pixel(Math.max(0, Math.floor(line.x - 24)), Math.round((line.y + line.bottom) / 2)), nearer = (p, c) => Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]) < Math.hypot(p[0] - ground[0], p[1] - ground[1], p[2] - ground[2])
+    let r0 = Infinity, r1 = -Infinity, i0 = Infinity, i1 = -Infinity
+    for (let x = Math.max(0, Math.floor(rule.x - 40)); x < Math.min(width, rule.right + 40); x++) if (close(pixel(x, y), jade, 120) && nearer(pixel(x, y), jade)) { r0 = Math.min(r0, x); r1 = Math.max(r1, x) }
+    // From 30% down the line box: clear of the Chinese name's feet above the Latin name, and every extreme of the line's ink is below it.
+    for (let yy = Math.max(0, Math.floor(line.y + .3 * (line.bottom - line.y))); yy < Math.min(height, line.bottom, rule.y - 1); yy++) for (let x = Math.max(0, Math.floor(line.x - 30)); x < Math.min(width, line.right + 30); x++) if (colours.some(c => close(pixel(x, yy), c, 160) && nearer(pixel(x, yy), c))) { i0 = Math.min(i0, x); i1 = Math.max(i1, x) }
+    const ruleWidth = r1 - r0 + 1, inkWidth = i1 - i0 + 1
+    return { name, ruleWidth, inkWidth, difference: ruleWidth - inkWidth, leftOffset: r0 - i0, rightOffset: r1 - i1, pass: Math.abs(ruleWidth - inkWidth) <= 2 * u }
+  })
+  return {
+    test1: { pass: failing === 0, windowsHoldingControlText: holding, failingWindows: failing, failingByKind: kinds, examples },
+    test2: { pass: near.length === 0, legendsChecked: scan.plinths.reduce((sum, p) => sum + p.glyphs.length, 0), arcWithin8u: near },
+    test3: { pass: rules.every(rule => rule.pass), rules, jadeRulesAndOtherDividers: scan.dividers },
+    bareControls: [...new Set(scan.controlText.filter(t => ['bare', 'link-in-running-text'].includes(t.kind)).map(t => `${t.kind}: ${t.text}`))],
+  }
+}
+/** In the page: amendment 04 §2 on a project page. */
+function a04Project({ slug, project, titles, slugs }) {
+  const u = Math.min(innerWidth / 1500, innerHeight / 1080), main = document.querySelector('main.liner')
+  const band = document.querySelector('.notes-topline').getBoundingClientRect().bottom
+  const whole = node => { const r = node.getBoundingClientRect(); return r.width > 0 && r.y >= band && r.bottom <= innerHeight && r.x >= 0 && r.right <= innerWidth }
+  const first = document.querySelector('.liner-neighbours-first'), index = slugs.indexOf(slug), expected = [(index + slugs.length - 1) % slugs.length, index, (index + 1) % slugs.length]
+  const group = [...first.querySelectorAll('[data-neighbour]')].map((node, i) => { const link = node.querySelector('a'), caption = node.querySelector('[data-control-text="caption"]'), picture = node.querySelector('.player-loose-picture').getBoundingClientRect(); return { caption: caption.textContent, captionIsTitle: caption.textContent === titles[expected[i]], href: link.getAttribute('href'), linksToProject: link.getAttribute('href') === `/projects/${slugs[expected[i]]}`, whole: whole(link) && whole(caption), diameterU: picture.width / u, centreU: (picture.x + picture.width / 2) / u, topU: picture.y / u } })
+  const cover = document.querySelector('.liner-artwork [data-cover-art]').getBoundingClientRect(), indexTop = document.querySelector('.liner-index').getBoundingClientRect().top, groupBottom = Math.max(...[...first.querySelectorAll('.player-loose')].map(node => node.getBoundingClientRect().bottom))
+  // Rotated or curved text anywhere in main.
+  const turned = []
+  const walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT)
+  for (let text; (text = walker.nextNode());) {
+    if (!text.textContent.trim()) continue
+    for (let node = text.parentElement; node && node !== main.parentElement; node = node.parentElement) {
+      const style = getComputedStyle(node), matrix = node instanceof SVGGraphicsElement ? node.getScreenCTM() : style.transform !== 'none' ? new DOMMatrix(style.transform) : null
+      if (matrix && Math.abs(matrix.b) > 1e-6 || style.rotate && style.rotate !== 'none' || !/^horizontal/.test(style.writingMode) || node.tagName.toLowerCase() === 'textpath') { turned.push(text.textContent.trim().slice(0, 40)); break }
+    }
+  }
+  const rows = {}
+  for (const field of ['constraints', 'contributions', 'outcomes', 'tools', 'skills']) {
+    const shown = [...main.querySelectorAll(`.liner-body [data-fact^="projects.${slug}.${field}."]`)].map(node => node.textContent)
+    rows[field] = { count: shown.length, equalInOrder: JSON.stringify(shown) === JSON.stringify(project[field] ?? []) }
+  }
+  const row = main.querySelector('.liner-rows li'), rowStyle = row && getComputedStyle(row), list = row && getComputedStyle(row.parentElement)
+  const fold = document.querySelector('#element'), art = fold.querySelector('canvas'), string = fold.querySelector('.liner-gatefold-string'), f = fold.getBoundingClientRect(), a = art.getBoundingClientRect(), s = string.getBoundingClientRect(), style = getComputedStyle(string)
+  const lines = Math.round(s.height / parseFloat(style.lineHeight)), long = string.hasAttribute('data-long'), capU = parseFloat(style.fontSize) * .69 / u, weight = style.fontWeight
+  // The getComputedStyle object is live: read everything before trying the string at cap 34u.
+  string.removeAttribute('data-long'); const linesAtCap34 = Math.round(string.getBoundingClientRect().height / parseFloat(style.lineHeight)); if (long) string.setAttribute('data-long', '')
+  return {
+    neighbours: { group, underCoverU: (group[0].topU * u - cover.bottom) / u, centresApartU: [group[1].centreU - group[0].centreU, group[2].centreU - group[1].centreU], indexFollowsU: (indexTop - groupBottom) / u, pass: group.length === 3 && group.every(item => item.whole && item.captionIsTitle && item.linksToProject), footGroupStays: document.querySelectorAll('.liner-foot [data-neighbour] a').length === 3 },
+    text: { textPaths: main.querySelectorAll('textPath').length, turned, rows, rowMeasure: row && { fontU: parseFloat(rowStyle.fontSize) / u, lineU: parseFloat(rowStyle.lineHeight) / u, gapU: parseFloat(list.rowGap) / u, widthU: row.getBoundingClientRect().width / u, marker: rowStyle.listStyleType }, pass: !main.querySelectorAll('textPath').length && !turned.length && Object.values(rows).every(item => item.equalInOrder) },
+    gatefold: { widthU: f.width / u, heightU: f.height / u, apertureU: [a.width / u, a.height / u], gapU: (s.x - a.right) / u, top: f.y, bottom: f.bottom, band, wholeUnderBand: f.y >= band && f.bottom <= innerHeight, heads: fold.closest('[data-track]')?.querySelector('h2')?.textContent, string: string.textContent, stringInCatalogue: string.textContent === project.outcomes[0], capU, weight, lines, linesAtCap34, capRuleHeld: Math.abs(capU - (linesAtCap34 > 4 ? 26 : 34)) < .5, png: art.toDataURL() },
+  }
+}
+async function r3fix(browser, page) {
+  const report = { model: 'see the final report', renderer: checks.renderer, captures: [], section1: [], section2: {}, apertures: {}, standing: {}, notes: [] }
+  const frame = async name => { const file = path.join(out, `${name}.png`), buffer = await page.screenshot({ path: file }); report.captures.push(`${name}.png`); const { data, info } = await sharp(buffer).removeAlpha().raw().toBuffer({ resolveWithObject: true }); return { file, data, width: info.width, height: info.height } }
+  const standing = []
+  const palette = theme => theme === 'dark' ? INK_DARK : INK_LIGHT
+  // The earlier probe asks each family for a space; ZCOOL XiaoWei's Latin subset is never fetched, so it reads false though the characters shown are loaded. Both are recorded.
+  const usedFaces = () => [['autarchist-vf', 'A'], ['ZCOOL XiaoWei', '唱'], ['IBM Plex Mono', 'A']].every(([family, sample]) => document.fonts.check(`16px "${family}"`, sample))
+  const snap = async (state, theme) => standing.push({ state, theme, ...await page.evaluate(inspect, { facts, vocabulary, palette: palette(theme) }), facesForShownCharacters: await page.evaluate(usedFaces) })
+  const section1 = async (state, theme, shot) => { const result = a04Section1(shot, await page.evaluate(a04Scan)); report.section1.push({ state, theme, ...result }) }
+  const toTrack = async () => { await page.evaluate(() => { const track = document.querySelector('#element').closest('[data-track]'), band = document.querySelector('.notes-topline').getBoundingClientRect().bottom; scrollTo(0, track.getBoundingClientRect().top + scrollY - band - 40) }); await page.waitForTimeout(150) }
+  const cropSheet = async (name, shot) => {
+    const steps = (size, span) => { const list = []; for (let v = 0; v + span < size; v += 200) list.push(v); list.push(Math.max(0, size - span)); return list }
+    const layers = [], gap = 8, cols = 8; let i = 0
+    for (const y of steps(shot.height, 300)) for (const x of steps(shot.width, 400)) {
+      const left = gap + (i % cols) * (400 + gap), top = gap + Math.floor(i / cols) * (300 + gap); i++
+      layers.push({ input: await sharp(shot.file).extract({ left: x, top: y, width: 400, height: 300 }).png().toBuffer(), left, top })
+      const label = `x ${x} y ${y}`, w = Math.ceil(label.length * 8 + 16)
+      layers.push({ input: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="25"><rect width="${w}" height="25" fill="#E9E5D6"/><text x="8" y="16" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#13251E">${label}</text></svg>`), left, top })
+    }
+    await sharp({ create: { width: gap + cols * (400 + gap), height: gap + Math.ceil(i / cols) * (300 + gap), channels: 3, background: '#13251E' } }).composite(layers).png().toFile(path.join(out, `${name}.png`))
+    report.captures.push(`${name}.png`)
+  }
+  const slugs = PROJECTS.map(project => project.slug), titles = PROJECTS.map(project => project.title)
+  const projectChecks = async (slug, theme) => page.evaluate(a04Project, { slug, project: PROJECTS.find(item => item.slug === slug), titles, slugs })
+  const pngs = { dark: {}, light: {} }
+
+  // The recruiter sheet: both screens, both themes; its crops in dark.
+  for (const theme of ['dark', 'light']) {
+    await open(page, '/summary', theme, 1920, 1080)
+    const first = await frame(`summary-first-V16-${theme}`); await snap('summary first', theme); await section1('summary first', theme, first)
+    await page.evaluate(() => scrollTo(0, innerHeight)); await page.waitForTimeout(150)
+    const scrolled = await frame(`summary-scrolled-V16-${theme}`); await snap('summary scrolled', theme); await section1('summary scrolled', theme, scrolled)
+    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight)); await page.waitForTimeout(150)
+    await snap('summary foot', theme); await section1('summary foot', theme, await frame(`summary-foot-V16-${theme}`))
+    if (theme === 'dark') { await cropSheet('crops-summary-first-V16-dark', first); await cropSheet('crops-summary-scrolled-V16-dark', scrolled) }
+  }
+  // The project pages: first screen and the gatefold.
+  for (const slug of slugs) for (const theme of ['dark', 'light']) {
+    const both = ['songofmaka', 'tencentgames'].includes(slug)
+    await open(page, `/projects/${slug}`, theme, 1920, 1080)
+    const first = both || theme === 'dark' ? await frame(`${slug}-first-V16-${theme}`) : null
+    await snap(`${slug} first`, theme)
+    if (first) await section1(`${slug} first`, theme, first)
+    const atFirst = await projectChecks(slug, theme)
+    if (slug === 'songofmaka' && theme === 'dark') await cropSheet('crops-songofmaka-first-V16-dark', first)
+    await toTrack()
+    const atFold = await projectChecks(slug, theme)
+    pngs[theme][slug] = atFold.gatefold.png; delete atFold.gatefold.png; delete atFirst.gatefold.png
+    if (both || theme === 'dark') { const fold = await frame(`${slug}-gatefold-V16-${theme}`); await section1(`${slug} gatefold`, theme, fold) }
+    await snap(`${slug} gatefold`, theme)
+    report.section2[`${slug} ${theme}`] = { firstScreenNeighbours: atFirst.neighbours, text: atFold.text, gatefold: atFold.gatefold }
+    if (theme === 'dark') { await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight)); await page.waitForTimeout(150); await snap(`${slug} foot`, theme); await section1(`${slug} foot`, theme, await frame(`${slug}-foot-V16-${theme}`)) }
+  }
+  // Six apertures, pairwise, in each theme.
+  for (const theme of ['dark', 'light']) {
+    const raw = {}
+    for (const slug of slugs) raw[slug] = await sharp(Buffer.from(pngs[theme][slug].split(',')[1], 'base64')).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+    const pairs = []
+    for (let i = 0; i < slugs.length; i++) for (let j = i + 1; j < slugs.length; j++) {
+      const a = raw[slugs[i]], b = raw[slugs[j]]; let different = 0
+      assert.equal(a.info.width, b.info.width)
+      for (let p = 0; p < a.data.length; p += 4) if (a.data[p + 3] !== b.data[p + 3] || a.data[p + 3] && (a.data[p] !== b.data[p] || a.data[p + 1] !== b.data[p + 1] || a.data[p + 2] !== b.data[p + 2])) different++
+      pairs.push({ pair: [slugs[i], slugs[j]], differ: +(different / (a.data.length / 4)).toFixed(4) })
+    }
+    const alpha = Object.fromEntries(slugs.map(slug => { const d = raw[slug].data; let partial = 0, clear = 0; for (let p = 3; p < d.length; p += 4) { if (d[p] === 0) clear++; else if (d[p] !== 255) partial++ } return [slug, { size: raw[slug].info.width, clearShare: +(clear / (d.length / 4)).toFixed(4), partlyClearPixels: partial }] }))
+    report.apertures[theme] = { pairs, apertures: alpha, pass: pairs.every(pair => pair.differ > .3) }
+    // One sheet of the six apertures as painted, on the bed.
+    const size = raw[slugs[0]].info.width
+    await sharp({ create: { width: 6 * size + 7 * 24, height: size + 48, channels: 3, background: palette(theme).bed } }).composite(slugs.map((slug, i) => ({ input: Buffer.from(pngs[theme][slug].split(',')[1], 'base64'), left: 24 + i * (size + 24), top: 24 }))).png().toFile(path.join(out, `apertures-V16-${theme}.png`))
+    report.captures.push(`apertures-V16-${theme}.png`)
+  }
+  // The other document pages, dark.
+  for (const [route, name] of [['/projects', 'projects'], ['/about', 'about'], ['/summary?ask=1#ask', 'ask'], ['/projects/songofmaka?ask=1#ask', 'ask-record'], ['/not-a-record', 'not-found']]) {
+    await open(page, route, 'dark', 1920, 1080); await page.evaluate(() => scrollTo(0, 0)); await page.waitForTimeout(100)
+    await snap(name, 'dark'); await section1(name, 'dark', await frame(`${name}-V16-dark`))
+    const max = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)
+    for (let y = 600; y < max + 600; y += 600) { await page.evaluate(y => scrollTo(0, y), Math.min(y, max)); await page.waitForTimeout(60); await snap(`${name} y${Math.min(y, max)}`, 'dark'); const file = path.join(out, `.scratch.png`), buffer = await page.screenshot(); const { data, info } = await sharp(buffer).removeAlpha().raw().toBuffer({ resolveWithObject: true }); report.section1.push({ state: `${name} y${Math.min(y, max)}`, theme: 'dark', unsaved: true, ...a04Section1({ file, data, width: info.width, height: info.height }, await page.evaluate(a04Scan)) }) }
+  }
+  // The recruiter sheet at 3440 x 1440 and on a phone; phones for every page's width.
+  await open(page, '/summary', 'dark', 3440, 1440); await frame('summary-first-V21-dark'); await snap('summary first 3440', 'dark')
+  await open(page, '/summary', 'dark', 390, 844); await frame('summary-first-phone-dark'); await snap('summary first 390', 'dark')
+  for (const route of ['/summary', '/projects', '/about', '/summary?ask=1#ask', '/not-a-record', ...slugs.map(slug => `/projects/${slug}`)]) for (const width of [390, 360]) {
+    await open(page, route, 'dark', width, width === 390 ? 844 : 640)
+    const max = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)
+    for (let y = 0; y <= max + 599; y += 600) { await page.evaluate(y => scrollTo(0, y), Math.min(y, max)); await page.waitForTimeout(30); await snap(`${route} ${width} y${Math.min(y, max)}`, 'dark') }
+    if (route === '/projects/songofmaka' && width === 390) { await page.evaluate(() => document.querySelector('#element').scrollIntoView()); await page.waitForTimeout(100); await frame('songofmaka-gatefold-phone-dark') }
+  }
+  // Scripts off: every fact present and equal, the pressings loaded.
+  const noscript = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 1920, height: 1080 } })
+  for (const route of [...slugs.map(slug => `/projects/${slug}`), '/projects', '/about', '/summary', '/not-a-record', '/summary?ask=1#ask']) {
+    const p = await noscript.newPage(); await p.goto(`http://localhost:3000${route}`, { waitUntil: 'networkidle' })
+    const data = await p.evaluate(() => ({ facts: [...document.querySelectorAll('[data-fact]')].map(node => ({ fact: node.dataset.fact, text: node.textContent })), covers: [...document.querySelectorAll('[data-cover-theme="dark"]')].map(image => image.complete && image.naturalWidth > 0), main: !!document.querySelector('main'), leadIn: document.querySelectorAll('[data-lead-in] circle').length, plinths: document.querySelectorAll('[data-form="plinth"]').length }))
+    checks.noScript.push({ route, pass: data.main && data.facts.length > 0 && data.facts.every(item => facts[item.fact] === item.text) && data.covers.every(Boolean) && (!data.plinths || data.leadIn > 0), factCount: data.facts.length, covers: data.covers.length, plinths: data.plinths, leadInArcs: data.leadIn }); await p.close()
+  }
+  await noscript.close()
+  fs.rmSync(path.join(out, '.scratch.png'), { force: true })
+  // Verdicts. A fail stays a fail; the lists say where.
+  const failing = field => standing.filter(item => item[field]?.length).map(item => ({ state: item.state, theme: item.theme, count: item[field].length, first: item[field][0] }))
+  const verdict = field => ({ pass: !failing(field).length, failing: failing(field) })
+  const each = test => report.section1.filter(item => !item[test].pass).map(item => ({ state: item.state, theme: item.theme, ...item[test] }))
+  const families = [...new Set(standing.flatMap(item => item.fonts))]
+  report.tests = {
+    'A04 §1 test 1 (a window holding 16u of a control\'s text holds 24u of arc, Side rim or Arm, or a whole numeral)': { pass: !each('test1').length, statesChecked: report.section1.length, windowsHoldingControlText: report.section1.reduce((sum, item) => sum + item.test1.windowsHoldingControlText, 0), failingWindows: report.section1.reduce((sum, item) => sum + item.test1.failingWindows, 0), failingStates: each('test1').map(({ state, theme, failingWindows, failingByKind, examples }) => ({ state, theme, failingWindows, failingByKind, examples })) },
+    'A04 §1 test 2 (no arc within 8u of a glyph box)': { pass: !each('test2').length, legendsChecked: report.section1.reduce((sum, item) => sum + item.test2.legendsChecked, 0), failingStates: each('test2') },
+    'A04 §1 test 3 (the rule is its line\'s ink width within 2u)': { pass: !each('test3').length && report.section1.some(item => item.test3.rules.length), rulesMeasured: report.section1.reduce((sum, item) => sum + item.test3.rules.length, 0), rules: report.section1.flatMap(item => item.test3.rules.map(rule => ({ state: item.state, theme: item.theme, ...rule }))) },
+    'A04 §1 no bare control (every control\'s words a label, a caption, a legend or a numbered row)': { bare: [...new Set(report.section1.flatMap(item => item.bareControls.map(text => `${item.state}: ${text}`)))], pass: !report.section1.some(item => item.bareControls.length) },
+    'A04 §2 test 1 (first screen: the group whole, captions the catalogue titles, each linked)': { pass: Object.values(report.section2).every(item => item.firstScreenNeighbours.pass), failing: Object.entries(report.section2).filter(([, item]) => !item.firstScreenNeighbours.pass).map(([key]) => key) },
+    'A04 §2 test 2 (no textPath or turned text in main; rows equal the catalogue arrays in order)': { pass: Object.values(report.section2).every(item => item.text.pass), failing: Object.entries(report.section2).filter(([, item]) => !item.text.pass).map(([key]) => key) },
+    'A04 §2 test 3 (gatefold whole under the band; string verbatim; six apertures differ pairwise in over 30% of pixels)': { pass: Object.values(report.section2).every(item => item.gatefold.wholeUnderBand && item.gatefold.stringInCatalogue) && report.apertures.dark.pass && report.apertures.light.pass, wholeAndVerbatim: Object.values(report.section2).every(item => item.gatefold.wholeUnderBand && item.gatefold.stringInCatalogue), leastDifference: { dark: Math.min(...report.apertures.dark.pairs.map(pair => pair.differ)), light: Math.min(...report.apertures.light.pairs.map(pair => pair.differ)) }, pairsAtOrUnder30: [...report.apertures.dark.pairs.filter(pair => pair.differ <= .3).map(pair => ({ theme: 'dark', ...pair })), ...report.apertures.light.pairs.filter(pair => pair.differ <= .3).map(pair => ({ theme: 'light', ...pair }))] },
+    'gatefold measures (992 x 480u, aperture 480u, 48u off, cap 34u or 26u past four lines, weight 450)': { pass: Object.values(report.section2).every(({ gatefold: g }) => Math.abs(g.widthU - 992) <= 1 && Math.abs(g.heightU - 480) <= 1 && Math.abs(g.apertureU[0] - 480) <= 1 && Math.abs(g.gapU - 48) <= 1 && g.capRuleHeld && g.weight === '450') },
+    'facts equal their sources': { ...verdict('factErrors'), unlabelledText: verdict('unlabelledText') },
+    'no gradient, shadow or alpha outside the aperture and the silk masks': verdict('effects'),
+    'three families': { pass: families.length === 3 && standing.every(item => item.facesForShownCharacters), families, facesLoadedForTheCharactersShown: standing.every(item => item.facesForShownCharacters), earlierSpaceProbe: { pass: standing.every(item => item.fontsLoaded), statesFailing: standing.filter(item => !item.fontsLoaded).length, why: 'document.fonts.check with a space against ZCOOL XiaoWei, whose Latin subset is not fetched; it failed the same way on all 77 routes of the previous run (d03g test 44)' } },
+    'small-word contrast 4.5:1': verdict('contrast'),
+    'targets 44 px': verdict('targets'),
+    'text floors (mono 11 px, Chinese 14 px)': verdict('textFloors'),
+    'F1 on visible rects': { pass: !failing('chromeClearance').length && !failing('bandOpacityErrors').length, failing: [...failing('chromeClearance'), ...failing('bandOpacityErrors')] },
+    'F2': verdict('chromeMargins'),
+    'A03 containment and forms': { pass: !failing('containment').length && !failing('forms').length, failing: [...failing('containment'), ...failing('forms')] },
+    'no horizontal scroll on phones': { pass: standing.filter(item => item.width < 768).every(item => item.horizontalOverflow <= 0), states: standing.filter(item => item.width < 768).length, failing: standing.filter(item => item.width < 768 && item.horizontalOverflow > 0).map(item => ({ state: item.state, overflow: item.horizontalOverflow })) },
+    'no old-paper node': verdict('oldPaper'),
+    'palette equals the shader table': verdict('paletteErrors'),
+    'each page complete with scripts off': { pass: checks.noScript.every(item => item.pass), routes: checks.noScript },
+  }
+  report.notes = [
+    'Test 1 is measured at 1920 x 1080 on every saved frame and on unsaved frames every 600 px down /projects, /about, the two Asks and the not-found page. The text of a control is every text rect inside a link, button, summary, slider, plinth row or [data-control-text] node; numerals are counted as marks, not as words. Arc is counted from the pixels (topShade inside a plinth, 36 square units for 24u of a 1.5u line); Side rim and Arm from their geometry.',
+    'Test 1 fails and is kept as a fail. By kind: sleeve-unit text (the standing sleeve unit, whose words are none of the four kinds of amendment 04), captions (a window whose top edge falls in the 20u between a loose Side and its caption holds the caption and no rim), and a few plinth legends whose 32u tail after the last glyph holds no arc because the gaps are held at 88u.',
+    'Test 2 reads the pixels within 8u of the glyph box of each legend (the text range rect) inside its plinth. Test 3 reads the extents of the rule and of the line from the pixels at half coverage.',
+    'Section 2 is measured on all six records in both themes, not two.',
+    'The canvas-free Ask no longer takes a typed question: the control is a Side not yet pressed, so nothing is sent anywhere.',
+  ]
+  report.statesMeasured = standing.length
+  fs.writeFileSync(path.join(out, 'checks.json'), JSON.stringify(report, null, 2))
+  console.log(JSON.stringify({ renderer: report.renderer, captures: report.captures.length, tests: Object.fromEntries(Object.entries(report.tests).map(([key, value]) => [key, value.pass])) }, null, 2))
+}
 ;(async () => {
   const browser = await chromium.launch({ channel: 'chromium', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] })
   try {
@@ -237,6 +512,7 @@ async function covers(page) {
     const page = await context.newPage()
     await open(page, '/projects/songofmaka', 'dark', 1920, 1080)
     checks.renderer = await page.evaluate(() => { const gl = document.createElement('canvas').getContext('webgl'); if (!gl) return 'No WebGL context'; const ext = gl.getExtension('WEBGL_debug_renderer_info'); return gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER) })
+    if (r3fixMode) { await r3fix(browser, page); return }
     if (coversOnly) { await covers(page); fs.writeFileSync(path.join(out, 'cover-checks.json'), JSON.stringify(checks, null, 2)); return }
     if (quick) {
       for (const theme of ['dark', 'light']) { await open(page, '/projects/songofmaka', theme, 1920, 1080); await shot(page, `songofmaka-${theme}-1920-1`); await measure(page, '/projects/songofmaka', theme, 1920, 1080) }
@@ -291,6 +567,8 @@ async function covers(page) {
         await open(page, route, 'dark', 1920, 1080); await page.evaluate(() => scrollTo(0, 0)); await shot(page, route.startsWith('/summary') ? 'ask-profile' : 'ask-record')
         const answerFacts = await page.locator('.notes-answer [data-fact]').evaluateAll(nodes => nodes.map(node => ({ fact: node.dataset.fact, text: node.textContent })))
         const requests = []; const listener = request => { if (request.postData()?.includes('Can this answer') || request.url().includes('Can%20this%20answer')) requests.push(request.url()) }; page.on('request', listener)
+        // Amendment 04 retired the typed question on the canvas-free Ask: it is a Side not yet pressed.
+        if (!await page.locator('#notes-question').count()) { checks.interactions.push({ route, pressed: answerFacts.every(item => facts[item.fact] === item.text), typed: null, requests, pass: await page.locator('.notes-ask-new [data-state="unavailable"]').isVisible() }); page.off('request', listener); await measure(page, route, 'dark', 1920, 1080); continue }
         await page.locator('#notes-question').fill('Can this answer leave the browser?'); await page.getByRole('button', { name: 'PLAY THE QUESTION' }).click(); await page.waitForTimeout(300)
         checks.interactions.push({ route, pressed: answerFacts.every(item => facts[item.fact] === item.text), typed: await page.locator('[data-unavailable]').innerText(), requests, pass: !requests.length && await page.locator('[data-unavailable]').isVisible() })
         page.off('request', listener); await shot(page, route.startsWith('/summary') ? 'ask-profile-unavailable' : 'ask-record-unavailable'); await measure(page, route, 'dark', 1920, 1080)

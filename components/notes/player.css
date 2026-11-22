@@ -7,7 +7,7 @@ html[data-theme='light'] .player { --player-glyph: var(--nd-rain); }
 .player-han, .player-number { font-family: var(--font-nd-xiaowei), serif; font-weight: 400; }
 .player-mono { font: 500 max(11px, calc(13 * var(--pu))) / 1.4 var(--font-mono), monospace; letter-spacing: .04em; }
 .player-label-text { fill: var(--nd-ink); }
-.player-loose svg .player-mono { font-size: 13px; }
+.player-loose svg .player-mono, .player-plinth .player-mono { font-size: 13px; }
 .player-plinth text { pointer-events: auto; }
 .player-choice-arm { position: absolute; left: calc(var(--choice) * 124 * var(--chrome-u, var(--u))); top: 0; width: calc(96 * max(.916667px, var(--u))); height: calc(96 * max(.916667px, var(--u))); overflow: visible; pointer-events: none; fill: none; stroke: var(--nd-ink); stroke-width: 1.5; transition: left .24s steps(6, end), top .24s steps(6, end); }
 .player-choice-arm [data-form='arm'] { animation: player-arm-down .24s steps(6, end); }
@@ -26,8 +26,8 @@ html[data-theme='light'] .player { --player-glyph: var(--nd-rain); }
 [data-form='side'][data-pressing='light'] .player-label { fill: var(--nd-ink); }
 [data-form='side'][data-pressing='light'] .player-label-text { fill: var(--nd-sheet); }
 [data-form='side'][data-pressing='light'] .player-groove { stroke: var(--nd-rule); }
-.player-loose { --pu: max(.916667px, var(--u)); position: relative; display: flex; flex-direction: column; align-items: center; flex: 0 0 auto; width: calc(96 * var(--pu)); min-height: 44px; padding: 0; border: 0; background: none; color: var(--nd-letter); text-decoration: none; }
-.player-loose-picture { width: calc(96 * var(--pu)); height: calc(96 * var(--pu)); overflow: visible; }
+.player-loose { --pu: max(.916667px, var(--u)); position: relative; display: flex; flex-direction: column; align-items: center; flex: 0 0 auto; width: calc(var(--loose-size, 96) * var(--pu)); min-height: 44px; padding: 0; border: 0; background: none; color: var(--nd-letter); text-decoration: none; }
+.player-loose-picture { width: calc(var(--loose-size, 96) * var(--pu)); height: calc(var(--loose-size, 96) * var(--pu)); overflow: visible; }
 .player-caption { display: block; margin-top: calc(20 * var(--pu)); font-size: calc(18 / .69 * var(--pu)); font-weight: 400; line-height: 1; text-box-trim: trim-both; text-box-edge: cap alphabetic; white-space: nowrap; text-align: center; }
 .player-caption.player-mono { font-size: max(11px, calc(13 * var(--pu))); line-height: 1; }
 .player-loose:is(:hover, :focus-visible, [data-state='hover'], [data-state='focus']):not(:disabled) .player-vinyl { fill: var(--nd-jadeDeep); }
@@ -37,11 +37,20 @@ html[data-theme='light'] .player { --player-glyph: var(--nd-rain); }
 .player { --pu: max(.683px, var(--u)); position: relative; width: fit-content; max-width: 100%; min-height: calc((var(--side) + 2 * var(--margin)) * var(--pu)); padding: calc(var(--margin) * var(--pu)) calc(32 * var(--pu)) calc(var(--margin) * var(--pu)) calc((var(--margin) + 1.5 * var(--side)) * var(--pu)); display: flex; align-items: center; }
 .player-plinth { position: absolute; inset: 0; pointer-events: none; }
 .player-body { fill: var(--nd-top); stroke: var(--nd-ink); }
+.player-outline { fill: none; stroke: var(--nd-ink); }
+/* Lead-in grooves: arcs centred on the Side, cut by the plinth, stopping 8u short of the Arm and of every legend. */
+.player-plinth [data-lead-in] circle { fill: none; stroke: var(--nd-topShade); stroke-width: 1.5; }
+.player-plinth [data-groove-clearance] * { fill: var(--nd-top); stroke: var(--nd-top); stroke-width: 17.5; }
+.player[data-state='unavailable'] :is([data-lead-in], [data-groove-clearance]) { display: none; }
+.player-legends { z-index: 0; }
+.player-legends [data-control-text='legend'] { position: relative; }
+/* 8u past the glyph box plus half the arc's stroke; the glyph box overhangs a tight line box by up to .04em. */
+.player-legends [data-control-text='legend']::before { content: ''; position: absolute; z-index: -1; inset: calc(-8.75 * var(--pu) - .06em) calc(-8.75 * var(--pu)); background: var(--nd-top); }
 .player-hardware { transform: translate(calc(var(--margin) * var(--pu)), calc(var(--margin) * var(--pu))) scale(calc(var(--pu) / 1px)); }
 .player-legends { position: relative; min-width: 0; color: var(--nd-letter); }
-.player-legends h2 { font: 450 calc(34 / .69 * var(--pu)) / 1.05 'autarchist-vf', sans-serif; white-space: nowrap; }
+.player-legends h2 { width: fit-content; font: 450 calc(34 / .69 * var(--pu)) / 1.05 'autarchist-vf', sans-serif; white-space: nowrap; }
 .player-level-one h2 { font-size: calc(44 / .69 * var(--pu)); font-weight: 500; }
-.player-title-rule { display: block; height: calc(4 * var(--pu)); background: var(--nd-jade); margin-top: calc(12 * var(--pu)); width: 100%; }
+.player-title-rule { display: block; height: calc(4 * var(--pu)); background: var(--nd-jade); margin-top: calc(12 * var(--pu)); margin-left: var(--rule-left, 0); width: var(--rule-width, 100%); }
 .player-back { --pu: max(.916667px, var(--u)); }
 .player-back .player-legends { min-width: calc(152 * var(--pu)); }
 .player-back .player-key { display: block; margin-top: calc(24 * var(--pu)); }
@@ -71,4 +80,6 @@ html[data-theme='light'] .player { --player-glyph: var(--nd-rain); }
   .player-list .player-row { --row-cap: 20px; min-height: 64px; }
   .player-link-list .player-row { --row-cap: 16px; min-height: 48px; }
   .player .player-label-text { font-size: 30px; }
+  .player .player-label-text.player-mono { font-size: 13px; }
+  .player-back .player-label-text { font-size: 22px; }
 }

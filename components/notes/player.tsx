@@ -1,14 +1,17 @@
 'use client'
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { leadInRadii } from './lead-in'
 import './player.css'
 
 export type PlayerState = 'rest' | 'hover' | 'focus' | 'present' | 'unavailable'
 const ink = (token: string) => `var(--nd-${token})`
+// Past the widest plinth: a 1499 px viewport over the .683 px unit floor is 2195u.
+const LEAD_IN_REACH = 2400
 export const bandRadius = (band: number, count: number) => .96 - .32 * (band + .5) / count
 
 /** Candidate A's drawing, moved unchanged except the specified small counterweight. */
-export function ArmDrawing({ length, small = false }: { length: number; small?: boolean }) {
+export function ArmDrawing({ length, small = false, clearance = false }: { length: number; small?: boolean; clearance?: boolean }) {
   return <g>
     <rect x={small ? 7 : 1} y={small ? 12 : 7} width={small ? 16 : 22} height={small ? 20 : 30} fill={ink('ink')} />
     <path d={small ? 'M11 14v16m8-16v16' : 'M7 9v26m10-26v26'} fill="none" stroke={ink('rule')} />
@@ -19,7 +22,7 @@ export function ArmDrawing({ length, small = false }: { length: number; small?: 
     <g transform={`translate(${length - 18} 22) rotate(-68)`}>
       <path d="M-7-12H7V12H-7Z" fill={ink('sheet')} />
       <path d="M-4-7v11h8" fill="none" stroke={ink('ink')} />
-      <rect data-stylus x="-3" y="12" width="6" height="6" fill={ink('warm')} />
+      <rect data-stylus={clearance ? undefined : true} x="-3" y="12" width="6" height="6" fill={ink('warm')} />
     </g>
   </g>
 }
@@ -49,31 +52,38 @@ export function armPose(size: number, radius: number, loose = false, scroll = fa
   const angle = Math.atan2(size / 2 - py, size / 2 - px) - Math.acos(Math.max(-1, Math.min(1, (distance ** 2 + lever ** 2 - radius ** 2) / (2 * distance * lever)))) - Math.atan2(dy, dx)
   return { px, py, length, angle: angle * 180 / Math.PI, x: px + dx * Math.cos(angle) - dy * Math.sin(angle), y: py + dx * Math.sin(angle) + dy * Math.cos(angle) }
 }
-export function Arm({ size, radius, lowered = false, loose = false, scroll = false }: { size: number; radius: number; lowered?: boolean; loose?: boolean; scroll?: boolean }) {
+export function Arm({ size, radius, lowered = false, loose = false, scroll = false, clearance = false }: { size: number; radius: number; lowered?: boolean; loose?: boolean; scroll?: boolean; clearance?: boolean }) {
   const pose = armPose(size, radius, loose, scroll)
+  // The lead-in's knock-out: the same silhouette, 8u wider all round, in the plinth's own tone.
+  if (clearance) return <g data-groove-clearance transform={`translate(${pose.px} ${pose.py}) rotate(${pose.angle}) translate(-32 -22)`}><ArmDrawing length={pose.length} small={!loose && size < 160} clearance /></g>
   return <g data-form="arm" data-device="tonearm" data-pose={lowered ? 'lowered' : 'parked'} data-tip-x={pose.x} data-tip-y={pose.y} transform={`translate(${pose.px} ${pose.py}) rotate(${pose.angle}) translate(-32 -22)`}><ArmDrawing length={pose.length} small={!loose && size < 160} /></g>
 }
 
 export function ChoiceArm({ index }: { index: number }) {
   return <svg className="player-choice-arm" width="96" height="96" viewBox="0 0 96 96" style={{ '--choice': index, '--choice-column': index % 2, '--choice-row': Math.floor(index / 2) } as CSSProperties} data-device="choosing-arm"><Arm size={96} radius={38.4} lowered loose /></svg>
 }
-export function LooseSide({ han, hanSize = 22, word, caption, captionFact, current = false, href, onClick, pressing, state = 'rest', arm = true }: { han?: string; hanSize?: number; word?: string; caption?: string; captionFact?: string; current?: boolean; href?: string; onClick?: () => void; pressing?: 'dark' | 'light'; state?: PlayerState; arm?: boolean }) {
+export function LooseSide({ han, hanSize = 22, word, caption, captionFact, current = false, href, onClick, pressing, state = 'rest', arm = true, size = 96 }: { han?: string; hanSize?: number; word?: string; caption?: string; captionFact?: string; current?: boolean; href?: string; onClick?: () => void; pressing?: 'dark' | 'light'; state?: PlayerState; arm?: boolean; size?: number }) {
   const present = current || state === 'present'
-  const content = <><svg className="player-loose-picture" width="96" height="96" viewBox="0 0 96 96" data-device="loose-side"><Side size={96} han={han} hanSize={hanSize} word={word} pressing={pressing} present={present} />{present && arm && <Arm size={96} radius={48 * .80} lowered loose />}</svg>{caption && <span className={`player-caption ${pressing ? 'player-mono' : ''}`} data-control-text="caption" data-fact={captionFact}>{caption}</span>}{state === 'unavailable' && <span className="player-not-yet player-mono" data-control-text="caption">NOT YET PRESSED</span>}</>
-  const props = { className: 'player-loose', 'data-device': 'side-control', 'data-state': present ? 'present' : state, 'data-pressing': pressing, onClick }
+  const content = <><svg className="player-loose-picture" width={size} height={size} viewBox="0 0 96 96" data-device="loose-side"><Side size={96} han={han} hanSize={hanSize} word={word} pressing={pressing} present={present} />{present && arm && <Arm size={96} radius={48 * .80} lowered loose />}</svg>{caption && <span className={`player-caption ${pressing ? 'player-mono' : ''}`} data-control-text="caption" data-fact={captionFact}>{caption}</span>}{state === 'unavailable' && <span className="player-not-yet player-mono" data-control-text="caption">NOT YET PRESSED</span>}</>
+  const props = { className: 'player-loose', style: { '--loose-size': size } as CSSProperties, 'data-device': 'side-control', 'data-state': present ? 'present' : state, 'data-pressing': pressing, onClick }
   return href && state !== 'unavailable' ? <a {...props} href={href} aria-current={present ? 'page' : undefined}>{content}</a> : <button {...props} type="button" disabled={state === 'unavailable'} aria-pressed={present}>{content}</button>
 }
 
-export function Plinth({ size, margin, han, hanSize, bands, band, lowered }: { size: number; margin: number; han?: string; hanSize?: number; bands?: number; band?: number; lowered: boolean }) {
+/** A plinth carries its Side's lead-in grooves across its whole face (amendment 04 §1), server-rendered. */
+export function Plinth({ size, margin, han, hanSize, word, bands, band, lowered }: { size: number; margin: number; han?: string; hanSize?: number; word?: string; bands?: number; band?: number; lowered: boolean }) {
+  const radius = size / 2 * (lowered ? bands && band !== undefined && band >= 0 ? bandRadius(band, bands) : .97 : 1.12)
   return <svg className="player-plinth" width="100%" height="100%" data-form="plinth" data-device="player-body">
     <rect className="player-body" x=".75" y=".75" width="calc(100% - 1.5px)" height="calc(100% - 1.5px)" />
     <g className="player-hardware" style={{ '--side': size, '--margin': margin } as CSSProperties}>
-      <Side size={size} han={han} hanSize={hanSize} bands={bands} band={band} onPlinth present={lowered} />
-      <Arm size={size} lowered={lowered} radius={size / 2 * (lowered ? bands && band !== undefined && band >= 0 ? bandRadius(band, bands) : .97 : 1.12)} />
+      <g data-lead-in>{leadInRadii(size, LEAD_IN_REACH).map(r => <circle key={r} cx={size / 2} cy={size / 2} r={r} />)}</g>
+      <Arm size={size} lowered={lowered} radius={radius} clearance />
+      <Side size={size} han={han} hanSize={hanSize} word={word} bands={bands} band={band} onPlinth present={lowered} />
+      <Arm size={size} lowered={lowered} radius={radius} />
     </g>
+    <rect className="player-outline" x=".75" y=".75" width="calc(100% - 1.5px)" height="calc(100% - 1.5px)" />
   </svg>
 }
-export function Player({ children, size = 132, margin = 20, han, hanSize = 30, bands = 0, band = -1, current = false, state = 'rest', className = '', section }: { children: ReactNode; size?: number; margin?: number; han?: string; hanSize?: number; bands?: number; band?: number; current?: boolean; state?: PlayerState; className?: string; section?: string }) {
+export function Player({ children, size = 132, margin = 20, han, hanSize = 30, word, bands = 0, band = -1, current = false, state = 'rest', className = '', section }: { children: ReactNode; size?: number; margin?: number; han?: string; hanSize?: number; word?: string; bands?: number; band?: number; current?: boolean; state?: PlayerState; className?: string; section?: string }) {
   const [hover, setHover] = useState(false)
   const [present, setPresent] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
@@ -89,7 +99,7 @@ export function Player({ children, size = 132, margin = 20, han, hanSize = 30, b
   }, [section])
   const lowered = state !== 'unavailable' && (current || present || hover || ['hover', 'focus', 'present'].includes(state))
   return <div ref={ref} className={`player ${className}`} data-device="player" data-state={state} data-lowered={lowered} data-section-player={section} data-section-han={han} style={{ '--side': size, '--margin': margin } as CSSProperties} onPointerEnter={() => setHover(true)} onPointerLeave={() => setHover(false)} onFocus={() => setHover(true)} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setHover(false) }}>
-    <Plinth size={size} margin={margin} han={han} hanSize={hanSize} bands={bands} band={band} lowered={lowered || band >= 0} />
+    <Plinth size={size} margin={margin} han={han} hanSize={hanSize} word={word} bands={bands} band={band} lowered={lowered || band >= 0} />
     <div className="player-legends" data-device="plinth-legends">{children}</div>
   </div>
 }
