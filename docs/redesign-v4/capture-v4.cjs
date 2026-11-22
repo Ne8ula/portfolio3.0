@@ -170,7 +170,7 @@ async function main() {
         const unavailable = masks.find((m) => m.status !== 'captured');
         (unavailable.status === 'absent' ? absent : missing)(run, 'L2-lamp', `both themes required: ${unavailable.id} ${unavailable.why}`);
         run.items.get('L2-lamp').diagnosticFile = 'L2-lamp.md';
-      } else done(run, 'L2-lamp', 'L2-lamp.md', { how: 'A, B, A:B, clipping and provisional masks, both themes', ratios: Object.fromEntries(masks.map((m) => [m.id, m.ratio])) });
+      } else done(run, 'L2-lamp', 'L2-lamp.md', { how: 'A, B, A:B, clipping and scene part-ID/shadow masks, both themes', ratios: Object.fromEntries(masks.map((m) => [m.id, m.ratio])) });
     });
     for (const frameId of t17) await sheets.cropSheet(run, frameId);
     await sheets.sideBySides(run);

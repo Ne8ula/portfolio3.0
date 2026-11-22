@@ -44,6 +44,7 @@ const expectShot = (want) => (d) => (want instanceof RegExp ? want.test(d.shot |
 /** E3: MAIN, CLEAR, 10 s idle, the pointer never on the page. At V16 it also keeps what L2 needs. */
 async function rest(run, browser, size, theme) {
   await onStage(run, browser, size, theme, async (page) => {
+    if (size === 'V16') await page.clock.install();
     await enter(run, page);
     const held = await page.evaluate(() => { const s = window.__nd && window.__nd.scene; if (!s || !s.setWeather) return false; s.setWeather('clear', { instant: true }); return true; });
     if (!held) throw new Absent('window.__nd.scene.setWeather is not exposed');
@@ -59,7 +60,9 @@ async function rest(run, browser, size, theme) {
     if (!d.shot || !d.weather || d.busy === null) throw new Absent('the stage lacks data-shot, data-weather or data-busy');
     if (d.shot !== 'MAIN') throw new Error(`data-shot is ${d.shot} after 10 s idle on /, expected MAIN`);
     if (d.weather && !/^clear$/i.test(d.weather)) throw new Error(`data-weather is ${d.weather} after 10 s idle, expected CLEAR`);
-    await shot(run, page, `E3-main-${size}-${theme}`, '/ loaded, Arrive over, weather held CLEAR by __nd.scene.setWeather("clear", { instant: true }); pointer at (-100, -100), ten continuous seconds idle');
+    // Steam is an occluder: E3 and both ID masks must hold exactly the same animation frame.
+    if (size === 'V16') await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 1000));
+    await shot(run, page, `E3-main-${size}-${theme}`, '/ loaded, Arrive over, weather held CLEAR by __nd.scene.setWeather("clear", { instant: true }); pointer at (-100, -100), ten continuous seconds idle' + (size === 'V16' ? '; capture clock then held for E3 and both L2 masks' : ''));
     if (size !== 'V16') return;
     run.l2[theme] = await page.evaluate((sel) => {
       const scene = window.__nd && window.__nd.scene;
@@ -71,8 +74,20 @@ async function rest(run, browser, size, theme) {
       let slabTop = null, box = null;
       try { slabTop = scene.anchors().slabTop || null; } catch { /* hook not there */ }
       try { const b = scene.info().boxes.slab; box = b.px || b; } catch { /* hook not there */ }
-      return { tokens, offset: { x: r.left, y: r.top }, slabTop, box };
+      if (!scene?.mask || !canvas) throw new Error('L2 needs the scene slab and slab-lit masks');
+      if (r.left !== 0 || r.top !== 0 || canvas.width !== innerWidth || canvas.height !== innerHeight) throw new Error('L2 mask must match the frame pixel grid');
+      const masks = {};
+      try {
+        for (const name of ['slab', 'slab-lit']) { scene.mask(name); masks[name] = canvas.toDataURL('image/png').split(',')[1]; }
+      } finally { scene.mask(false); }
+      return { tokens, offset: { x: r.left, y: r.top }, slabTop, box, masks };
     }, STAGE);
+    for (const [name, data] of Object.entries(run.l2[theme].masks)) {
+      const file = `L2-source-${name}-V16-${theme}.png`;
+      fs.writeFileSync(path.join(run.out, file), Buffer.from(data, 'base64'));
+      run.l2[theme].masks[name] = path.join(run.out, file);
+      run.extras.push({ file, of: 'L2-lamp', what: `Scene object-ID ${name} mask immediately after E3; same camera and pixel grid` });
+    }
   });
 }
 
@@ -90,11 +105,24 @@ async function hover(run, browser) {
 /** E1's second frame: the loading screen at its ready state, the ring whole. */
 async function loadingReady(run, browser) {
   await onStage(run, browser, 'V16', 'dark', async (page) => {
+    await page.clock.install({ time: new Date(0) });
+    await page.clock.pauseAt(new Date(1000));
     await load(run, page, '/', 'commit');
-    // polled every frame: the ready state lasts until Arrive begins
-    const ready = await page.waitForFunction(() => { const n = document.querySelector('[data-device*="lead" i]'); return n && /READY/.test(n.textContent); }, null, { polling: 'raf', timeout: 30000 }).then(() => true, () => false);
-    if (!ready) throw new Absent('no [data-device*="lead"] node read READY within 30 s of navigation: the lead-in ring is not built');
-    await shot(run, page, 'E1-loading-ready-V16-dark', 'First visit to /; the frame in which the lead-in node ([data-device*="lead"]) first read READY', { timed: true });
+    // Step real loading callbacks, then hold READY so screenshot latency cannot start Arrive.
+    const deadline = Date.now() + 30000;
+    let ready = false;
+    while (Date.now() < deadline && !ready) {
+      await page.clock.runFor(16);
+      ready = await page.evaluate(() => /READY/.test(document.querySelector('[data-device="lead-in"]')?.textContent || ''));
+      if (!ready) await sleep(16);
+    }
+    if (!ready) throw new Absent('no [data-device="lead-in"] node read READY within 30 s of navigation: the lead-in ring is not built');
+    const held = await page.evaluate(() => {
+      const stage = document.querySelector('[data-nd-stage]');
+      return stage?.dataset.ready === 'false' && stage.dataset.busy === 'false' && /READY/.test(stage.querySelector('[data-device="lead-in"]')?.textContent || '');
+    });
+    if (!held) throw new Error('READY ended before the capture clock paused; no loading-ready frame');
+    await shot(run, page, 'E1-loading-ready-V16-dark', 'First visit to /; capture clock paused on the real READY lead-in, before data-ready and Arrive; still busy guard retained', { timed: true });
   });
 }
 

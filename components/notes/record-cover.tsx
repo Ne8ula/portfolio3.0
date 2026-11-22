@@ -31,7 +31,7 @@ export function RecordCover({ slug, number }: { slug: string; number: number }) 
     return () => { live = false; resize.disconnect(); theme.disconnect() }
   }, [slug])
   const sources = fallbacks as Record<string, Record<string, string>>
-  return <span className="notes-cover" data-device="sleeve" aria-hidden="true"><span className="notes-tab notes-han" lang="zh-Hans" data-device="sleeve" data-part="tab">{NUMERALS[number - 1]}</span><span className="notes-cover-art" data-cover-art>
+  return <span className="notes-cover" data-device="sleeve" aria-hidden="true"><span className="notes-tab notes-han" lang="zh-Hans" data-device="sleeve" data-part="tab">{NUMERALS[number - 1]}</span><span className="notes-cover-art" data-cover-art data-cover={slug}>
     {(['dark', 'light'] as const).map(theme => sources[`${slug}-${theme}`]?.['440'] && <img key={theme} data-cover-theme={theme} src={sources[`${slug}-${theme}`]!['440']} width="440" height="440" alt="" />)}
     <canvas ref={ref} data-device="sleeve-art" data-cover-slug={slug} />
   </span></span>

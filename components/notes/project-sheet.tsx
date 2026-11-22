@@ -17,11 +17,11 @@ function ProjectLinks({ project }: { project: Project }) {
 /** Whole catalogue strings; the ordinary track rows remain the primary reading. */
 export function ComposedRecord({ project }: { project: Project }) {
   const slug = project.slug
-  if (slug === 'procgendungeon') return <figure className="liner-composed liner-cells" data-composition={slug} aria-label="Tools and skills">{(['tools', 'skills'] as const).flatMap(field => project[field].map((value, i) => <p key={value} data-fact={`projects.${slug}.${field}.${i}`}>{value}</p>))}</figure>
-  if (slug === 'chuyuhong') return <figure className="liner-composed liner-sash" data-composition={slug}><div className="liner-sash-copy"><p data-fact={`projects.${slug}.constraints.0`}>{project.constraints?.[0]}</p><p data-fact={`projects.${slug}.team`}>{project.team}</p></div><RecordCover slug={slug} number={2} /></figure>
+  if (slug === 'procgendungeon') return <figure className="liner-composed liner-cells" id="element" data-composition={slug} aria-label="Tools and skills">{(['tools', 'skills'] as const).flatMap(field => project[field].map((value, i) => <p key={value} data-fact={`projects.${slug}.${field}.${i}`}>{value}</p>))}</figure>
+  if (slug === 'chuyuhong') return <figure className="liner-composed liner-sash" id="element" data-composition={slug}><div className="liner-sash-copy"><p data-fact={`projects.${slug}.constraints.0`}>{project.constraints?.[0]}</p><p data-fact={`projects.${slug}.team`}>{project.team}</p></div><RecordCover slug={slug} number={2} /></figure>
   const fields = slug === 'tencentgames' ? [...project.contributions.slice(0, 3).map((text, i) => ({ text, field: `contributions.${i}` })), { text: project.constraints![0]!, field: 'constraints.0' }]
     : (slug === 'nyuwelcome' ? project.contributions : project.outcomes).map((text, i) => ({ text, field: `${slug === 'nyuwelcome' ? 'contributions' : 'outcomes'}.${i}` }))
-  return <figure className={`liner-composed liner-composed-${slug}`} data-composition={slug} aria-label="A record of the work">
+  return <figure className={`liner-composed liner-composed-${slug}`} id="element" data-composition={slug} aria-label="A record of the work">
     <svg viewBox="0 0 720 720" role="img" aria-label={project.title}>
       <circle cx="360" cy="360" r="352" fill="var(--nd-top)" />
       <circle cx="360" cy="360" r={slug === 'shanghainoir' ? 230 : 62} fill="var(--nd-sheet)" />

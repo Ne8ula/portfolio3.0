@@ -53,7 +53,7 @@ async function main() {
     // Same public hooks as the brief; no product source or live route is modified.
     const fixtureBrowser = { newContext: async (options) => {
       const context = await browser.newContext(options);
-      await context.route('http://localhost:3000/**', (route) => route.fulfill({ contentType: 'text/html', body: '<html data-theme="dark"><body><main data-nd-stage data-ready="true" data-busy="false" data-shot="MAIN" data-weather="clear" data-device="fixture">fixture</main><script>window.__nd={scene:{setWeather(){},anchors(){return {}},info(){return {boxes:{}}}}}</script></body></html>' }));
+      await context.route('http://localhost:3000/**', (route) => route.fulfill({ contentType: 'text/html', body: '<html data-theme="dark"><body><main data-nd-stage data-ready="true" data-busy="false" data-shot="MAIN" data-weather="clear" data-device="fixture"><canvas width="1920" height="1080" style="position:fixed;inset:0"></canvas>fixture</main><script>window.__nd={scene:{setWeather(){},anchors(){return {}},info(){return {boxes:{}}},mask(on){const c=document.querySelector("canvas").getContext("2d");c.fillStyle=on?"white":"black";c.fillRect(0,0,1920,1080)}}}</script></body></html>' }));
       return context;
     } };
     lib.need(run, 'E3-main-V16-dark');
@@ -61,6 +61,16 @@ async function main() {
     await stage.rest(run, fixtureBrowser, 'V16', 'dark');
     assert.ok(Date.now() - start >= 10000, 'E3 waits ten seconds');
     assert.equal(run.items.get('E3-main-V16-dark').status, 'captured');
+    assert.ok(['slab', 'slab-lit'].every(name => fs.existsSync(run.l2.dark.masks[name])), 'E3 retains both scene masks');
+    const loadingBrowser = { newContext: async (options) => {
+      const context = await browser.newContext(options);
+      await context.route('http://localhost:3000/**', route => route.fulfill({ contentType: 'text/html', body: '<html data-theme="dark"><body><main data-nd-stage data-ready="false" data-busy="false"><p data-device="lead-in">LEAD-IN</p></main><script>setTimeout(()=>{document.querySelector("p").textContent="READY";setTimeout(()=>{const s=document.querySelector("main");s.dataset.ready="true";s.dataset.busy="true";document.querySelector("p").remove()},180)},100)</script></body></html>' }));
+      return context;
+    } };
+    lib.need(run, 'E1-loading-ready-V16-dark');
+    await stage.loadingReady(run, loadingBrowser);
+    assert.equal(run.items.get('E1-loading-ready-V16-dark').status, 'captured');
+    assert.equal(run.items.get('E1-loading-ready-V16-dark').busyGuard, 'still: must be idle');
     run.only = ['E3', 'E9'];
     assert.ok(lib.wanted(run, 'E3-main-V16-dark') && lib.wanted(run, 'E9-summary-first-V16-dark'));
     assert.equal(lib.wanted(run, 'E6-project-first-V16-dark'), false);

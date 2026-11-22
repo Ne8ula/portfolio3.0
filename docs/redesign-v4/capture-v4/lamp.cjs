@@ -36,7 +36,7 @@ function tokensFor(theme, page) {
  * nearest `top` inside `box`, and on each row everything between that patch's two ends (the top is
  * a convex quad, so that span lies on it; the slab's side faces fall outside it).
  */
-function analyse(data, w, h, theme, tokens, { polygon, box } = {}) {
+function analyse(data, w, h, theme, tokens, { polygon, box, masks } = {}) {
   const names = Object.keys(tokens);
   const cols = names.map((n) => rgb(tokens[n]));
   const kind = names.map((n) => (SHADOW.has(n) ? SHADE : OBJECT.has(n) || (n === 'bed' && theme === 'dark') ? OBJ : TOP));
@@ -56,7 +56,8 @@ function analyse(data, w, h, theme, tokens, { polygon, box } = {}) {
     }
   }
   const inside = new Uint8Array(w * h);
-  if (polygon && polygon.length >= 3) {
+  if (masks) inside.set(masks.slab);
+  else if (polygon && polygon.length >= 3) {
     for (let y = y0; y < y1; y++) {
       for (let x = x0; x < x1; x++) {
         let odd = false;
@@ -106,7 +107,7 @@ function analyse(data, w, h, theme, tokens, { polygon, box } = {}) {
   let white = 0, maxChannel = 0;
   for (let p = 0; p < w * h; p++) {
     if (!inside[p]) continue;
-    const i = p * 3, c = kind[near[p]];
+    const i = p * 3, c = masks ? (masks['slab-lit'][p] ? TOP : SHADE) : kind[near[p]];
     cls[p] = c;
     counts[c]++;
     byToken[names[near[p]]] = (byToken[names[near[p]]] || 0) + 1;
@@ -123,7 +124,7 @@ function analyse(data, w, h, theme, tokens, { polygon, box } = {}) {
   const b = sorted.length % 2 ? sorted[(sorted.length - 1) / 2] : (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2;
   const target = Math.max(1, Math.round(n * 0.05));
   const window = brightestWindow(data, cls, w, bounds, target);
-  return { n, counts, cls, byToken, target, a: window.mean, window, b, white, maxChannel, region: polygon && polygon.length >= 3 ? 'polygon' : 'pixels' };
+  return { n, counts, cls, byToken, target, a: window.mean, window, b, white, maxChannel, region: masks ? 'mask' : polygon && polygon.length >= 3 ? 'polygon' : 'pixels' };
 }
 
 /** The square window (six sizes) holding at least `target` desk-top pixels whose desk-top pixels have the highest mean luminance. */
@@ -168,7 +169,17 @@ async function measure(frameFile, maskFile, theme, hooks = {}) {
   const off = hooks.offset || { x: 0, y: 0 };
   const polygon = hooks.slabTop ? hooks.slabTop.map((p) => ({ x: p.x + off.x, y: p.y + off.y })) : null;
   const box = hooks.box ? { left: hooks.box.left + off.x, top: hooks.box.top + off.y, right: hooks.box.right + off.x, bottom: hooks.box.bottom + off.y } : null;
-  const r = analyse(data, w, h, theme, tokens, { polygon, box });
+  let masks;
+  if (hooks.masks) {
+    masks = {};
+    for (const name of ['slab', 'slab-lit']) {
+      const source = await raw(hooks.masks[name]);
+      assert.deepStrictEqual([source.w, source.h, off.x, off.y], [w, h, 0, 0], 'scene masks must match the E3 pixel grid');
+      masks[name] = Uint8Array.from({ length: w * h }, (_, p) => source.data[p * 3] === 255 ? 1 : 0);
+    }
+    assert.ok(masks['slab-lit'].every((on, p) => !on || masks.slab[p]), 'unshadowed mask must be a subset of the slab');
+  }
+  const r = analyse(data, w, h, theme, tokens, { polygon, box, masks });
   if (r.n < w * h * 0.005) throw new Error(`no desk top found in ${path.basename(frameFile)}: ${r.n} px (tokens from ${from}; top ${tokens.top})`);
 
   // mask: the frame in dim grey; plain or lit top blue, cast shadow magenta, objects on the top orange, the A window red
@@ -189,10 +200,12 @@ async function measure(frameFile, maskFile, theme, hooks = {}) {
     `### ${theme}: A:B = ${ratio.toFixed(2)}:1`,
     '',
     `- Frame: \`${path.basename(frameFile)}\`; mask: \`${path.basename(maskFile)}\` (blue = desk top, plain or lit; magenta = cast shadow on it; orange = objects on it, left out; red square = the A patch; the rest of the frame dimmed).`,
-    `- Desk-top extent: ${r.region === 'polygon' ? 'the scene\'s own polygon, `anchors().slabTop`' : `found from the pixels (no \`anchors().slabTop\`): the largest connected patch of pixels nearest \`top\`${box ? ' inside `info().boxes.slab`' : ' in the whole frame'}, and on each row everything between that patch's two ends`}. ${all} px.`,
-    `- Tokens: ${from}. top ${tokens.top}, topShade ${tokens.topshade}. Each pixel takes the name of its nearest token (sRGB distance): ${Object.entries(r.byToken).sort((p, q) => q[1] - p[1]).map(([name, count]) => `${name} ${pct(count, all)}`).join(', ')}.`,
-    `- Objects (nearest ${[...OBJECT].join(', ')}${theme === 'dark' ? ', bed' : ''}): ${r.counts[OBJ]} px (${pct(r.counts[OBJ], all)}), left out of A and B. Shadows (nearest ${[...SHADOW].join(', ')}): ${r.counts[SHADE]} px (${pct(r.counts[SHADE], all)}), in A's desk top, left out of B.`,
-    `- Mask qualification: token classification is provisional, not an object-ID mask. A reviewer must inspect the blue/magenta/orange mask for occluders sharing slab colours and for a lit patch touching the inferred boundary; do not certify H3 from the ratio alone.`,
+    `- Desk-top extent: ${masks ? 'the scene\'s `mask("slab")`: material family 3 AND slab part ID, excluding occluders and side faces' : r.region === 'polygon' ? 'the scene\'s own polygon, `anchors().slabTop`' : `found from the pixels (no \`anchors().slabTop\`): the largest connected patch of pixels nearest \`top\`${box ? ' inside `info().boxes.slab`' : ' in the whole frame'}, and on each row everything between that patch's two ends`}. ${all} px.`,
+    `- Tokens (diagnostic only when scene masks are present): ${from}. top ${tokens.top}, topShade ${tokens.topshade}. Nearest token by sRGB distance: ${Object.entries(r.byToken).sort((p, q) => q[1] - p[1]).map(([name, count]) => `${name} ${pct(count, all)}`).join(', ')}.`,
+    masks ? `- Scene masks: \`${path.basename(hooks.masks.slab)}\`, \`${path.basename(hooks.masks['slab-lit'])}\`. B uses only slab-lit (shadow alpha <= 0.05); A uses slab including its ${r.counts[SHADE]} shadow pixels. Objects are excluded by part ID, not their colour.`
+      : `- Objects (nearest ${[...OBJECT].join(', ')}${theme === 'dark' ? ', bed' : ''}): ${r.counts[OBJ]} px (${pct(r.counts[OBJ], all)}), left out of A and B. Shadows (nearest ${[...SHADOW].join(', ')}): ${r.counts[SHADE]} px (${pct(r.counts[SHADE], all)}), in A's desk top, left out of B.`,
+    masks ? '- Mask qualification: exact scene material/part-ID and shadow masks, read at the same camera and pixel grid immediately after E3; blue/magenta must cover only the visible slab top.'
+      : '- Mask qualification: token classification is provisional, not an object-ID mask. A reviewer must inspect the blue/magenta/orange mask for occluders sharing slab colours and for a lit patch touching the inferred boundary; do not certify H3 from the ratio alone.',
     `- Visible desk top: ${r.n} px (${r.counts[TOP]} unshadowed).`,
     `- **A = ${f(r.a)}**: mean linear luminance of the desk-top pixels in the ${r.window.side} x ${r.window.side} px window at (${r.window.x}, ${r.window.y}), which holds ${r.window.pixels} of them (${pct(r.window.pixels, r.n)} of the visible desk top). The window is the brightest of six sizes, from the smallest square that can hold 5% up to twice that side, stride 2 px; only patches covering 5–6% are eligible.`,
     `- **B = ${f(r.b)}**: median linear luminance of the ${r.counts[TOP]} unshadowed desk-top pixels.`,
@@ -226,6 +239,17 @@ function selfCheck() {
   assert.deepStrictEqual([poly.counts[TOP], poly.counts[SHADE], poly.counts[OBJ]], [4100, 800, 100], 'the polygon gives the same classes');
   assert.ok(Math.abs(lum(255, 255, 255) - 1) < 1e-9 && lum(0, 0, 0) === 0);
   assert.strictEqual(tokensFor('light', { top: '#C3D6C7', junk: 'red' }).tokens.junk, undefined);
+  const masks = { slab: r.cls.map(c => c === TOP || c === SHADE ? 1 : 0), 'slab-lit': r.cls.map(c => c === TOP ? 1 : 0) };
+  for (const theme of ['dark', 'light']) {
+    fill(SPEC[theme].row, 40, 20, 140, 70); // no top-coloured patch; geometry, not colour, must select it
+    const exact = analyse(data, w, h, theme, SPEC[theme], { masks });
+    assert.strictEqual(exact.region, 'mask');
+    assert.deepStrictEqual([exact.counts[TOP], exact.counts[SHADE], exact.counts[OBJ]], [4100, 800, 0]);
+    assert.strictEqual(exact.cls[45 * w + 85], 0, 'same-coloured occluder stays excluded');
+    assert.strictEqual(exact.cls[72 * w + 50], 0, 'side face stays excluded');
+    assert.ok(Math.abs(exact.b - lum(...rgb(SPEC[theme].row))) < 1e-9);
+    assert.ok(Math.abs(exact.a / exact.b - 1) < 1e-9);
+  }
 }
 
 if (require.main === module) {
