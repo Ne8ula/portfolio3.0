@@ -26,7 +26,10 @@ export function RecordCover({ slug, number }: { slug: string; number: number }) 
         const lettering = PROJECTS.find(project => project.slug === slug)?.cover.kind === 'generated'
         paintCover(ctx, slug, px, 'poster', { lettering, palette: { sheet: token('sheet'), ink: token('ink'), jade: token('jade'), top: token('top'), shade: token('topShade') } })
         // The old painter's numeric spine is replaced by the sleeve's Chinese tab.
-        output.drawImage(source, 0, px * .14, px, px * .86, 0, 0, px, px)
+        // shortcut: inset the legacy generated cover to contain its type; replace with the shared painter's safe area in the cover pass.
+        const inset = lettering ? Math.ceil(px * .06) : 0
+        output.fillStyle = token('ink'); output.fillRect(0, 0, px, px)
+        output.drawImage(source, 0, px * .14, px, px * .86, inset, inset, px - 2 * inset, px - 2 * inset)
         canvas.dataset.painted = 'true'
       } catch { /* The adjacent canonical title remains present without artwork. */ }
     }
@@ -36,5 +39,5 @@ export function RecordCover({ slug, number }: { slug: string; number: number }) 
     void paint()
     return () => { live = false; resize.disconnect(); theme.disconnect() }
   }, [slug])
-  return <span className="notes-cover" data-device="sleeve" aria-hidden="true"><canvas ref={ref} data-device="sleeve" /><span className="notes-tab notes-han" lang="zh-Hans" data-device="sleeve" data-part="tab">{NUMERALS[number - 1]}</span></span>
+  return <span className="notes-cover" data-device="sleeve" aria-hidden="true"><span className="notes-tab notes-han" lang="zh-Hans" data-device="sleeve" data-part="tab">{NUMERALS[number - 1]}</span><canvas ref={ref} data-device="sleeve-art" /></span>
 }

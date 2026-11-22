@@ -1,4 +1,6 @@
-export { ArmScale, BandRow, ContactCard, ContactLinks, Control, DeskPlate, Groove, Head, HeaderB, Legend, NotesFrame, NUMERALS, Pair, ScrollThumb, Seal, SilkText, TopLine } from './chrome'
+export { BandRow, ContactCard, ContactLinks, Control, Credit, DeskPlate, FusedWord, HeaderB, NotesFrame, NUMERALS, ScrollThumb, Seal, SilkText, TopLine, WayBack } from './chrome'
+export { RecordMark } from './record-mark'
+export type { MarkState } from './record-mark'
 export type { Place } from './chrome'
 export { ThemeControl, setTheme } from './theme'
 export { RecordCover } from './record-cover'

@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useSyncExternalStore } from 'react'
+import { RecordMark } from './record-mark'
 
 const readTheme = () => document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'
 const subscribe = (notify: () => void) => {
@@ -27,9 +28,10 @@ export function ThemeControl() {
     {(['dark', 'light'] as const).map((value, i) => <span key={value} data-device="theme-control">
       {i > 0 && <span aria-hidden="true" data-device="theme-control">·</span>}
       <button type="button" data-device="control" data-theme-choice={value} aria-pressed={theme === value} onClick={() => setTheme(value)}>
-        <i className="notes-head" data-device="groove-and-stylus" data-part="head" aria-hidden="true" />
+        {theme === value && <RecordMark state="present" />}
         <span data-device="theme-control">{value === 'dark' ? 'NIGHT' : 'DAY'}</span>
       </button>
     </span>)}
+    <span className="notes-key" data-device="theme-control">T</span>
   </div>
 }

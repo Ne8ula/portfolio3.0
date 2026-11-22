@@ -4,6 +4,6 @@ export const NOTES_LABELS = [
   'NOT YET PRESSED', 'NIGHT', 'DAY', 'NIGHT · DAY', 'T', 'ESC', 'BACK',
   'BACK TO THE DESK', 'THE CRATE', 'THE DECK', 'THE RECORD', 'BACK TO THE RECORDS',
   'DESK', 'CRATE', 'DECK', 'TRACK', 'NOTES', 'SUMMARY',
-  'ROLE', 'DATE', 'EMAIL', 'LINER NOTES', 'RÉSUMÉ · PDF', 'CLOSE',
+  'Role', 'Date', 'Category', 'Status', 'LINER NOTES', 'RÉSUMÉ · PDF', 'CLOSE',
   'THE DECK NEEDS WEBGL · THIS IS THE SUMMARY',
 ] as const
