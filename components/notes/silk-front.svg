@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <defs>
+    <filter id="soft" x="0" y="0" width="100" height="100" filterUnits="userSpaceOnUse"><feGaussianBlur stdDeviation="1.5"/></filter>
+    <mask id="front"><rect width="100" height="100" fill="white"/><g fill="black" filter="url(#soft)"><ellipse cx="50" cy="18" rx="10" ry="8"/><ellipse cx="15" cy="49" rx="10" ry="8"/></g></mask>
+  </defs>
+  <rect width="100" height="100" fill="white" mask="url(#front)"/>
+</svg>

@@ -73,11 +73,12 @@ html[data-theme='dark'] .notes [data-plate-theme='light'], html[data-theme='ligh
 .notes-header-b > [data-group] { position: relative; }
 .notes-silk { display: flex; width: fit-content; font-size: calc(168 * var(--u)); }
 .notes-glyph { display: inline-block; position: relative; width: 1em; height: 1em; }
-/* Two non-adjoining cells, each under half treated; no bottom-row patch. */
-.notes-glyph-real { display: block; clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, 45% 10%, 45% 25%, 55% 25%, 55% 10%, 45% 10%, 0 0, 5% 40%, 5% 55%, 25% 55%, 25% 40%, 5% 40%, 0 0); }
-.notes-glyph-copy { position: absolute; inset: 0; user-select: none; pointer-events: none; color: color-mix(in srgb, var(--notes-text) 55%, var(--notes-ground)); filter: blur(.06em); clip-path: polygon(45% 10%, 55% 10%, 55% 25%, 45% 25%, 45% 10%, 5% 40%, 25% 40%, 25% 55%, 5% 55%, 5% 40%, 45% 10%); }
-.notes-silk-edge { position: absolute; left: 45%; top: 10%; width: 10%; height: max(1px, var(--u)); background: var(--nd-jade); }
-.notes-name { position: relative; display: block; margin-top: calc(-20 * var(--u)); font: 500 calc(88 * var(--u)) / 1 'autarchist-vf', sans-serif; white-space: nowrap; }
+/* Feathered patches stay within cells 1 and 3, clear of 熊's four dots. */
+.notes-glyph-real { display: block; mask-image: url('./silk-front.svg'); mask-size: 100% 100%; }
+.notes-glyph-copy { position: absolute; inset: 0; user-select: none; pointer-events: none; color: color-mix(in srgb, var(--notes-text) 55%, var(--notes-ground)); filter: blur(.06em); mask-image: url('./silk-soft.svg'); mask-size: 100% 100%; }
+.notes-silk-edge { position: absolute; left: 46%; top: 10%; width: 8%; height: max(1px, var(--u)); background: var(--nd-jade); }
+/* Ink bounds, not line boxes: the capitals overlap the Chinese feet by 20u. */
+.notes-name { position: relative; display: block; margin-top: calc(-43 * var(--u)); font: 500 calc(88 * var(--u)) / 1 'autarchist-vf', sans-serif; white-space: nowrap; }
 .notes-title-rule { display: block; height: calc(4 * var(--u)); width: 100%; margin-top: calc(16 * var(--u)); background: var(--nd-jade); }
 .notes-role { margin-top: calc(44 * var(--u)); }
 .notes-summary-copy { max-width: calc(1000 * var(--u)); margin-top: calc(48 * var(--u)); }
@@ -89,8 +90,11 @@ html[data-theme='dark'] .notes [data-plate-theme='light'], html[data-theme='ligh
 .notes-capabilities .notes-numeral, .notes-band:is([data-current='true'], :hover, :focus-within) .notes-numeral { color: var(--nd-jade); }
 .notes-band[data-current='true'] .notes-band-name { font-size: max(28px, calc(64 * var(--u))); font-weight: 450; }
 .notes-band-link { display: block; min-height: 44px; }
-.notes-records { display: grid; gap: calc(96 * var(--u)); max-width: calc(1440 * var(--u)); margin-top: calc(128 * var(--u)); }
+.notes-records { display: grid; gap: calc(48 * var(--u)); max-width: calc(1440 * var(--u)); margin-top: calc(128 * var(--u)); }
 .notes-record-row { display: grid; grid-template-columns: calc(96 * var(--u)) 1fr; align-items: start; gap: calc(40 * var(--u)); }
+.notes-record-row:is(:hover, :focus-visible) .notes-numeral { color: var(--nd-jade); }
+.notes-record-row:is(:hover, :focus-visible) .notes-head { background: var(--nd-jade); }
+.notes-record-row:is(:hover, :focus-visible) .notes-control > .notes-groove { visibility: visible; }
 .notes-cover-link { display: block; min-width: 44px; min-height: 44px; margin-top: calc(24 * var(--u)); }
 .notes-cover { display: block; position: relative; width: calc(96 * var(--u)); height: calc(96 * var(--u)); background: var(--nd-top); }
 .notes-cover canvas { width: 100%; height: 100%; }
@@ -131,7 +135,7 @@ html:has(.notes)::-webkit-scrollbar { display: none; }
   .notes-arm { top: calc(150 * var(--u)); }
   .notes-plate { padding-top: calc(218 * var(--u)); }
   .notes-silk { font-size: calc(112 * var(--u)); }
-  .notes-name { font-size: calc(60 * var(--u)); }
+  .notes-name { font-size: calc(60 * var(--u)); margin-top: calc(-34 * var(--u)); }
 }
 @media (max-width: 767px) {
   .notes { --notes-head: 6px; font-size: 16px; }
@@ -147,7 +151,7 @@ html:has(.notes)::-webkit-scrollbar { display: none; }
   .notes-header-compact .notes-name { font-size: 32px; margin-top: -8px; }
   .notes-header-compact .notes-title-rule { margin-top: 8px; height: 3px; }
   .notes-header-compact .notes-role { margin-top: 16px; font-size: 16px; }
-  .notes-silk-phone .notes-glyph:not(:first-child) .notes-glyph-real { clip-path: none; }
+  .notes-silk-phone .notes-glyph:not(:first-child) .notes-glyph-real { mask-image: none; }
   .notes-silk-phone .notes-glyph:not(:first-child) :is(.notes-glyph-copy, .notes-silk-edge) { display: none; }
   .notes-theme { grid-column: 2; grid-row: 1; padding-top: 0; align-self: start; }
   .notes-theme .notes-head { flex-basis: 6px; }
@@ -176,7 +180,7 @@ html:has(.notes)::-webkit-scrollbar { display: none; }
   .notes-record-row .notes-band { display: contents; }
   .notes-cover-link { margin-top: 16px; }
   .notes-cover { width: 96px; height: 96px; }
-  .notes-record-row .notes-band-link { align-self: center; }
+  .notes-record-row .notes-band-name { align-self: center; }
   .notes-record-row .notes-band-name { overflow-wrap: anywhere; font-size: 26px; }
   .notes-record-row :is(.notes-record-meta, .notes-tagline, .notes-control) { grid-column: 1 / -1; margin: 0; }
   .notes-record-meta { gap: 12px; }

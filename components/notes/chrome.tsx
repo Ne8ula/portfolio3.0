@@ -67,7 +67,7 @@ export function TopLine({ current, record, noWebGL = false, onRecord }: { curren
         const word = item.label.toUpperCase(), active = current === word
         const han = item.label === 'Contact' ? '联系' : item.label === 'Ask' ? '问' : null
         return <a href={item.kind === 'contact' ? '#contact' : item.href} className="notes-side" key={item.label} data-group={`side-${i}`} data-device="top-line" data-current={active} aria-current={active ? 'page' : undefined}>
-          <span className="notes-side-mark notes-mono" data-device="top-line"><Head />A{i + 1}</span>
+          <span className="notes-side-mark notes-mono" data-device="top-line"><Head />{`A${i + 1}`}</span>
           {han && <span className="notes-side-han notes-han" lang="zh-Hans" data-device="top-line" data-part="numeral" aria-hidden="true">{han}</span>}
           <span className="notes-side-word" data-device="top-line">{word}</span>
         </a>

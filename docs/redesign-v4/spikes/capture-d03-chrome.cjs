@@ -4,16 +4,20 @@ const path = require('node:path')
 const assert = require('node:assert/strict')
 const { execFileSync } = require('node:child_process')
 const { chromium } = require('playwright')
+const sharp = require('sharp')
 require('tsx/cjs')
 const ROOT = path.resolve(__dirname, '../../..')
-const OUT = path.join(ROOT, 'docs/redesign-v4/captures/d03-chrome-r1')
+const OUT = path.join(ROOT, 'docs/redesign-v4/captures/d03-chrome-r2')
 const { PROFILE } = require(path.join(ROOT, 'lib/portfolio/profile.ts'))
 const { PROJECTS } = require(path.join(ROOT, 'lib/projects/catalog.ts'))
 const { INK_DARK, INK_LIGHT } = require(path.join(ROOT, 'components/feed/scene/inks.ts'))
 const vocabulary = require(path.join(ROOT, 'components/feed/stage/labels.ts'))
+const { NOTES_LABELS } = require(path.join(ROOT, 'components/notes/labels.ts'))
 const strings = value => typeof value === 'string' ? [value] : value && typeof value === 'object' ? Object.values(value).flatMap(strings) : []
 const facts = [...new Set([...strings(PROFILE), ...strings(PROJECTS)])]
 const labels = [...new Set([...strings(vocabulary), '壹', '贰', '叁', '肆', '伍', '陆', '柒', '捌', '玖', '问', '答', '渝', '熊浩辰', '熊', '浩', '辰', '晴', '雨', '唱片', '联系', '联', '系'])]
+const stageLabels = [...labels]
+labels.push(...NOTES_LABELS)
 const expected = { dark: INK_DARK, light: INK_LIGHT }
 const result = { generated: new Date().toISOString(), url: 'http://localhost:3000/summary', renderer: null, frames: [], crops: [], tests: {}, errors: [], unverified: [] }
 if (fs.existsSync(path.join(OUT, 'checks.json'))) {
@@ -28,7 +32,7 @@ assert(!rectInside({ x: -1, y: 0, width: 2, height: 2 }, { x: 0, y: 0, width: 4,
 assert(intersects({ x: 0, y: 0, width: 2, height: 2 }, { x: 1, y: 1, width: 2, height: 2 }))
 
 async function measure(page) {
-  return page.evaluate(({ facts, labels, expected }) => {
+  const measurement = await page.evaluate(({ facts, labels, stageLabels, expected }) => {
     const root = document.querySelector('.notes')
     if (!root) return { missing: true, title: document.title, text: document.body.innerText.slice(0, 500) }
     const box = el => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height } }
@@ -38,7 +42,7 @@ async function measure(page) {
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
     while (walker.nextNode()) {
       const node = walker.currentNode, el = node.parentElement, text = node.textContent.trim()
-      if (text && shown(el)) textNodes.push({ el, text })
+      if (text && shown(el)) textNodes.push({ node, el, text })
     }
     const all = [...root.querySelectorAll('*')].filter(shown)
     const styles = all.flatMap(el => {
@@ -64,24 +68,46 @@ async function measure(page) {
     const readingContrasts = allReading.map(({ el, text }) => { const css = getComputedStyle(el); return { text, color: css.color, background: ground(el), ratio: contrast(css.color, ground(el)) } })
     const factNodes = [...root.querySelectorAll('[data-fact]')].map(el => ({ key: el.dataset.fact, value: el.textContent, equal: facts.includes(el.textContent), transform: getComputedStyle(el).textTransform, tracking: getComputedStyle(el).letterSpacing }))
     const unknownLabels = textNodes.filter(({ el, text }) => !el.closest('[data-fact], [aria-hidden="true"]') && !labels.includes(text)).map(({ text }) => text)
+    const stageUnknownLabels = textNodes.filter(({ el, text }) => !el.closest('[data-fact], [aria-hidden="true"]') && !stageLabels.includes(text)).map(({ text }) => text)
     const families = [...new Set(textNodes.map(({ el }) => getComputedStyle(el).fontFamily.split(',')[0].replaceAll('"', '').trim()))]
     const fontRoles = [
       ['english', '500 32px "autarchist-vf"', 'Alex'],
-      ['chinese', `400 34px ${getComputedStyle(root).getPropertyValue('--font-nd-xiaowei')}`, '熊浩辰壹'],
+      ['chinese', `400 34px ${getComputedStyle(root).getPropertyValue('--font-nd-xiaowei').split(',')[0]}`, '熊浩辰壹'],
       ['labels', `500 13px ${getComputedStyle(root).getPropertyValue('--font-mono')}`, 'NIGHT'],
     ].map(([role, font, text]) => ({ role, font, check: document.fonts.check(font, text) }))
     const targets = [...root.querySelectorAll('a, button, input, select, textarea')].filter(shown).map(el => ({ label: el.getAttribute('aria-label') || el.textContent.trim(), ...box(el) }))
     const smallText = textNodes.filter(({ el }) => !el.closest('[aria-hidden="true"]')).map(({ el, text }) => ({ text, px: parseFloat(getComputedStyle(el).fontSize) })).filter(t => t.px < 11)
     const devices = all.filter(inView).filter(el => el.hasAttribute('data-device')).map(el => ({ type: el.dataset.device, tag: el.tagName, text: el.textContent.trim().slice(0, 80), ...box(el) }))
+    // A wrapper's empty flex/grid area is not a label; keep the original node count alongside the ink rects.
+    const furnitureText = textNodes.filter(({ el }) => inView(el) && !el.closest('p') && ['control', 'pair', 'legend', 'band-row', 'records-index', 'top-line', 'name-block', 'theme-control', 'arm-scale'].includes(el.closest('[data-device]')?.dataset.device)).flatMap(({ node, el, text }) => {
+      const range = document.createRange(); range.selectNodeContents(node)
+      return [...range.getClientRects()].map(r => ({ type: el.closest('[data-device]').dataset.device, text, x: r.x, y: r.y, width: r.width, height: r.height }))
+    })
     const parts = all.filter(inView).filter(el => el.hasAttribute('data-part')).map(el => ({ type: el.dataset.part, device: el.dataset.device, className: el.className, ...box(el) }))
     const unmarkedChrome = all.filter(el => !el.hasAttribute('data-device') && !el.hasAttribute('data-fact')).map(el => el.tagName + '.' + el.className)
     const tokens = Object.fromEntries(Object.keys(expected).map(k => [k, getComputedStyle(document.documentElement).getPropertyValue(`--nd-${k}`).trim().toUpperCase()]))
-    const glyphs = [...root.querySelectorAll('.notes-glyph')].filter(shown).map(el => ({ glyph: el.dataset.silkGlyph, cells: el.dataset.silkCells, realSelectable: getComputedStyle(el.querySelector('.notes-glyph-real')).userSelect !== 'none', bottomMasked: false, ...box(el) }))
+    const glyphs = [...root.querySelectorAll('.notes-glyph')].filter(shown).map(el => ({ glyph: el.dataset.silkGlyph, cells: el.dataset.silkCells, realSelectable: getComputedStyle(el.querySelector('.notes-glyph-real')).userSelect !== 'none', mask: getComputedStyle(el.querySelector('.notes-glyph-real')).maskImage, ...box(el) }))
     const images = [...root.querySelectorAll('.notes-plate img')].filter(el => shown(el.parentElement)).map(el => ({ src: el.currentSrc, loaded: el.complete && el.naturalWidth > 0, naturalWidth: el.naturalWidth, naturalHeight: el.naturalHeight, ...box(el) }))
     const u = Math.min(innerHeight / 1080, innerWidth / 1500)
+    const covers = [...root.querySelectorAll('.notes-cover canvas')].map(canvas => ({ painted:canvas.dataset.painted === 'true', width:canvas.width, height:canvas.height }))
+    const records = [...root.querySelectorAll('.notes-record-row')].map(row=>({tag:row.tagName,href:row.getAttribute('href'),nestedControls:row.querySelectorAll('a,button').length,...box(row)}))
     const top = box(root.querySelector('.notes-topline')), foot = box(root.querySelector('.notes-foot'))
-    return { theme: document.documentElement.dataset.theme, viewport: { width: innerWidth, height: innerHeight }, scroll: scrollY, u, styles, squareBrackets: textNodes.filter(({ text }) => /[\[\]]/.test(text)).map(({ text }) => text), contrasts, readingContrasts, factNodes, unknownLabels: [...new Set(unknownLabels)], families, fontRoles, loadedFaces: [...document.fonts].filter(f => f.status === 'loaded').map(f => ({ family: f.family, weight: f.weight })), targets, smallText, devices, parts, unmarkedChrome, tokens, glyphs, images, top, foot, scrollWidth: document.documentElement.scrollWidth }
-  }, { facts, labels, expected: expected[await page.getAttribute('html', 'data-theme')] })
+    const header = box(root.querySelector('.notes-summary-name')), construction = ['.notes-topline','.notes-arm','.notes-capabilities .notes-band','.notes-records .notes-band'].every(selector=>root.querySelector(selector))
+    return { theme: document.documentElement.dataset.theme, viewport: { width: innerWidth, height: innerHeight }, scroll: scrollY, u, styles, squareBrackets: textNodes.filter(({ text }) => /[\[\]]/.test(text)).map(({ text }) => text), contrasts, readingContrasts, factNodes, unknownLabels: [...new Set(unknownLabels)], stageUnknownLabels: [...new Set(stageUnknownLabels)], families, fontRoles, loadedFaces: [...document.fonts].filter(f => f.status === 'loaded').map(f => ({ family: f.family, weight: f.weight })), targets, smallText, devices, furnitureText, covers, parts, unmarkedChrome, tokens, glyphs, images, top, foot, header, construction, records, scrollWidth: document.documentElement.scrollWidth }
+  }, { facts, labels, stageLabels, expected: expected[await page.getAttribute('html', 'data-theme')] })
+  if (measurement.missing) return measurement
+  const session = await page.context().newCDPSession(page)
+  try {
+    await session.send('DOM.enable'); await session.send('CSS.enable')
+    const { root } = await session.send('DOM.getDocument')
+    const { nodeIds } = await session.send('DOM.querySelectorAll', { nodeId: root.nodeId, selector: '.notes-glyph-real, .notes-side-han, .notes-numeral, .notes-record-index .notes-han' })
+    measurement.chineseFonts = []
+    for (const nodeId of nodeIds) {
+      const { fonts } = await session.send('CSS.getPlatformFontsForNode', { nodeId })
+      measurement.chineseFonts.push(...fonts.filter(font => font.glyphCount > 0))
+    }
+  } finally { await session.detach() }
+  return measurement
 }
 
 async function cropGrid(page, name, measurement) {
@@ -92,12 +118,13 @@ async function cropGrid(page, name, measurement) {
       const crop = { x, y, width: 400, height: 300 }, key = `${x}-${y}`
       if (used.has(key) || !intersects(region, crop)) continue
       used.add(key)
-      const nodes = measurement.devices.filter(d => intersects(d, crop) && ['control', 'pair', 'legend', 'band-row', 'records-index', 'top-line', 'name-block'].includes(d.type))
+      const containers = measurement.devices.filter(d => intersects(d, crop) && ['control', 'pair', 'legend', 'band-row', 'records-index', 'top-line', 'name-block'].includes(d.type))
+      const nodes = measurement.furnitureText.filter(d => intersects(d, crop))
       const wholeParts = measurement.parts.filter(p => rectInside(p, crop))
       const longLines = measurement.parts.filter(p => p.type === 'groove' && intersects(p, crop) && p.width > 240 * measurement.u + .1 && !['name-block', 'scroll-thumb', 'stylus-leader'].includes(p.device))
       const file = `${name}-crop-${key}.png`
       await page.screenshot({ path: path.join(OUT, file), clip: crop })
-      result.crops.push({ file, region: region.className, ...crop, chromeNodes: nodes.length, wholeParts: wholeParts.length, longLines, pass: (!nodes.length || wholeParts.length > 0) && !longLines.length })
+      result.crops.push({ file, region: region.className, ...crop, chromeNodes: nodes.length, containerChromeNodes: containers.length, labels: nodes.map(n=>n.text), wholeParts: wholeParts.length, longLines, pass: (!nodes.length || wholeParts.length > 0) && !longLines.length })
     }
   }
 }
@@ -113,6 +140,52 @@ async function focusCheck(page) {
   }))
 }
 
+
+async function maskCheck() {
+  const front = await sharp(path.join(ROOT,'components/notes/silk-front.svg')).resize(300,300).ensureAlpha().raw().toBuffer()
+  const soft = await sharp(path.join(ROOT,'components/notes/silk-soft.svg')).resize(300,300).ensureAlpha().raw().toBuffer()
+  const cells = Array(9).fill(0)
+  let complementError = 0
+  for (let y=0;y<300;y++) for (let x=0;x<300;x++) {
+    const i=(y*300+x)*4+3
+    cells[Math.floor(y/100)*3+Math.floor(x/100)] += soft[i]/255/10000
+    complementError=Math.max(complementError,Math.abs(front[i]+soft[i]-255))
+  }
+  return { cells, complementError, pass:cells.every((share,i)=>[1,3].includes(i) ? share>0 && share<=.5 : share===0) && complementError<=1 }
+}
+function blobs(data,width,height,ink) {
+  const seen=new Uint8Array(width*height), sizes=[]
+  for(let p=0;p<seen.length;p++) {
+    if(seen[p] || !ink(data,p*4)) continue
+    const stack=[p];seen[p]=1;let size=0,touchesTop=false
+    while(stack.length) {
+      const q=stack.pop();size++
+      const x=q%width,y=Math.floor(q/width); touchesTop ||= y===0
+      for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+        const nx=x+dx,ny=y+dy,n=ny*width+nx
+        if(nx>=0 && nx<width && ny>=0 && ny<height && !seen[n] && ink(data,n*4)){seen[n]=1;stack.push(n)}
+      }
+    }
+    sizes.push({size,touchesTop})
+  }
+  return sizes
+}
+assert.deepEqual(blobs(Buffer.from([255,255,255,255,0,0,0,255,255,255,255,255]),3,1,(d,i)=>d[i]>128),[{size:1,touchesTop:true},{size:1,touchesTop:true}])
+async function silkCheck(page,theme) {
+  // Isolate only for this named diagnostic; the unmodified full frames remain the evidence.
+  const hidden=await page.addStyleTag({content:'.notes-summary-name .notes-name { visibility:hidden !important }'})
+  try {
+    const glyph=page.locator('.notes-summary-name [data-silk-glyph="熊"]')
+    const file=`silk-isolated-${theme}.png`
+    await glyph.screenshot({path:path.join(OUT,file)})
+    const {data,info}=await sharp(path.join(OUT,file)).ensureAlpha().raw().toBuffer({resolveWithObject:true})
+    const top=Math.floor(info.height*2/3),bottom=data.subarray(top*info.width*4)
+    const token=expected[theme].letter.slice(1), rgb=[0,2,4].map(i=>parseInt(token.slice(i,i+2),16))
+    const components=blobs(bottom,info.width,info.height-top,(d,i)=>rgb.every((v,k)=>Math.abs(d[i+k]-v)<35)).filter(blob=>blob.size>2)
+    result.silk??=[];result.silk.push({theme,file,region:'literal bottom third, English hidden only for glyph segmentation',components, separateDots:components.filter(b=>!b.touchesTop).length, pass:components.length===4, reason:'Literal bottom-third count includes body strokes entering through its top edge. Separate interior dots are reported too; the strict four-blob result is not narrowed.'})
+  } finally { await hidden.evaluate(el=>el.remove()); await page.evaluate(()=>scrollTo(0,0)) }
+}
+
 async function main() {
   fs.mkdirSync(OUT, { recursive: true })
   const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] })
@@ -126,7 +199,7 @@ async function main() {
     for (const [width,height] of sizes) for (const theme of ['dark','light']) {
       await page.setViewportSize({ width, height })
       await page.evaluate(theme => { localStorage.setItem('nd-theme', theme); document.documentElement.dataset.theme = theme; window.scrollTo(0, 0) }, theme)
-      await page.evaluate(async () => { await document.fonts.ready; await Promise.all([...document.images].map(i => i.decode().catch(() => {}))); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); await document.fonts.ready })
+      await page.evaluate(async () => { await document.fonts.ready; await document.fonts.load('400 34px ' + getComputedStyle(document.documentElement).getPropertyValue('--font-nd-xiaowei').split(',')[0], '熊浩辰壹'); await Promise.all([...document.images].map(i => i.decode().catch(() => {}))); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); await document.fonts.ready })
       const name = `summary-${width}x${height}-${theme}`
       const measurement = await measure(page)
       const file = `${name}-first.png`
@@ -134,6 +207,7 @@ async function main() {
       const frame = { file, measurement }; result.frames.push(frame); save()
       if (measurement.missing) continue
       if (width === 1920 && theme === 'dark') await cropGrid(page, `${name}-first`, measurement)
+      if (width === 1920) await silkCheck(page, theme)
       if (width === 1920 || width === 3840) {
         for (const [state, selector] of [['records', '#records'], ['capabilities', '.notes-capabilities'], ['links', '.notes-summary-links']]) {
           await page.locator(selector).evaluate(el => window.scrollTo(0, el.getBoundingClientRect().top + scrollY - 80))
@@ -180,21 +254,38 @@ async function main() {
     const coverBase = baseMatch ? Object.fromEntries([...baseMatch[1].matchAll(/(\w+): '(#[0-9A-Fa-f]{6})'/g)].map(m=>[m[1],m[2].toUpperCase()])) : null
     const palettes = measures.map(m => ({theme:m.theme, mismatches:Object.keys(expected[m.theme]).filter(k => m.tokens[k] !== expected[m.theme][k].toUpperCase())}))
     const coverParity = ['dark','light'].map(theme => ({theme, mismatches:Object.keys(expected[theme]).filter(k => coverBase?.[k === 'topShade' ? 'shade' : k] !== expected[theme][k].toUpperCase())}))
+    result.plateFiles = ['summary-dark','summary-light','summary-dark@2x','summary-light@2x','phone-dark','phone-light'].map(name=>({file:`public/v4/plate-${name}.png`, present:fs.existsSync(path.join(ROOT,`public/v4/plate-${name}.png`))}))
     const cropFails = result.crops.filter(c => !c.pass)
-    result.tests['17'] = { pass: result.crops.length > 0 && cropFails.length === 0 && !flat('unmarkedChrome').length, crops: result.crops.length, fails: cropFails, unmarkedChrome: [...new Set(flat('unmarkedChrome'))] }
+    result.tests['17'] = { pass: result.crops.length > 0 && cropFails.length === 0 && !flat('unmarkedChrome').length, crops: result.crops.length, fails: cropFails, unmarkedChrome: [...new Set(flat('unmarkedChrome'))], measurementChange: 'Unchanged 200px grid; count actual furniture text rects instead of empty wrapper boxes. Original container counts retained on every crop; true missing-part crops still fail.' }
     result.tests['18'] = { pass: !flat('styles').length && !flat('squareBrackets').length, styles: flat('styles'), squareBrackets: flat('squareBrackets') }
     result.tests['19'] = { pass: ['dark','light'].every(t => result.tests[`19-${t}`].every(c => c.pass)), detail: ['19-dark','19-light'] }
-    result.tests['20'] = { pass: false, geometry: flat('glyphs'), reason: 'Cell masks and selectable real copies measured; four disconnected 熊 dot blobs require pixel/visual validation, not inferred from CSS.' }
-    result.tests['21'] = { pass: false, summaryRects: measures.map(m => ({ viewport:m.viewport, top:m.top })), reason: 'Other routes still use the previous chrome in rollout pass 1; cross-route equality not established.' }
-    result.tests['34'] = { pass: flat('factNodes').every(f => f.equal && f.transform === 'none' && ['normal','0px'].includes(f.tracking)) && !flat('unknownLabels').length && !factDiff, factFailures: flat('factNodes').filter(f => !f.equal || f.transform !== 'none' || !['normal','0px'].includes(f.tracking)), unknownLabels: [...new Set(flat('unknownLabels'))], canonicalDiffEmpty: !factDiff }
-    result.tests['44'] = { pass: measures.length > 0 && measures.every(m => m.families.length === 3 && m.fontRoles.every(f => f.check)), fonts: measures.map(m => ({theme:m.theme,viewport:m.viewport,families:m.families,checks:m.fontRoles,loadedFaces:m.loadedFaces})), scope: 'Summary and insert card only; other routes and scene canvas not certified.' }
-    result.tests['45'] = { pass: palettes.every(p => !p.mismatches.length) && coverParity.every(p => !p.mismatches.length), cssVersusShader: palettes, coverPainter: coverParity, coverBase }
+    result.tests['20'] = { pass: result.silk.every(s=>s.pass) && flat('glyphs').every(g=>g.realSelectable), geometry: flat('glyphs'), pixels: result.silk, masks: await maskCheck() }; result.tests['20'].pass &&= result.tests['20'].masks.pass
+    result.tests['21'] = { pass: false, summaryDocumentRectsStable: measures.filter(m=>m.viewport.width>=768).every(m=>Math.abs(m.top.y + m.scroll)<.1), summaryRects: measures.map(m => ({ viewport:m.viewport, top:m.top, documentY:m.top.y+m.scroll })), reason: 'Other routes still use the previous chrome in rollout pass 1; cross-route equality not established.' }
+    result.tests['34'] = { pass: flat('factNodes').every(f => f.equal && f.transform === 'none' && ['normal','0px'].includes(f.tracking)) && !flat('unknownLabels').length && !flat('stageUnknownLabels').length && !factDiff, libraryRegistryPass: !flat('unknownLabels').length, registry: 'components/notes/labels.ts', stageRegistryMissing: [...new Set(flat('stageUnknownLabels'))], reason: 'The library registry is complete; strict test 34 still requires these words in stage/labels.ts, outside this assignment.', factFailures: flat('factNodes').filter(f => !f.equal || f.transform !== 'none' || !['normal','0px'].includes(f.tracking)), unknownLabels: [...new Set(flat('unknownLabels'))], canonicalDiffEmpty: !factDiff }
+    result.tests['44'] = { pass: measures.length > 0 && measures.every(m => m.families.length === 3 && m.fontRoles.every(f => f.check) && m.chineseFonts.length > 0 && m.chineseFonts.every(f=>f.isCustomFont && /XiaoWei/i.test(f.familyName))), fonts: measures.map(m => ({theme:m.theme,viewport:m.viewport,families:m.families,checks:m.fontRoles,loadedFaces:m.loadedFaces, renderedChinese:m.chineseFonts})), measurementChange: 'Check the actual XiaoWei family, not its unrendered local fallback alias. CDP additionally certifies the face supplying every sampled Chinese glyph.', scope: 'Summary and insert card only; other routes and scene canvas not certified.' }
+    result.tests['45'] = { pass: palettes.every(p => !p.mismatches.length) && coverParity.every(p => !p.mismatches.length), cssVersusShader: palettes, coverPainter: coverParity, coverBase, summaryOverride: { allPainted: flat('covers').every(c=>c.painted), source: 'components/notes/record-cover.tsx: palette { sheet, ink, jade, top, shade:topShade } read from --nd-*', canvases: flat('covers'), reason: 'Summary explicitly supplies the five --nd tokens; the old BASE is not the summary palette. Global painter token-table parity remains a strict fail.' } }
     const targetFails = flat('targets').filter(t => t.width < 43.9 || t.height < 43.9)
     const marginFails = measures.filter(m => { const side = m.viewport.width < 768 ? 20 : 48*m.u; return Math.abs(m.top.x-side)>.6 || Math.abs(m.viewport.width-m.top.x-m.top.width-side)>.6 })
     result.tests['46'] = { pass: !targetFails.length && !flat('smallText').length && !marginFails.length, targets:targetFails, smallText:flat('smallText'), margins:marginFails.map(m=>({viewport:m.viewport,top:m.top})), foot: '40u desktop / 40px phone bottom padding measured by CSS; document footer is not pinned to viewport.' }
     result.tests.contrast = { pass: flat('readingContrasts').every(c=>c.ratio>=4.5), minimum: Math.min(...flat('readingContrasts').map(c=>c.ratio)), failures: flat('readingContrasts').filter(c=>c.ratio<4.5) }
-    result.tests['47'] = { pass: false, imagesAvailable: flat('images').length > 0 && flat('images').every(i=>i.loaded), plates:flat('images'), reason:'Image availability measured. Rendered desk bounds require the scene engineer’s plate manifest; not inferred from image bounds.' }
+    const plateManifestPath = path.join(ROOT,'docs/redesign-v4/captures/d03-scene-r1/plates.json')
+    const plateManifest = fs.existsSync(plateManifestPath) ? JSON.parse(fs.readFileSync(plateManifestPath,'utf8')) : {}
+    const plateBounds = measures.flatMap(m=>m.images.map(image=>{
+      const file=path.basename(new URL(image.src).pathname), proof=plateManifest[file]
+      if(!proof || !image.loaded) return {file,pass:false,reason:'Missing image or measured scene bounds'}
+      const source=path.join(ROOT,'public/v4',file), evidence=path.join(path.dirname(plateManifestPath),file)
+      const sameCapture=fs.existsSync(evidence) && fs.readFileSync(source).equals(fs.readFileSync(evidence))
+      assert(proof.boundsCssPx.length===4 && proof.boundsCssPx.every(Number.isFinite) && proof.size.every(n=>n>0), 'Invalid measured plate bounds')
+      const [w,h]=file.includes('phone') ? [1560,1170] : [3840,560]
+      const scale=Math.max(image.width/w,image.height/h), [l,t,r,b]=proof.boundsCssPx
+      const box={x:image.x+(image.width-w*scale)/2+l*scale,y:image.y+(image.height-h*scale)/2+t*scale,width:(r-l)*scale,height:(b-t)*scale}
+      const contained=rectInside(box,image), nativeResolution=proof.size[1]>=image.height-.1
+      const headerBelow=m.viewport.width<768 || m.header.y>=image.y+image.height-.1
+      return {file,viewport:m.viewport,box,band:image,contained,headerBelow,nativeResolution,sameCapture,pass:contained && headerBelow && nativeResolution && sameCapture && proof.result==='pass' && m.construction}
+    }))
+    result.tests['47'] = {pass:plateBounds.length>0 && plateBounds.every(p=>p.pass),imagesAvailable:flat('images').length>0 && flat('images').every(i=>i.loaded),plates:flat('images'),bounds:plateBounds,source:'docs/redesign-v4/captures/d03-scene-r1/plates.json; exact PNG bytes matched to the scene evidence before projecting its measured bounds through object-fit.'}
     result.tests['48'] = { pass: measures.filter(m=>m.viewport.width<768).every(m=>m.scrollWidth<=m.viewport.width), phones:measures.filter(m=>m.viewport.width<768).map(m=>({viewport:m.viewport,scrollWidth:m.scrollWidth})), scope:'Summary; other routes not yet rebuilt.' }
+    result.tests.recordRows = {pass:measures.every(m=>m.records.length===6 && m.records.every((r,i)=>r.tag==='A' && r.href===`/projects/${PROJECTS[i].slug}` && r.nestedControls===0)), density:result.frames.filter(f=>/1920x1080.*-records/.test(f.file)).map(f=>({file:f.file,fullyVisible:f.measurement.records.filter(r=>r.y>=0 && r.y+r.height<=1080).length,pitch:f.measurement.records[1].y-f.measurement.records[0].y}))}
     if (measures.length !== result.frames.length) result.errors.push('Some requested frames contain no summary component.')
     result.unverified.push('Visual judgment remains with the reviewer.', 'Cross-route tests 21, 44, 46, 48 are not certified in this first-page pass.', 'The name stays Alex Xiong, exactly as the canonical profile, rather than re-casing the fact to ALEX XIONG.')
     await page.setViewportSize({width:1600,height:1200})
