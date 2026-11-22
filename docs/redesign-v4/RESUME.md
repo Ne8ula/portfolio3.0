@@ -291,15 +291,39 @@ marked DONE. Steps R1 and R2 touch different files and run in parallel.
 - Owner checkpoint recorded, not blocking: DECK's disc is capped near
   470u at 1920 by the whole table, and he found 572u small; T1 and T3
   stay the large-record shots.
-- Prototype IN PROGRESS, two `portfolio-engineer-astra` on disjoint
-  files as in pass 1. Chrome: A, B, C and D's tab on `/summary`
-  (evidence `captures/d03a-chrome/`, crops `captures/d03a-crops/`).
-  Scene: E, F, G1 and the outline deletions of G3, plates re-rendered
-  (evidence `captures/d03a-deck/`, `captures/d03a-scene/`). NEXT: verify
-  and commit each, re-run the chrome capture on the new plates, one
-  build, a fresh reviewer on test A-1's crops and the DECK frames.
-  Pass 2 only if A-1 passes; if the record mark fails, section A goes
-  back to design.
+- Prototype of amendment 01 DONE, both halves GPT-6 Astra confirmed.
+  Chrome `a5ec1b0` (206k tokens): the four forms, numerals beside
+  words, two screens with six sleeve units in a row, the tab above
+  the cover; `Head`, `Groove`, `Pair`, `Legend`, `ArmScale` removed.
+  Pass: A-4, B-2, B-3, C-1, C-3. Strict fails kept: A-2 (626 of 848
+  grid crops), A-3 and B-1 (other routes), C-4 (two cells 5u over at
+  1024), D-2 (the pinned way back over the first cover at 1024); the
+  header block ends at y 531u against 500, the sleeve row at 683u
+  (737u for Chu Yu Hong) against 680. Scene `dafe4ca` (286k tokens):
+  the compact table on modelled supports, DECK and ASK from a high
+  three-quarter with a 445u disc, the `PLATE` pose and six new
+  plates, the neutral pool, the second outlines deleted. Strict fails
+  kept: MAIN deck share 28.8% (30 to 33), DECK disc to plinth area
+  0.83 (2), disc 285u at 1024 (300), the crate hidden at V21, CRATE
+  crops the table and lantern, light name-zone flatness 85.5% (97),
+  the visible pool's hull ratio, jade outside the disc in light.
+  Evidence: `captures/d03a-chrome/` and `d03a-crops/` (re-run by the
+  orchestrator on the new plates; the old-plate run is kept in
+  `*-oldplate/`), `captures/d03a-deck/`, `captures/d03a-scene/`. C-2
+  is unmeasured on the new plate (the chrome script finds no geometry
+  manifest for it). Bar at `dafe4ca`, the orchestrator's runs: lint,
+  tsc, 179 of 179 unit tests, one build.
+  Seen by the orchestrator: the six-sleeve screen and DECK are clear
+  gains; MAIN has a table on legs and no stain; the record mark reads
+  as a bullseye or radio button; the characters behind `PROJECTS` are
+  cut by the viewport top and 熊浩辰 behind `ABOUT` is illegible; the
+  `RECORDS` head overprints the pinned way back; CRATE crops the
+  table and the index prints over the lantern's mast.
+- Spot check 2 IN PROGRESS (fresh `portfolio-reviewer`): test A-1 on
+  the twelve crops cold, then the sheet, DECK, MAIN, CRATE, the
+  plate. NEXT: record it as `reviews/13-…`; whatever fails A-1 goes
+  back to `portfolio-design` with the reviewer's words; pass 2 only
+  after the sheet's crops pass.
 
 ### Assumptions taken in the automated run (the owner is not asked)
 
