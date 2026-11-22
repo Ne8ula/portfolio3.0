@@ -480,23 +480,46 @@ marked DONE. Steps R1 and R2 touch different files and run in parallel.
   `stage/needle-stage.tsx`, and the dead old stage modules. Seen by
   the orchestrator: a project's first screen reads well; covers in
   3×3 cells look pixelated at 440 px; ProcGen's lower half is empty.
-- IN PROGRESS, two `portfolio-engineer-astra` on disjoint files:
-  (1) the stage's second turn (stage files, `contract.ts`, scene for
-  wiring and the platter record only, `capture-v4*`). Evidence
-  `captures/d03f-stage/` and `captures/d03f-dryrun/`.
-  (2) a short pages turn: covers at full resolution from 160 px up,
-  the six compositions checked against the earlier painter, the
-  sheet's contact group, F1 measured on visible rects. Evidence
-  `captures/d03g-pages/`.
-  NEXT: commit each; one build. Small follow-ups that can wait for
-  the round's findings: the scene and stage take their covers from
-  the library's painter; `app/globals.css` drops the print CSS
-  imports; T2 to T5; the pool. Then R5, the first full scored round:
-  `node docs/redesign-v4/capture-v4.cjs round-3`, a fresh reviewer on
-  rubric 2.3 with the whole set (brief it in two halves if the image
-  count is too high for one agent), the review into `reviews/15-…`,
-  the scores into `scores.md`, every cap audited against the
-  captures.
+- The stage, second turn, DONE (`5b1b181`, GPT-6 Astra confirmed, 290k
+  tokens). Evidence `captures/d03f-stage/` (`checks.json`, 254 logged
+  inputs, `handoff-strip.png`, `ask-open-strip.png`). The scene's Ask,
+  sleeve-turn and mark API wired (handoff mounted in the same tree,
+  cover box within 0.00001 px); the record in hand on the platter at
+  rest; the road by real inputs in normal and reduced motion, with
+  history, deep links and invalid URLs; scripts-off fixed; the
+  stage's tests in the unit run (`tests/unit/needle-stage.test.ts`);
+  the capture script's busy guard exempts sequence frames and the
+  development indicator is hidden. Strict fails kept: tests 22, 23;
+  16u solid clearance in nine desktop captures; tests 12, 16, 24, 25
+  incomplete; SSR first paint is the summary, not the spec's lead-in.
+- THE OFFICIAL CAPTURE RUNS END TO END: `captures/d03f-dryrun/`, 165
+  captured, 5 absent, 4 missing. Missing: `E1-loading-ready` and
+  `SEQ-loading-end` (arrival starts during the still), `L2-lamp` and
+  `L2-mask-V16-light` (8,185 desk-top pixels in the light mask).
+  Absent: the two scrolled E6 frames with their T17 sheets (no
+  `#element` hook on the pages) and `E7-covers` (no `[data-cover]`).
+- Pages, short second turn, DONE (`ee05c99`, GPT-6 Astra confirmed,
+  215k tokens). Evidence `captures/d03g-pages/` (open
+  `covers-dark-comparison.png`). Covers at device pixels from 160 px
+  up; the six compositions and lettering restored; capabilities and
+  contact 96u apart (the sheet is now three screens, 2979u, a kept
+  fail against two); F1 on visible rects: 0 of 931 states fail.
+  Fails kept: 28, 30, 44, 46, 47, A03-4, F2 (6 states), C-3.
+- Bar at `ee05c99`, the orchestrator's runs: lint, tsc, 184 of 184
+  unit tests, one build (20 routes).
+- IN PROGRESS, one `portfolio-engineer-astra`, alone in the tree:
+  close the nine capture gaps (page hooks, the loading still's
+  timing, the light L2 mask), and if time the scene and stage on the
+  library's cover painter; proof is a full run without
+  `--allow-absent` into `captures/d03h-dryrun/` at exit 0.
+  NEXT, R5, the first full scored round on the new site: commit the
+  gap turn; lint, tsc, unit, build; `node
+  docs/redesign-v4/capture-v4.cjs round-3`; a fresh `portfolio-reviewer`
+  on rubric 2.3 with the whole set and the references (site in view,
+  not cold; split across two fresh reviewers by axis if one cannot
+  hold the image count, and say so in the review); condense into
+  `reviews/15-round-3.md`; scores into `scores.md`; audit every cap
+  against the captures; then fixes by the reviewer's ranking.
 
 - For the capture owner before R5: hide the Next.js development
   indicator (the `N` badge) in every capture; the reviewer counted it
