@@ -589,21 +589,39 @@ marked DONE. Steps R1 and R2 touch different files and run in parallel.
   by the orchestrator in three frames: a project's first screen and
   Song of Maka's gatefold read well; Tencent's gatefold is its cover
   again beside a quote; the grooves on plinths are faint.
+- The stage on the compact band DONE (`9d035ed`, Fable 5.2 confirmed,
+  449k tokens; brief `briefs/r4-stage-band.md`). Evidence
+  `captures/r4-stage/` (`checks.json`), `captures/r4-dryrun/` (174
+  captured, exit 0; lamp 1.25 dark, 0.92 light). Lint, tsc and 185
+  unit tests pass on the orchestrator's runs. Band 128u with 64u
+  Sides on every route; name block in its box; MAIN at 19.5%
+  objects, field 65.0 / 70.9 / 76.6% at 1920 / 3440 / 3840 (1920's
+  object share binds, held by `MAIN_PAD = 28` in `feed-scene.ts`);
+  canvas rows right-aligned to numerals; `CUT A NEW QUESTION`,
+  `LINER NOTES` and the weather tag as loose Sides; the typed
+  question retired on the stage (L5 is three pressed questions,
+  `E11-typed` became `E11-third`); return labels by level (one case
+  unbuilt: desktop without WebGL); one `h1`; flat ground behind all
+  lettering in 36 frames. Kept as a fail: amendment 04 §1 test 1 on
+  captions (needs a design ruling). `/projects` has no `h1`.
+  FAULT TO REVERSE: DECK and ASK were turned to 78° and square to the
+  wall, outside amendment 01 E (50° to 62°); the table's supports no
+  longer show (H2 risk at V21 and V32). E12's frames are 5.4 s apart
+  (the rubric: about 2 s).
 - IN PROGRESS: `portfolio-engineer` (Fable 5.2), alone in the tree,
-  on `briefs/r4-stage-band.md`: the three unfinished round 3 fixes
-  (return labels, one `h1`, no scene edge behind lettering), amendment
-  04 §3 (compact band in the library, the stage refitted, the name
-  block, MAIN pulled back, the field share), §1 on the canvas (rows
-  right-aligned to numerals, `CUT A NEW QUESTION` as a Side, the
-  stage's Ask and the capture's L5 agreeing), and a clean
-  `capture-v4` run. Evidence `captures/r4-stage/`,
-  `captures/r4-dryrun/`. If it is cut off, relaunch on the same
-  brief file with the state appended.
-  NEXT, one engineer at a time: amendment 04 §4 (brush and wash) and
-  §5 (the notes landing) in the scene; a design ruling on the window
-  test and the gatefolds' track if a round asks for it; one build;
-  round 4 with `briefs/round-review-*.md` (change the round and
-  folder; reviewers must be `claude-gpt-6.1-sol`).
+  on `briefs/r4-scene-ink.md`: DECK and ASK back inside amendment 01
+  E with the flat ground kept by other means; amendment 04 §4 (brush
+  and wash) with the plates re-rendered; the last bare controls over
+  the canvas; E12's interval; §5 (the notes landing) if there is
+  room. Evidence `captures/r4-scene/`, `captures/r4b-dryrun/`. If it
+  is cut off, relaunch on the same brief file with the state
+  appended.
+  NEXT: commit; lint, tsc, unit, one build; `node
+  docs/redesign-v4/capture-v4.cjs round-4`; two fresh reviewers on
+  `briefs/round-review-*.md` with the round and folder changed (and
+  `E11-typed` renamed `E11-third` in the road brief); both must be
+  `claude-gpt-6.1-sol` (if it is limited like Astra, scoring waits
+  until 2026-11-25); `reviews/16-round-4.md`, `scores.md`, the audit.
 
 - For the capture owner before R5: hide the Next.js development
   indicator (the `N` badge) in every capture; the reviewer counted it
