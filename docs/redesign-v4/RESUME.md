@@ -548,20 +548,43 @@ marked DONE. Steps R1 and R2 touch different files and run in parallel.
   dry breaks, boneless leaves; three proof regions in MAIN). §5 the
   sleeve opening into the notes. Build order by score: §1, §2 (e),
   §3, §4, §2's rows and gatefold, §5.
-- IN PROGRESS, two `portfolio-engineer-astra` on disjoint files:
-  (1) round 3's engineering fixes (stage, scene, plates, capture
-  script): nothing cut by the band at the three widths; the index in
-  one place; the plate's pool whole; the crate's hover and click
-  agreeing; returns named for where they lead; no scene edge behind
-  lettering; one `h1`. Evidence `captures/r3fix-stage/`,
-  `captures/r3fix-dryrun/`.
-  (2) amendment 04 §1 and §2 in `components/notes/**` and the pages,
-  WITHOUT changing the band's size (the stage is being fitted to it).
-  Evidence `captures/r3fix-pages/`.
-  NEXT, once both are committed: one engineer on §3 (the compact
-  band in the library, then the stage and MAIN's pose refitted to it,
-  the canvas rows of §1), §4 (the ink treatment in the scene) and
-  §5; one build; round 4 as round 3 was run.
+- **GPT-6 ASTRA IS OUT UNTIL 2026-11-25 12:13 (New York):** both Astra
+  engineers died on its weekly limit at 15:26 on 2026-11-22. Their
+  briefs as given are in `briefs/r3-stage-fixes.md` and
+  `briefs/r3-pages-amendment-04.md`.
+  Assumption taken (the owner is not asked): engineering goes to
+  `portfolio-engineer` (Fable 5.2), which the override names as the
+  engineer, ONE AT A TIME so the orchestrator and design are not
+  starved of the same Fable budget. If Fable's limit hits as well,
+  wait for the reset; do not substitute any other model. The reviewer
+  must be `claude-gpt-6.1-sol`; whether it shares Astra's limit is
+  not known. If it does, round 4 waits until the 25th: never score
+  with another model.
+- Round 3 engineering fixes, INTERRUPTED (`c094678`, GPT-6 Astra
+  confirmed). Evidence `captures/r3fix-stage/` (`checks.json`). Done
+  and passing by its checks: objects and chrome whole below the band
+  at the three widths in five shots and both themes; the index in the
+  band with equal margins; the plates' pool whole; the crate's
+  hover, lift, title and click agreeing by pointer, arrows and
+  numbers; the capture script clicks the sleeve it hovered. NOT done
+  (its own checks fail): return labels; a flat ground behind
+  lettering (in light the wall's edge still crosses the name); one
+  `h1`; the `capture-v4` dry run (`captures/r3fix-dryrun/` is
+  incomplete); covers from the library's painter.
+- Amendment 04 §1 and §2, BARELY STARTED and UNCOMMITTED:
+  `components/notes/player.tsx` (modified) and `lead-in.ts` (new)
+  import a `./title-rule` that does not exist, so `tsc` and lint
+  fail and every page using the library errors in dev until an
+  engineer finishes it. Not committed, not reverted.
+- IN PROGRESS: `portfolio-engineer` (Fable 5.2) continuing amendment
+  04 §1 and §2 from that partial (same files and limits as the saved
+  brief). Evidence `captures/r3fix-pages/`.
+  NEXT, one engineer at a time: the stage's remaining fixes (items 5
+  to 7 of `briefs/r3-stage-fixes.md`) with amendment 04 §3 (compact
+  band in the library, the stage and MAIN refitted, the canvas rows
+  of §1); then §4 (ink) and §5 in the scene; one build; round 4 with
+  the two reviewer briefs in `briefs/round-review-*.md` (change the
+  round number and folder).
 
 - For the capture owner before R5: hide the Next.js development
   indicator (the `N` badge) in every capture; the reviewer counted it

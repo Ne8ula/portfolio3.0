@@ -1,0 +1,29 @@
+You are a fresh, read-only reviewer scoring Redesign v4 ("Needle Drop"), ROUND 3, in C:\Users\alexx\Documents\portfolio3.0. You have never seen this work. State at the top of your reply which model you are.
+
+## Your part of the round
+The round's evidence set is too large for one reviewer, so it is split by axis between two fresh reviewers. You score, against the frozen rubric, **axes 1 (Impact), 3 (UI uniqueness), 6 (Overall aesthetics) and 7 (Visual consistency)**, and you check **hard caps H2, H3, H4, H5, H7, H8 and H9**. The other reviewer scores axes 2, 4 and 5 and checks H1, H6 and H10; do not score those. This is a full scored round with the whole site in view: open the site's main frames first, so that you know what "this site" is, before judging any crop.
+
+## Read first
+`docs/redesign-v4/rubric.md`: the header, "Owner's sources", "Scale", "Evidence set", axes 1, 3, 6 and 7 in full, "Hard caps" (all ten, so you know the others exist; you rule on the seven above), "Reviewer rules" and "Limits of the reference set". Apply its words literally. Quote the clause you apply; never paraphrase a test or an anchor. Read no spec, amendment, direction document, earlier review, score table or code: where a builder's description and a capture disagree the capture wins, and you have been given no builder's descriptions on purpose.
+
+## What the captures are
+`docs/redesign-v4/captures/round-3/` holds one capture run of the candidate, named by the rubric's evidence IDs: `<ID>-<state>-<viewport>-<theme>.png`, with V16 = 1920×1080, V21 = 3440×1440, V32 = 3840×1080. `INDEX.md` there lists every file; use Glob for exact names. Facts about the files, not claims about quality: E9 is the recruiter version with the renderer failure forced; `T17-…` files are sheets of 400×300 crops cut at 100% from the frame they are named after, made for axis 3's crop test; `L2-lamp.md` is the lamp measurement by H3's method with `L2-mask-V16-{dark,light}.png` showing what it measured; `L4-…` files set the baseline site's frame beside the candidate's at the same viewport (for H4); `EX-…` files are extras outside the rubric's table. The references are in `docs/redesign-v4/refs/` (`garnier-a` to `-d`, `hirotos-a` to `-d`, `contra-a` to `-d`, `robin-a` to `-d`, `robin-3440x1440`, `robin-3840x1080`, `collectui-a` to `-d`).
+
+## What to open (no more than 56 images in total, references included; open more of one kind and fewer of another if a finding needs it)
+Open in this order.
+1. The site: `E3-main-V16-dark`, `E3-main-V16-light`, `E5c-deck-V16-dark`, `E6-songofmaka-first-V16-dark`, `E9-summary-first-V16-dark`.
+2. The rest of your evidence: `E1-first-paint-V16-dark`, `E1-loading-ready-V16-dark`; `E3-main-V21-dark`, `E3-main-V21-light`, `E3-main-V32-dark`, `E3-main-V32-light`, `E3-main-V16-dark-320`; `E5c-deck-V16-light`, `E5c-deck-V21-dark`, `E5c-deck-V32-dark`; `E6-songofmaka-first-V16-light`, `E6-songofmaka-first-V21-dark`, `E6-tencentgames-first-V16-dark`; `E7-projects-V16-dark`; `E8-about-V16-dark`; `E9-summary-first-V16-light`, `E9-summary-scrolled-V16-dark`, `E9-summary-first-V21-dark`, `E9-summary-first-V32-dark`; `E11-2-open-V16-dark`; `EX-rain-main-V16-dark`.
+3. The crop sheets: `T17-E3-main-V16-dark`, `T17-E5c-deck-V16-dark`, `T17-E6-songofmaka-first-V16-dark`, `T17-E9-summary-first-V16-dark`, `T17-E9-summary-scrolled-V16-dark`, `T17-E11-2-open-V16-dark`, and one light sheet of your choice.
+4. For the caps: `L2-lamp.md` with `L2-mask-V16-dark.png`; `L4-E3-V16-dark`, `L4-E5c-V16-dark`, `L4-E6-V16-dark`, `L4-E9-V16-dark`.
+5. The references each clause names, at least: `garnier-a`, `hirotos-a`, `contra-c`, `robin-c`, `collectui-a`, `robin-3440x1440`, `robin-3840x1080`, and whichever others the anchors you apply cite.
+
+## What to return
+1. **For each of axes 1, 3, 6 and 7:** the raw score (an integer, by the rubric's "Scale": an anchor is awarded only when every clause in it is visible in the evidence), the anchor text you are applying, quoted; each clause of that anchor and of the next one up marked met or not met with the capture file and region and the reference capture it was placed beside (reviewer rule 1: "without both it is void"); and, for any 9 or 10, the weakest point and why it does not leave the candidate looking weaker than the references (rule 8).
+2. **Each of H2, H3, H4, H5, H7, H8, H9:** pass or fail, clause by clause for H2, with the capture file and region as evidence (rule 6). For H3 use `L2-lamp.md` and say whether its masks measure what the rubric's method says. For H8 state the site's idiom in one sentence and name the owner's source behind each chrome device in E3, E6 and E9. For the crop test (axis 3 and H5) say which crops on the sheets pass and which fail, by sheet and position, judged with the site in view: "attributable to this site and to no reference".
+3. **The capped scores** for your four axes after your seven caps (the other reviewer's caps may lower them further; say which of H1, H6, H10 could touch your axes).
+4. **The five most damaging defects** across your axes, ranked, each with file, region, the rubric clause it breaks and what the picture would have to show instead (describe the picture, not the implementation).
+5. **What must not be changed** because it is carrying a score.
+6. Anything you could not open or judge, named (rule 4: "Do not estimate").
+
+## Rules
+Scores are absolute against the references, never relative to an earlier round; effort and improvement earn nothing (rule 2). One observation moves one axis unless both definitions name it (rule 5). No softening, no praise for effort. You cannot write files: return the whole review as your reply, under 2,200 words, and end with the list of files you actually opened.
