@@ -399,23 +399,50 @@ marked DONE. Steps R1 and R2 touch different files and run in parallel.
   §12 in part; `DESIGN.md` is NOT yet edited (do it at R6, or when
   the grammar has survived a scored round). Its named risks: `top`
   plinths reading as panels; several parked arms as clutter.
+- The stage on `/`, first integration, PARTIAL (`0c22f50`, GPT-6 Astra
+  confirmed, 78k tokens; it stopped early). `/` mounts
+  `components/feed/stage/needle-stage.tsx` over the ink scene with the
+  URL as state (MAIN, CRATE, DECK, five tracks, ASK); lettering from
+  the notes library; stylus leader and platter clock (`turn()` on the
+  contract); ready questions with fact-only answers, no model call;
+  the recruiter sheet without WebGL. Evidence `captures/d03c-stage/`
+  (18 frames, `input-log.json`, `checks.json` with many tests marked
+  unmeasured, not passed). Lint, tsc and 179 unit tests pass on the
+  orchestrator's runs. NOT verified: the road and history by real
+  inputs, timing and device tests, the `capture-v4` dry run. Open:
+  no-script duplicates the stage; lettering overlaps and solid
+  clearance fail; the first-paint ellipse is generic; runtime change
+  of reduced motion is not picked up; `needle-state.test.ts` is not
+  in the unit run. Seen by the orchestrator: MAIN and DECK read as
+  real screens (DECK the strongest frame yet); the track shot is thin
+  and crops the cartridge; ASK's platter is a blank jade disc.
+- PERMISSION DENIAL, owner's to decide, not worked around: the stage
+  engineer's deletion of the eleven replaced FEED TABLE stage modules
+  (`feed-stage.tsx`, `machine.ts`, `url-state.ts`, `tape.ts`,
+  `paint-dom.ts`, `stepper.ts`, `runs.ts`, `sheet-parts.tsx`,
+  `stage-input.ts`, `feed-stage.module.css`, and the placeholder and
+  loader if unused) was refused ("Irreversible Local Destruction").
+  They stay in the tree, unreferenced by `/`. `scene-harness.tsx`
+  still imports `stage/tape.ts`. No agent deletes files from here on;
+  dead modules are left unreferenced and listed. Deleting
+  `components/print/**` and `/v4-print` waits on the same decision.
 - IN PROGRESS, two `portfolio-engineer-astra` on disjoint files:
-  (1) the stage on `/`: owns `components/feed/stage/**`,
-  `app/page.tsx`, `contract.ts`, `app/v4-lettering/**`,
-  `spikes/capture-d03c-stage.cjs`; may wire scene API only; imports
-  the chrome from `components/notes` unforked. Evidence
-  `captures/d03c-stage/`.
-  (2) the chrome: amendment 03 in `components/notes/**` (every
-  existing export kept working for the stage), the recruiter sheet
-  with F1 and F2, `--nd-glass` synced to the scene, `/v4-bakeoff`
-  rebuilt to the one grammar. Evidence `captures/d03c/`.
-  NEXT: commit each; one build; look at both together on `/` and
-  `/summary`. Then pass 2's pages from the library (liner notes at
+  (1) the chrome: amendment 03 in `components/notes/**` (existing
+  exports kept working), the recruiter sheet with F1 and F2,
+  `--nd-glass` synced, `/v4-bakeoff` rebuilt. Evidence `captures/d03c/`.
+  (2) the scene, for the stage (owns scene files and `contract.ts`
+  this turn): grooves and label on the platter record in every shot,
+  T1 to T5 re-posed (test 42), the Ask device (single to spindle),
+  the sleeve-turn handoff, MAIN's last record, the ink look as the
+  only look with nothing of the old print site built or drawn.
+  Evidence `captures/d03d-scene/`.
+  NEXT: commit each; one build. Then the stage's second turn (wire
+  the new scene API, verify the road by real inputs, no-script, the
+  overlaps, measured tests, the `capture-v4` dry run) and, on
+  disjoint files, pass 2's pages from the library (liner notes at
   `/projects/<slug>`, the listing, about, Ask without canvas, phones)
-  and a replacement cover painter (amendment 01 D); then
-  `components/print/**`, `/v4-print` and the scene's old print look
-  are deleted; the capture script's busy guard is fixed for sequence
-  frames and the development indicator hidden; one build; the first
+  with a replacement cover painter (amendment 01 D). Then the capture
+  script's busy guard for sequence frames, one build, and the first
   full scored round (R5).
 
 - For the capture owner before R5: hide the Next.js development
