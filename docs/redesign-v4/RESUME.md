@@ -534,24 +534,34 @@ marked DONE. Steps R1 and R2 touch different files and run in parallel.
   approvals). Until then axis 5 is capped at 3 whatever else is
   fixed. Do not remove the name: he asked for it. Carry on with every
   other finding; without H6 the minimum is 6.
-- IN PROGRESS, two agents on disjoint files:
-  `portfolio-engineer-astra` (stage, scene, plates, capture script):
-  nothing cut by the band at the three widths; the index in one place
-  at every width; the plate's pool whole; the crate's hover, lift,
-  title and click agreeing; returns named for where they lead; no
-  scene edge behind lettering; one `h1`; if time, covers from the
-  library's painter. Evidence `captures/r3fix-stage/`,
+- Amendment 04 DONE (`f26f82f`, `direction-03-amendment-04.md`, Fable
+  5.2 confirmed, 155k tokens, unrendered). §1 words never leave their
+  record (lead-in grooves across every plinth; `ESC` on the way
+  back's label; canvas rows right-aligned to numerals at L+400; the
+  `jade` rule as long as its line; no other divider). §2 the project
+  page (neighbours on the first screen; the ring disc deleted, facts
+  as upright rows; one gatefold per record, only Song of Maka's
+  written). §3 a quiet field (band 128u with 64u Sides on every
+  route; name block within 360 × 240u; MAIN pulled back to 20%
+  objects; field 60% at V16 and 70% at V21 and V32). §4 brush and
+  wash (the player tight, the room washed; flat fills, tide lines,
+  dry breaks, boneless leaves; three proof regions in MAIN). §5 the
+  sleeve opening into the notes. Build order by score: §1, §2 (e),
+  §3, §4, §2's rows and gatefold, §5.
+- IN PROGRESS, two `portfolio-engineer-astra` on disjoint files:
+  (1) round 3's engineering fixes (stage, scene, plates, capture
+  script): nothing cut by the band at the three widths; the index in
+  one place; the plate's pool whole; the crate's hover and click
+  agreeing; returns named for where they lead; no scene edge behind
+  lettering; one `h1`. Evidence `captures/r3fix-stage/`,
   `captures/r3fix-dryrun/`.
-  `portfolio-design`: `direction-03-amendment-04.md`: the text ends
-  of plinths and list rows; the project page (next and previous in
-  view, facts upright, one composed element per project); a quiet
-  field round the player; brush and wash; the notes landing.
-  NEXT: commit each; build amendment 04 (chrome and pages on
-  `components/notes/**` and `app/projects/**`; scene on the ink
-  treatment and MAIN's field; stage on the band), one build, then
-  round 4: full capture, two fresh reviewers as in round 3, review
-  16, scores, audit. Stop rule: every axis at 9 after caps, or six
-  scored rounds with no axis improved.
+  (2) amendment 04 §1 and §2 in `components/notes/**` and the pages,
+  WITHOUT changing the band's size (the stage is being fitted to it).
+  Evidence `captures/r3fix-pages/`.
+  NEXT, once both are committed: one engineer on §3 (the compact
+  band in the library, then the stage and MAIN's pose refitted to it,
+  the canvas rows of §1), §4 (the ink treatment in the scene) and
+  §5; one build; round 4 as round 3 was run.
 
 - For the capture owner before R5: hide the Next.js development
   indicator (the `N` badge) in every capture; the reviewer counted it
