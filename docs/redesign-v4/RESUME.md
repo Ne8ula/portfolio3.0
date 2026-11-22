@@ -161,6 +161,37 @@ marked DONE. Steps R1 and R2 touch different files and run in parallel.
   `public/v4/plate-summary-{dark,light}.png` (3840×560, with `@2x`) and
   `plate-phone-{dark,light}.png` (1560×1170).
 
+### Pass 1 status (2026-11-22; read this before relaunching anything)
+
+- Interrupted on 2026-11-21. The scene and capture engineers (both
+  Fable 5.2, confirmed from the session log) died on the Fable 5-hour
+  limit mid-work; the chrome engineer (GPT-6 Astra, confirmed) got
+  through one evidence run; a safety-check service outage then blocked
+  every commit and the session ended. The owner: "keep going with
+  Astra".
+- Checkpointed 2026-11-22, nothing lost: scene `ed2cee7` (PARTIAL: no
+  evidence mode, no plates, `make-plate.cjs` untouched; `tsc` fails on
+  `PLATE` in `components/feed/stage/lettering.tsx:253`), chrome and
+  summary `2c4ea48`, capture script `cee31c9` (PARTIAL: a dry run
+  wrote some E1, E6 to E9 frames into `captures/r3-dryrun/`, never
+  shown to complete). Lint passes at `cee31c9`; no build, no unit run.
+- Chrome evidence `captures/d03-chrome-r1/` (26 frames, 103 crops,
+  `checks.json`, RTX 5080 via ANGLE D3D11). Pass: 18, 19, 46, 48,
+  contrast (7.37:1 at least), facts equal their sources. Fails kept:
+  17 (54 of 103 crops hold no whole furniture part), 20, 21, 34 (23
+  labels in no registry), 44 (the Chinese face check reads false), 45,
+  47 (no plate files). One unit test fails on `Ask` in the navigation.
+  Orchestrator's view of two frames: the plate band is a broken image
+  in a bordered box; in the capability rows the jade numerals print
+  over the first letters of the words; the silk patches on the name
+  read as dark square blocks; at 1920 the right 40% of the sheet is
+  empty and under three records fit a screen.
+- The three briefs as given are kept in `briefs/pass1-*.md`.
+  Continuations all go to `portfolio-engineer-astra` on the same
+  disjoint files: finish the brief from the committed partial work.
+  The scene engineer may also make the one-line `lettering.tsx` fix.
+  Then the spot check, then pass 2.
+
 ### Assumptions taken in the automated run (the owner is not asked)
 
 - R1, cycle without fog: CLEAR 20 s the first time then 40 s, RAIN
