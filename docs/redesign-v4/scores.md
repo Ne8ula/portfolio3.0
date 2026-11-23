@@ -16,6 +16,7 @@ gateway route log, not from the reviewer's own statement.
 | **Round 4** (two reviewers by axis; `4585b04`) | `captures/round-4/` | 8 | 8 | 9 | 9 | 3 (raw 9) | 7 | 10 | **3** | H6 (熊浩辰 is not in the fact files); H2 and H5 now pass |
 | **Round 5** (two reviewers by axis; `ec99589`) | `captures/round-5/` | 8 | 9 | 9 | 9 | 10 | 8 | 8 | **8** | none; H1 to H10 pass |
 | **Round 6** (two reviewers by axis; `b059b4d`) | `captures/round-6/` | 8 | 9 | 9 | 9 | 9 | 8 | 10 | **8** | none; H1 to H10 pass |
+| **Round 7** (two reviewers by axis; `20d49a0`) | `captures/round-7/` | 9 | 9 | 9 | 9 | 10 | 8 | 9 | **8** | none; H1 to H10 pass |
 
 ## Baseline — 2026-11-18
 
@@ -134,3 +135,20 @@ player, and the ink reads as "polygonal toon shading with loose contour
 duplication". Audit: opened E3 light at 100%, E2-0000, E9 V21, E5c dark,
 the Tencent page; all findings hold; none relabelled. The approach changes
 for both axes: masses painted as strokes, and MAIN's chrome restructured.
+
+## Round 7 — 2026-11-23
+
+Review: `reviews/19-round-7.md`. Both reviewers `claude-gpt-6.1-sol`
+(session log). Raw and capped 9, 9, 9, 9, 10, 8, 9; no cap trips. Six
+axes are at 9 or above; axis 6 alone is under, at 8 for the third round.
+Against round 6: axis 1 rose from 8 to 9 (the new top bar no longer
+competes with the player), axis 5 from 9 to 10 (Tencent's element); axis
+7 fell from 10 to 9 (the bar's bare focus circle). Axis 6: the ink reads
+as "gouged woodcut shapes, not ink washes or controlled brush pressure";
+the contact slip runs off the frame; E9's first screen is loose. Audit:
+opened E3 both themes, E8-contact, E9 first, EX-focus-band; all hold. The
+bar's arcs read as slashes right of ABOUT, so the owner's "unique view of
+a top menu" is not secured by axis 1's 9. Recorded assumption: from round
+8 a wash may grade between token hexes inside a stroke (the owner's own
+words are "more ink like, sort of like chinese traditional painting";
+"flat ink" was the option he chose against glass).
