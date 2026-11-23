@@ -31,3 +31,8 @@ Lamp ratio within 0.1 of 1.21 dark and 0.98 light. MAIN's object share 20% at mo
 
 ## Final report (short)
 Model; files changed; each item done, partly done or not started, with its numbers; every fail kept as a fail; what you saw in the frames you opened; what the stage engineer must change for the single, if anything; what you did not check.
+
+## Added after the last turn landed (HEAD holds it; read `git show --stat HEAD`)
+- **The ribs.** The lit panel's ribs are now `topShade` strokes rising from the wall's foot; in `captures/r5-dryrun/E3-main-V16-dark.png`, lower left (x 0 to 320, y 450 to 730), they read as ruled vertical strokes, the same fault the reviewer named in the dry breaks. Treat them under item 1: they pass the same "no comb" test, or they go.
+- **Kept fails that are yours now:** specks in region c on some leaf-sway steps (item 4 removes most leaves; re-measure over 24 sway steps on what remains); the tea test's join clause (two hexes on 56 of 70 join columns against a 90% bound; find out whether it is the measure or the picture and say which).
+- The crate is hidden in DECK and ASK (amendment 05 §5); leave that.
