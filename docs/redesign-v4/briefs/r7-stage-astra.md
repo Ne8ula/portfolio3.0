@@ -128,3 +128,46 @@ the official script with `--only=` on what you changed.
 Model; files changed; each item done, partly done or not, with its
 numbers; every test that fails, as a fail; what you saw in the frames;
 what you need from the scene engineer; what you did not check.
+
+## Continuation (2026-11-23, after the first run was cut short)
+
+The first run's shell stopped executing part-way (its safety classifier
+timed out; not a permission denial), so its edits were never run in a
+browser. They are committed as a checkpoint, `HEAD` at the time of this
+note, labelled "not verified at runtime": type-check, lint and 193 unit
+tests pass; `/`, `/summary` and `/projects/songofmaka` answer 200.
+Nothing else is known about them. What that run reported:
+
+- Items 1 to 4 and 7 "implemented, unverified"; item 5 partial (in light
+  `jade` on `bed` is 2.69:1, so rings have a thin ink backing; the
+  visibility test has not run; long rows and sleeves may fail it); item 6
+  partial with a known fail: steps 1 to 3 do not travel, because the
+  scene's handoff already ends at the page's cover slot
+  (`notesTravel.pass=false`).
+- Evidence so far: `captures/r7-stage/chrome-before.json` only (V16
+  before: band 128 px, identity x 48, name block 360 × 191.953 px).
+
+This run: **verify first, then finish.**
+
+1. Run lint, tsc and the unit tests; then the `--r7` chrome capture and
+   look at the frames: MAIN at V16, V21 and V32 in both themes, the band
+   in two other places, E1 with `DESK`, E9's first screen, each focus
+   kind, the twelve notes steps for two records, and 1280, 1024, 768 and
+   phone widths. Fix what is broken before adding anything.
+2. Run every test the amendment gives for §2, §3, §5, §6(a), §6(c) and
+   report each number; keep each fail as a fail.
+3. Item 6's travel: within your files, the nearest thing that keeps the
+   ruling's intent ("a record and its inner sleeve are being drawn from a
+   record sleeve"). If it truly needs a scene pose, say exactly what
+   (name, where, when) so it can be given to the scene engineer; do not
+   edit a scene file. The mid-frame (`SEQ-open-notes-half`, step 6) is
+   what the reviewer is shown alone: the cover whole and square, the disc
+   half out, the blank inner sleeve with its thumb cut, no page text.
+4. The official script with `--only=` into `captures/r7-dryrun/`; then
+   the held items of the brief (the nine places, the crate's cue, the six
+   `[data-own]` elements, facts equality, reduced motion, exact
+   restoration by Escape, browser back and `BACK TO THE DECK`).
+
+The scene engineer is starting its turn at the same time (its first run
+was cut off before it changed any file), so the canvas will change under
+you as the brief says.

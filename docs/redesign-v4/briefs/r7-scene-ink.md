@@ -120,3 +120,20 @@ Model; files changed; each item done, partly done or not, with its
 numbers; every test that fails, as a fail; what you saw in MAIN both
 themes and the six crops; what you need from the stage engineer; what
 you did not check.
+
+## Continuation (2026-11-23, after the first run was cut short)
+
+The first run hit the usage limit before it changed any file: no scene
+file differs from `7a06b73`, `captures/r7-scene/` does not exist and
+there is no `PROGRESS.md`. Start from item 1. Write `PROGRESS.md` as
+soon as the harness runs and update it after each item, so a second cut
+loses little.
+
+Since then the stage engineer's first run was committed as a checkpoint
+(the c unit, the band at rest, the notes opening): DOM chrome over the
+canvas has changed and is being verified now. One thing it reported for
+your lane: amendment 07 §6(b) wants the sleeve to travel from the
+handoff box to the page's cover slot in steps 1 to 3, but "the existing
+scene handoff already ends at the page slot", so there is nothing left
+to travel. If the stage engineer names a pose it needs, the orchestrator
+will pass it on; until then change nothing about the handoff.
