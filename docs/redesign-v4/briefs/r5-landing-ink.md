@@ -31,3 +31,12 @@ Your script's frames and `checks.json` into `docs/redesign-v4/captures/r5-scene/
 
 ## Final report (short)
 Model; files changed; each item done, partly done or not started, with its numbers; every fail kept as a fail; what you saw in the frames you opened; what you did not check.
+
+## Continuation (appended 2026-11-22 after a cut-off; this section governs where it differs from the text above)
+Your predecessor was cut off by a usage limit. Its work is committed at HEAD and compiles (lint, tsc, 185 unit tests). Read `git show --stat HEAD` and `docs/redesign-v4/captures/r5-scene/checks.json` (test names and pass flags only) before anything else.
+- **Item 1 is built.** `--r5` passes "rect only grows", reduced motion, back restores the deck, and the later wording of the no-blend test; an earlier wording of that test is still in the file as a fail: say what the difference is, and delete neither. Not yet done for item 1: the official `SEQ-open-notes` and `SEQ-back-notes-deck` `half` frames (the sampling in `capture-v4/stage.cjs` was edited, not yet run). Open `captures/r5-scene/landing-open-dark-strip.png` once; do not rebuild what works.
+- **Item 2 was in progress** (`tea.ts`: the kettle body on a wash step, a separate lid tone, a thicker bail; `shaders.ts`: the steam's dry break and a line-gap phase). Its last words were "Now the shader — the largest piece". Finish it and measure it. The region is now amendment 05 §2's box b: x 1300–1540, y 340–600 in MAIN at V16.
+- **Items 3 and 4 fail** in `checks.json` as left. Do them.
+- **Item 5 is replaced by amendment 05** (`docs/redesign-v4/direction-03-amendment-05.md`, read it whole, it is short): §5 hide the crate in DECK and ASK at every width; §1 test 2, the caption test on the `T17` grid, with `PICK A RECORD` centred under its Side (amendment 03: a caption is centred under its loose Side); §2's three boxes replace amendment 04's for every §4 test; §3's and §4's tests. Run each test it names and report the numbers.
+- Also, if there is room: the mono note under `CUT A NEW QUESTION` stands alone in two ASK crop tiles, (0, 780) and (200, 780) on the `T17` grid; bring it within its Side's caption block or say why it cannot be.
+- Usage is tight. Work in this order: 2, 3, 4, amendment 05 §5, §1, then the rest; run the official `r5-dryrun` once, near the end; save file by file; write a three-line progress note to `docs/redesign-v4/captures/r5-scene/PROGRESS.md` after each item so a cut-off can be resumed.
