@@ -7,7 +7,8 @@ import * as THREE from 'three'
 import { FLOOR_Y } from './desk'
 import type { InkTheme, Palette } from './inks'
 import { LANTERN } from './lantern'
-import { GLOW_FRAG, PRINT_FRAG, PRINT_VERT, SLITS, SS, WALL_MEASURE_FRAG, inkPrintFrag } from './shaders'
+import { createLines } from './lines'
+import { DRY, GLOW_FRAG, PRINT_FRAG, PRINT_VERT, SLITS, SS, STROKES, WALL_MEASURE_FRAG, inkPrintFrag } from './shaders'
 
 /** Toward the key light (§5): upper left front. Shadows fall to +X and -Z. */
 export const KEY = new THREE.Vector3(-0.55, 0.75, 0.37).normalize()
@@ -44,8 +45,11 @@ export function createPasses(
   const linear = { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }
   const nearest = { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }
   const rtLit = new THREE.WebGLRenderTarget(4, 4, { ...linear, depthBuffer: true })
-  const rtAux = new THREE.WebGLRenderTarget(4, 4, { ...nearest, depthBuffer: true, count: 2, type: THREE.HalfFloatType })
+  const rtAux = new THREE.WebGLRenderTarget(4, 4, { ...nearest, depthBuffer: true, count: 3, type: THREE.HalfFloatType })
   rtAux.textures[1].type = THREE.UnsignedByteType // flat colour stays byte-exact
+  rtAux.textures[2].type = THREE.UnsignedByteType // amendment 07: the parts' brush flags
+  // amendment 07 §1(a): the brush line's ribbons, supersampled like the plate (the print pass box-filters them in one tap)
+  const rtLine = new THREE.WebGLRenderTarget(4, 4, { ...linear, depthBuffer: false })
   const rtGround = new THREE.WebGLRenderTarget(4, 4, { ...linear, depthBuffer: false })
   // ink look, direction-02.md §1 glow: the one small mask the glazes are read from
   const GLOW = { w: 480, h: 270 }
@@ -92,6 +96,8 @@ export function createPasses(
     uLamp: { value: 1 },
     uHot: { value: new THREE.Vector4(-1, -1, -1, -1) },
   }
+  const lines = createLines({ tND: shared.tND, uRes: shared.uRes })
+  const vec4s = (n: number) => Array.from({ length: n }, () => new THREE.Vector4())
   const printMat = look
     ? fsMat(inkPrintFrag(look.pal, look.theme, FLOOR_Y), {
         ...shared,
@@ -114,8 +120,17 @@ export function createPasses(
         uMm: { value: new THREE.Vector2(1, 1) },
         uSlitA: { value: Array.from({ length: SLITS }, () => new THREE.Vector4()) },
         uSlitB: { value: Array.from({ length: SLITS }, () => new THREE.Vector4()) },
-        uBandA: { value: [new THREE.Vector4(), new THREE.Vector4()] },
-        uBandB: { value: [new THREE.Vector4(), new THREE.Vector4()] },
+        uBandA: { value: vec4s(4) },
+        uBandB: { value: vec4s(4) },
+        tFlag: { value: rtAux.textures[2] },
+        tLine: { value: rtLine.texture },
+        uStage: { value: [2, 2, 2, 2] },
+        uHaloStep: { value: 2 },
+        uStrokeA: { value: vec4s(STROKES) },
+        uStrokeB: { value: vec4s(STROKES) },
+        uDryA: { value: vec4s(DRY) },
+        uDryB: { value: vec4s(DRY) },
+        uDryP: { value: vec4s(4) },
       })
     : fsMat(PRINT_FRAG, { ...shared, uPeriod: { value: 4 } })
   const glowMat = look ? fsMat(GLOW_FRAG, { tCol: shared.tCol, uRes: { value: new THREE.Vector2(GLOW.w, GLOW.h) }, uTap: { value: new THREE.Vector2() } }) : null
@@ -183,8 +198,16 @@ export function createPasses(
       fullscreen(glowMat, rtGlow)
     }
 
-    // 4. print
+    // 3c. ink look: the brush line's ribbons over the whole plate (they read the depth just drawn); the turning platter's own box re-prints over the ones laid
     u.uRes.value.set(W, H)
+    if (look && !part) {
+      rtLine.setSize(W * SS, H * SS)
+      renderer.setRenderTarget(rtLine)
+      renderer.clear()
+      renderer.render(lines.scene, fsCam)
+    }
+
+    // 4. print
     if (u.uPeriod) u.uPeriod.value = Math.max(2, Math.round(4 * dpr)) // ~4 CSS px in whole device rows
     u.uPx.value = dpr
     fullscreen(printMat, null)
@@ -220,20 +243,48 @@ export function createPasses(
    * its half length and half width, and the half width under which it is not printed. A band (measurement): a corner
    * and the two rows that take a floor point from it to the band's own 0..1 square.
    */
-  const setBreaks = (breaks: { slits: { at: [number, number]; dir: [number, number]; half: [number, number]; thin: number }[]; corner: [number, number]; rows: [number, number, number, number] }[]) => {
+  const setBreaks = (breaks: { stroke: number; slits: { at: [number, number]; dir: [number, number]; half: [number, number]; thin: number }[]; corner: [number, number]; rows: [number, number, number, number] }[]) => {
     const u = printMat.uniforms
     if (!u.uSlitA) return
-    const slits = breaks.slice(0, 2).flatMap((b) => b.slits.slice(0, SLITS / 2))
+    const slits = breaks.slice(0, 4).flatMap((b) => b.slits.slice(0, SLITS / 4).map((s) => ({ ...s, stroke: b.stroke })))
     for (let i = 0; i < SLITS; i++) {
       const s = slits[i]
       ;(u.uSlitA.value as THREE.Vector4[])[i].set(s?.at[0] ?? 0, s?.at[1] ?? 0, s?.dir[0] ?? 1, s?.dir[1] ?? 0)
-      ;(u.uSlitB.value as THREE.Vector4[])[i].set(s?.half[0] ?? 0, s?.half[1] ?? 0, s?.thin ?? 0, 0)
+      ;(u.uSlitB.value as THREE.Vector4[])[i].set(s?.half[0] ?? 0, s?.half[1] ?? 0, s?.thin ?? 0, s?.stroke ?? 0)
     }
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < 4; i++) {
       const b = breaks[i]
       ;(u.uBandA.value as THREE.Vector4[])[i].set(b?.corner[0] ?? 0, b?.corner[1] ?? 0, b ? 1 : 0, 0)
       ;(u.uBandB.value as THREE.Vector4[])[i].set(...(b?.rows ?? [0, 0, 0, 0]))
     }
+  }
+  /** Amendment 07 §1(c): the floor's strokes, mm: middle, bearing (unit), half length and half width, wash (0: the pool, about the lantern's axis; 1: a cast shadow), group. */
+  const setStrokes = (strokes: { at: [number, number]; dir: [number, number]; half: [number, number]; wash: number; group: number }[]) => {
+    const u = printMat.uniforms
+    if (!u.uStrokeA) return
+    for (let i = 0; i < STROKES; i++) {
+      const s = strokes[i]
+      ;(u.uStrokeA.value as THREE.Vector4[])[i].set(s?.at[0] ?? 0, s?.at[1] ?? 0, s?.dir[0] ?? 1, s?.dir[1] ?? 0)
+      ;(u.uStrokeB.value as THREE.Vector4[])[i].set(s?.half[0] ?? 0, s?.half[1] ?? 0, s?.wash ?? 0, s?.group ?? 0)
+    }
+  }
+  /** Amendment 07 §1(d): the dry passes on objects (four at most, six slits each), u on the frame from its top centre, y up; a pass: its part ids and its face's view normal (x 9: any). */
+  const setDry = (list: { ids: [number, number]; normal: [number, number]; slits: { at: [number, number]; dir: [number, number]; half: [number, number]; thin: number }[] }[]) => {
+    const u = printMat.uniforms
+    if (!u.uDryA) return
+    const slits = list.slice(0, 4).flatMap((p, k) => p.slits.slice(0, DRY / 4).map((s) => ({ ...s, pass: k })))
+    for (let i = 0; i < DRY; i++) {
+      const s = slits[i]
+      ;(u.uDryA.value as THREE.Vector4[])[i].set(s?.at[0] ?? 0, s?.at[1] ?? 0, s?.dir[0] ?? 1, s?.dir[1] ?? 0)
+      ;(u.uDryB.value as THREE.Vector4[])[i].set(s?.half[0] ?? 0, s?.half[1] ?? 0, s?.thin ?? 0, s?.pass ?? 0)
+    }
+    for (let i = 0; i < 4; i++) (u.uDryP.value as THREE.Vector4[])[i].set(list[i]?.ids[0] ?? -9, list[i]?.ids[1] ?? -9, list[i]?.normal[0] ?? 0, list[i]?.normal[1] ?? 0)
+  }
+  /** §4 Arrive: each group's stage (0 not painted, 1 its light tones, 2 whole) and the halo's (0, 1, 2). */
+  const setStage = (stages: [number, number, number, number], halo: number) => {
+    if (!printMat.uniforms.uStage) return
+    printMat.uniforms.uStage.value = stages
+    printMat.uniforms.uHaloStep.value = halo
   }
   /**
    * Ink look, round 5: the lantern's light on what stands under it: the shade's axis (x, z, mm), the pool's radius
@@ -244,9 +295,9 @@ export function createPasses(
     if (printMat.uniforms.uFloor) { printMat.uniforms.uFloor.value.x = x; printMat.uniforms.uFloor.value.y = z }
   }
   /** Ink look only, measurement: print the desk-top mask, the glass wall's or the bare field's instead of the picture; amendment 04 §4: 'runout', where a floor wash runs dry; 'line', where the brush line prints. */
-  const setOnly = (on: boolean | 'wall' | 'field' | 'slab' | 'slab-lit' | 'pool' | 'shadow' | 'room' | 'parts' | 'runout' | 'line', slabId = 0) => {
+  const setOnly = (on: boolean | 'wall' | 'field' | 'slab' | 'slab-lit' | 'pool' | 'shadow' | 'room' | 'parts' | 'runout' | 'line' | 'strokes', slabId = 0) => {
     if (printMat.uniforms.uOnly) {
-      printMat.uniforms.uOnly.value = on === 'line' ? 11 : on === 'runout' ? 10 : on === 'parts' ? 9 : on === 'room' ? 8 : on === 'shadow' ? 7 : on === 'pool' ? 6 : on === 'slab-lit' ? 5 : on === 'slab' ? 4 : on === 'field' ? 3 : on === 'wall' ? 2 : on ? 1 : 0
+      printMat.uniforms.uOnly.value = on === 'strokes' ? 12 : on === 'line' ? 11 : on === 'runout' ? 10 : on === 'parts' ? 9 : on === 'room' ? 8 : on === 'shadow' ? 7 : on === 'pool' ? 6 : on === 'slab-lit' ? 5 : on === 'slab' ? 4 : on === 'field' ? 3 : on === 'wall' ? 2 : on ? 1 : 0
       printMat.uniforms.uMeasureId.value = slabId
     }
   }
@@ -286,7 +337,8 @@ export function createPasses(
   }
 
   const dispose = () => {
-    for (const rt of [rtLit, rtAux, rtGround]) rt.dispose()
+    for (const rt of [rtLit, rtAux, rtGround, rtLine]) rt.dispose()
+    lines.dispose()
     rtGlow?.dispose()
     rtMeasure?.dispose()
     glowMat?.dispose()
@@ -296,5 +348,5 @@ export function createPasses(
     ground.geometry.dispose()
   }
 
-  return { render, setLamp, setHot, setInk, setBreaks, setOnly, setFlat, setWall, setPool, measureWall, uniformNames, dispose }
+  return { render, lines, setStrokes, setDry, setStage, setLamp, setHot, setInk, setBreaks, setOnly, setFlat, setWall, setPool, measureWall, uniformNames, dispose }
 }

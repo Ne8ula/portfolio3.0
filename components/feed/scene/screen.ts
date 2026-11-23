@@ -13,8 +13,9 @@ import { PANEL_BODY, PANEL_HEAD, WALL_BODY, WALL_HEAD } from './shaders'
 
 /** Amendment 04 §4.1: the wall's flat tokens per theme: before it comes on (Arrive), its flank, the mid step (Ask's core, the bar of light), the lit core; and the leaves' two dark steps. A far leaf is one step under the wall where it falls. */
 const TONES = {
-  dark: { wall: ['topShade', 'top', 'row', 'glass'], under: ['bed', 'topShade', 'top', 'row'], leaf: ['ink', 'bed'], band: 'top' },
-  light: { wall: ['topShade', 'top', 'row', 'row'], under: ['jadeDeep', 'topShade', 'top', 'top'], leaf: ['ink', 'jadeDeep'], band: 'row' },
+  // (amendment 07 §4: before it comes on the wall is bare ground, `bed`: Arrive paints the picture onto it)
+  dark: { wall: ['bed', 'top', 'row', 'glass'], under: ['bed', 'topShade', 'top', 'row'], leaf: ['ink', 'bed'], band: 'top' },
+  light: { wall: ['bed', 'top', 'row', 'row'], under: ['jadeDeep', 'topShade', 'top', 'top'], leaf: ['ink', 'jadeDeep'], band: 'row' },
 } as const
 
 /** §A1: front face z -450, x -9000..9000, y 270..2600. */

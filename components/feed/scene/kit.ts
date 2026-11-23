@@ -24,6 +24,7 @@ export type PartOpts = {
   object?: string
 }
 
+export type BrushTag = { name: string; group: number; line?: boolean; protect?: boolean; pale?: boolean; thick?: number }
 export type Kit = ReturnType<typeof createKit>
 
 /** `look`: the ink look's theme and palette (direction 02 spike); without it, the print look. */
@@ -34,6 +35,13 @@ export function createKit(look?: { theme: InkTheme; pal: Palette; han?: string; 
   const rim = { value: 0 }
   /** amendment 04 §4: 1 while the room's washed parts are built (table legs, crate, kettle, cup, steam); the player and its records are tight */
   const wash = { value: 0 }
+  /**
+   * Amendment 07 §1: what the parts built from now on are to the one ink: `tag` names the object (its brush line is laid
+   * by lines.ts unless `line` is false; `protect`: it keeps round 5's drawing inside its contour; `pale`: by night its
+   * line is ink, not row; `thick`: its least thickness, mm, where its box does not say), `round`: a one-tone round body
+   * that takes one shade stroke, `warp`: how far its wash is set off its line (0 none .. 3 full).
+   */
+  const brush = { tag: null as BrushTag | null, round: 0, warp: 0 }
   const uD0 = { value: 0 }
   const cache = new Map<string, THREE.ShaderMaterial>()
   let nextId = 1
@@ -55,7 +63,10 @@ export function createKit(look?: { theme: InkTheme; pal: Palette; han?: string; 
     head = '',
     extra?: Record<string, THREE.IUniform>,
   ) => {
-    const key = params || extra ? '' : `${ink.fam}|${ink.weight}|${ink.col.join(',')}|${id}|${side}|${body}|${rim.value}|${wash.value}`
+    const soft = wash.value || brush.warp > 0 ? 1 : 0
+    const flags = (brush.tag && brush.tag.line !== false ? 1 : 0) + 2 * brush.round + 4 * brush.warp + 16 * (brush.tag?.protect ? 1 : 0)
+    const group = brush.tag?.group ?? 0
+    const key = params || extra ? '' : `${ink.fam}|${ink.weight}|${ink.col.join(',')}|${id}|${side}|${body}|${rim.value}|${soft}|${flags}|${group}`
     const hit = key && cache.get(key)
     if (hit) return hit
     const m = new THREE.ShaderMaterial({
@@ -65,7 +76,8 @@ export function createKit(look?: { theme: InkTheme; pal: Palette; han?: string; 
       side,
       uniforms: {
         uCol: { value: new THREE.Vector3(...ink.col) },
-        uAux: { value: new THREE.Vector3(ink.fam, ink.weight + 4 * rim.value + 16 * wash.value, id) },
+        uAux: { value: new THREE.Vector3(ink.fam, ink.weight + 4 * rim.value + 16 * soft, id) },
+        uFlag: { value: new THREE.Vector2(flags, group) },
         uP: { value: params ?? new THREE.Vector4() },
         uD0,
         ...extra,
@@ -86,6 +98,7 @@ export function createKit(look?: { theme: InkTheme; pal: Palette; han?: string; 
     m.receiveShadow = true
     m.userData.id = id
     if (opts.object) m.userData.object = opts.object
+    if (brush.tag && opts.cast !== false) m.userData.brush = brush.tag
     ;(opts.parent ?? scene).add(m)
     return m
   }
@@ -127,5 +140,5 @@ export function createKit(look?: { theme: InkTheme; pal: Palette; han?: string; 
     return mesh(geo, faces.map((face) => face.ink), [0, 0, 0], opts)
   }
 
-  return { scene, uD0, newId, peekId, mat, mesh, box, span, decal, quads, ink, rim, wash, look }
+  return { scene, uD0, newId, peekId, mat, mesh, box, span, decal, quads, ink, rim, wash, brush, look }
 }

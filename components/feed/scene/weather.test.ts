@@ -5,7 +5,7 @@ import * as THREE from 'three'
 
 import { INK_DARK } from './inks'
 import { ROOF, ROOF_SEQ, buildRoof, roofPlan, roofPose } from './roof'
-import { createWeather, hull, inHull } from './weather'
+import { createWeather, hull, inHull, weatherClock } from './weather'
 import type { WeatherView } from './weather'
 
 // round 4c, the awning (amendment 02 §B2's timings kept): at rest nothing; blueprint 1.6 s, wireframe 1.4 s, object 1.8 s, at 12 steps a second
@@ -107,6 +107,13 @@ const run = (reduced = false) => {
   const t = w.info.t
   go(5000, true)
   assert.equal(w.info.t, t)
+  // amendment 07: and outside MAIN: a minute on DECK, in a track or in ASK is no time at all, so the state and its second stand
+  assert.deepEqual([weatherClock('MAIN', true, false, 16), weatherClock('MAIN', true, true, 16), weatherClock('MAIN', false, false, 16)], [16, 0, 0])
+  for (const shot of ['CRATE', 'DECK', 'T1', 'ASK']) {
+    const before: unknown[] = [w.info.state, w.info.t]
+    go(60000, weatherClock(shot, true, false, 1000 / 60) === 0)
+    assert.deepEqual([w.info.state, w.info.t], before, `the weather stands in ${shot}`)
+  }
   // held clear from RAIN: it clears first, and the roof has gone by the end of CLEARING
   w.set('clear', false)
   go(4100)

@@ -23,6 +23,7 @@ export function buildLantern(kit: Kit) {
 
   // The mast's foot stands at the compact slab's back edge; the rod turns on it.
   const mastZ = z - 276
+  kit.brush.tag = { name: 'mast', group: 0 }
   const mast = span([x - 7, x + 7], [TOP_Y, rodY], [mastZ - 7, mastZ + 7], INK, { object })
   /** the rod and what hangs from it, about the mast's axis; the shade's centre stands `reach` mm out along the rod */
   const arm = new THREE.Group()
@@ -32,6 +33,7 @@ export function buildLantern(kit: Kit) {
   const parent = arm
   // The 290mm rod ends over the shade's centre.
   span([-7, 7], [rodY, rodY + 14], [-7, reach + 7], INK, { object, parent, id: mast.userData.id as number })
+  kit.brush.tag = { name: 'lantern', group: 0, line: false, protect: true }
   mesh(new THREE.CylinderGeometry(2, 2, HANG.cord, 8), INK, [0, rodY - HANG.cord / 2, reach], { object, parent, cast: false }) // cord
   // the cap is as wide as the shade's mouth (0.36 r), the foot ring 5 mm wider
   mesh(new THREE.CylinderGeometry(0.36 * r, 0.36 * r, HANG.cap, 32), INK, [0, y + h / 2 + HANG.cap / 2, reach], { object, parent }) // cap
@@ -54,6 +56,7 @@ export function buildLantern(kit: Kit) {
   const cord = box(4, HANG.tassel, 4, [0, -HANG.tassel / 2, 0], INK, { parent: chain, object, cast: false })
   const block = box(12, HANG.block, 12, [0, -HANG.tassel - HANG.block / 2, 0], WARM, { parent: chain, object, cast: false })
 
+  kit.brush.tag = null
   const uCol = (m: THREE.Mesh | THREE.ShaderMaterial) =>
     ((m instanceof THREE.Mesh ? (Array.isArray(m.material) ? m.material[0] : m.material) : m) as THREE.ShaderMaterial).uniforms.uCol.value as THREE.Vector3
   const pal = kit.look!.pal

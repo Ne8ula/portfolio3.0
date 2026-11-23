@@ -3,10 +3,10 @@ import * as THREE from 'three'
 
 import type { AnchorBox, Anchors, FeedScene, FeedSceneOptions, FeedState, SceneTarget } from '@/components/feed/contract'
 
-import { BREAK_SEEDS, BREAK_SPAN, bandOf, drySlits } from './breaks'
+import { passSlits } from './breaks'
 import { FOV_DEG, FRAME_U, PITCH_DEG, SHEET_U, YAW_DEG, add } from './camera'
 import type { V3 } from './camera'
-import { buildCrate, REST, SLEEVE, face } from './crate'
+import { buildCrate, SLEEVE, face } from './crate'
 import type { SleevePose } from './crate'
 import { BANDS, armYaw, buildDeck, PLATTER, RECORD } from './deck'
 import { buildDesk, FLOOR_Y, TOP_Y } from './desk'
@@ -14,27 +14,29 @@ import { createDevices } from './devices'
 import { INK_DARK, INK_LIGHT, RIM } from './inks'
 import { createKit } from './kit'
 import { LANTERN, buildLantern } from './lantern'
+import { GROUP_AT, chainsOf } from './lines'
+import type { Chain } from './lines'
 import { STEP_MS, createMarks } from './marks'
 import type { Fx, P2 } from './marks'
 import { createTimeline, easeOut } from './motion'
 import type { Clip } from './motion'
 import { createPasses, FLOOR_WASH, KEY_WALL } from './passes'
 import { pickSleeve } from './pick'
-import { BAR, BLUR, CORE, PANEL, SPRIG_AT, WALL, buildScreen } from './screen'
+import { BLUR, PANEL, SPRIG_AT, WALL, buildScreen } from './screen'
 import { BLOCK, NAME_CLEAR, PLATES, RAIN_POSES, ZONES, cutFor, fitPose, isShot, shotPose, zoneOf } from './shots'
 import type { Shot, ShotName, Zone } from './shots'
 import { buildSingle, questionRadius, SINGLE } from './single'
 import { buildSleeveTurn } from './sleeve-turn'
 import { buildTea } from './tea'
 import { FAN, LIFT, createVinyl } from './vinyl'
-import { createWeather, hull, inHull } from './weather'
+import { createWeather, hull, inHull, weatherClock } from './weather'
 import type { Box, WeatherView } from './weather'
 
 /** Internal knobs (harness and comparisons only); the product uses the defaults. */
 export type FeedSceneDebug = { yawDeg?: number; pitchDeg?: number; fovDeg?: number; foldYU?: number }
 export type FeedSceneWithInfo = FeedScene & {
   info(): Record<string, unknown>
-  mask?(on: boolean | 'wall' | 'field' | 'slab' | 'slab-lit' | 'pool' | 'shadow' | 'room' | 'parts' | 'runout' | 'line'): void
+  mask?(on: boolean | 'wall' | 'field' | 'slab' | 'slab-lit' | 'pool' | 'shadow' | 'room' | 'parts' | 'runout' | 'line' | 'strokes'): void
   tryPose?(c: V3, t: V3, fov?: number, up?: V3): void
   leaves?(on: boolean): void
   /** Ink look, the harness's `?fx=0` and the Reach measure: draw the marks of the devices (true) or not, at once. */
@@ -57,16 +59,14 @@ const LENS = { near: 30, far: 30000 }
 const STEEP = 0.9
 /** §A3 sleeve riffle: a sleeve tips this far forward, rad (33 mm at its top: short of the sleeve before it). */
 const TIP = (6 * Math.PI) / 180
-/** §A3 Arrive: the wall comes on in three flat steps, at these times; the bar of light crosses from 0.6 s in ten steps of 80 ms. */
-const LIGHT_UP = { steps: [150, 300, 450], bar: 600, barStep: 80 }
+/** Amendment 07 §4 Arrive (direction 03 §4's order): the wall's core comes on whole at 1.1 s, its flanks at 1.4 s, the steam is drawn last, ms. */
+const ARRIVE = { core: 1100, flank: 1400, steam: 1750 }
 /** Direction 02 §5: the pointer keeps its band until it is this far past the band's edge, mm. */
 const BAND_HYSTERESIS = 2
 /** Direction 02 §4 arm cursor: three steps in 0.12 s. §5 bars: a band's 14 mm between its grooves. */
 const ARM = { ms: 120, band: 14 }
 /** The stylus tip stands 2.5 mm over the record; in a track it rests on it (the arm tips this far, rad). */
 const DIP = Math.asin(2.5 / 225)
-/** Amendment 06 §1: where the pool runs dry, degrees round its rim from +X toward the lens: in MAIN the rim right of the table's shadow (region a). */
-const POOL_BREAK = 77
 /** Round 5: the lantern's light reaches this far from its axis on what stands under it, mm (the full step to 0.6 of it). */
 const POOL = 300
 /** §4 Arrive: MAIN's opening, ms; opened on another shot (the harness), the scene is busy this long. */
@@ -127,7 +127,9 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
   const tea = look ? buildTea(kit, -30) : null
   // direction 03 §2: the jade single, in its cradle on the slab between the deck and the tea tray
   const singleIds: [number, number] = [kit.peekId(), 0]
+  kit.brush.tag = { name: 'single', group: 2, line: false, protect: true }
   const single = look ? buildSingle(kit) : null
+  kit.brush.tag = null
   const singleHome = single?.box
   singleIds[1] = kit.peekId() - 1
   kit.rim.value = 0
@@ -145,11 +147,14 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
   // what the plate box frames: the desk and what stands on it at rest, as each part's own box (world corners)
   const plateCorners: THREE.Vector3[] = []
   const pickable: THREE.Mesh[] = []
+  /** amendment 07 §1: the parts the one ink is laid on (kit.ts `brush`) */
+  const brushed: THREE.Mesh[] = []
   kit.scene.updateMatrixWorld(true)
   kit.scene.traverse((o) => {
     const m = o as THREE.Mesh
     if (!m.isMesh) return
     if (m.userData.object) pickable.push(m)
+    if (m.userData.brush) brushed.push(m)
     if ((m.userData.id as number) < 0 || !m.parent?.visible || !m.visible) return
     m.geometry.computeBoundingBox()
     const { min, max } = m.geometry.boundingBox!
@@ -178,6 +183,10 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
   let driftAt = 0
   /** §A3 Arrive: the platter has not started yet */
   let still = false
+  /** amendment 07 §4: the opening is in flight: the steam's shape stands until it ends */
+  let arriving = false
+  /** amendment 07 Hold: how much of the steam stroke this lens shows (1: whole) */
+  let steamShare = 1
   /** full frames printed, for `info()`'s read-backs */
   let prints = 0
   /** the device last played, for `info().fx` */
@@ -369,6 +378,27 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
         return toCss(p[0] + x, p[1], p[2])
       }),
     )
+  }
+
+  /** Amendment 07 §1(a): the strokes of the brush line under this lens (lines.ts), as the parts stand now. */
+  const layChains = (): Chain[] => {
+    if (!pose) return []
+    kit.scene.updateMatrixWorld()
+    const lit = toCss(LANTERN.x, LANTERN.y, LANTERN.z)
+    const w = new THREE.Vector3()
+    return chainsOf(brushed, {
+      proj: (p) => {
+        const d = -w.copy(p).applyMatrix4(camera.matrixWorldInverse).z
+        if (d < camera.near) return null
+        w.copy(p).project(camera)
+        return { x: ((w.x + 1) / 2) * size.w, y: ((1 - w.y) / 2) * size.h, d: d / 1000 }
+      },
+      cam: camera.position,
+      // the light on the frame: by night the lantern, by day the wall (from far over the frame's top)
+      key: look.theme === 'dark' ? [lit.x, lit.y] : [size.w / 2, -39 * size.h],
+      u: size.u,
+      f: pose.f,
+    })
   }
 
   const schedule = () => {
@@ -649,66 +679,158 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       })
     }
     layBreaks(dpr)
+    // Amendment 07 Hold: the steam stands 12u clear of the lantern in every shot. Where its column would come nearer under
+    // this lens (CRATE), the stroke is cut short of the tassel's foot; under half of it left, it is not drawn.
+    steamShare = 1
+    if (tea && lantern?.shown) {
+      // on the frame: the stroke's column (12u about its foot's plumb line) against the lantern's (its shade's radius about its axis), down to the tassel's foot
+      const [sb, lb, e] = [tea.steamBox, lantern.box, camera.matrixWorld.elements]
+      const mid = (b2: { min: V3; max: V3 }, y: number): V3 => [(b2.min[0] + b2.max[0]) / 2, y, (b2.min[2] + b2.max[2]) / 2]
+      const [foot, tip, axis, low] = [toCss(...mid(sb, sb.min[1])), toCss(...mid(sb, sb.max[1])), toCss(...mid(lb, lb.max[1])), toCss(...mid(lb, lb.min[1]))]
+      const rim = toCss(...add(mid(lb, lb.max[1]), [e[0], e[1], e[2]], LANTERN.r))
+      const clear = 14 * u
+      if (Math.abs(foot.x - axis.x) < Math.abs(rim.x - axis.x) + 12 * u + clear && tip.y < low.y + clear) {
+        const share = (foot.y - (low.y + clear)) / (foot.y - tip.y)
+        steamShare = share < 0.5 ? 0 : Math.min(1, share)
+      }
+    }
+    if (!arriving) tea?.reveal(steamShare)
     weather?.stale() // the marks face the lens anew
     dirty = bake = true
     return true
   }
 
   /**
-   * Amendment 06 §1: the dry breaks as they lie on the floor under this lens (mm), from breaks.ts's slits (u on the
-   * frame): each anchored on its wash's far edge, its slits back from that edge along the wash's bearing. By day the
-   * table's shadow and the crate's (their casters' front top edges, thrown by the one light); by night the pool's rim.
+   * Amendment 07 §1(c): the floor's strokes, mm. By night the pool is two strokes laid end to end along its long axis
+   * (about the lantern's axis), by day the table's shadow is two laid end to end and the crate's two laid side by side;
+   * each on its own bearing a few degrees off the axis. Where two lie over each other the tone is a step deeper: under
+   * the slab between the legs, and in the crate's shadow half its depth from the crate.
    */
-  type Break = { name: string; quad: [number, number][]; slits: { at: [number, number]; dir: [number, number]; half: [number, number]; thin: number }[] }
+  type Stroke = { name: string; at: [number, number]; dir: [number, number]; half: [number, number]; wash: number; group: number; seed: number }
+  const strokeList = (): Stroke[] => {
+    const turn = (deg: number): [number, number] => [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)]
+    if (look.theme === 'dark')
+      return [
+        // by night the floor under the slab is the table's own shadow (knocked out of the pool): the two lie over each other
+        // right of the table, where the pool is seen, 280 mm clear of the right leg
+        { name: 'pool-1', at: [-222.5, 0], dir: turn(3), half: [602.5, 500], wash: 0, group: 1, seed: 37 },
+        { name: 'pool-2', at: [562.5, 20], dir: turn(-6), half: [262.5, 470], wash: 0, group: 1, seed: 53 },
+      ]
+    const out: Stroke[] = [
+      { name: 'table-1', at: [50, 177], dir: turn(4), half: [270, 348], wash: 1, group: 1, seed: 11 },
+      { name: 'table-2', at: [440.5, 177], dir: turn(-5), half: [200.5, 348], wash: 1, group: 1, seed: 71 },
+    ]
+    if (pickable.some((m) => m.userData.object === 'crate' && m.visible)) {
+      // the crate's shadow: from its foot to where its top is thrown (0.5 and 0.75 mm a mm of height, toward +X and the lens)
+      const b = crate.box
+      const h = b.max[1] - FLOOR_Y
+      // (the sleeves lean back: the shadow seen before the crate is 0.36 of the box's height deep, not the 0.75 a plumb front would throw)
+      const [x0, x1, z1, deep] = [b.min[0] - 30, b.max[0] + 0.5 * h - 10, b.max[2], 0.36 * h]
+      const row = (from: number, to: number, deg: number, name: string, seed: number): Stroke => ({ name, at: [(x0 + x1) / 2, z1 + (deep * (from + to)) / 2], dir: turn(deg), half: [(x1 - x0) / 2, (deep * (to - from)) / 2], wash: 1, group: 3, seed })
+      out.push(row(-2.5, 0.57, 3, 'crate-1', 23), row(0.5, 1.05, -4, 'crate-2', 91))
+    }
+    return out
+  }
+  /**
+   * Amendment 07 §1(d), amendment 06 §1's slit law: the dry passes under this lens. On the floor (mm) one at each
+   * stroke's end, its slits back from the end edge along the stroke's bearing; on objects (u on the frame) the plinth's
+   * shade side, a leg, the crate's body and the kettle's belly: there the wash under the stroke shows, a step lighter.
+   */
+  type Break = { name: string; stroke: number; quad: [number, number][]; css?: { x: number; y: number }[]; slits: { at: [number, number]; dir: [number, number]; half: [number, number]; thin: number }[] }
   let breaks: Break[] = []
+  let strokes: Stroke[] = []
   const layBreaks = (dpr: number) => {
     breaks = []
+    strokes = []
     if (!look || !desk.boxes) return
-    /** a far edge: a point on it, its direction, and the wash's bearing there (floor x, z; units) */
-    const edges: { name: keyof typeof BREAK_SEEDS; at: [number, number]; edge: [number, number]; dir: [number, number] }[] = []
-    if (look.theme === 'dark') {
-      const [cx, cz] = lantern ? [(lantern.glow.min[0] + lantern.glow.max[0]) / 2, (lantern.glow.min[2] + lantern.glow.max[2]) / 2] : [FLOOR_WASH[0], FLOOR_WASH[1]]
-      const a = (POOL_BREAK * Math.PI) / 180
-      const n = [Math.cos(a) / FLOOR_WASH[2], Math.sin(a) / FLOOR_WASH[3]]
-      const l = Math.hypot(n[0], n[1])
-      edges.push({ name: 'pool', at: [cx + FLOOR_WASH[2] * Math.cos(a), cz + FLOOR_WASH[3] * Math.sin(a)], edge: [-n[1] / l, n[0] / l], dir: [n[0] / l, n[1] / l] })
-    } else {
-      const l = Math.hypot(KEY_WALL.x, KEY_WALL.z)
-      const dir: [number, number] = [-KEY_WALL.x / l, -KEY_WALL.z / l]
-      const thrown = (x: number, y: number, z: number): [number, number] => [x - (KEY_WALL.x * (y - FLOOR_Y)) / KEY_WALL.y, z - (KEY_WALL.z * (y - FLOOR_Y)) / KEY_WALL.y]
-      const slab = desk.boxes.slab
-      edges.push({ name: 'table', at: thrown(slab.min[0] + (slab.max[0] - slab.min[0]) * 0.46, slab.max[1], slab.max[2]), edge: [1, 0], dir })
-      if (pickable.some((m) => m.userData.object === 'crate' && m.visible)) {
-        const f = face(crate.sleeves[0].base, REST)
-        edges.push({ name: 'crate', at: thrown(...add(f.o, f.up, SLEEVE.size)), edge: [1, 0], dir })
-      }
-    }
-    for (const { name, at, edge, dir } of edges) {
+    strokes = strokeList()
+    passes.setStrokes(strokes)
+    const pool = lantern ? [(lantern.glow.min[0] + lantern.glow.max[0]) / 2, (lantern.glow.min[2] + lantern.glow.max[2]) / 2] : [FLOOR_WASH[0], FLOOR_WASH[1]]
+    strokes.forEach((s, i) => {
+      const edge: [number, number] = [-s.dir[1], s.dir[0]]
+      const dir = s.dir
+      const o0 = s.wash ? [0, 0] : pool
+      const at: [number, number] = [o0[0] + s.at[0] + dir[0] * s.half[0], o0[1] + s.at[1] + dir[1] * s.half[0]]
       // the frame's u per mm of floor at the anchor: along the bearing, and across it (as the frame shows it) for a step across the floor and for one along the edge
       const o = toCss(at[0], FLOOR_Y, at[1])
       const seen = (d: [number, number]): [number, number] => { const p = toCss(at[0] + d[0] * 100, FLOOR_Y, at[1] + d[1] * 100); return [(p.x - o.x) / (100 * size.u), (p.y - o.y) / (100 * size.u)] }
       const b = seen(dir)
       const kb = Math.hypot(b[0], b[1])
-      const acrossOf = (d: [number, number]) => { const s = seen(d); return Math.abs(s[0] * b[1] - s[1] * b[0]) / kb }
+      const acrossOf = (d: [number, number]) => { const q = seen(d); return Math.abs(q[0] * b[1] - q[1] * b[0]) / kb }
       const [kc, ke] = [acrossOf([-dir[1], dir[0]]), acrossOf(edge)]
-      if (!(kb > 1e-4 && kc > 1e-4 && ke > 1e-4)) continue // the anchor stands behind the lens, or the lens looks along the floor
-      const set = drySlits(BREAK_SEEDS[name], ...BREAK_SPAN[name])
+      if (!(kb > 1e-4 && kc > 1e-4 && ke > 1e-4) || v.set(at[0], FLOOR_Y, at[1]).applyMatrix4(camera.matrixWorldInverse).z > -camera.near) return // the anchor stands behind the lens, or the lens looks along the floor
+      const [span, reach] = [Math.min(240, s.half[1] * ke), Math.min(232, ((2 * s.half[0]) / 3) * kb)]
+      const set = passSlits(s.seed, span, reach)
+      const [x0, x1] = [Math.min(...set.map((sl) => sl.x - sl.wide / 2)), Math.max(...set.map((sl) => sl.x + sl.wide / 2))]
       const place = (x: number, y: number): [number, number] => [at[0] + (edge[0] * x) / ke - (dir[0] * y) / kb, at[1] + (edge[1] * x) / ke - (dir[1] * y) / kb]
-      const band = bandOf(set)
       breaks.push({
-        name,
-        quad: [place(band.x[0] - 12, band.y[0]), place(band.x[1] + 12, band.y[0]), place(band.x[1] + 12, band.y[1]), place(band.x[0] - 12, band.y[1])],
-        slits: set.map((s) => {
-          const t = (s.turn * Math.PI) / 180
-          return { at: place(s.x, s.y), dir: [dir[0] * Math.cos(t) - dir[1] * Math.sin(t), dir[0] * Math.sin(t) + dir[1] * Math.cos(t)], half: [s.len / 2 / kb, s.wide / 2 / kc], thin: 0.8 / (size.u * dpr * kc) }
+        name: s.name,
+        stroke: i,
+        // the band the slits lie in: across them, and from the end edge back to the pass's start
+        quad: [place(x0, 0), place(x1, 0), place(x1, reach), place(x0, reach)],
+        slits: set.map((sl) => {
+          const t = (sl.turn * Math.PI) / 180
+          return { at: place(sl.x, sl.y), dir: [dir[0] * Math.cos(t) - dir[1] * Math.sin(t), dir[0] * Math.sin(t) + dir[1] * Math.cos(t)], half: [sl.len / 2 / kb, sl.wide / 2 / kc], thin: 0.8 / (size.u * dpr * kc) }
         }),
       })
-    }
-    passes.setBreaks(breaks.map(({ quad: [o, r, , n], slits }) => {
+    })
+    passes.setBreaks(breaks.map(({ stroke, quad: [o, r, , n], slits }) => {
       const [ux, uz, vx, vz] = [r[0] - o[0], r[1] - o[1], n[0] - o[0], n[1] - o[1]]
       const det = ux * vz - uz * vx
-      return { slits, corner: o, rows: [vz / det, -vx / det, -uz / det, ux / det] }
+      return { stroke, slits, corner: o, rows: [vz / det, -vx / det, -uz / det, ux / det] }
     }))
+    // the objects' passes: a stroke along a face, dry over its last third; `e0`, `e1`: its end edge, `back`: a point back along it from e0 (world, mm)
+    const dry: Parameters<typeof passes.setDry>[0] = []
+    const onFace = (name: string, ids: [number, number], normal: V3 | null, e0: V3, e1: V3, back: V3, seed: number) => {
+      if ([e0, e1, back].some((p) => v.set(...p).applyMatrix4(camera.matrixWorldInverse).z > -camera.near)) return
+      const [a, b, c] = [e0, e1, back].map((p) => toCss(...p))
+      const [span, reach] = [Math.hypot(b.x - a.x, b.y - a.y) / size.u, Math.hypot(c.x - a.x, c.y - a.y) / size.u]
+      if (span < 14 || reach < 24) return
+      const ex = [(b.x - a.x) / (span * size.u), (b.y - a.y) / (span * size.u)]
+      const bx = [(c.x - a.x) / (reach * size.u), (c.y - a.y) / (reach * size.u)]
+      const mid = [(a.x + b.x) / 2, (a.y + b.y) / 2]
+      const n = normal ? v.set(...normal).transformDirection(camera.matrixWorldInverse) : null
+      dry.push({
+        ids,
+        normal: n ? [n.x, n.y] : [9, 9],
+        slits: passSlits(seed, span * 0.92, reach).map((sl) => {
+          const t = (sl.turn * Math.PI) / 180
+          const [px, py] = [mid[0] + (ex[0] * sl.x + bx[0] * sl.y) * size.u, mid[1] + (ex[1] * sl.x + bx[1] * sl.y) * size.u]
+          const d = [bx[0] * Math.cos(t) - bx[1] * Math.sin(t), bx[0] * Math.sin(t) + bx[1] * Math.cos(t)]
+          return { at: [(px - size.w / 2) / size.u, -py / size.u] as [number, number], dir: [d[0], -d[1]] as [number, number], half: [sl.len / 2, sl.wide / 2] as [number, number], thin: 0.8 / (size.u * dpr) }
+        }),
+      })
+      const set = passSlits(seed, span * 0.92, reach)
+      const on = (x: number, y: number) => ({ x: mid[0] + (ex[0] * x + bx[0] * y) * size.u, y: mid[1] + (ex[1] * x + bx[1] * y) * size.u })
+      const [x0, x1] = [Math.min(...set.map((sl) => sl.x - sl.wide / 2)), Math.max(...set.map((sl) => sl.x + sl.wide / 2))]
+      breaks.push({ name, stroke: -1, quad: [], css: [on(x0, 0), on(x1, 0), on(x1, reach), on(x0, reach)], slits: dry[dry.length - 1].slits })
+    }
+    const [dx, dz] = PLACE.deck
+    // the plinth's front (the side away from both lights), its lower 38 mm: 24u clear of the disc and the Arm
+    onFace('plinth', [deckIds[0], deckIds[0] + 1], [0, 0, 1], [dx + 210, TOP_Y + 10, dz + 90], [dx + 210, TOP_Y + 48, dz + 90], [dx + 55, TOP_Y + 10, dz + 90], 131)
+    const leg = desk.boxes.supportR
+    onFace('leg', [desk.slabId + 2, desk.slabId + 2], [0, 0, 1], [leg.min[0] + 4, FLOOR_Y + 2, leg.max[2]], [leg.max[0] - 4, FLOOR_Y + 2, leg.max[2]], [leg.min[0] + 4, FLOOR_Y + 94, leg.max[2]], 149)
+    if (pickable.some((m) => m.userData.object === 'crate' && m.visible)) {
+      const b = crate.box
+      onFace('crate', [crateIds[0], crateIds[0]], [0, 0, 1], [b.max[0], FLOOR_Y + 2, b.max[2]], [b.max[0], FLOOR_Y + 26, b.max[2]], [b.max[0] - (b.max[0] - b.min[0]) / 3, FLOOR_Y + 2, b.max[2]], 163)
+    }
+    if (tea) {
+      // the kettle's belly: along its shade stroke, on the side away from the light (the lens's own axes)
+      const e = camera.matrixWorld.elements
+      const c: V3 = [(tea.pot.min[0] + tea.pot.max[0]) / 2, tea.pot.min[1] + 36, (tea.pot.min[2] + tea.pot.max[2]) / 2]
+      const cc = toCss(...c)
+      const lit = toCss(LANTERN.x, LANTERN.y, LANTERN.z)
+      const away = look.theme === 'dark' ? [cc.x - lit.x, cc.y - lit.y] : [0, 1]
+      const l = Math.hypot(away[0], away[1]) || 1
+      const [ax, ay] = [away[0] / l, away[1] / l]
+      const at = (along: number, out: number): V3 => {
+        // `out` mm from the belly's middle away from the light, `along` mm across that (frame axes: x right, y down)
+        const [fx, fy] = [ax * out - ay * along, ay * out + ax * along]
+        return [c[0] + e[0] * fx - e[4] * fy, c[1] + e[1] * fx - e[5] * fy, c[2] + e[2] * fx - e[6] * fy]
+      }
+      onFace('kettle', [tea.partIds.pot[0], tea.partIds.pot[0]], null, at(34, 20), at(34, 58), at(-30, 20), 181)
+    }
+    passes.setDry(dry)
   }
 
   /** Round 4b: the lens follows the roof (a step of its travel, or a cut): laid out anew, so `anchors()` moves with it. A change of shot in flight reads `rest` itself. */
@@ -724,6 +846,8 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     if (lantern && look?.theme === 'dark') passes.setPool((lantern.glow.min[0] + lantern.glow.max[0]) / 2, (lantern.glow.min[2] + lantern.glow.max[2]) / 2, POOL, lantern.glow.min[1] - FLOOR_Y)
     // round 4c: a part of the awning came or went: the shadow mask and the glow are baked with it
     if (weather?.draw(weatherView)) bake = true
+    // amendment 07 §1(a): the brush line is laid anew when the lens or a part moved
+    if (bake) passes.lines.set(layChains(), size.w, size.h, size.u, size.dpr)
     renderer.info.reset() // `info().calls` is the whole frame's draw calls, not the last pass's
     passes.render(canvas.width, canvas.height, size.dpr, bake)
     prints++
@@ -757,16 +881,17 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     const marked = !!marks?.live
     if (marks?.step(now, frameU(), projU)) dirty = true
     // ink look: steam at six steps a second, the leaf shadow at four; both are flat shapes and cast nothing
-    if (tea && !reduced && Math.floor(now / (1000 / 6)) !== steamStep) {
+    if (tea && !reduced && !arriving && Math.floor(now / (1000 / 6)) !== steamStep) {
       steamStep = Math.floor(now / (1000 / 6))
       tea.steam(steamStep % 8)
       dirty = true
     }
     // §A5: the weather's clock stands while a change is in flight; its rain and landings keep stepping
-    if (weather?.tick(now, ready && !busy ? dt : 0, dt, weatherView)) dirty = true
+    // amendment 07 (review 17): and outside MAIN, so the visitor comes back to the weather he left
+    if (weather?.tick(now, weatherClock(shot, ready, busy, dt), dt, weatherView)) dirty = true
     syncFit(true)
     const sway = weather?.sway ?? { mm: undefined, ms: 250 }
-    if (screen && !reduced && (!ask || answering) && Math.abs(now - driftAt) >= (answering ? 125 : sway.ms)) {
+    if (screen && !reduced && !arriving && (!ask || answering) && Math.abs(now - driftAt) >= (answering ? 125 : sway.ms)) {
       driftAt = now
       driftStep = (driftStep + 1) % 24
       screen.drift(driftStep, sway.mm)
@@ -1294,7 +1419,11 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       floor: {
         pool: { centre: [470, 106], radii: [825, 525], shown: look!.theme === 'dark' && lampOn },
         /** amendment 06 §1: the dry breaks (two at most): each one's band on the frame, CSS px: its far edge left and right, then its near edge right and left */
-        breaks: breaks.map((b) => ({ name: b.name, slits: b.slits.length, quad: b.quad.map(([x, z]) => toCss(x, FLOOR_Y, z)) })),
+        breaks: breaks.filter((b) => b.stroke >= 0).map((b) => ({ name: b.name, slits: b.slits.length, quad: b.quad.map(([x, z]) => toCss(x, FLOOR_Y, z)) })),
+        /** amendment 07 §1(d): every dry pass, on the floor and on objects: its band on the frame, CSS px (the end edge's two ends, then the pass's start) */
+        passes: breaks.map((b) => ({ name: b.name, slits: b.slits.length, quad: b.css ?? b.quad.map(([x, z]) => toCss(x, FLOOR_Y, z)) })),
+        /** amendment 07 §1(c): the floor's strokes in the `strokes` mask's order, and the wash each belongs to */
+        strokes: strokes.map((s) => ({ name: s.name, wash: s.name.replace(/-\d$/, '') })),
         feet: Object.fromEntries(Object.entries({ ...(desk.boxes ? { supportL: desk.boxes.supportL, supportR: desk.boxes.supportR, base: desk.boxes.base } : {}), ...(pickable.some((m) => m.userData.object === 'crate' && m.visible) ? { crate: crate.box } : {}) }).map(([name, b]) => [name, report(boxCss([b.min[0], FLOOR_Y, b.min[2]], [b.max[0], FLOOR_Y + 2, b.max[2]])).px])),
         /** amendment 05 §4, by day: where the one light throws the top of each caster, from the middle of its foot: both on the frame, CSS px */
         dayThrow: Object.fromEntries(Object.entries({ ...(desk.boxes ? { supportL: desk.boxes.supportL, supportR: desk.boxes.supportR } : {}), ...(pickable.some((m) => m.userData.object === 'crate' && m.visible) ? { crate: crate.box } : {}) }).map(([name, b]) => {
@@ -1452,6 +1581,19 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       // direction 02 (direction-02.md §3, §5), ink look: the shot, and where its things stand
       ...(look && lantern && tea && screen ? inkInfo(lantern, tea, screen) : {}),
       anchors: a,
+      /**
+       * Amendment 07 §1, for the capture script's tests: every stroke of the brush line under this lens (its object, 0
+       * silhouette or 1 crease, -1 lit / 0 / 1 shade, its points in CSS px, whether its ends stand at corners, its
+       * runs in u and whether each is drawn), and the objects: their part ids, and whether they are protected.
+       */
+      brush: {
+        runs: passes.lines.runs,
+        chains: layChains().map((c) => ({ o: c.name, k: c.kind, c: c.cls, closed: c.closed, corner: c.corner, cap: c.cap, p: c.pts.filter((_, i) => i % 3 < 2).map((n) => Math.round(n * 10) / 10), runs: c.runs.map((r) => [r.from, r.to, r.drawn ? 1 : 0]) })),
+        objects: Object.fromEntries([...new Set(brushed.map((m) => (m.userData.brush as { name: string }).name))].map((name) => {
+          const of = brushed.filter((m) => (m.userData.brush as { name: string }).name === name)
+          return [name, { ids: [...new Set(of.map((m) => m.userData.id as number))], protect: !!(of[0].userData.brush as { protect?: boolean }).protect, line: (of[0].userData.brush as { line?: boolean }).line !== false }]
+        })),
+      },
       // CSS px of flat, unshadowed spots, for the capture script's hex check
       probes: {
         top: toCss(-880, TOP_Y, 150),
@@ -1697,28 +1839,36 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
         return schedule()
       }
       begin('light')
-      // where the frame's left edge meets the glass, and the fall's left edge: the bar's first and last place, mm
-      raycaster.setFromCamera(ndc.set(-1, 0.2), camera)
-      const { origin, direction } = raycaster.ray
-      const x0 = origin.x + (direction.x * (PANEL.z - origin.z)) / direction.z - BAR.half // it comes in from beyond the edge
-      const x1 = CORE.x[0] - CORE.fall[0] - BAR.half
-      let level = -1
+      // Amendment 07 §4: the picture being painted. Nothing is shown that is not first paint's (the lantern on bare
+      // ground) or MAIN's: a group's lines draw along their own paths (lines.ts: three batches, four steps each), then its
+      // light tones enter whole, then its dark ones, a step of 1/24 s each; the wall's core at 1.1 s and its flanks at
+      // 1.4 s, each whole; the steam last, foot to tip in four steps. No mote, no bar of light, no echo.
+      let was = ''
       const run = (k: number) => {
         const t = k * ARRIVE_MS
-        const next = k >= 1 ? 3 : LIGHT_UP.steps.filter((at) => t >= at).length
-        if (next !== level) {
-          level = next
-          lightWall(level)
-          still = level < 2
-          bake = true // the glaze follows the lit core
-        }
-        const j = Math.floor((t - LIGHT_UP.bar) / LIGHT_UP.barStep)
-        // the bar narrows to nothing over its last two steps, as every mark does
-        screen.bar(x0 + ((x1 - x0) * j) / 9, k < 1 && j >= 0 && j < 10 && marks?.shown ? BAR.half * (j >= 9 ? 1 / 3 : j >= 8 ? 2 / 3 : 1) : 0)
+        const done = k >= 1
+        const stage = (g: number) => (done || t >= GROUP_AT[g] + 8 * STEP_MS ? 2 : t >= GROUP_AT[g] + 7 * STEP_MS ? 1 : 0)
+        const stages: [number, number, number, number] = [2, stage(1), stage(2), stage(3)]
+        const halo = done || t >= 1200 ? 2 : t >= 600 ? 1 : 0
+        const level = done || t >= ARRIVE.flank ? 3 : t >= ARRIVE.core ? 2 : 0
+        const steam = done ? 1 : Math.min(4, Math.max(0, Math.floor((t - ARRIVE.steam) / STEP_MS) + 1)) / 4
+        const step = done ? -1 : Math.floor(t / STEP_MS)
+        // the tassel swings off plumb and settles, on the same steps
+        const swing = done ? 0 : 0.2 * Math.cos((2 * Math.PI * step * STEP_MS) / 900) * (1 - (step * STEP_MS) / ARRIVE_MS)
+        arriving = !done
+        passes.lines.clock(done ? null : t)
+        const key = [stages, halo, level, steam, step].join()
+        if (key === was) return
+        was = key
+        passes.setStage(stages, halo)
+        lightWall(level)
+        still = level < 2
+        tea?.reveal(steam * steamShare)
+        lamp.chain.rotation.z = swing
+        bake = true // the glaze follows the lit core
       }
       run(0)
       timeline.add(t0, [{ at: 0, dur: ARRIVE_MS, group: 'cut', run }])
-      if (devices) marks?.add(devices.arrive(t0))
       syncBusy()
       // round 5: the opening's first frame is printed at once: called in `ready`'s frame, the lit wall is never shown before it
       if (size.w) print()

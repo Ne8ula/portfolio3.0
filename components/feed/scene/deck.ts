@@ -84,6 +84,8 @@ export function buildDeck(kit: Kit, dx = 0, dz = 0) {
   const { INK, RULE, SHEET, TOP_SHADE, END, WARM } = kit.ink
   const object = 'deck'
 
+  kit.brush.tag = { name: 'plinth', group: 1 }
+  kit.brush.warp = 3
   span([dx - 245, dx + 185], [TOP_Y, TOP_Y + 8], [dz - 260, dz + 80], INK, { object }) // inset base 430 x 8 x 340
   // plinth 450 x 54 x 360: lit end bare paper, front one tint down, top the top's shade
   span([dx - 255, dx + 210], [TOP_Y + 8, PLINTH_TOP], [dz - 270, dz + 90], { py: TOP_SHADE, nx: END, pz: RULE, rest: INK }, { object })
@@ -94,6 +96,8 @@ export function buildDeck(kit: Kit, dx = 0, dz = 0) {
   scene.add(platter)
   // CylinderGeometry groups: side, top cap, bottom cap. Ink look, round 5 (the brief: "light the player more"): the
   // platter's rim is lit with its mat, so a level lens (CRATE) sees the player lit, not the mat's sliver alone.
+  kit.brush.tag = { name: 'platter', group: 1 }
+  kit.brush.warp = 0 // the platter, the arm and the disc keep their fills on their lines (legibility beats ink on the player)
   const disc = mesh(new THREE.CylinderGeometry(PLATTER.r, PLATTER.r, PLATTER.h, 128), [INK, RULE, INK], [0, PLATTER.h / 2, 0], {
     parent: platter,
     object,
@@ -105,6 +109,7 @@ export function buildDeck(kit: Kit, dx = 0, dz = 0) {
   // the record, counterweight dia 38 x 36. The tube's and the headshell's tops are paper knock-outs: one
   // light line from pivot to stylus, or the arm is lost on the black record it plays. The pivot's cap is
   // paper too and the counterweight stands 17 mm clear of it, so the two ink masses read as separate parts.
+  kit.brush.tag = { name: 'arm', group: 1 }
   mesh(new THREE.CylinderGeometry(PIVOT.r, PIVOT.r, PIVOT.h, 32), [INK, SHEET, INK], [PIVOT.x + dx, PLINTH_TOP + PIVOT.h / 2, PIVOT.z + dz], { object })
   const arm = new THREE.Group()
   arm.position.set(PIVOT.x + dx, PLINTH_TOP + PIVOT.h, PIVOT.z + dz)
@@ -119,6 +124,7 @@ export function buildDeck(kit: Kit, dx = 0, dz = 0) {
 
   // records dia 302 x 3: ink disc, a jade ring, and inside it the project's cover as the label.
   // The group's origin is the centre of the disc's underside; its local Y is the disc's axis.
+  kit.brush.tag = { name: 'disc', group: 1, protect: true }
   const records = [0, 1].map(() => {
     const group = new THREE.Group()
     group.visible = false
@@ -141,6 +147,7 @@ export function buildDeck(kit: Kit, dx = 0, dz = 0) {
     label.material = mat(SHEET, id, THREE.FrontSide, COVER_BODY, kit.look ? new THREE.Vector4(0, 0, 0, 0) : undefined, COVER_HEAD, { tMap, uRow: { value: 0 } })
     return { group, tMap, label, band }
   })
+  kit.brush.tag = null
   const labels = new Map<number, THREE.Texture | null>()
 
   return {

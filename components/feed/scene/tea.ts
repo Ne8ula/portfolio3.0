@@ -32,6 +32,8 @@ export function buildTea(kit: Kit, yawDeg: number) {
 
   const trayId = kit.peekId()
   // round 5: the tray's top is `top`, a step off the kettle's wash, so the kettle's foot does not run into it
+  kit.brush.tag = { name: 'tray', group: 2 }
+  kit.brush.warp = 1
   span(TRAY.x, [TOP_Y, y0], TRAY.z, { py: TOP_FLAT, rest: INK })
   kit.wash.value = 1 // amendment 04 §4: kettle, cup and steam are washed; the tray is the slab's
 
@@ -43,23 +45,39 @@ export function buildTea(kit: Kit, yawDeg: number) {
   const dark = kit.look?.theme === 'dark'
   const BODY = dark ? ROW : TOP_SHADE
   const LID = dark ? TOP_FLAT : ROW
+  kit.brush.tag = { name: 'kettle', group: 2, pale: dark }
+  kit.brush.warp = 2
+  kit.brush.round = 1 // amendment 07 §1(c): body, lid and spout take the one shade stroke
   mesh(lathe([[40, 0], [56, 10], [62.5, 30], [60, 50], [50, 68], [34, 80]]), BODY, [POT.x, y0, POT.z], both)
   mesh(lathe([[34, 0], [33, 6], [24, 11], [7, 12]]), LID, [POT.x, y0 + 80 * S, POT.z], both)
+  kit.brush.tag = { name: 'kettle', group: 2 }
+  kit.brush.warp = 1
+  kit.brush.round = 0
   mesh(new THREE.SphereGeometry(8 * S, 32, 16), INK, [POT.x, y0 + 98 * S, POT.z])
   const lean = 50 * RAD // from upright toward -X: the spout rises 40 degrees
   const tip: V3 = [POT.x - (50 + 60 * Math.sin(lean)) * S, y0 + (34 + 60 * Math.cos(lean)) * S, POT.z]
   // round 6: the spout is of the body's part (one wash): at its root the line between the two was a dash of 2 to 5 px
+  kit.brush.tag = { name: 'kettle', group: 2, pale: dark }
+  kit.brush.warp = 2
+  kit.brush.round = 1
   const spout = mesh(new THREE.CylinderGeometry(6 * S, 9 * S, 60 * S, 32), BODY, [POT.x - (50 + 30 * Math.sin(lean)) * S, y0 + (34 + 30 * Math.cos(lean)) * S, POT.z], { id: potId })
   spout.rotation.z = lean
   // round 6: the bail is whole (amendment 06 §1 changes amendment 04 §4.3: MAIN has two dry breaks at most, both on the floor)
+  kit.brush.tag = { name: 'kettle', group: 2, thick: 14 * S }
+  kit.brush.warp = 1
+  kit.brush.round = 0
   mesh(new THREE.TorusGeometry(36 * S, 7 * S, 16, 48, Math.PI), INK, [POT.x, y0 + 78 * S, POT.z])
 
   const cupId = kit.peekId()
   // teacup, paper; tea, jade
+  kit.brush.tag = { name: 'cup', group: 2, pale: true }
+  kit.brush.round = 1
   mesh(lathe([[18, 0], [19, 3], [26, 22], [30, 36.25]]), SHEET, [CUP.x, y0, CUP.z], both)
   mesh(new THREE.CircleGeometry(26 * S, 48).rotateX(-Math.PI / 2), JADE_DEEP, [CUP.x, y0 + 27 * S, CUP.z], { cast: false })
 
   const steamId = kit.peekId()
+  kit.brush.tag = null
+  kit.brush.warp = kit.brush.round = 0
   // steam: `sheet` in both themes (amendment 04 §4.4); no outline (negative id), no shadow (layer 2)
   const right: V3 = [Math.cos(yawDeg * RAD), 0, -Math.sin(yawDeg * RAD)]
   const ink = SHEET
@@ -106,7 +124,7 @@ export function buildTea(kit: Kit, yawDeg: number) {
     geo.computeVertexNormals()
     const id = -kit.newId()
     const m = mesh(geo, ink, [0, 0, 0], { id, cast: false, side: THREE.DoubleSide })
-    const params = new THREE.Vector4(0, s * 3.7 + 1, STEAM.wide)
+    const params = new THREE.Vector4(0, s * 3.7 + 1, STEAM.wide, 0) // w: the share of the stroke not yet drawn (§4 Arrive)
     m.material = kit.mat(ink, id, THREE.DoubleSide, STEAM_BODY, params, NOISE)
     m.receiveShadow = false
     m.frustumCulled = false
@@ -125,6 +143,10 @@ export function buildTea(kit: Kit, yawDeg: number) {
         attr.needsUpdate = true
         s.params.x = k % STEAM.phases
       }
+    },
+    /** §4 Arrive: the stroke is drawn foot to tip: `k` of it stands (1: whole). */
+    reveal(k: number) {
+      for (const s of sources) s.params.w = 1 - k
     },
     steamBox: { min: [rise[0] - 30, rise[1], rise[2] - 30] as V3, max: [rise[0] + 30, rise[1] + STEAM.tall, rise[2] + 30] as V3 },
     /** the teapot including its spout and bail */

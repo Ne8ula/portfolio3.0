@@ -97,6 +97,13 @@ const inBox = (q: P2, b: Box, pad = 0) => q[0] > b[0] - pad && q[0] < b[2] + pad
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k
 const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 
+/**
+ * The ms the weather's clock runs on in a frame of `dt` ms: none before the first print, while a change is in flight,
+ * or in any shot but MAIN (amendment 07, review 17: the cycle ran on to RAIN COMING while the road was walked, and the
+ * visitor came back to another weather than he left).
+ */
+export const weatherClock = (shot: string, ready: boolean, busy: boolean, dt: number) => (ready && !busy && shot === 'MAIN' ? dt : 0)
+
 /** The convex hull of points on the frame (Andrew's chain), counter-clockwise in the frame's own axes (y down). */
 export function hull(points: P2[]): P2[] {
   const p = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1])
@@ -222,6 +229,7 @@ void main() {
 precision highp float;
 layout(location = 0) out highp vec4 oND;
 layout(location = 1) out highp vec4 oCol;
+layout(location = 2) out highp vec4 oFlag; // the brush flags' buffer (amendment 07): a mark has none
 uniform sampler2D tAtlas;
 in vec3 vCol;
 in vec3 vUv;
@@ -229,6 +237,7 @@ void main() {
   if (vUv.z > 0.5 && texture(tAtlas, vUv.xy).a < 0.5) discard;
   oND = vec4(0.0, 0.0, 0.0, ${MARK_ID}.0);
   oCol = vec4(vCol, 2.0 / 255.0);
+  oFlag = vec4(0.0);
 }`,
     }),
   )

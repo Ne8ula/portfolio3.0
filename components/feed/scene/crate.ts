@@ -98,6 +98,8 @@ export function buildCrate(kit: Kit, anisotropy: number, dx = 0, dy = 0, dz = 0)
   }
   const object = 'crate'
   kit.wash.value = kit.look ? 1 : 0 // amendment 04 §4: the crate is washed, the covers in it are tight
+  kit.brush.tag = { name: 'crate', group: 3 }
+  kit.brush.warp = 2 // its walls are 28u high: a full warp stood them off their lines as loose bands
   const id = kit.newId() // the tray is one part: creases inside, one outline around
   const textures: (THREE.Texture | null)[] = []
 
@@ -124,6 +126,8 @@ export function buildCrate(kit: Kit, anisotropy: number, dx = 0, dy = 0, dz = 0)
   // amendment 06 §1: where two sleeves of the row meet the line is a 2u `rule` gap by night (the print pass reads this rim code)
   const rimWas = kit.rim.value
   kit.rim.value = RIM.sleeve
+  kit.brush.warp = 0
+  kit.brush.tag = { name: 'sleeve', group: 3, protect: true, pale: night, thick: 40 }
 
   let coverPx = COVER_PX
   /** The cover as a texture, bytes as painted (no colour management); null if the painter is not ready. */
@@ -201,6 +205,7 @@ export function buildCrate(kit: Kit, anisotropy: number, dx = 0, dy = 0, dz = 0)
   })
 
   kit.rim.value = rimWas
+  kit.brush.tag = null
 
   // Round 6 (amendment 06 §1): the six sleeves cast as one block. The light passed between their top corners and drew a
   // saw of six teeth along the shadow's edge. The block is as wide as the tray and runs to its back wall (the wall's own

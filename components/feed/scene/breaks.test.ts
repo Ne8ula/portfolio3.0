@@ -2,7 +2,7 @@
 // vitest.config.ts only includes tests/unit/, which is outside the scene's ownership.
 import assert from 'node:assert/strict'
 
-import { BREAK_SEEDS, BREAK_SPAN, LINES, bandOf, crossing, cv, drySlits } from './breaks'
+import { BREAK_SEEDS, BREAK_SPAN, LINES, bandOf, crossing, cv, drySlits, passSlits, widthAt } from './breaks'
 
 // amendment 06 §1: 4 to 9 slits, their lengths, widths and gaps each varying, their ends staggered
 for (const [name, seed] of Object.entries(BREAK_SEEDS)) {
@@ -24,3 +24,17 @@ for (const [name, seed] of Object.entries(BREAK_SEEDS)) {
   console.log(name, slits.length, 'slits; CV of lengths, widths, gaps:', [slits.map((s) => s.len), slits.map((s) => s.wide), gaps].map((l) => cv(l).toFixed(2)).join(', '))
 }
 console.log('breaks: ok')
+
+// amendment 07 §1(d): a pass's slits: half or more open through the end edge and cover 30 to 60% of the band there; under 10% at its start
+{
+  for (const [span, reach] of [[240, 232], [120, 150], [70, 90], [30, 60]]) {
+    const slits = passSlits(37, span, reach)
+    const band = Math.max(...slits.map((s) => s.x + s.wide / 2)) - Math.min(...slits.map((s) => s.x - s.wide / 2))
+    const open = slits.filter((s) => s.y - s.len / 2 < 0)
+    const at = (y: number) => slits.reduce((t, s) => t + widthAt(s, y), 0) / band
+    assert.deepEqual(slits, passSlits(37, span, reach))
+    assert.ok(band <= span && open.length >= slits.length / 2, `pass ${span}: ${open.length} of ${slits.length} open through the end`)
+    assert.ok(at(0.02 * reach) >= 0.3 && at(0.02 * reach) <= 0.6 && at(0.94 * reach) < 0.1, `pass ${span}: ground ${at(0.02 * reach).toFixed(2)} at the end, ${at(0.94 * reach).toFixed(2)} at the start`)
+    console.log('pass', span, slits.length, 'slits,', open.length, 'open; ground at the end', at(0.02 * reach).toFixed(2))
+  }
+}

@@ -48,11 +48,13 @@ const OUT = /* glsl */ `
 precision highp float;
 layout(location = 0) out highp vec4 oND;
 layout(location = 1) out highp vec4 oCol;
+layout(location = 2) out highp vec4 oFlag; // the brush flags' buffer (amendment 07): a mark has none
 in vec3 vCol;`
 const PLACE = /* glsl */ `gl_Position = vec4((p.x - uFrame.x) / (uFrame.y - uFrame.x) * 2.0 - 1.0, 1.0 - 2.0 * p.y / uFrame.z, 0.0, 1.0);`
 const WRITE = /* glsl */ `
   oND = vec4(0.0, 0.0, 0.0, ${MARK_ID}.0);
-  oCol = vec4(vCol, 2.0 / 255.0);`
+  oCol = vec4(vCol, 2.0 / 255.0);
+  oFlag = vec4(0.0);`
 
 export function createMarks(scene: THREE.Scene) {
   const uFrame = { value: new THREE.Vector4(0, 1776, 1080, 0) }
