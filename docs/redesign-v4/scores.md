@@ -18,6 +18,7 @@ gateway route log, not from the reviewer's own statement.
 | **Round 6** (two reviewers by axis; `b059b4d`) | `captures/round-6/` | 8 | 9 | 9 | 9 | 9 | 8 | 10 | **8** | none; H1 to H10 pass |
 | **Round 7** (two reviewers by axis; `20d49a0`) | `captures/round-7/` | 9 | 9 | 9 | 9 | 10 | 8 | 9 | **8** | none; H1 to H10 pass |
 | **Round 8** (two reviewers by axis; `bceab72`) | `captures/round-8/` | 6 (raw 10) | 10 | 7 (raw 8) | 9 | 10 | 6 (raw 7) | 6 (raw 8) | **6** | H2 (the summary's plate ends inside the frame at V21 and V32), H5 (the bar's terminal tile on DOM sheets) |
+| **Round 9** (two reviewers by axis; `3b29326`) | `captures/round-9/` | 6 (raw 8) | 10 | 7 (raw 8) | 9 | 10 | 6 (raw 7) | 6 (raw 8) | **6** | H2 (the bar's record emblem is cut by the frame's corner at V21 and V32), H5 (the bar's word tiles) |
 
 ## Baseline — 2026-11-18
 
@@ -169,3 +170,19 @@ light; all hold; nothing relabelled. Round 7 (9, 9, 9, 9, 10, 8, 9) is the
 best capped result so far. The approach changes: the two caps fixed at
 once; the ink decided by a side-by-side bake-off read cold from crops, not
 by another ruling scored by a full round.
+
+## Round 9 — 2026-11-23
+
+Review: `reviews/24-round-9.md`. Both reviewers `claude-gpt-6.1-sol`
+(session log). Raw 8, 10, 8, 9, 10, 7, 8; capped 6, 10, 7, 9, 10, 6, 6: the
+same capped scores as round 8, so no axis improved (the first such round).
+Both caps are the third bar's (amendment 11 section 3): H2 by a literal
+reading (its record emblem is cut by the page's corner), H5 by a stricter
+reading of the bar's word tiles than rounds 7 and 8 gave. Round 8's two
+regressions are cured. The picture is unchanged (the ink bake-off's two
+probes were empty, reviews 21 and 23; the bar lost its own probe, review
+22): both decisions are with the owner. Audit: opened E3 at V21 and the E3
+crop sheet; both caps hold as readings; nothing relabelled. Round 7 (9, 9,
+9, 9, 10, 8, 9) remains the best capped result. Next: the bar back to
+round 7's rings, keeping what was gained since; the ink as it is until he
+decides.
