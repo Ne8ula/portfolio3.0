@@ -639,6 +639,34 @@ marked DONE. Steps R1 and R2 touch different files and run in parallel.
   `claude-gpt-6.1-sol` from the session log; write
   `reviews/16-round-4.md`, the row in `scores.md`, the cap audit.
 
+- DONE (ef92f58, portfolio-design, Fable 5.2 confirmed):
+  `direction-03-amendment-05.md` (captions tested on the T17 grid, the
+  first wording's fail kept; regions a to c restated; ribbed panel
+  absent in DECK and ASK accepted; day light accepted, L2 light target
+  0.98; the crate hidden in DECK and ASK at every width) and
+  `DESIGN.md` in line with amendments 01 to 05. No test in it has been
+  run; DECK at V32 without the crate is unseen (fallback named in the
+  amendment: the leader passes behind the crate).
+- PARTIAL (f771305, Fable 5.2, cut off by the 5-hour Fable limit at
+  about 18:45 New York; lint, tsc, 185 unit tests pass; no build, no
+  official capture): on `briefs/r5-landing-ink.md`, item 1, the notes
+  landing (amendment 04 §5), is built and passes its own script
+  (`captures/r5-scene/checks.json`; one earlier wording of the
+  no-blend test is listed as a fail); item 2 (the tea set's wash) was
+  in progress; items 3 (token hexes) and 4 (specks) fail as left.
+- IN PROGRESS (launched 20:35 New York, 2026-11-22):
+  `portfolio-engineer`, alone in the tree, on the same brief file; its
+  "Continuation" section holds the state and adds amendment 05's
+  changes. It writes `captures/r5-scene/PROGRESS.md` after each item.
+  If it is cut off: check tsc and lint, commit what compiles, append
+  the state to the brief, relaunch. When it returns: confirm the model
+  from the session log; lint, tsc, unit; open the landing strip, the
+  tea crop in both themes, DECK at V32; commit; one build. Scoring
+  still waits for 2026-11-25 (see ROUND 4 above).
+  Not yet assigned: `/projects` has no `h1`; `app/globals.css` still
+  imports print CSS; scene sleeves use the old painter; the gatefold
+  heads OUTCOMES on all six; `CLAUDE.md` describes the old site (R6).
+
 - For the capture owner before R5: hide the Next.js development
   indicator (the `N` badge) in every capture; the reviewer counted it
   as a device with no source.
