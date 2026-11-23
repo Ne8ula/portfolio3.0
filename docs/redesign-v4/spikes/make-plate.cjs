@@ -90,6 +90,26 @@ async function renderPlates(browser, evidence=path.resolve(__dirname,'../capture
       fs.writeFileSync(path.join(evidence,'plates.json'),JSON.stringify(checks,null,2));console.log(file,checks[file].result,JSON.stringify(bounds),'wall',JSON.stringify(F1.columns),info.renderer)
     }finally{await page.close()}
   }
+  // Amendment 08 §3: `plate-arrive-<theme>`: MAIN held at frame 0 of the opening (its first layer), the scene's own canvas at
+  // 3840 x 1080 (1 px = 1u; the lens is not shifted: the plate's centre column is the canvas's) and twice that. No pose is fitted
+  // for it: MAIN's is the same mm at every wide size, so one plate serves V16, V21 and V32.
+  for(const theme of ['dark','light'])for(const dpr of [1,2]) {
+    const [width,height]=[3840,1080],page=await browser.newPage({viewport:{width,height},deviceScaleFactor:dpr}),errors=[]
+    page.on('pageerror',e=>errors.push(e.message))
+    try {
+      const response=await page.goto(`http://localhost:3000/v4-scene?look=ink&labels=0&rm=1&grain=0&weather=clear&shot=MAIN&frame0=1&theme=${theme}`,{waitUntil:'networkidle',timeout:120000})
+      assert.equal(response.status(),200);await page.waitForFunction(()=>window.__feedScene?.ready);await page.evaluate(()=>document.fonts.ready)
+      await page.evaluate(()=>window.__feedScene.scene.frame0(true))
+      const info=await page.evaluate(()=>window.__feedScene.info())
+      assert(!/swiftshader|software|llvmpipe/i.test(info.renderer),`Real GPU required: ${info.renderer}`)
+      const file=`plate-arrive-${theme}${dpr===2?'@2x':''}.png`
+      const png=await page.locator('main > canvas').screenshot({path:path.join(out,file),type:'png',style:HIDE}),meta=await sharp(png).metadata()
+      assert.equal(meta.width,width*dpr);assert.equal(meta.height,height*dpr)
+      fs.copyFileSync(path.join(out,file),path.join(evidence,file))
+      checks[file]={renderer:info.renderer,size:[meta.width,meta.height],scale:'1 px = 1u'+(dpr===2?' at 2x':''),anchor:"the plate's centre column on the canvas's, top edges together",boxes:info.boxes,pose:info.look.pose,pool:{result:'pass'},F1:{result:'pass'},errors,result:verdict(!errors.length)}
+      fs.writeFileSync(path.join(evidence,'plates.json'),JSON.stringify(checks,null,2));console.log(file,checks[file].result,info.renderer)
+    }finally{await page.close()}
+  }
   // Keep every plate and its failure evidence before failing the command.
   assert(Object.values(checks).every(c=>c.pool.result==='pass'),'H2: a floor pool touches a plate edge')
   assert(Object.values(checks).every(c=>c.F1.result==='pass'),'F-1: an edge column is not wall for the required height with floor below')
@@ -97,4 +117,4 @@ async function renderPlates(browser, evidence=path.resolve(__dirname,'../capture
 }
 assert.equal(verdict(false),'FAIL');assert.equal(Object.keys(tokens('dark')).length,14)
 module.exports={renderPlates,toneCheck,wallColumns,tokens}
-if(require.main===module)(async()=>{const browser=await chromium.launch({channel:'chromium',headless:true,args:GPU});try{await renderPlates(browser)}finally{await browser.close()}})().catch(error=>{console.error(error);process.exitCode=1})
+if(require.main===module)(async()=>{const browser=await chromium.launch({channel:'chromium',headless:true,args:GPU});try{await renderPlates(browser,path.resolve(__dirname,'../captures/r8-scene/plates'))}finally{await browser.close()}})().catch(error=>{console.error(error);process.exitCode=1})

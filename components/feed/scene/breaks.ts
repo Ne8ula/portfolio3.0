@@ -118,11 +118,13 @@ export function passSlits(seed: number, span: number, reach: number): Slit[] {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296
   }
   const pick = (lo: number, hi: number) => lo * (hi / lo) ** rnd()
-  const n = span >= 150 ? 6 : span >= 100 ? 5 : span >= 56 ? 3 : 2
+  // amendment 08 §1(b): five to nine slits; three to five under 80u wide (a board's edge of 20u: three hair slits)
+  const n = span >= 150 ? 6 : span >= 80 ? 5 : 3
+  const slim = span < 44
   let out: Slit[] = []
   for (let tries = 0; tries < 60000; tries++) {
-    const wide = Array.from({ length: n }, () => (rnd() < 0.5 ? pick(2.8, 4.6) : pick(9, 14)))
-    const gap = Array.from({ length: n - 1 }, () => (rnd() < 0.55 ? pick(7, 12) : pick(16, 34)))
+    const wide = Array.from({ length: n }, () => (slim ? pick(2, 3.4) : rnd() < 0.5 ? pick(2.8, 4.6) : pick(9, 14)))
+    const gap = Array.from({ length: n - 1 }, () => (slim ? pick(3.5, 7) : rnd() < 0.55 ? pick(7, 12) : pick(16, 34)))
     const total = wide.reduce((s, w) => s + w, 0) + gap.reduce((s, g) => s + g, 0)
     if (total > span) continue
     // the widest open through the end, until half the slits do and they cover a third of the band

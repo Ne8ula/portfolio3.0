@@ -14,8 +14,8 @@ import { createDevices } from './devices'
 import { INK_DARK, INK_LIGHT, RIM } from './inks'
 import { createKit } from './kit'
 import { LANTERN, buildLantern } from './lantern'
-import { GROUP_AT, chainsOf } from './lines'
-import type { Chain } from './lines'
+import { GROUP_AT, bonesOf } from './lines'
+import type { Bone, Chain } from './lines'
 import { STEP_MS, createMarks } from './marks'
 import type { Fx, P2 } from './marks'
 import { createTimeline, easeOut } from './motion'
@@ -36,11 +36,13 @@ import type { Box, WeatherView } from './weather'
 export type FeedSceneDebug = { yawDeg?: number; pitchDeg?: number; fovDeg?: number; foldYU?: number }
 export type FeedSceneWithInfo = FeedScene & {
   info(): Record<string, unknown>
-  mask?(on: boolean | 'wall' | 'field' | 'slab' | 'slab-lit' | 'pool' | 'shadow' | 'room' | 'parts' | 'runout' | 'line' | 'strokes'): void
+  mask?(on: boolean | 'wall' | 'field' | 'slab' | 'slab-lit' | 'pool' | 'shadow' | 'room' | 'parts' | 'runout' | 'line' | 'strokes' | 'bone'): void
   tryPose?(c: V3, t: V3, fov?: number, up?: V3): void
   leaves?(on: boolean): void
   /** Ink look, the harness's `?fx=0` and the Reach measure: draw the marks of the devices (true) or not, at once. */
   fx?(on: boolean): void
+  /** amendment 08 §3: hold MAIN at frame 0 of the opening (the plates) */
+  frame0?(on: boolean): void
   /** Ink look, capture only: stand the roof at `ms` of its 4.8 s arrival, whatever the weather (null: as the weather has it). */
   roofAt?(ms: number | null, back?: boolean): void
   /** Ink look, pose fitting only: `info().boxes` with the lens stood at another pose (as `tryPose`), nothing printed. */
@@ -60,7 +62,7 @@ const STEEP = 0.9
 /** §A3 sleeve riffle: a sleeve tips this far forward, rad (33 mm at its top: short of the sleeve before it). */
 const TIP = (6 * Math.PI) / 180
 /** Amendment 07 §4 Arrive (direction 03 §4's order): the wall's core comes on whole at 1.1 s, its flanks at 1.4 s, the steam is drawn last, ms. */
-const ARRIVE = { core: 1100, flank: 1400, steam: 1750 }
+const ARRIVE = { core: 1100, flank: 1400, steam: 1500, arm: 1750 }
 /** Direction 02 §5: the pointer keeps its band until it is this far past the band's edge, mm. */
 const BAND_HYSTERESIS = 2
 /** Direction 02 §4 arm cursor: three steps in 0.12 s. §5 bars: a band's 14 mm between its grooves. */
@@ -173,9 +175,13 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
   let sheet = { width: 0, left: -1 }
   let size = { w: 0, h: 0, u: 1, dpr: 1 }
   let topInset = 0
-  const safeTop = () => Math.max(narrow() ? 166 : 116, topInset / size.u + 16)
+  // Round 8: the stage's top inset is CSS px of a band sized in c (the chrome's unit), and c is not u off V16: divided by u it
+  // moved every fitted pose by 2 to 17 mm at V21 (A01 E-5). A wide frame fits against round 6's band foot (128u, so 144u)
+  // unless the band really stands lower than that in u.
+  const safeTop = () => (narrow() ? Math.max(166, topInset / size.u + 16) : topInset / size.u + 16 > MAIN_TOP + 0.5 ? topInset / size.u + 16 : MAIN_TOP)
   /** MAIN's room beyond amendment 04 §3's edge clearances, u: what holds the object share at 20% of a 1920 x 1080 frame (measured from the `room` mask) */
   const MAIN_PAD = 28
+  const MAIN_TOP = 144
   let pose: { pos: V3; d: number; f: number } | null = null
   let steamStep = -1
   /** the leaves' sway: its step (0..23) and when it was last taken (the weather sets its pace, §A5) */
@@ -292,8 +298,11 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     // Amendment 04 §3: MAIN pulls back until the objects cover 20% of the frame at most, none within 96u of the left,
     // right or bottom edge or 48u of the band, and none within 48u of the name block (L+48..408, to 240u under it).
     if (name === 'MAIN' && !narrow()) {
-      const [side, top, nameFoot] = [96 + MAIN_PAD, safeTop() + 32 + MAIN_PAD, safeTop() + 24 + 240 + 48]
-      return memo(`MAIN|field|${safeTop()}`, () => fitPose(a,
+      // Amendment 08 §5: MAIN at rest has no band, and its pose does not change: the fit keeps the band's foot of round 6
+      // (128u, so 144u here) whatever the stage's top inset is. (The inset is in c, the chrome's unit, not u: read here it
+      // moved the pose by 2 to 17 mm at V21.)
+      const [side, top, nameFoot] = [96 + MAIN_PAD, MAIN_TOP + 32 + MAIN_PAD, MAIN_TOP + 24 + 240 + 48]
+      return memo('MAIN|field', () => fitPose(a,
         [...all.map((p) => ({ p, m: side, top, bottom: side })), ...corners(crate.box).map((p) => ({ p, m: side, top: nameFoot, bottom: side }))], fw, FLOOR_Y + 60))
     }
     const left = deckShot(name) ? 690 : (narrow() ? 468 : name === 'CRATE' ? 860 : 680) + 20
@@ -380,24 +389,57 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     )
   }
 
-  /** Amendment 07 §1(a): the strokes of the brush line under this lens (lines.ts), as the parts stand now. */
+  /**
+   * Amendment 08 §1(e), §2: the bone strokes, one per mass (slab, plinth, crate, kettle, the two legs), world mm.
+   * By day ink, on the edge away from the wall's light (the foot of a front face, a leg's shade edge), begun at the end
+   * nearer the wall's light. By night `glass`, on the edge toward the lantern's plumb line, laid on a side face that
+   * stands in shade (`topShade`: 3:1 under `glass`), 3 mm or more outside the slab top; narrower, and shorter on the slab
+   * and the plinth (their summed area stays under two fifths of the disc's).
+   */
+  const boneList = (): Bone[] => {
+    if (!look || !desk.boxes || !tea) return []
+    const dark = look.theme === 'dark'
+    const [s, L, R, p, c, k] = [desk.boxes.slab, desk.boxes.supportL, desk.boxes.supportR, deck.box, crate.box, tea.pot]
+    const wide = (day: number) => (dark ? 8 : day)
+    const out: Bone[] = []
+    // the slab: by day under its front face, left to right; by night along that face's head, from under the lantern
+    out.push(dark
+      ? { name: 'slab', group: 1, pts: [[s.max[0] - 14, s.max[1] - 8, s.max[2]], [s.min[0] + 290, s.max[1] - 8, s.max[2]]], wide: 8, peak: 0.55, tail: 3, seed: 1.3 }
+      : { name: 'slab', group: 1, pts: [[s.min[0] + 12, s.min[1] + 7, s.max[2]], [s.max[0] - 14, s.min[1] + 7, s.max[2]]], wide: 11, peak: 0.55, tail: 3, seed: 1.3 })
+    // the plinth's front (its foot by day, its head by night), clear of the Arm's end of it by night
+    const py = dark ? TOP_Y + 54 : TOP_Y + 16
+    out.push(dark
+      ? { name: 'plinth', group: 1, pts: [[p.max[0] - 8, py, p.max[2]], [p.min[0] + 150, py, p.max[2]]], wide: 8, peak: 0.55, tail: 0, seed: 2.9 }
+      : { name: 'plinth', group: 1, pts: [[p.min[0] + 10, py, p.max[2]], [p.max[0] - 10, py, p.max[2]]], wide: 12, peak: 0.55, tail: 0, seed: 2.9 })
+    // the legs: by day down the front face's right edge; by night down the side face, 16 mm back from the front (which is lit: `top`)
+    for (const [b, name, seed] of [[L, 'legL', 4.1], [R, 'legR', 5.7]] as const) {
+      const [x, z] = dark ? [b.min[0], b.max[2] - 16] : [b.max[0] - 8, b.max[2]]
+      out.push({ name, group: 1, pts: [[x, b.max[1] - 8, z], [x, b.min[1] + 8, z]], wide: wide(10), peak: 0.55, tail: 0, seed })
+    }
+    // (the tray is 12 mm high: no stroke of 8u lies on it; it has none)
+    // the kettle: one curved stroke round its belly, on the half the lens sees: by day under it (away from the wall's light), by night on its shoulder (toward the lantern)
+    const [kx, kz, kr] = [(k.min[0] + k.max[0]) / 2, (k.min[2] + k.max[2]) / 2, (k.max[0] - k.min[0]) / 2]
+    const [a0, a1, ky, rr] = dark ? [0.3, 3.4, k.min[1] + 62, 0.95] : [-0.3, 3.3, k.min[1] + 24, 0.97]
+    out.push({ name: 'kettle', group: 2, pts: Array.from({ length: 13 }, (_, i): V3 => { const a = a0 + ((a1 - a0) * i) / 12; return [kx + rr * kr * Math.cos(a), ky, kz + rr * kr * Math.sin(a)] }), wide: wide(9), peak: 0.55, tail: 0, seed: 7.7 })
+    // the crate: its front's foot by day, its front's head by night (from the side toward the lantern)
+    if (pickable.some((m) => m.userData.object === 'crate' && m.visible))
+      out.push(dark
+        ? { name: 'crate', group: 3, pts: [[c.max[0] - 8, c.min[1] + 20, c.max[2]], [c.min[0] + 50, c.min[1] + 20, c.max[2]]], wide: 8, peak: 0.55, tail: 3, seed: 8.4 }
+        : { name: 'crate', group: 3, pts: [[c.min[0] + 8, c.min[1] + 8, c.max[2]], [c.max[0] - 8, c.min[1] + 8, c.max[2]]], wide: 11, peak: 0.55, tail: 3, seed: 8.4 })
+    return out
+  }
   const layChains = (): Chain[] => {
     if (!pose) return []
     kit.scene.updateMatrixWorld()
-    const lit = toCss(LANTERN.x, LANTERN.y, LANTERN.z)
     const w = new THREE.Vector3()
-    return chainsOf(brushed, {
-      proj: (p) => {
-        const d = -w.copy(p).applyMatrix4(camera.matrixWorldInverse).z
+    return bonesOf(boneList(), {
+      proj: (q) => {
+        const d = -w.copy(q).applyMatrix4(camera.matrixWorldInverse).z
         if (d < camera.near) return null
-        w.copy(p).project(camera)
+        w.copy(q).project(camera)
         return { x: ((w.x + 1) / 2) * size.w, y: ((1 - w.y) / 2) * size.h, d: d / 1000 }
       },
-      cam: camera.position,
-      // the light on the frame: by night the lantern, by day the wall (from far over the frame's top)
-      key: look.theme === 'dark' ? [lit.x, lit.y] : [size.w / 2, -39 * size.h],
       u: size.u,
-      f: pose.f,
     })
   }
 
@@ -638,7 +680,8 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       if (crate.caster) crate.caster.visible = show
       // DECK and ASK (amendment 01 E's pose): the wall's foot crosses over the lettering's top edge; the ribbed panel's
       // corner would stand in the text column and the reflection's source is out of frame, so neither is drawn
-      if (screen) screen.reflection.visible = screen.ribbed.visible = !deckShot(shot)
+      // (amendment 08 §5: the band reflects nothing: the reflection stays hidden)
+      if (screen) { screen.ribbed.visible = !deckShot(shot); screen.reflection.visible = false }
     }
     kit.uD0.value = cut ? 0 : pose.d - 1000
 
@@ -659,6 +702,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       const slab = desk.boxes!.slab
       const mm = -v.set((slab.min[0] + slab.max[0]) / 2, slab.max[1], (slab.min[2] + slab.max[2]) / 2).applyMatrix4(camera.matrixWorldInverse).z / (pose.f * k)
       screen.setScale(mm)
+      kit.setStrokeScale(mm)
       // the light on the frame: by night the lantern, by day the wall (from over the frame's top)
       const lit = toCss(LANTERN.x, LANTERN.y, LANTERN.z)
       const [cx, cy] = [canvas.width / 2, canvas.height - (FRAME_U / 2) * k]
@@ -805,15 +849,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       const [x0, x1] = [Math.min(...set.map((sl) => sl.x - sl.wide / 2)), Math.max(...set.map((sl) => sl.x + sl.wide / 2))]
       breaks.push({ name, stroke: -1, quad: [], css: [on(x0, 0), on(x1, 0), on(x1, reach), on(x0, reach)], slits: dry[dry.length - 1].slits })
     }
-    const [dx, dz] = PLACE.deck
-    // the plinth's front (the side away from both lights), its lower 38 mm: 24u clear of the disc and the Arm
-    onFace('plinth', [deckIds[0], deckIds[0] + 1], [0, 0, 1], [dx + 210, TOP_Y + 10, dz + 90], [dx + 210, TOP_Y + 48, dz + 90], [dx + 55, TOP_Y + 10, dz + 90], 131)
-    const leg = desk.boxes.supportR
-    onFace('leg', [desk.slabId + 2, desk.slabId + 2], [0, 0, 1], [leg.min[0] + 4, FLOOR_Y + 2, leg.max[2]], [leg.max[0] - 4, FLOOR_Y + 2, leg.max[2]], [leg.min[0] + 4, FLOOR_Y + 94, leg.max[2]], 149)
-    if (pickable.some((m) => m.userData.object === 'crate' && m.visible)) {
-      const b = crate.box
-      onFace('crate', [crateIds[0], crateIds[0]], [0, 0, 1], [b.max[0], FLOOR_Y + 2, b.max[2]], [b.max[0], FLOOR_Y + 26, b.max[2]], [b.max[0] - (b.max[0] - b.min[0]) / 3, FLOOR_Y + 2, b.max[2]], 163)
-    }
+    // amendment 08 §1: a box's faces carry their own tails (strokes.ts); the one pass left here is the round body's
     if (tea) {
       // the kettle's belly: along its shade stroke, on the side away from the light (the lens's own axes)
       const e = camera.matrixWorld.elements
@@ -1586,9 +1622,21 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
        * silhouette or 1 crease, -1 lit / 0 / 1 shade, its points in CSS px, whether its ends stand at corners, its
        * runs in u and whether each is drawn), and the objects: their part ids, and whether they are protected.
        */
+      // amendment 08 §5, for the capture script: the band's box (CSS px) and tokens, the leaves' tokens, the halo's and the shade's widths (CSS px)
+      band: screen ? { box: boxOf(corners(screen.core)), ...screen.tones } : null,
+      halo: lantern ? { width: 2 * haloCss()[2], body: (() => { const b = boxOf(corners(lantern.glow)); return b.right - b.left })() } : null,
       brush: {
         runs: passes.lines.runs,
-        chains: layChains().map((c) => ({ o: c.name, k: c.kind, c: c.cls, closed: c.closed, corner: c.corner, cap: c.cap, p: c.pts.filter((_, i) => i % 3 < 2).map((n) => Math.round(n * 10) / 10), runs: c.runs.map((r) => [r.from, r.to, r.drawn ? 1 : 0]) })),
+        // (the shape the r7 harness read: one stroke, one run)
+        chains: layChains().map((c) => ({ o: c.name, k: 0, c: 1, closed: false, corner: [false, false], cap: c.wide, p: c.pts.filter((_, i) => i % 3 < 2).map((n) => Math.round(n * 10) / 10), runs: [[0, c.length, 1]], lengthU: Math.round(c.length), wideU: c.wide })),
+        // amendment 08 §1: each mass (a face of a brushed box that looks at the lens): its polygon, CSS px, in the order of its own uv; its ink; its strokes
+        faces: kit.faces.filter((f) => f.mesh.visible && f.mesh.parent?.visible).flatMap((f) => {
+          const w = f.corners.map((c) => f.mesh.localToWorld(new THREE.Vector3(...c)))
+          const n = new THREE.Vector3(...f.normal).transformDirection(f.mesh.matrixWorld)
+          if (n.dot(v.copy(camera.position).sub(w[0])) <= 0 || w.some((c) => v.copy(c).applyMatrix4(camera.matrixWorldInverse).z > -camera.near)) return []
+          const hex = f.ink.col.map((c) => Math.round(c * 255))
+          return [{ o: f.name, face: f.face, id: f.mesh.userData.id as number, hex: (hex[0] << 16) | (hex[1] << 8) | hex[2], mm: f.size, strokes: f.strokes, plain: f.plain, p: w.map((c) => { const q = toCss(c.x, c.y, c.z); return [Math.round(q.x * 10) / 10, Math.round(q.y * 10) / 10] }) }]
+        }),
         objects: Object.fromEntries([...new Set(brushed.map((m) => (m.userData.brush as { name: string }).name))].map((name) => {
           const of = brushed.filter((m) => (m.userData.brush as { name: string }).name === name)
           return [name, { ids: [...new Set(of.map((m) => m.userData.id as number))], protect: !!(of[0].userData.brush as { protect?: boolean }).protect, line: (of[0].userData.brush as { line?: boolean }).line !== false }]
@@ -1604,6 +1652,40 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     }
   }
 
+  /**
+   * Amendment 08 §3 Arrive: the opening `t` ms in (null: MAIN at rest). Frame 0 is MAIN whole in its body tones: floor,
+   * wall, by day the band and the cast shadows, every stroke with its paper and tail; left out, and nothing else: laps
+   * and loads, bone strokes, halo, pool and steam; the disc is `jadeDeep` and still, the Arm raised. Then: the tassel
+   * swings; by night halo and pool enter in two steps; the deck at 0.3 s, single and tea set at 0.6, the crate at 0.9
+   * take their laps and loads in one step, then their bone strokes along their own paths in four; steam from 1.5 s, foot
+   * to tip; from 1.75 s the Arm lowers in four steps; at 2.0 s the disc is `jade` and turns. Returns the state's key.
+   */
+  const openingAt = (t: number | null) => {
+    const done = t === null
+    const at = t ?? 1e9
+    const stages: [number, number, number, number] = [2, at >= GROUP_AT[1] ? 2 : 1, at >= GROUP_AT[2] ? 2 : 1, at >= GROUP_AT[3] ? 2 : 1]
+    const halo = at >= 2 * STEP_MS ? 2 : at >= STEP_MS ? 1 : 0
+    const steam = done ? 1 : Math.min(4, Math.max(0, Math.floor((at - ARRIVE.steam) / STEP_MS) + 1)) / 4
+    const arm = done ? 1 : Math.min(4, Math.max(0, Math.floor((at - ARRIVE.arm) / STEP_MS) + 1)) / 4
+    const step = done ? -1 : Math.floor(at / STEP_MS)
+    // the tassel swings off plumb and settles, on the same steps
+    const swing = done ? 0 : 0.2 * Math.cos((2 * Math.PI * step * STEP_MS) / 900) * (1 - (step * STEP_MS) / ARRIVE_MS)
+    arriving = !done
+    passes.lines.clock(done ? null : at)
+    passes.setStage(stages, halo)
+    lightWall(3, ask)
+    still = !done
+    tea?.reveal(steam * steamShare)
+    lamp.chain.rotation.z = swing
+    applyBand()
+    if (!done) {
+      // the Arm stands raised until it lowers; the disc in its shade until the stylus lands
+      deck.arm.rotation.x = -TIP * (1 - arm)
+      deck.arm.updateMatrixWorld(true)
+      deck.setBand(9)
+    }
+    return [stages, halo, steam, arm, step].join()
+  }
   /** The change has landed: the lens in its shot. */
   const endCut = () => {
     cutting = false
@@ -1740,7 +1822,8 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       timeline.drop('sleeve-turn')
       const from = sleeveTurn.amount
       const run = (k: number) => sleeveTurn.place(from + ((index === null ? 0 : 1) - from) * k, coverTarget!, size.w, size.h)
-      if (opts?.instant || reduced || !ready) { run(1); invalidate(true); return }
+      // (review 18: at the notes handoff the sleeve's backing showed for a frame: an instant turn is printed here, not on the next tick)
+      if (opts?.instant || reduced || !ready) { run(1); dirty = bake = true; if (ready && size.w && visible) print(); else schedule(); return }
       begin('sleeve-turn', index === null)
       timeline.add(performance.now(), [{ at: 0, dur: index === null ? 400 : 500, key: 'sleeve-turn', group: 'cut', steps: 4, cast: true, run }])
       syncBusy(); schedule()
@@ -1765,6 +1848,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       timeline.add(performance.now(), [{ at: 0, dur: 120, key: 'answer', group: 'fx', steps: 3, cast: true, run }]); schedule()
     },
     setMark(index) { vinyl.setMark(index); invalidate(true) },
+    setPlayed(index) { vinyl.setPlayed(index); crate.repaint(1024); invalidate(true) },
     setState(next, opts) {
       state = next
       if (next.record !== null) vinyl.setMark(next.record)
@@ -1839,40 +1923,25 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
         return schedule()
       }
       begin('light')
-      // Amendment 07 §4: the picture being painted. Nothing is shown that is not first paint's (the lantern on bare
-      // ground) or MAIN's: a group's lines draw along their own paths (lines.ts: three batches, four steps each), then its
-      // light tones enter whole, then its dark ones, a step of 1/24 s each; the wall's core at 1.1 s and its flanks at
-      // 1.4 s, each whole; the steam last, foot to tip in four steps. No mote, no bar of light, no echo.
       let was = ''
       const run = (k: number) => {
-        const t = k * ARRIVE_MS
-        const done = k >= 1
-        const stage = (g: number) => (done || t >= GROUP_AT[g] + 8 * STEP_MS ? 2 : t >= GROUP_AT[g] + 7 * STEP_MS ? 1 : 0)
-        const stages: [number, number, number, number] = [2, stage(1), stage(2), stage(3)]
-        const halo = done || t >= 1200 ? 2 : t >= 600 ? 1 : 0
-        const level = done || t >= ARRIVE.flank ? 3 : t >= ARRIVE.core ? 2 : 0
-        const steam = done ? 1 : Math.min(4, Math.max(0, Math.floor((t - ARRIVE.steam) / STEP_MS) + 1)) / 4
-        const step = done ? -1 : Math.floor(t / STEP_MS)
-        // the tassel swings off plumb and settles, on the same steps
-        const swing = done ? 0 : 0.2 * Math.cos((2 * Math.PI * step * STEP_MS) / 900) * (1 - (step * STEP_MS) / ARRIVE_MS)
-        arriving = !done
-        passes.lines.clock(done ? null : t)
-        const key = [stages, halo, level, steam, step].join()
+        const key = openingAt(k >= 1 ? null : k * ARRIVE_MS)
         if (key === was) return
         was = key
-        passes.setStage(stages, halo)
-        lightWall(level)
-        still = level < 2
-        tea?.reveal(steam * steamShare)
-        lamp.chain.rotation.z = swing
-        bake = true // the glaze follows the lit core
+        bake = true
       }
       run(0)
       timeline.add(t0, [{ at: 0, dur: ARRIVE_MS, group: 'cut', run }])
       syncBusy()
-      // round 5: the opening's first frame is printed at once: called in `ready`'s frame, the lit wall is never shown before it
+      // round 5: the opening's first frame is printed at once: called in `ready`'s frame, MAIN whole is never shown before it
       if (size.w) print()
       schedule()
+    },
+    /** Amendment 08 §3, for the plates (make-plate.cjs): hold MAIN at frame 0 of the opening (false: MAIN at rest). No clock runs. */
+    frame0(on) {
+      openingAt(on ? 0 : null)
+      bake = true
+      if (size.w) print()
     },
     /** Amendment 01 §A3 Choose ("10 at the 渝 stamp"), ink look: `count` paper specks thrown from a point of the canvas (CSS px). */
     burst(at, count = 10) {
@@ -2022,7 +2091,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
 }
 
 /** What a rebuilt scene is told again, in this order (`setTheme`): the last call of each. */
-const REPLAY = ['setState', 'setFan', 'setHighlight', 'setBand', 'setBar', 'setShot', 'setAsk', 'setQuestion', 'setAnswering', 'setBlankBand', 'setMark', 'turnSleeve', 'setKeepOut', 'setHover'] as const
+const REPLAY = ['setState', 'setFan', 'setHighlight', 'setBand', 'setBar', 'setShot', 'setAsk', 'setQuestion', 'setAnswering', 'setBlankBand', 'setMark', 'setPlayed', 'turnSleeve', 'setKeepOut', 'setHover'] as const
 
 /**
  * The scene (direction.md §14). Ink look, direction 03 §12 `setTheme`: the same room by day or by night, re-toned

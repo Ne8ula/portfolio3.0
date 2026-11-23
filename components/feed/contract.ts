@@ -138,6 +138,12 @@ export type FeedScene = {
   turnSleeve?(index: number | null, options?: { cover?: AnchorBox; instant?: boolean }): void;
   setMark?(index: number | null): void;
   /**
+   * Direction 03 amendment 08 §6(b): the record last on the deck (catalogue index; null: catalogue order). At rest in
+   * MAIN its sleeve stands at the front of the crate, the others behind it in catalogue order, and the platter's label
+   * is its cover (a mark set by `setMark` still wins there). It raises no sleeve and sets no `jade` strip.
+   */
+  setPlayed?(index: number | null): void;
+  /**
    * Direction 03 §12: the same room by day or by night, re-toned token by token: same geometry, poses and state.
    * Rollout pass 1: always one cut (`instant` is accepted and changes nothing yet; §4's device comes later).
    */

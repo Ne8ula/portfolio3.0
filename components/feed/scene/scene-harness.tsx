@@ -84,6 +84,8 @@ export function SceneHarness({ className }: { className?: string }) {
         if (ink && q.has('shot')) live.setShot?.(q.get('shot') as Parameters<NonNullable<typeof live.setShot>>[0], { instant: true })
         if (ink && !labels && q.has('band')) live.setBand?.(Number(q.get('band')))
         if (ink && q.get('fx') === '0') live.fx?.(false)
+        // amendment 08 §3: `frame0=1` holds MAIN at frame 0 of the opening (the `plate-arrive-*` files)
+        if (ink && q.get('frame0') === '1') live.frame0?.(true)
         const weather = q.get('weather')
         if (ink && (weather === 'clear' || weather === 'rain')) live.setWeather?.(weather, { instant: true })
         hook.__feedScene = { scene: live, events, panel, info: () => live.info(), ready: true }

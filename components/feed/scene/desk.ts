@@ -40,10 +40,14 @@ function buildTeaTable(kit: Kit) {
   const { INK, TOP_FLAT, TOP_SHADE, TOP3 } = kit.ink
   kit.rim.value = RIM.wash
   // D03a E1: W=750; depth .60W, plinth .62W × .48W, left inset .03W, disc .42W.
-  const faces = { py: TOP_FLAT, nx: TOP_FLAT, pz: TOP_SHADE, ny: INK, rest: TOP_SHADE }
+  // amendment 08 §2, night: faces toward the lantern `top` (the slab's top, one hex; the legs' fronts), faces away `topShade`
+  const dark = kit.look?.theme === 'dark'
+  const faces = { py: TOP_FLAT, nx: dark ? TOP_SHADE : TOP_FLAT, pz: TOP_SHADE, ny: INK, rest: TOP_SHADE }
   kit.brush.tag = { name: 'slab', group: 1 }
   kit.brush.warp = 1 // a board 24 mm thick: its wash stands 4 to 6u off its line (and the top keeps its reserves under 2%)
-  const slab = span([-247.5, 502.5], [TOP_Y - 24, TOP_Y], [-180, 270], { ...faces, py: TOP3 })
+  kit.brush.stroke = 211 // amendment 08 §1: each face a mass of one to three strokes; the top keeps its fill (H3)
+  kit.brush.plain = 'py'
+  const slab = span([-247.5, 502.5], [TOP_Y - 24, TOP_Y], [-180, 270], { ...faces, py: dark ? kit.ink.TOP : TOP3 })
   type Bounds = { min: [number, number, number]; max: [number, number, number] }
   // round 6: the left one stands 20 mm further in (it was x -210): its outer face stood 3 px inside amendment 06 §2's margin round the Arm
   const supportL: Bounds = { min: [-190, FLOOR_Y, -100], max: [-130, TOP_Y - 24, 230] }
@@ -53,12 +57,16 @@ function buildTeaTable(kit: Kit) {
   kit.wash.value = 1 // amendment 04 §4: the slab is drawn tight, its legs are washed
   for (const b of [supportL, supportR, base]) {
     kit.brush.warp = b === base ? 2 : 3
+    kit.brush.stroke = b === base ? 223 : b === supportL ? 227 : 229
+    kit.brush.plain = ''
+    kit.brush.along = b === base ? '' : 'y'
     kit.brush.tag = { name: b === base ? 'base' : b === supportL ? 'legL' : 'legR', group: 1 }
     span([b.min[0], b.max[0]], [b.min[1], b.max[1]], [b.min[2], b.max[2]], b === base ? faces : { ...faces, pz: TOP_FLAT, nx: TOP_SHADE })
   }
   kit.wash.value = 0
   kit.brush.tag = null
-  kit.brush.warp = 0
+  kit.brush.warp = kit.brush.stroke = 0
+  kit.brush.along = ''
   // The crate stands on the floor beside the compact table, not on an overhanging shelf.
   // no print bridge in this look; the scene's API still names the carriage
   const carriage = new THREE.Group()

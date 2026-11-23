@@ -1037,6 +1037,7 @@ async function round6() {
   // a whole run writes every r6 result anew; only the run on the tree before the change (--label=head) is kept from the file
   if (kept && !part) { for (const [k, v] of Object.entries(kept.tests)) if (k.startsWith('r6 item 1 (head)')) report.tests[k] ??= v; report.r6 = kept.r6?.['comb-head'] ? { 'comb-head': kept.r6['comb-head'] } : {}; }
   // a whole run writes the folder's file anew: what --r7 filed there is carried over (a run into r7-scene once lost r7.head this way)
+  if (kept?.r8 && !part) { report.r8 = kept.r8; for (const [k, v] of Object.entries(kept.tests)) if (k.startsWith('r8 ')) report.tests[k] ??= v; }
   if (kept?.r7 && !part) { report.r7 = kept.r7; for (const [k, v] of Object.entries(kept.tests)) if (k.startsWith('r7 ')) report.tests[k] ??= v; }
   const r6 = report.r6 ??= {}, test = (name, pass, evidence) => report.tests['r6 ' + name] = { pass: !!pass, evidence };
   const browser = await chromium.launch({ channel: 'chromium', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
@@ -1467,4 +1468,290 @@ async function round7() {
   for (const [k, v] of Object.entries(report.tests).filter(([k]) => k.startsWith('r7 '))) console.log(v.pass ? 'pass' : 'FAIL', k.slice(0, 150));
   if (report.errors.length) console.log('errors:', report.errors.map(e => String(e).slice(0, 400)));
 }
-if (require.main === module) (process.argv.includes('--r7') ? round7() : process.argv.includes('--r6') ? round6() : process.argv.includes('--r5') ? round5() : process.argv.includes('--r4s') ? round3Fix(true, true) : process.argv.includes('--r4') ? round3Fix(true) : process.argv.includes('--r3fix') ? round3Fix() : process.argv.includes('--d03f') ? secondTurn() : main()).catch(error => { console.error(error); process.exitCode = 1; });
+// --r8 (brief r8-scene-strokes): amendment 08 §1's tests 1 to 5 and §2's contrasts on E3 (V16 both themes, V21 dark) and E5c (V16 both themes),
+// §5's scene tests and the 320 px share, §3's law on Arrive, into captures/r8-scene. --part=ink|frames|arrive runs one part and merges it into
+// checks.json. --label=head files the ink tests in r8-head.json, a file no other run writes (the tree before the change; --force writes it again).
+// The held measures are the r6 run's, into their own folder: node <this> --r6 --folder=r8-scene/held.
+async function round8() {
+  const dir = path.resolve(__dirname, '../captures/r8-scene'); fs.mkdirSync(dir, { recursive: true });
+  const arg = k => (process.argv.find(a => a.startsWith(`--${k}=`)) || '').slice(k.length + 3), part = arg('part'), label = arg('label') || 'now', isHead = label === 'head';
+  const file = path.join(dir, isHead ? 'r8-head.json' : 'checks.json');
+  if (isHead && fs.existsSync(file) && !process.argv.includes('--force')) throw new Error('r8-head.json stands: it is written once (--force to write it again)');
+  const report = !isHead && fs.existsSync(file) ? JSON.parse(fs.readFileSync(file)) : { tests: {}, errors: [] };
+  report.errors = []; const r8 = report.r8 ??= {}, test = (name, pass, evidence) => report.tests[`r8 ${name}`] = { pass: !!pass, evidence };
+  const browser = await chromium.launch({ channel: 'chromium', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
+  const HIDE = 'nextjs-portal{display:none!important}';
+  const idle = async p => { await p.waitForFunction(() => document.querySelector('[data-nd-stage]')?.dataset.busy === 'false'); await sleep(350); };
+  const open = async (theme, w = 1920, h = 1080, clock = false) => { const p = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 1 }); await p.addInitScript(t => localStorage.setItem('nd-theme', t), theme); p.on('pageerror', e => report.errors.push(e.message)); p.on('console', m => { if (m.type() === 'error' && /shader|WebGL|GLSL|program/i.test(m.text())) report.errors.push(m.text().slice(0, 600)); }); if (clock) await p.clock.install(); return p; };
+  const go = async (p, url) => { await p.goto('http://localhost:3000' + url); await p.waitForSelector('[data-ready="true"]', { timeout: 60000 }); await p.evaluate(() => document.fonts.ready); await p.evaluate(() => window.__nd.scene.setWeather('clear', { instant: true })); await p.mouse.move(4, 1076); await idle(p); await sleep(600); };
+  const palOf = theme => require('./make-plate.cjs').tokens(theme);
+  const pngOf = url64 => Buffer.from(url64.split(',')[1], 'base64');
+  const r3 = v => Math.round(v * 1000) / 1000, far = (a, b) => Math.max(Math.abs((a >> 16) - (b >> 16)), Math.abs((a >> 8 & 255) - (b >> 8 & 255)), Math.abs((a & 255) - (b & 255)));
+  const canvasOf = p => p.evaluate(() => document.querySelector('.needle-canvas').toDataURL());
+  const linc = v => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4, lumOf = h => .2126 * linc(h >> 16) + .7152 * linc(h >> 8 & 255) + .0722 * linc(h & 255);
+  const ratio = (a, b) => (a == null || b == null) ? null : r3((Math.max(lumOf(a), lumOf(b)) + .05) / (Math.min(lumOf(a), lumOf(b)) + .05));
+  const modeOf = list => { const m = new Map(); for (const h of list) m.set(h, (m.get(h) ?? 0) + 1); const top = [...m].sort((a, b) => b[1] - a[1])[0]; return top ? top[0] : null; };
+  const inPoly = (P, x, y) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > y) !== (P[j][1] > y) && x < (P[j][0] - P[i][0]) * (y - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
+  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  // a set of pixels along its own long axis: bins 1 px long; per bin the least and the greatest place across, and the count
+  const along = (pts, axis) => { const [ax, ay] = axis; let s0 = Infinity, s1 = -Infinity; for (const [x, y] of pts) { const s = x * ax + y * ay; if (s < s0) s0 = s; if (s > s1) s1 = s; } const n = Math.ceil(s1 - s0) + 1, bins = Array.from({ length: n }, () => ({ lo: Infinity, hi: -Infinity, n: 0 })); for (const [x, y] of pts) { const b = bins[Math.round(x * ax + y * ay - s0)], t = -x * ay + y * ax; b.lo = Math.min(b.lo, t); b.hi = Math.max(b.hi, t); b.n++; } return { bins, s0 }; };
+  const pca = pts => { let mx = 0, my = 0; for (const [x, y] of pts) { mx += x; my += y; } mx /= pts.length; my /= pts.length; let a = 0, b = 0, c = 0; for (const [x, y] of pts) { a += (x - mx) ** 2; b += (x - mx) * (y - my); c += (y - my) ** 2; } const th = .5 * Math.atan2(2 * b, a - c); return [Math.cos(th), Math.sin(th)]; };
+
+  /** §1's tests 1 to 5 and §2's contrasts on the frame the page shows. */
+  const measure = async (p, theme, tag, shot) => {
+    const shots = await grab(p, ['parts', 'strokes', 'bone', 'line', 'slab', 'slab-lit']), f = await fromUrl(shots.picture), parts = await fromUrl(shots.parts), sm = await fromUrl(shots.strokes), bone = await fromUrl(shots.bone), line = await fromUrl(shots.line), pal = palOf(theme);
+    const info = await p.evaluate(() => { const i = window.__nd.scene.info(); return { brush: i.brush, canvas: i.canvas, floor: i.floor, renderer: i.renderer, ids: i.partIds, boxes: i.boxes, band: i.band ?? null, leaves: i.leaves ?? null, halo: i.halo ?? null }; });
+    fs.writeFileSync(path.join(dir, `canvas-${label}-${tag}.png`), pngOf(shots.picture));
+    const u = info.canvas.u, W = f.w, H = f.h, out = { frame: tag, theme, shot, renderer: info.renderer, u };
+    const tok = Object.fromEntries(Object.entries(pal).map(([k, v]) => [k, (v[0] << 16) | (v[1] << 8) | v[2]])), tokens = new Set(Object.values(tok)), nameOf = h => (h == null ? null : ['bed', 'row', 'top', 'topShade', 'ink', 'glass', 'jade', 'jadeDeep', ...Object.keys(tok)].find(k => tok[k] === h) ?? hexOf(h));
+    const idAt = (x, y) => { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= W || y >= H) return -1; const i = (y * W + x) * 3; return parts.data[i] + 256 * parts.data[i + 1]; };
+    const hexAt = (x, y) => { x = Math.round(x); y = Math.round(y); return x < 0 || y < 0 || x >= W || y >= H ? -1 : pxOf(f, x, y); };
+    const bitsAt = (x, y) => { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= W || y >= H) return [0, -1]; const i = (y * W + x) * 3; return [sm.data[i + 1], sm.data[i + 2]]; };
+    const boneAt = (x, y) => on(bone, Math.round(x), Math.round(y)), lineAt = (x, y) => on(line, Math.round(x), Math.round(y));
+    const objs = info.brush.objects, idsOf = Object.fromEntries(Object.entries(objs).map(([k, o]) => [k, new Set(o.ids)]));
+    const prot = new Set(Object.values(objs).filter(o => o.protect).flatMap(o => o.ids));
+    // by day bed, row, top, topShade, ink; by night bed, topShade, top, row, glass: a lap or a load is the next one, and only on a mid tone
+    const deeper = theme === 'dark' ? { [tok.topShade]: tok.top, [tok.top]: tok.row } : { [tok.row]: tok.top, [tok.top]: tok.topShade };
+    const every = (info.brush.faces ?? []).map(fc => {
+      const P = fc.p, e = [0, 1, 2, 3].map(i => dist(P[i], P[(i + 1) % 4])), longA = e[0] + e[2] >= e[1] + e[3], across = (longA ? e[1] + e[3] : e[0] + e[2]) / 2 / u, length = (longA ? e[0] + e[2] : e[1] + e[3]) / 2 / u;
+      const bb = [Math.floor(Math.min(...P.map(q => q[0])) - 10 * u), Math.floor(Math.min(...P.map(q => q[1])) - 10 * u), Math.ceil(Math.max(...P.map(q => q[0])) + 10 * u), Math.ceil(Math.max(...P.map(q => q[1])) + 10 * u)];
+      const axis = longA ? [(P[1][0] - P[0][0]) / e[0], (P[1][1] - P[0][1]) / e[0]] : [(P[2][0] - P[1][0]) / e[1], (P[2][1] - P[1][1]) / e[1]];
+      const nearEdge = (x, y) => P.some((q, i) => { const r = P[(i + 1) % 4], l = dist(q, r), t = Math.max(0, Math.min(1, ((x - q[0]) * (r[0] - q[0]) + (y - q[1]) * (r[1] - q[1])) / (l * l))); return Math.hypot(x - q[0] - t * (r[0] - q[0]), y - q[1] - t * (r[1] - q[1])) <= 8 * u; });
+      let inside = 0, own = 0, paper = 0, stray = 0; const byBit = { 1: [], 2: [], 4: [] }, lap = [], load = [];
+      for (let y = Math.max(0, bb[1]); y < Math.min(H, bb[3]); y++) for (let x = Math.max(0, bb[0]); x < Math.min(W, bb[2]); x++) {
+        const inP = inPoly(P, x + .5, y + .5), [bits, bid] = bitsAt(x, y), mine = bid === (fc.id & 255) && bits > 0, h = hexAt(x, y);
+        if (inP) { inside++; if (idAt(x, y) === fc.id) { own++; if (h === tok.bed) paper++; else if (!bits && (h === fc.hex || h === deeper[fc.hex]) && !boneAt(x, y) && !lineAt(x, y)) stray++; } }
+        // the strokes of this face: read within its polygon let out 8u (a stroke may pass its face's edge), on this part
+        if (mine && (inP || nearEdge(x, y))) { for (const b of [1, 2, 4]) if (bits & b) byBit[b].push([x, y]); if (!boneAt(x, y) && !lineAt(x, y)) { if (bits & 8) lap.push([x, y]); if (bits & 16) load.push([x, y]); } }
+      }
+      return { ...fc, P, across, length, axis, inside, own, paper, stray, byBit, lap, load, seen: inside ? own / inside : 0 };
+    }), faces = every.filter(fc => fc.seen >= .5 && fc.own > 400);
+    out.faces = faces.map(fc => ({ o: fc.o, face: fc.face, acrossU: r3(fc.across), lengthU: r3(fc.length), seen: r3(fc.seen), tone: nameOf(fc.hex), polygon: fc.P }));
+
+    // test 1: each face 80u or more across holds one to three strokes and no paint outside them; each stroke as (b)
+    const t1 = {};
+    for (const fc of faces) {
+      if (fc.across < 80 || fc.plain) continue;
+      const ids = [1, 2, 4].filter(b => fc.byBit[b].length > .02 * fc.own), fails = [], strokes = [];
+      if (ids.length < 1 || ids.length > 3) fails.push(`${ids.length} strokes`);
+      if (fc.stray > .01 * fc.own) fails.push(`paint outside its strokes: ${r3(fc.stray / fc.own)} of the face`);
+      for (const b of ids) {
+        const pts = fc.byBit[b], ax = pca(pts), bearing = Math.acos(Math.min(1, Math.abs(ax[0] * fc.axis[0] + ax[1] * fc.axis[1]))) * 180 / Math.PI;
+        const { bins, s0 } = along(pts, ax), n = bins.length, wide = bins.map(q => (q.n ? q.hi - q.lo + 1 : 0)), i0 = Math.round(.2 * n), i1 = Math.max(i0 + 1, Math.round(.8 * n)), mid = wide.slice(i0, i1), wmax = Math.max(...wide), ratioW = Math.min(...mid) / wmax;
+        // the hull: the stroke's sides over its middle; bare is the share of the hull a bin leaves unpainted
+        const med = l => l.slice().sort((a, c) => a - c)[l.length >> 1], lo = med(bins.slice(i0, i1).map(q => q.lo)), hi = med(bins.slice(i0, i1).map(q => q.hi)), hull = hi - lo + 1;
+        const bare = bins.map(q => Math.max(0, 1 - q.n / hull)), raw = (a, c) => mean(bare.slice(Math.round(a * n), Math.max(Math.round(a * n) + 1, Math.round(c * n))));
+        // the tail is the end with more bare hull; the start the other
+        const flip = raw(0, .125) > raw(.875, 1), bz = flip ? bare.slice().reverse() : bare, wz = flip ? wide.slice().reverse() : wide, sh = (a, c) => mean(bz.slice(Math.round(a * n), Math.max(Math.round(a * n) + 1, Math.round(c * n))));
+        const d = Math.max(1, Math.round(wmax / 10)), startW = wz[Math.min(n - 1, d)] / wmax;
+        // the slits on a line across the tail: runs of bare hull between painted pixels
+        const set = new Set(pts.map(([x, y]) => y * W + x)), rowAt = k => { const s = s0 + Math.round((flip ? 1 - k : k) * (n - 1)), row = []; for (let t = lo; t <= hi; t++) row.push(set.has(Math.round(s * ax[1] + t * ax[0]) * W + Math.round(s * ax[0] - t * ax[1])) ? 1 : 0); return row; };
+        const runs = row => row.filter((v, i) => !v && i > 0 && row[i - 1] && row.slice(i).includes(1)).length, slits = Math.max(runs(rowAt(.85)), runs(rowAt(.9)), runs(rowAt(.93))), open = runs(rowAt(.985));
+        const combs = slits >= 4 ? [.8, .87, .93].map(k => comb(rowAt(k))) : null, want = hull / u < 80 ? [3, 5] : [5, 9];
+        const st = { id: b, px: pts.length, bearingOffDeg: r3(bearing), widestU: r3(wmax / u), lengthU: r3(n / u), widthRatioMid60: r3(ratioW), widthAtTenthFromStart: r3(startW), bareAt65: r3(sh(.6, .68)), bareAt80: r3(sh(.76, .84)), bareLastEighth: r3(sh(.875, 1)), slits, slitsThroughEnd: open, comb: combs ? combs.map(c => ({ cvInk: c.cvInk, cvGround: c.cvGround, peak: c.peakPastIt, pass: c.pass })) : 'under four slits: waived' };
+        st.fails = [bearing <= 12 ? null : 'bearing over 12 degrees off the long axis', ratioW >= .7 ? null : 'width under 70% of its greatest over its middle 60%', startW <= .85 ? null : 'start not round (radius under a third of the width)', sh(.6, .68) < .1 ? null : 'bare over 10% where the tail starts (tail over 35%)', sh(.76, .84) > .01 ? null : 'no tail by 80% of its length (tail under 20%)', sh(.875, 1) >= .35 && sh(.875, 1) <= .6 ? null : 'bare in the last eighth outside 35 to 60%', slits >= want[0] && slits <= want[1] ? null : `slits outside ${want[0]} to ${want[1]}`, open >= slits / 2 ? null : 'under half the slits open through the end', !combs || combs.every(c => c.pass) ? null : 'comb law'].filter(Boolean);
+        strokes.push(st); if (st.fails.length) fails.push(`stroke ${b}: ${st.fails.join('; ')}`);
+      }
+      t1[`${fc.o}.${fc.face}`] = { acrossU: r3(fc.across), strokes, fails, pass: !fails.length };
+    }
+    out.test1 = { faces: t1, judged: Object.keys(t1).length, pass: Object.keys(t1).length > 0 && Object.values(t1).every(v => v.pass) };
+
+    // test 2: no polygon: no run of a mass's painted outline over 140u within 1u of its chord; paper 6 to 18% with notches at two corners; slab top 2%
+    const t2 = {};
+    for (const fc of faces) {
+      const P = fc.P, share = fc.paper / fc.own, key = `${fc.o}.${fc.face}`, cx = mean(P.map(q => q[0])), cy = mean(P.map(q => q[1]));
+      const painted = (x, y) => { const [bits, bid] = bitsAt(x, y); return bits > 0 && bid === (fc.id & 255); };
+      let longest = 0;
+      for (let i = 0; i < 4; i++) {
+        const a = P[i], b = P[(i + 1) % 4], l = dist(a, b); if (l < 60 * u) continue;
+        const tx = (b[0] - a[0]) / l, ty = (b[1] - a[1]) / l; let nx = -ty, ny = tx; if ((cx - a[0]) * nx + (cy - a[1]) * ny < 0) { nx = -nx; ny = -ny; }
+        // where the paint begins, walking in from 10u outside the edge; null where the edge is hidden or nothing is painted within 30u
+        const prof = []; for (let s = 0; s <= l; s++) { let at = null; for (let t = -10 * u; t <= 30 * u; t += .5) if (painted(a[0] + tx * s + nx * t, a[1] + ty * s + ny * t)) { at = t; break; } prof.push(idAt(a[0] + tx * s + nx * 3, a[1] + ty * s + ny * 3) === fc.id && idAt(a[0] + tx * s - nx * 6 * u, a[1] + ty * s - ny * 6 * u) !== fc.id ? at : null); } // (an edge shared with another face of the part is a crease, not an outline: left out)
+        for (let i0 = 0; i0 < prof.length; i0++) { if (prof[i0] === null) continue; let best = i0; for (let j = i0 + 2; j < prof.length; j++) { if (prof[j] === null) break; let ok = true; for (let k = i0 + 1; k < j; k++) if (Math.abs(prof[k] - (prof[i0] + (prof[j] - prof[i0]) * (k - i0) / (j - i0))) > u) { ok = false; break; } if (ok) best = j; else if (j - best > 40) break; } longest = Math.max(longest, best - i0); if (best - i0 > 20) i0 += Math.floor((best - i0) / 4); }
+      }
+      // a notch: bare paper standing 5u in from a corner along its bisector, on this part
+      const notches = P.filter((q, i) => { const a = P[(i + 3) % 4], b = P[(i + 1) % 4], d1 = [(a[0] - q[0]) / dist(a, q), (a[1] - q[1]) / dist(a, q)], d2 = [(b[0] - q[0]) / dist(b, q), (b[1] - q[1]) / dist(b, q)], bx = d1[0] + d2[0], by = d1[1] + d2[1], bl = Math.hypot(bx, by) || 1, x = q[0] + bx / bl * 5 * u, y = q[1] + by / bl * 5 * u; return hexAt(x, y) === tok.bed && idAt(x, y) === fc.id; }).length;
+      const fails = [longest / u <= 140 ? null : `a straight run of ${r3(longest / u)}u`];
+      if (fc.plain) fails.push(share <= .02 ? null : `paper ${r3(share)} (2% at most)`);
+      else if (fc.across >= 80) fails.push(share >= .06 && share <= .18 ? null : `paper ${r3(share)} (6 to 18%)`, notches >= 2 ? null : `${notches} corner notches`);
+      t2[key] = { acrossU: r3(fc.across), paperShare: r3(share), cornerNotches: notches, longestStraightRunU: r3(longest / u), fails: fails.filter(Boolean), pass: !fails.filter(Boolean).length };
+    }
+    out.test2 = { faces: t2, pass: Object.keys(t2).length > 0 && Object.values(t2).every(v => v.pass) };
+    // test 3: the bone mask outside protected parts: its joined parts, each as (e)
+    const seen = new Uint8Array(W * H), comps = [];
+    const boneOpen = (x, y) => boneAt(x, y) && !prot.has(idAt(x, y));
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { if (seen[y * W + x] || !boneOpen(x, y)) continue; const pts = [], stack = [[x, y]]; seen[y * W + x] = 1; while (stack.length) { const [qx, qy] = stack.pop(); pts.push([qx, qy]); for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const X = qx + dx, Y = qy + dy; if (X < 0 || Y < 0 || X >= W || Y >= H || seen[Y * W + X] || !boneOpen(X, Y)) continue; seen[Y * W + X] = 1; stack.push([X, Y]); } } if (pts.length >= 6) comps.push(pts); }
+    const bones = comps.map(pts => {
+      const ax = pca(pts), { bins } = along(pts, ax), n = bins.length, wide = bins.map(q => q.n), wmax = Math.max(...wide), at = wide.indexOf(wmax) / n, thinFrom = Math.round(30 * u);
+      // which end is the start: the blunter one (wider 6u in)
+      const k = Math.min(n - 1, Math.round(6 * u)), flip = wide[k] < wide[n - 1 - k], wz = flip ? wide.slice().reverse() : wide, bellyAt = flip ? 1 - at : at, body = wz.slice(Math.round(3 * u), Math.max(Math.round(3 * u) + 1, n - thinFrom)), least = body.length ? Math.min(...body) : 0;
+      let worst = 0; for (let i = Math.round(10 * u); i + 1 < n - Math.round(44 * u); i++) if (bins[i].n && bins[i + 1].n) worst = Math.max(worst, Math.abs(bins[i + 1].lo - bins[i].lo), Math.abs(bins[i + 1].hi - bins[i].hi));
+      const cx = mean(pts.map(q => q[0])), cy = mean(pts.map(q => q[1])), hex = modeOf(pts.map(([x, y]) => hexAt(x, y)));
+      const ground = modeOf(pts.filter((_, i) => i % 7 === 0).flatMap(([x, y]) => [[-ax[1], ax[0]], [ax[1], -ax[0]]].map(([nx, ny]) => { for (let t = 2; t < 20 * u; t++) if (!boneAt(x + nx * t, y + ny * t)) return hexAt(x + nx * (t + 2), y + ny * (t + 2)); return -1; })).filter(h => h >= 0 && h !== hex));
+      return { pts, ax, cx, cy, n, lengthU: r3(n / u), bellyU: r3(wmax / u), bellyAt: r3(bellyAt), leastU: r3(least / u), largestStepPx: r3(worst), px: pts.length, ink: nameOf(hex), ground: nameOf(ground), contrast: ratio(hex, ground) };
+    });
+    const doubles = []; for (let i = 0; i < bones.length; i++) for (let j = i + 1; j < bones.length; j++) { const a = bones[i], b = bones[j]; if (Math.abs(a.ax[0] * b.ax[0] + a.ax[1] * b.ax[1]) < .87 || Math.hypot(a.cx - b.cx, a.cy - b.cy) > (a.n + b.n) / 2 + 24 * u) continue; const grid = new Set(b.pts.map(([x, y]) => (y >> 2) * 4096 + (x >> 2))), r = Math.ceil(24 * u / 4); const near = a.pts.filter(([x, y]) => { for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (dx * dx + dy * dy <= r * r && grid.has(((y >> 2) + dy) * 4096 + (x >> 2) + dx)) return true; return false; }); if (!near.length) continue; let lo = Infinity, hi = -Infinity; for (const [x, y] of near) { const s = x * a.ax[0] + y * a.ax[1]; lo = Math.min(lo, s); hi = Math.max(hi, s); } if ((hi - lo) / u > 20) doubles.push({ a: [Math.round(a.cx), Math.round(a.cy)], b: [Math.round(b.cx), Math.round(b.cy)], sideBySideU: r3((hi - lo) / u) }); }
+    // no line under 3u wide lighter than what it lies on (every line of the picture: the 'line' mask)
+    let pale = 0, thin = 0; for (let y = 2; y < H - 2; y += 2) for (let x = 2; x < W - 2; x += 2) { if (!lineAt(x, y)) continue; let best = Infinity, dir = null; for (const [dx, dy] of [[1, 0], [0, 1], [.7, .7], [.7, -.7]]) { let a = 0, b = 0; while (a < 4 * u && lineAt(x + dx * (a + 1), y + dy * (a + 1))) a++; while (b < 4 * u && lineAt(x - dx * (b + 1), y - dy * (b + 1))) b++; if (a + b + 1 < best) { best = a + b + 1; dir = [dx, dy, a, b]; } } if (best >= 3 * u) continue; thin++; const [dx, dy, a, b] = dir, g1 = hexAt(x + dx * (a + 3), y + dy * (a + 3)), g2 = hexAt(x - dx * (b + 3), y - dy * (b + 3)), l = lumOf(hexAt(x, y)); if (g1 >= 0 && g2 >= 0 && l > lumOf(g1) + .004 && l > lumOf(g2) + .004) pale++; }
+    const asE = bones.filter(b => b.lengthU >= 120 && b.lengthU <= 700 && b.bellyU >= 8 && b.bellyU <= 14 && b.bellyAt >= .4 && b.bellyAt <= .7 && b.leastU >= 3);
+    out.test3 = { components: bones.length, asE: asE.length, under120u: bones.filter(b => b.lengthU < 120).length, doubles: doubles.length, doubleList: doubles.slice(0, 8), thinLinePxSampled: thin, thinLinePxLighterThanGround: pale, each: bones.slice().sort((a, b) => b.px - a.px).slice(0, 14).map(({ pts, ax, n, ...b }) => ({ ...b, cx: Math.round(b.cx), cy: Math.round(b.cy) })), pass: shot !== 'MAIN' ? doubles.length === 0 && pale === 0 : bones.length >= 6 && bones.length <= 10 && asE.length === bones.length && doubles.length === 0 && pale === 0 };
+
+    // test 4: laps and loads one step deeper, and only on a mid tone; never on the slab top
+    const t4 = { faces: {} };
+    for (const fc of faces) {
+      const ids = [1, 2, 4].filter(b => fc.byBit[b].length > .02 * fc.own); if (!fc.lap.length && !fc.load.length && ids.length < 2 && !(fc.length >= 160 && !fc.plain)) continue;
+      const want = deeper[fc.hex], hexShare = (pts, h) => (pts.length ? pts.filter(([x, y]) => hexAt(x, y) === h).length / pts.length : null), narrow = ids.length ? Math.min(...ids.map(b => fc.byBit[b].length)) : 1;
+      const row = { tone: nameOf(fc.hex), deeper: want === undefined ? 'none allowed' : nameOf(want), strokes: ids.length, lapPx: fc.lap.length, lapShareOfNarrower: ids.length > 1 ? r3(fc.lap.length / (ids.length - 1) / narrow) : null, /* per seam */ lapOnDeeper: want === undefined ? null : r3(hexShare(fc.lap, want) ?? 0), loadPx: fc.load.length, loadOnDeeper: want === undefined ? null : r3(hexShare(fc.load, want) ?? 0) };
+      row.fails = [fc.plain && (fc.lap.length || fc.load.length) ? 'a lap or a load on a plain top' : null, want === undefined && (fc.lap.length || fc.load.length) && hexShare([...fc.lap, ...fc.load], fc.hex) < .9 ? 'a deeper step where none is allowed' : null, want !== undefined && ids.length > 1 && !(row.lapShareOfNarrower >= .1 && row.lapShareOfNarrower <= .25) ? 'lap outside 10 to 25% of the narrower stroke' : null, want !== undefined && fc.lap.length > 200 && row.lapOnDeeper < .9 ? 'the lap is not one step deeper' : null, want !== undefined && fc.load.length > 200 && row.loadOnDeeper < .9 ? 'the load is not one step deeper' : null, want !== undefined && fc.length >= 160 && !fc.plain && !fc.load.length ? 'no load on a stroke of 160u or more' : null].filter(Boolean);
+      row.pass = !row.fails.length; t4.faces[`${fc.o}.${fc.face}`] = row;
+    }
+    // amendment 07's test 3 on the floor: a wash is two or three strokes, each one hex alone, their overlap another, 10 to 25% of the smaller
+    const fl = info.floor.strokes ?? null;
+    if (fl) {
+      const washes = {}, cnt = new Map(), hexes = new Map();
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const b = sm.data[(y * W + x) * 3] >> 2; if (!b || idAt(x, y) !== 0) continue; cnt.set(b, (cnt.get(b) ?? 0) + 1); const h = pxOf(f, x, y); if (!tokens.has(h)) continue; const m = hexes.get(b) ?? hexes.set(b, new Map()).get(b); m.set(h, (m.get(h) ?? 0) + 1); }
+      const purity = b => { const m = hexes.get(b); if (!m) return null; const all = [...m.values()].reduce((a, c) => a + c, 0), top = [...m].sort((a, c) => c[1] - a[1])[0]; return { hex: nameOf(top[0]), share: r3(top[1] / all) }; };
+      for (const [i, st] of fl.entries()) (washes[st.wash] ??= []).push(i);
+      t4.floor = Object.fromEntries(Object.entries(washes).map(([name, idx]) => { const total = i => [...cnt].filter(([b]) => b & (1 << i)).reduce((a, [, n]) => a + n, 0), solo = idx.map(i => ({ stroke: i, px: total(i), alone: purity(1 << i) })), pairs = []; for (const i of idx) for (const j of idx) if (i < j && cnt.get((1 << i) | (1 << j))) pairs.push({ of: [i, j], tone: purity((1 << i) | (1 << j)), shareOfSmaller: r3(cnt.get((1 << i) | (1 << j)) / Math.min(total(i), total(j))) }); return [name, { strokes: idx.length, solo, overlaps: pairs, pass: idx.length >= 2 && idx.length <= 3 && solo.every(q => q.alone && q.alone.share >= .9) && pairs.length >= idx.length - 1 && pairs.every(q => q.tone && q.tone.hex !== solo[0].alone.hex && q.shareOfSmaller >= .1 && q.shareOfSmaller <= .25) }]; }));
+    }
+    t4.pass = Object.keys(t4.faces).length > 0 && Object.values(t4.faces).every(v => v.pass) && !!t4.floor && Object.values(t4.floor).every(v => v.pass);
+    out.test4 = t4;
+
+    // test 5, guards: tokens; the protected parts as HEAD drew them; L2; a held frame (disc, steam, tassel and leaves apart); stairs along the bone strokes
+    let offToken = 0, loose = 0; const looseAt = []; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const h = pxOf(f, x, y); if (tokens.has(h)) continue; offToken++; const near = new Set(); for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const g = hexAt(x + dx, y + dy); if (tokens.has(g)) near.add(g); } if (near.size < 2 && ![[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3], [2, 2], [-2, 2], [2, -2], [-2, -2]].some(([dx, dy]) => prot.has(idAt(x + dx, y + dy))) && ![[0, 0], [2, 0], [-2, 0], [0, 2], [0, -2], [2, 2], [-2, 2], [2, -2], [-2, -2], [1, 1], [-1, 1], [1, -1], [-1, -1]].some(([dx, dy]) => lineAt(x + dx, y + dy))) { loose++; if (looseAt.length < 8) looseAt.push([x, y, hexOf(h)]); } }
+    const t5 = out.test5 = { offTokenShare: r3(offToken / (W * H)), offTokenPxAwayFromEveryEdgeOutsideProtectedParts: loose, first: looseAt };
+    const headFile = path.join(dir, `canvas-head-${tag}.png`), ring = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [.7, .7], [-.7, .7], [.7, -.7], [-.7, -.7]];
+    if (!isHead && fs.existsSync(headFile)) { const { data, info: hi } = await sharp(headFile).removeAlpha().raw().toBuffer({ resolveWithObject: true }), head = { data, w: hi.width, h: hi.height }; t5.protectedAgainstHead = {}; if (head.w === W && head.h === H) for (const name of ['sleeve', 'single', 'lantern', 'disc']) { const set = idsOf[name]; if (!set) continue; let deep = 0, diff = 0; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { if (!set.has(idAt(x, y)) || !ring.every(([dx, dy]) => set.has(idAt(x + dx * 7 * u, y + dy * 7 * u)))) continue; deep++; if (far(pxOf(f, x, y), pxOf(head, x, y)) > 2) diff++; } t5.protectedAgainstHead[name] = { pxOver7uInside: deep, differ: diff, share: r3(diff / (deep || 1)) }; } }
+    if (shot === 'MAIN' && W === 1920) { for (const k of ['picture', 'slab', 'slab-lit']) fs.writeFileSync(path.join(dir, `L2-${k}-${theme}.png`), pngOf(shots[k])); const lamp = await require('../capture-v4/lamp.cjs').measure(path.join(dir, `L2-picture-${theme}.png`), path.join(dir, `L2-mask-${theme}.png`), theme, { masks: { slab: path.join(dir, `L2-slab-${theme}.png`), 'slab-lit': path.join(dir, `L2-slab-lit-${theme}.png`) } }); t5.L2 = r3(lamp.ratio); }
+    await sleep(2000); const again = await grab(p, ['parts']), f2 = await fromUrl(again.picture), parts2 = await fromUrl(again.parts);
+    const steamIds = (info.ids?.objects?.steam ?? []).map(Math.abs), live = new Set([...(idsOf.disc ?? []), ...(idsOf.platter ?? []), ...(info.ids?.objects?.lantern ?? []), ...steamIds, info.ids?.wall]), id2 = (x, y) => { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= W || y >= H) return -1; const i = (y * W + x) * 3; return parts2.data[i] + 256 * parts2.data[i + 1]; };
+    let moved = 0; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { if (pxOf(f, x, y) === pxOf(f2, x, y)) continue; if (ring.some(([dx, dy]) => live.has(idAt(x + dx * 3, y + dy * 3)) || live.has(id2(x + dx * 3, y + dy * 3)))) continue; moved++; }
+    t5.heldFramePxDifferingAfter2s = moved; t5.note = 'moving parts left out: disc and platter, lantern with its tassel, steam, and the wall (its leaves sway)';
+    const long = bones.filter(b => b.lengthU >= 60);
+    t5.stairs = { largestStepPx: Math.max(0, ...long.map(b => b.largestStepPx)), bonesOver2px: long.filter(b => b.largestStepPx > 2).length };
+    t5.pass = loose === 0 && (!t5.protectedAgainstHead || Object.values(t5.protectedAgainstHead).every(v => v.share <= .005)) && (t5.L2 === undefined || t5.L2 <= 1.6) && moved === 0 && t5.stairs.bonesOver2px === 0;
+
+    // §2's contrasts: the commonest hex of each part as it stands in the frame
+    const faceHex = (o, face) => { const fc = every.filter(q => q.o === o && q.face === face).sort((a, b) => b.mm[0] * b.mm[1] - a.mm[0] * a.mm[1])[0]; if (!fc) return null; const l = []; for (let y = Math.floor(Math.min(...fc.P.map(q => q[1]))); y < Math.max(...fc.P.map(q => q[1])); y += 2) for (let x = Math.floor(Math.min(...fc.P.map(q => q[0]))); x < Math.max(...fc.P.map(q => q[0])); x += 2) if (inPoly(fc.P, x, y) && idAt(x, y) === fc.id && !lineAt(x, y)) l.push(hexAt(x, y)); return modeOf(l); };
+    const setHex = set => { const l = []; for (let y = 0; y < H; y += 2) for (let x = 0; x < W; x += 2) if (set.has(idAt(x, y)) && !lineAt(x, y)) l.push(hexAt(x, y)); return modeOf(l); };
+    // what stands behind a part: the pixels 10u about it that are not it, over its middle (under it stands what it stands on)
+    const aboutHex = set => { let sy = 0, n = 0; for (let y = 0; y < H; y += 2) for (let x = 0; x < W; x += 2) if (set.has(idAt(x, y))) { sy += y; n++; } const l = []; for (let y = 0; y < (n ? sy / n : 0); y += 2) for (let x = 0; x < W; x += 2) { if (set.has(idAt(x, y)) || lineAt(x, y)) continue; if (ring.slice(1).some(([dx, dy]) => set.has(idAt(x + dx * 10 * u, y + dy * 10 * u)))) l.push(hexAt(x, y)); } return modeOf(l); };
+    const slabLit = await fromUrl(shots['slab-lit']), slabTop = (() => { const l = []; for (let y = 0; y < H; y += 2) for (let x = 0; x < W; x += 2) if (on(slabLit, x, y) && !lineAt(x, y)) l.push(hexAt(x, y)); return modeOf(l); })(), tray = faceHex('tray', 'py'), plinthFront = faceHex('plinth', 'pz'), legs = ['legL', 'legR'].flatMap(o => ['pz', 'nx', 'px'].map(fa => faceHex(o, fa))).filter(h => h !== null && h !== tok.bed), litLeg = legs.sort((a, b) => Math.abs(lumOf(b) - lumOf(tok.bed)) - Math.abs(lumOf(a) - lumOf(tok.bed)))[0] ?? null;
+    const slabFace = every.find(q => q.o === 'slab' && q.face === 'py'), wallBehind = slabFace ? modeOf((() => { const l = [], top = Math.min(...slabFace.P.map(q => q[1])); for (let x = Math.min(...slabFace.P.map(q => q[0])); x < Math.max(...slabFace.P.map(q => q[0])); x += 2) for (let y = top - 60 * u; y < top + 40 * u; y += 2) if (idAt(x, y) === info.ids?.wall || idAt(x, y) === info.ids?.panel) l.push(hexAt(x, y)); return l; })()) : null;
+    const kettle = idsOf.kettle ? setHex(idsOf.kettle) : null, behindKettle = idsOf.kettle ? aboutHex(idsOf.kettle) : null, cover = idsOf.sleeve ? setHex(idsOf.sleeve) : null;
+    const pairs = { 'tray to slab top': [tray, slabTop, 1.35], 'slab top to the wall behind': [slabTop, wallBehind, 1.35], 'plinth front to slab top': [plinthFront, slabTop, 1.35], 'kettle to what stands behind': [kettle, behindKettle, 1.35], 'lit leg to floor': [litLeg, tok.bed, 1.7], ...(shot === 'MAIN' ? { 'cover to leg': [cover, litLeg, 1.35] } : {}) };
+    const c2 = out.contrasts = Object.fromEntries(Object.entries(pairs).map(([k, [a, b, want]]) => { const r = ratio(a, b); return [k, { a: nameOf(a), b: nameOf(b), ratio: r, asked: want, pass: r !== null && r >= want }]; }));
+    c2['a bone stroke to what it crosses'] = { least: long.length ? Math.min(...long.map(b => b.contrast ?? 0)) : null, each: long.map(b => [b.ink, b.ground, b.contrast]), asked: 3, pass: long.length > 0 && long.every(b => (b.contrast ?? 0) >= 3) };
+    if (shot === 'DECK') { const onSet = new Set(['plinth', 'slab', 'tray', 'kettle', 'cup'].flatMap(k => [...(idsOf[k] ?? [])])), off = new Set(['disc', 'platter', 'single'].flatMap(k => [...(idsOf[k] ?? [])])); let jade = 0; const firstPx = []; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { if (far(pxOf(f, x, y), tok.jade) > 6 || !onSet.has(idAt(x, y))) continue; if (ring.some(([dx, dy]) => off.has(idAt(x + dx * 3, y + dy * 3)))) continue; jade++; if (firstPx.length < 6) firstPx.push([x, y]); } c2['no jade on plinth, slab or tea set outside the disc and the single'] = { jadePx: jade, first: firstPx, pass: jade === 0 }; }
+    if (t5.L2 !== undefined) c2.L2 = { ratio: t5.L2, asked: '1.6 at most', pass: t5.L2 <= 1.6 };
+    out.contrastsPass = Object.values(c2).every(v => v.pass);
+    // §5's scene tests: the band's box, band to wall, the leaves' hexes, the halo's width, as the scene says them
+    out.section5 = { band: info.band, leaves: info.leaves, halo: info.halo };
+    return out;
+  };
+  if (!part || part === 'ink') try {
+    const all = r8[label] = [];
+    for (const [theme, w, h, tag, url, shot] of [['dark', 1920, 1080, 'E3-V16-dark', '/', 'MAIN'], ['light', 1920, 1080, 'E3-V16-light', '/', 'MAIN'], ['dark', 3440, 1440, 'E3-V21-dark', '/', 'MAIN'], ['dark', 1920, 1080, 'E5c-V16-dark', '/?record=songofmaka', 'DECK'], ['light', 1920, 1080, 'E5c-V16-light', '/?record=songofmaka', 'DECK']]) {
+      const p = await open(theme, w, h); await go(p, url);
+      all.push(await measure(p, theme, tag, shot));
+      await p.screenshot({ path: path.join(dir, `${tag}-${label}.png`), style: HIDE }); await p.close();
+    }
+    const on8 = all.filter(o => o.shot === 'MAIN' || o.frame === 'E5c-V16-dark'), v16 = all.filter(o => o.u === 1);
+    for (const n of [1, 2, 3, 4, 5]) test(`(${label}) §1 test ${n}`, on8.every(o => o[`test${n}`].pass), on8.map(o => ({ frame: o.frame, ...o[`test${n}`] })));
+    test(`(${label}) §2 contrasts`, v16.every(o => o.contrastsPass), v16.map(o => ({ frame: o.frame, ...o.contrasts })));
+  } catch (e) { report.errors.push(e.stack); }
+
+  // the evidence frames
+  if (!isHead && (!part || part === 'frames')) try {
+    const crops = {}, share320 = {};
+    for (const theme of ['dark', 'light']) {
+      for (const [name, url] of [['MAIN', '/'], ['CRATE', '/?view=crate'], ['DECK', '/?record=songofmaka'], ['ASK', '/?ask=1']]) {
+        const p = await open(theme); await go(p, url); await p.screenshot({ path: path.join(dir, `${name}-V16-${theme}.png`), style: HIDE });
+        if (name === 'MAIN') {
+          const g = await grab(p, ['parts']), parts = await fromUrl(g.parts), f = await fromUrl(g.picture), i = await p.evaluate(() => { const i = window.__nd.scene.info(); return { faces: i.brush.faces, objects: i.brush.objects, boxes: i.boxes, u: i.canvas.u, ids: i.partIds, halo: i.anchors.objects.lamp }; });
+          const fcOf = (o, face) => i.faces.find(q => q.o === o && q.face === face)?.p, mid = P => [mean(P.map(q => q[0])), mean(P.map(q => q[1]))], bx = k => { const q = i.boxes[k]; return q ? [q.left * i.u, q.top * i.u, q.right * i.u, q.bottom * i.u] : null; };
+          const win = (cx, cy, w = 420, h = 320) => [Math.round(Math.max(0, Math.min(1920 - w, cx - w / 2))), Math.round(Math.max(0, Math.min(1080 - h, cy - h / 2))), w, h];
+          const pl = fcOf('plinth', 'pz'), legR = fcOf('legR', 'pz'), legL = fcOf('legL', 'pz'), slabF = fcOf('slab', 'pz'), cr = fcOf('crate', 'pz'), arm = bx('arm'), pot = bx('pot'), cup = bx('cup');
+          const wins = { 'plinth-corner': pl && win(pl[1][0] - 120, pl[1][1] - 40), 'arm-base': arm && win(arm[0] + 60, arm[1] + 60), 'apron-and-leg': legL && slabF && win(legL[3][0] + 150, legL[3][1] + 90), 'kettle-and-cup': pot && cup && win((pot[0] + cup[2]) / 2, (pot[1] + cup[3]) / 2), 'crate-body': cr && win(mid(cr)[0], mid(cr)[1]), 'floor-under-table': legL && legR && win((legL[1][0] + legR[0][0]) / 2, (legL[1][1] + legR[0][1]) / 2 + 60) };
+          // each crop holds what its name says: the share of its pixels on the named parts
+          const must = { 'plinth-corner': ['plinth'], 'arm-base': ['arm'], 'apron-and-leg': ['slab', 'legL'], 'kettle-and-cup': ['kettle', 'cup'], 'crate-body': ['crate'], 'floor-under-table': [] }, least = { arm: .015, cup: .012 };
+          for (const [k, r] of Object.entries(wins)) {
+            if (!r) { crops[`${k}-${theme}`] = { missing: true, pass: false }; continue; }
+            await sharp(pngOf(g.picture)).extract({ left: r[0], top: r[1], width: r[2], height: r[3] }).png().toFile(path.join(dir, `crop-${k}-${theme}.png`));
+            const count = {}; let floorPx = 0; for (let y = r[1]; y < r[1] + r[3]; y++) for (let x = r[0]; x < r[0] + r[2]; x++) { const id = parts.data[(y * parts.w + x) * 3] + 256 * parts.data[(y * parts.w + x) * 3 + 1]; if (!id) floorPx++; for (const [o, v] of Object.entries(i.objects)) if (v.ids.includes(id)) count[o] = (count[o] ?? 0) + 1; }
+            const sh = Object.fromEntries(Object.entries(count).map(([o, n]) => [o, r3(n / (r[2] * r[3]))]));
+            crops[`${k}-${theme}`] = { rect: r, shares: sh, floor: r3(floorPx / (r[2] * r[3])), pass: must[k].every(o => (sh[o] ?? 0) >= (least[o] ?? .03)) && (k !== 'floor-under-table' || floorPx / (r[2] * r[3]) >= .4) && (k !== 'apron-and-leg' || (sh.kettle ?? 0) < .02) };
+          }
+          // §5's 320 px share: the 2% of pixels farthest in CIELAB from the frame's median (the canvas alone: no chrome in it)
+          const small = await sharp(pngOf(g.picture)).resize({ width: 320 }).removeAlpha().raw().toBuffer({ resolveWithObject: true }), sw = small.info.width, sh2 = small.info.height, k = f.w / sw;
+          const lab = (r, g2, b) => { const [R, G, B] = [r, g2, b].map(v => ((v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4)), X = (.4124 * R + .3576 * G + .1805 * B) / .95047, Y = .2126 * R + .7152 * G + .0722 * B, Z = (.0193 * R + .1192 * G + .9505 * B) / 1.08883, fn = t => (t > .008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116); return [116 * fn(Y) - 16, 500 * (fn(X) - fn(Y)), 200 * (fn(Y) - fn(Z))]; };
+          const labs = []; for (let q = 0; q < sw * sh2; q++) labs.push(lab(small.data[q * 3], small.data[q * 3 + 1], small.data[q * 3 + 2])); const med = [0, 1, 2].map(c => labs.map(l => l[c]).sort((a, b) => a - b)[labs.length >> 1]);
+          const order = labs.map((l, q) => [Math.hypot(l[0] - med[0], l[1] - med[1], l[2] - med[2]), q]).sort((a, b) => b[0] - a[0]).slice(0, Math.round(.02 * labs.length));
+          const table = new Set(['slab', 'legL', 'legR', 'base', 'plinth', 'platter', 'disc', 'arm', 'tray', 'kettle', 'cup', 'single', 'crate', 'sleeve', 'mast'].flatMap(o => i.objects[o]?.ids ?? [])), lant = new Set(i.objects.lantern?.ids ?? []), tally = { table: 0, wall: 0, lantern: 0, floor: 0, other: 0 };
+          for (const [, q] of order) { const x = Math.min(f.w - 1, Math.round((q % sw + .5) * k)), y = Math.min(f.h - 1, Math.round((Math.floor(q / sw) + .5) * k)); let hit = null; for (const [dx, dy] of [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3]]) { const X = Math.min(f.w - 1, Math.max(0, x + dx)), Y = Math.min(f.h - 1, Math.max(0, y + dy)), id = parts.data[(Y * parts.w + X) * 3] + 256 * parts.data[(Y * parts.w + X) * 3 + 1]; if (table.has(id)) { hit = 'table'; break; } if (lant.has(id)) hit ??= 'lantern'; else if (id === i.ids.wall || id === i.ids.panel) hit ??= 'wallish'; else if (id === 0) hit ??= 'floor'; } const halo = i.halo && Math.hypot(x - i.halo.x, y - i.halo.y) < 110 * i.u; tally[hit === 'table' ? 'table' : hit === 'lantern' || (halo && hit === 'wallish') ? 'lantern' : hit === 'wallish' ? 'wall' : hit === 'floor' ? 'floor' : 'other']++; }
+          const n = order.length, s = Object.fromEntries(Object.entries(tally).map(([q, v]) => [q, r3(v / n)])); share320[theme] = { ...s, chrome: 0, note: 'the canvas alone, 320 px wide (header b and all chrome are DOM and not in it); the floor and its washes are counted apart', pass: s.table >= .75 && s.wall <= .05 && s.lantern <= .15 };
+        }
+        await p.close();
+      }
+      for (const [w, h, tag] of [[3440, 1440, 'V21'], [3840, 1080, 'V32']]) { const p = await open(theme, w, h); await go(p, '/'); const png = await p.screenshot({ style: HIDE }); fs.writeFileSync(path.join(dir, `MAIN-${tag}-${theme}.png`), png); if (tag === 'V21') await sharp(png).extract({ left: 1100, top: 380, width: 1240, height: 760 }).resize({ width: 2480, kernel: 'nearest' }).png().toFile(path.join(dir, `E3-V21-${theme}@2x.png`)); await p.close(); }
+      await sharp(path.join(dir, `MAIN-V16-${theme}.png`)).resize({ width: 320 }).png().toFile(path.join(dir, `MAIN-320-${theme}.png`));
+    }
+    await sharp({ create: { width: 656, height: 196, channels: 3, background: '#808080' } }).composite([{ input: path.join(dir, 'MAIN-320-dark.png'), left: 4, top: 8 }, { input: path.join(dir, 'MAIN-320-light.png'), left: 332, top: 8 }]).png().toFile(path.join(dir, 'PAIR-320.png'));
+    r8.crops = crops; test('each of the six crops shows what its name says, both themes', Object.values(crops).every(c => c.pass), crops);
+    r8.share320 = share320; test('§5: at 320 px the 2% of pixels farthest from the median lie 75% on the table group or a record, 5% at most on the wall, 15% on lantern and halo', Object.values(share320).every(c => c.pass), share320);
+  } catch (e) { report.errors.push(e.stack); }
+
+  // §3 Arrive: the page's clock held; the opening started again by the scene's own call and stepped 1/24 s at a time
+  if (!isHead && (!part || part === 'arrive')) try {
+    const out = r8.arrive = [];
+    for (const theme of ['dark', 'light']) {
+      const p = await open(theme, 1920, 1080, true); await go(p, '/');
+      const held = await fromUrl(await canvasOf(p));
+      await p.clock.pauseAt(new Date(await p.evaluate(() => Date.now()) + 60)); await sleep(200);
+      await p.evaluate(() => window.__nd.scene.arrive()); await p.clock.runFor(2);
+      const frames = [], take = async ms => { const g = await grab(p, ['parts', 'bone']); frames.push({ ms, url: g.picture, f: await fromUrl(g.picture), parts: await fromUrl(g.parts), bone: await fromUrl(g.bone) }); };
+      let t = 2; await take(0);
+      for (let k = 1; k <= 48; k++) { const due = Math.round(21 + (k - 1) * 1000 / 24); await p.clock.runFor(due - t); t = due; await take(t); }
+      await p.clock.runFor(400); const after = await fromUrl(await canvasOf(p));
+      const ids = await p.evaluate(() => { const i = window.__nd.scene.info(), o = i.partIds.objects, b = i.brush.objects; return { live: [...o.disc, ...(b.disc?.ids ?? []), ...(b.platter?.ids ?? []), ...(b.arm?.ids ?? []), ...o.arm, ...o.lantern, i.partIds.wall], steam: o.steam.map(Math.abs), halo: i.anchors.objects.lamp, u: i.canvas.u, groups: Object.fromEntries(Object.entries(b).map(([k, v]) => [k, v.ids])) }; });
+      const first = frames[0].f, last = frames[frames.length - 1], W = first.w, H = first.h, live = new Set(ids.live), steamIds = new Set(ids.steam);
+      const idOf = (m, x, y) => m.data[(y * W + x) * 3] + 256 * m.data[(y * W + x) * 3 + 1];
+      // exempt: tassel and lantern, halo (160u about the lantern), steam, Arm, disc and platter, the wall (its leaves stand still in the opening and sway after); the pool is the floor's and is judged
+      const exempt = (fr, x, y) => Math.hypot(x - ids.halo.x, y - ids.halo.y) < 160 * ids.u || [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3]].some(([dx, dy]) => { const X = Math.min(W - 1, Math.max(0, x + dx)), Y = Math.min(H - 1, Math.max(0, y + dy)), a = idOf(fr.parts, X, Y), b = idOf(last.parts, X, Y); return live.has(a) || live.has(b) || steamIds.has(a) || steamIds.has(b); });
+      const nearBone = (fr, x, y) => { for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (on(fr.bone, x + dx, y + dy) !== on(last.bone, x + dx, y + dy)) return true; return false; };
+      const rows = [], gone = new Uint8Array(W * H); let back = 0;
+      for (const fr of frames) {
+        let odd = 0, steamOut = 0;
+        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+          const v = pxOf(fr.f, x, y), a = far(v, pxOf(first, x, y)) <= 2, b = far(v, pxOf(last.f, x, y)) <= 2;
+          if (a && b) continue;
+          const ex = exempt(fr, x, y);
+          if (steamIds.has(idOf(fr.parts, x, y)) && !steamIds.has(idOf(last.parts, x, y))) steamOut++;
+          if (!a && !b && !ex && !nearBone(fr, x, y)) odd++;
+          // none goes back: a pixel that has taken MAIN's hex (and differs from frame 0's) keeps it
+          if (!ex) { if (b && !a) gone[y * W + x] = 1; else if (gone[y * W + x] && a && !b) { back++; gone[y * W + x] = 0; } }
+        }
+        rows.push({ ms: fr.ms, neitherFirstNorLastPx: odd, steamOutsideItsEndMask: steamOut });
+        fs.writeFileSync(path.join(dir, `arrive-${theme}-${String(fr.ms).padStart(4, '0')}.png`), pngOf(fr.url));
+      }
+      // frame 0 holds no component under 400 px² that MAIN lacks: joined parts of pixels that differ from MAIN, exempt parts apart
+      let small = 0, comps = 0; { const bad = new Uint8Array(W * H); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (far(pxOf(first, x, y), pxOf(last.f, x, y)) > 2 && !exempt(frames[0], x, y)) bad[y * W + x] = 1; const seen = new Uint8Array(W * H); for (let i = 0; i < bad.length; i++) { if (!bad[i] || seen[i]) continue; comps++; let n = 0; const stack = [i]; seen[i] = 1; let lone = true; const c0 = pxOf(first, i % W, Math.floor(i / W)); while (stack.length) { const q = stack.pop(); n++; for (const d of [1, -1, W, -W]) { const m = q + d; if (m < 0 || m >= bad.length) continue; if (bad[m] && !seen[m]) { seen[m] = 1; stack.push(m); } else if (!bad[m] && pxOf(first, m % W, Math.floor(m / W)) === c0) lone = false; } } if (n < 400 && lone) small++; } } // (a part of frame 0: its hex goes on past the pixels that differ, it is a piece of a larger mass, not a part of its own)
+      // at 1.0 s: deck, single and tea set finished; the crate in its first layer with a bone stroke part drawn
+      const at1 = frames.reduce((a, b) => (Math.abs(b.ms - 1000) < Math.abs(a.ms - 1000) ? b : a)), g = ids.groups, share = (names, ref) => { const set = new Set(names.flatMap(k => g[k] ?? [])); let n = 0, same = 0; for (let y = 0; y < H; y += 2) for (let x = 0; x < W; x += 2) { if (!set.has(idOf(last.parts, x, y))) continue; n++; if (far(pxOf(at1.f, x, y), pxOf(ref, x, y)) <= 2) same++; } return n ? r3(same / n) : null; };
+      const oneSecond = { frameMs: at1.ms, deckSingleTeaAsMain: share(['slab', 'legL', 'legR', 'base', 'plinth', 'single', 'tray', 'kettle', 'cup'], last.f), crateAsFrame0: share(['crate'], first), crateAsMain: share(['crate'], last.f) };
+      let differ = 0; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (far(pxOf(after, x, y), pxOf(held, x, y)) > 2 && !exempt(last, x, y)) differ++;
+      await p.evaluate(() => window.__nd.scene.arrive()); await p.clock.runFor(50); await p.keyboard.press('Shift'); await p.clock.runFor(120);
+      const keyed = await fromUrl(await canvasOf(p)), busy = await p.evaluate(() => window.__nd.scene.busy()); let keyDiffer = 0; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (far(pxOf(keyed, x, y), pxOf(held, x, y)) > 2 && !exempt(last, x, y)) keyDiffer++;
+      await p.clock.resume();
+      for (const [ms, name] of [[0, '0.0s'], [1000, '1.0s'], [2000, '2.0s']]) { const fr = frames.reduce((a, b) => (Math.abs(b.ms - ms) < Math.abs(a.ms - ms) ? b : a)); fs.writeFileSync(path.join(dir, `E2-arrive-${name}-${theme}.png`), pngOf(fr.url)); }
+      out.push({ theme, framesMeasured: rows.length, framesWithOddPixels: rows.filter(r => r.neitherFirstNorLastPx).map(r => [r.ms, r.neitherFirstNorLastPx]), worst: rows.reduce((a, b) => (b.neitherFirstNorLastPx > a.neitherFirstNorLastPx ? b : a)), pixelsThatWentBack: back, frame0: { partsDifferingFromMain: comps, under400px: small }, oneSecond, afterTwoSecondsDiffersFromHeldMainPx: differ, keyAt50ms: { busyAfter: busy, differsFromHeldMainPx: keyDiffer }, pass: rows.every(r => r.neitherFirstNorLastPx === 0 && r.steamOutsideItsEndMask === 0) && back === 0 && small === 0 && differ === 0 && !busy && keyDiffer === 0 && oneSecond.deckSingleTeaAsMain >= .995 && oneSecond.crateAsMain < .995 });
+      await p.close();
+    }
+    test('§3 Arrive: every pixel of every frame (each 1/24 s) is frame 0\'s or MAIN\'s outside tassel, halo, steam, Arm, disc and wall, 2 px about a bone stroke\'s moving end apart; none goes back; frame 0 holds no part under 400 px² that MAIN lacks; at 1.0 s deck, single and tea set are finished and the crate is not; the frame after 2.0 s equals held MAIN; a key at 50 ms gives the end state', out.every(o => o.pass), out);
+  } catch (e) { report.errors.push(e.stack); }
+  await browser.close();
+  fs.writeFileSync(file, JSON.stringify(report, null, 1));
+  for (const [k, v] of Object.entries(report.tests).filter(([k]) => k.startsWith('r8 '))) console.log(v.pass ? 'pass' : 'FAIL', k.slice(0, 150));
+  if (report.errors.length) console.log('errors:', report.errors.map(e => String(e).slice(0, 600)));
+}
+if (require.main === module) (process.argv.includes('--r8') ? round8() : process.argv.includes('--r7') ? round7() : process.argv.includes('--r6') ? round6() : process.argv.includes('--r5') ? round5() : process.argv.includes('--r4s') ? round3Fix(true, true) : process.argv.includes('--r4') ? round3Fix(true) : process.argv.includes('--r3fix') ? round3Fix() : process.argv.includes('--d03f') ? secondTurn() : main()).catch(error => { console.error(error); process.exitCode = 1; });

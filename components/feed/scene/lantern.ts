@@ -23,7 +23,7 @@ export function buildLantern(kit: Kit) {
 
   // The mast's foot stands at the compact slab's back edge; the rod turns on it.
   const mastZ = z - 276
-  kit.brush.tag = { name: 'mast', group: 0 }
+  kit.brush.tag = { name: 'mast', group: 0, protect: true }
   const mast = span([x - 7, x + 7], [TOP_Y, rodY], [mastZ - 7, mastZ + 7], INK, { object })
   /** the rod and what hangs from it, about the mast's axis; the shade's centre stands `reach` mm out along the rod */
   const arm = new THREE.Group()

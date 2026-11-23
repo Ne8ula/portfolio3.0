@@ -13,15 +13,21 @@ import { PANEL_BODY, PANEL_HEAD, WALL_BODY, WALL_HEAD } from './shaders'
 
 /** Amendment 04 §4.1: the wall's flat tokens per theme: before it comes on (Arrive), its flank, the mid step (Ask's core, the bar of light), the lit core; and the leaves' two dark steps. A far leaf is one step under the wall where it falls. */
 const TONES = {
-  // (amendment 07 §4: before it comes on the wall is bare ground, `bed`: Arrive paints the picture onto it)
-  dark: { wall: ['bed', 'top', 'row', 'glass'], under: ['bed', 'topShade', 'top', 'row'], leaf: ['ink', 'bed'], band: 'top' },
-  light: { wall: ['bed', 'top', 'row', 'row'], under: ['jadeDeep', 'topShade', 'top', 'top'], leaf: ['ink', 'jadeDeep'], band: 'row' },
+  // Amendment 08 §2, §5: by night the wall is `topShade` and its lit band is off (the wall's own hex, unmarked); by day
+  // the wall is `top` and the band is bare `bed`, the wash stopping at it. Every leaf is one step from the wall.
+  dark: { wall: ['bed', 'topShade', 'topShade', 'topShade'], under: ['bed', 'bed', 'bed', 'bed'], leaf: ['bed', 'bed'], band: 'topShade' },
+  light: { wall: ['bed', 'top', 'bed', 'bed'], under: ['jadeDeep', 'topShade', 'topShade', 'topShade'], leaf: ['topShade', 'topShade'], band: 'bed' },
 } as const
 
 /** §A1: front face z -450, x -9000..9000, y 270..2600. */
 export const WALL = { z: -450, x: [-9000, 9000], y: [270, 2600] } as const
-/** D03b: the compact core centres behind MAIN's deck; the panel stays below CRATE's 25% share. */
-export const CORE = { x: [-195, 485], y0: 620, fall: [155, 400, 400] } as const
+/**
+ * Amendment 08 §5 "The lit band": the lit panel has left the upper centre and is the player's ground: a low band behind
+ * the table, from the wall's foot up to `y1` (MAIN at V16: x 640 to 1600, its head about y 280 to 360: 40u over the
+ * lantern's cap), 60u or more past the slab at each end. Its left edge stands at x 640, not 700: at 700 it ran 15u beside
+ * the crate's right side, parallel to it; at 640 it ends on the sleeves' top edge. `fall`: nothing falls about it (1 mm).
+ */
+export const CORE = { x: [-390, 910], y0: 270, y1: 680, fall: [1, 1, 1] } as const
 /** The panel also covers the summary plate's complete name ground. Round 6: flat, its ribs gone (amendment 06 §1). */
 export const PANEL = { z: -400, x: [-9000, -500] } as const
 /** §A1 (was the blade): 560 x 300 x 36, ink, unlit. */
@@ -156,7 +162,7 @@ export function buildScreen(kit: Kit) {
   const tokens = { uBar: { value: uBar } }
   wall.material = mat(flank, wall.userData.id as number, THREE.FrontSide, WALL_BODY, sway, WALL_HEAD, {
     tMap: { value: mask },
-    uCore: { value: new THREE.Vector4(CORE.x[0], CORE.x[1], CORE.y0, PANEL.x[1]) },
+    uCore: { value: new THREE.Vector4(CORE.x[0], CORE.x[1], CORE.y1, PANEL.x[1]) },
     uFall: { value: uFall },
     uLum: { value: uLum },
     uTile: { value: new THREE.Vector4(TILE.x0, TILE.y0, TILE.w, TILE.h) },
@@ -184,7 +190,8 @@ export function buildScreen(kit: Kit) {
   const id = -kit.newId()
   const floor = mesh(new THREE.PlaneGeometry(CORE.x[1] - CORE.x[0], 300).rotateX(-Math.PI / 2), band, [(CORE.x[0] + CORE.x[1]) / 2, WALL.y[0] + 0.2, WALL.z + 150], { id, cast: false })
 
-  const core = { min: [CORE.x[0], CORE.y0, WALL.z] as V3, max: [CORE.x[1], WALL.y[1], WALL.z] as V3 }
+  const core = { min: [CORE.x[0], CORE.y0, WALL.z] as V3, max: [CORE.x[1], CORE.y1, WALL.z] as V3 }
+  floor.visible = false // amendment 08 §5: the band reflects nothing (bare paper by day, off by night)
   return {
     /** Leaf sway (§A1): step 0..23 of a cycle at 4 steps a second, +-6 mm (in rain, §A5: +-14 at 6); near and far half a cycle apart, mid between. */
     drift(step: number, mm: number = SWAY) {
@@ -205,7 +212,7 @@ export function buildScreen(kit: Kit) {
       uLum.set(flank, level < 1 ? LUM.off : ask ? LUM.mid : LUM.core, level >= 2 ? 1 : 0)
       uFall.set(...((level >= 2 ? CORE.fall : [1, 1, 1]) as [number, number, number]))
       panelInk.copy(vec(set.wall[level >= 3 ? 1 : 0]))
-      floor.visible = level >= 3
+      floor.visible = false
     },
     /** §A3 Arrive: the bar of light on the flank, its middle at `x` (mm, at the wall's foot), `half` mm to each side; 0: none. */
     bar(x: number, half: number) {
@@ -221,7 +228,7 @@ export function buildScreen(kit: Kit) {
     /** the core zone on the wall: the lit part (`glow` is its old name in the box report) */
     core,
     /** the core with the fall around it: outside this the wall is flank */
-    fall: { min: [CORE.x[0] - CORE.fall[0], CORE.y0 - CORE.fall[2], WALL.z] as V3, max: [CORE.x[1] + CORE.fall[1], WALL.y[1], WALL.z] as V3 },
+    fall: { min: [CORE.x[0] - CORE.fall[0], CORE.y0, WALL.z] as V3, max: [CORE.x[1] + CORE.fall[1], CORE.y1 + CORE.fall[2], WALL.z] as V3 },
     glow: core,
     /** the spine, for the box report (was the blade) */
     all: { min: [SPINE.x[0], SPINE.y[0], SPINE.z[0]] as V3, max: [SPINE.x[1], SPINE.y[1], SPINE.z[1]] as V3 },
@@ -233,6 +240,8 @@ export function buildScreen(kit: Kit) {
     panel: { min: [PANEL.x[0], WALL.y[0], PANEL.z] as V3, max: [PANEL.x[1], WALL.y[1], PANEL.z] as V3 },
     /** a point in the core clear of the leaves, for the hue probe */
     probe: [CORE.x[0] + 60, CORE.y0 + 40, WALL.z] as V3,
+    /** amendment 08 §5, for the capture script: the band's, the wall's and the leaves' tokens */
+    tones: { band: set.wall[3], wall: set.wall[1], leaves: [...set.leaf] },
     dispose: () => mask.dispose(),
   }
 }

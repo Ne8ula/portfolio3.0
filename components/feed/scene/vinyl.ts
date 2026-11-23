@@ -69,6 +69,8 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
   let fan = false
   let highlight: number | null = null
   let mark: number | null = null
+  /** amendment 08 §6(b): the record last on the deck: at rest its cover is the platter's label and its sleeve the row's front */
+  let played: number | null = null
   let angle = 0
   /** amendment 01 §A3 groove slip: the record's turn on top of the platter's, rad */
   let extra = 0
@@ -129,7 +131,7 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
     swing(loaded === null ? 0 : 1)
     // Rest-state ruling: the marked pressing sits on the platter without taking a sleeve out.
     if (loaded === null && !needle) return land(false, -1)
-    const label = loaded ?? mark ?? 0
+    const label = loaded ?? mark ?? played ?? 0
     show(0, label)
     land(true, 0)
     place(0, label, 3)
@@ -202,7 +204,7 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
   /** Sleeve k's seat: where it stands when it is not the highlighted one. Picking reads these, so a highlight never moves a hit region. */
   // ink look: 28 mm a step, so the open crate's box (tray and stair) stays inside direction-02.md §3's 660u in CRATE
   const slide = needle ? 28 : FAN.slide
-  const seat = (k: number): SleevePose => (fan ? { lift: rise * k, x: slide * k } : out === k ? PULLED : mark === k ? { lift: 20, x: 0 } : REST)
+  const seat = (k: number): SleevePose => (fan ? { lift: rise * sleeves[k].slot, x: slide * sleeves[k].slot } : out === k ? PULLED : mark === k ? { lift: 20, x: 0 } : REST)
   /**
    * Where sleeve k is going: its seat, or, when it is the highlighted one, drawn out toward the deck (fan up:
    * no extra rise, §B5) or lifted to its cap (fan down, §A2).
@@ -237,6 +239,12 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
 
   return {
     setRecord,
+    setPlayed(index: number | null) {
+      played = index !== null && index >= 0 && index < sleeves.length ? Math.floor(index) : null
+      crate.order(played)
+      if (loaded === null && !timeline.active('move')) settle()
+      retarget(false, true)
+    },
     setMark(index: number | null) {
       mark = index !== null && sleeves[index] ? index : null
       if (loaded === null && !timeline.active('move')) settle()

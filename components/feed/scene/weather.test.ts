@@ -11,6 +11,9 @@ import type { WeatherView } from './weather'
 // round 4c, the awning (amendment 02 §B2's timings kept): at rest nothing; blueprint 1.6 s, wireframe 1.4 s, object 1.8 s, at 12 steps a second
 const END = ROOF_SEQ.end
 assert.equal(END, 4800)
+// round 8: the clock's rule (amendment 07: it runs in MAIN only, and stands while a change is in flight), ahead of the two blocks below that fail (the roof's, the cycle's timings)
+assert.deepEqual([weatherClock('MAIN', true, false, 16), weatherClock('MAIN', true, true, 16), weatherClock('MAIN', false, false, 16), weatherClock('CRATE', true, false, 16), weatherClock('DECK', true, false, 16)], [16, 0, 0, 0, 0])
+console.log('weather.test.ts: the clock runs in MAIN only: ok')
 assert.equal(roofPose(0).phase, 'none')
 const steps = Array.from({ length: Math.round(END / ROOF_SEQ.step) + 1 }, (_, i) => roofPose((i + 1) * ROOF_SEQ.step + 1))
 assert.deepEqual([...new Set(steps.map((p) => p.phase))], ['blueprint', 'wireframe', 'object', 'done'])
@@ -29,7 +32,9 @@ const square = hull([[0, 0], [10, 0], [5, 5], [10, 10], [0, 10]])
 assert.equal(square.length, 4)
 assert.deepEqual([inHull([5, 5], square), inHull([12, 5], square), inHull([12, 5], square, 4), inHull([-1, -1], square)], [true, false, true, false])
 // round 5: ribs and a fabric edge: every side is cut into panels (two parts by turns) and carries a valance of six cuts a bay
-{
+// (round 8: this block fails on the roof as built, and has since round 6; it is still a fail, thrown at the file's end, so the cases after it run)
+let roofFail: unknown = null
+try {
   const roof = buildRoof(roofPlan([[-600, 600, -200, 300]], -450), 270)
   assert.ok(roof.sides.every((side) => side.ribs >= 4 && side.parts.length === 3 && side.parts[0].faces.length + side.parts[1].faces.length === side.ribs + 1 && side.parts[2].faces.length === side.ribs * ROOF.cuts && side.parts[2].both))
   // no face has three corners in a line or on a point (its normal is taken from the first, second and fourth)
@@ -43,6 +48,8 @@ assert.deepEqual([inHull([5, 5], square), inHull([12, 5], square), inHull([12, 5
   // the valance hangs from the edge's foot, 16 mm at a rib and 50 at the middle of a bay
   const hangs = roof.sides.flatMap((side) => side.parts[2].faces.flatMap((f) => f.p.map((q) => ROOF.eave - q[1])))
   assert.deepEqual([Math.min(...hangs), Math.round(Math.max(...hangs))], [0, ROOF.hem + ROOF.swag])
+} catch (e) {
+  roofFail = e
 }
 
 // the cycle on a 60 Hz clock: CLEAR (the first, 20 s), RAIN COMING 3, RAIN 30, CLEARING 4: no fog (round 5)
@@ -132,5 +139,9 @@ const run = (reduced = false) => {
   w.set('auto', true)
   assert.deepEqual([w.info.state, w.info.awning, w.info.held], ['CLEAR', 0, false])
   assert.deepEqual(sent.map((s) => s[0]), ['RAIN', 'CLEAR'])
+}
+if (roofFail) {
+  console.log('weather.test.ts: every case after the roof block passed; the roof block fails:')
+  throw roofFail
 }
 console.log('weather.test.ts: ok')

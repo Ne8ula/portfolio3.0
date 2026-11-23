@@ -86,9 +86,12 @@ export function buildDeck(kit: Kit, dx = 0, dz = 0) {
 
   kit.brush.tag = { name: 'plinth', group: 1 }
   kit.brush.warp = 3
+  kit.brush.stroke = 233 // amendment 08 §1; the top under the platter and the Arm keeps its fill (legibility beats ink on the player)
+  kit.brush.plain = 'py'
   span([dx - 245, dx + 185], [TOP_Y, TOP_Y + 8], [dz - 260, dz + 80], INK, { object }) // inset base 430 x 8 x 340
   // plinth 450 x 54 x 360: lit end bare paper, front one tint down, top the top's shade
-  span([dx - 255, dx + 210], [TOP_Y + 8, PLINTH_TOP], [dz - 270, dz + 90], { py: TOP_SHADE, nx: END, pz: RULE, rest: INK }, { object })
+  // amendment 08 §2, night: its top `topShade`, the side toward the lantern `row`, the faces away `topShade`
+  span([dx - 255, dx + 210], [TOP_Y + 8, PLINTH_TOP], [dz - 270, dz + 90], kit.look?.theme === 'dark' ? { py: TOP_SHADE, px: kit.ink.ROW, nx: TOP_SHADE, pz: TOP_SHADE, rest: INK } : { py: TOP_SHADE, nx: END, pz: kit.ink.TOP_FLAT, rest: INK }, { object }) // (amendment 08 §2's test: by day its front is `top`, a step off the slab's `topShade` top; it was the top's own hex)
 
   // platter and mat dia 316 x 14: ink side, jade top, one 8 x 44 radial sheet notch
   const platter = new THREE.Group()
@@ -96,7 +99,9 @@ export function buildDeck(kit: Kit, dx = 0, dz = 0) {
   scene.add(platter)
   // CylinderGeometry groups: side, top cap, bottom cap. Ink look, round 5 (the brief: "light the player more"): the
   // platter's rim is lit with its mat, so a level lens (CRATE) sees the player lit, not the mat's sliver alone.
-  kit.brush.tag = { name: 'platter', group: 1 }
+  kit.brush.tag = { name: 'platter', group: 1, protect: true }
+  kit.brush.stroke = 0
+  kit.brush.plain = ''
   kit.brush.warp = 0 // the platter, the arm and the disc keep their fills on their lines (legibility beats ink on the player)
   const disc = mesh(new THREE.CylinderGeometry(PLATTER.r, PLATTER.r, PLATTER.h, 128), [INK, RULE, INK], [0, PLATTER.h / 2, 0], {
     parent: platter,
@@ -109,7 +114,7 @@ export function buildDeck(kit: Kit, dx = 0, dz = 0) {
   // the record, counterweight dia 38 x 36. The tube's and the headshell's tops are paper knock-outs: one
   // light line from pivot to stylus, or the arm is lost on the black record it plays. The pivot's cap is
   // paper too and the counterweight stands 17 mm clear of it, so the two ink masses read as separate parts.
-  kit.brush.tag = { name: 'arm', group: 1 }
+  kit.brush.tag = { name: 'arm', group: 1, protect: true }
   mesh(new THREE.CylinderGeometry(PIVOT.r, PIVOT.r, PIVOT.h, 32), [INK, SHEET, INK], [PIVOT.x + dx, PLINTH_TOP + PIVOT.h / 2, PIVOT.z + dz], { object })
   const arm = new THREE.Group()
   arm.position.set(PIVOT.x + dx, PLINTH_TOP + PIVOT.h, PIVOT.z + dz)

@@ -100,12 +100,14 @@ export function buildCrate(kit: Kit, anisotropy: number, dx = 0, dy = 0, dz = 0)
   kit.wash.value = kit.look ? 1 : 0 // amendment 04 §4: the crate is washed, the covers in it are tight
   kit.brush.tag = { name: 'crate', group: 3 }
   kit.brush.warp = 2 // its walls are 28u high: a full warp stood them off their lines as loose bands
+  kit.brush.stroke = 241 // amendment 08 §1
   const id = kit.newId() // the tray is one part: creases inside, one outline around
   const textures: (THREE.Texture | null)[] = []
 
-  span([x0, x1], [topY, baseTop], [z0, z1], night ? { pz: FRONT, px: FRONT, rest: BODY } : INK, { id, object }) // 16 base
+  // (amendment 08 §2: by night its front looks away from the lantern: `topShade`, under the `glass` stroke; the side toward the deck and the rims are `top`)
+  span([x0, x1], [topY, baseTop], [z0, z1], night ? { px: FRONT, rest: BODY } : INK, { id, object }) // 16 base
   // front wall: one tint down outside, the top's shade inside, ink rim
-  span([x0, x1], [baseTop, frontTop], [z1 - WALL, z1], { pz: FRONT, nz: TOP_SHADE, nx: LIT_END, py: RIM_TOP, rest: BODY }, { id, object })
+  span([x0, x1], [baseTop, frontTop], [z1 - WALL, z1], { pz: night ? BODY : FRONT, nz: TOP_SHADE, nx: LIT_END, py: RIM_TOP, rest: BODY }, { id, object })
   // back wall
   span([x0, x1], [baseTop, backTop], [z0, z0 + WALL], { pz: TOP_SHADE, nx: LIT_END, py: RIM_TOP, rest: BODY }, { id, object })
   // lit-end wall: its top slopes from the back wall down to the front wall
@@ -126,7 +128,7 @@ export function buildCrate(kit: Kit, anisotropy: number, dx = 0, dy = 0, dz = 0)
   // amendment 06 §1: where two sleeves of the row meet the line is a 2u `rule` gap by night (the print pass reads this rim code)
   const rimWas = kit.rim.value
   kit.rim.value = RIM.sleeve
-  kit.brush.warp = 0
+  kit.brush.warp = kit.brush.stroke = 0
   kit.brush.tag = { name: 'sleeve', group: 3, protect: true, pale: night, thick: 40 }
 
   let coverPx = COVER_PX
@@ -149,6 +151,8 @@ export function buildCrate(kit: Kit, anisotropy: number, dx = 0, dy = 0, dz = 0)
   // sleeves 315 x 315 x 5: cover faces +Z, back is sheet, side edges are outline only
   const sleeves = Array.from({ length: SLEEVE.count }, (_, i) => {
     const base: V3 = [(x0 + x1) / 2, baseTop, z1 - WALL - 6 - i * PITCH]
+    /** where it stands in the row, 0 the front (amendment 08 §6(b): the record last played stands there) */
+    let slot = i
     const group = new THREE.Group()
     group.position.set(...base)
     group.rotation.x = -LEAN
@@ -169,7 +173,7 @@ export function buildCrate(kit: Kit, anisotropy: number, dx = 0, dy = 0, dz = 0)
     let jade = false
     // Shut in the row behind another sleeve, 7 mm of a cover's head shows: the tops of its spine label's caps,
     // which print as a broken line. The band stays blank until the sleeve stands out of the row or is fanned.
-    const band = (p: SleevePose) => (cut.w = jade ? 1 : i > 0 && p.x === 0 && p.lift < SHUT ? -1 : 0)
+    const band = (p: SleevePose) => (cut.w = jade ? 1 : slot > 0 && p.x === 0 && p.lift < SHUT ? -1 : 0)
     band(REST)
     const front = texture
       ? mat(ground, partId, THREE.FrontSide, COVER_BODY, cut, COVER_HEAD, { tMap: { value: texture }, uRow: { value: kit.look ? 1 : 0 } })
@@ -186,6 +190,14 @@ export function buildCrate(kit: Kit, anisotropy: number, dx = 0, dy = 0, dz = 0)
       base,
       /** how it stands right now */
       pose: { ...REST },
+      get slot() {
+        return slot
+      },
+      setSlot(k: number) {
+        slot = k
+        base[2] = z1 - WALL - 6 - k * PITCH
+        this.setPose(this.pose)
+      },
       setPose(p: SleevePose) {
         this.pose = { ...p }
         band(p)
@@ -244,6 +256,11 @@ export function buildCrate(kit: Kit, anisotropy: number, dx = 0, dy = 0, dz = 0)
 
   return {
     sleeves,
+    /** Amendment 08 §6(b): sleeve `front` stands at the front of the row, the others behind it in catalogue order; null: catalogue order. */
+    order(front: number | null) {
+      let k = 1
+      sleeves.forEach((s, i) => s.setSlot(front === null ? i : i === front ? 0 : k++))
+    },
     /** the block the sleeves cast as (ink look): hidden with the crate */
     caster,
     repaint,

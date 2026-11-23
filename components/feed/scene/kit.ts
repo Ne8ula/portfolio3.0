@@ -6,7 +6,9 @@ import * as THREE from 'three'
 
 import { inkSet } from './inks'
 import type { Ink, InkTheme, Palette } from './inks'
+import { LANTERN } from './lantern'
 import { AUX_VERT, auxFrag } from './shaders'
+import { STROKE_BODY, STROKE_HEAD, TAIL_SLITS, faceStrokes } from './strokes'
 
 export type V3 = [number, number, number]
 
@@ -25,6 +27,8 @@ export type PartOpts = {
 }
 
 export type BrushTag = { name: string; group: number; line?: boolean; protect?: boolean; pale?: boolean; thick?: number }
+/** Amendment 08 §1: one face of a brushed box, a mass: its mesh, which face, its corners (the mesh's own space) and its ink. */
+export type FaceRec = { mesh: THREE.Mesh; name: string; face: string; corners: V3[]; normal: V3; ink: Ink; size: [number, number]; strokes: number; plain: boolean }
 export type Kit = ReturnType<typeof createKit>
 
 /** `look`: the ink look's theme and palette (direction 02 spike); without it, the print look. */
@@ -41,7 +45,38 @@ export function createKit(look?: { theme: InkTheme; pal: Palette; han?: string; 
    * line is ink, not row; `thick`: its least thickness, mm, where its box does not say), `round`: a one-tone round body
    * that takes one shade stroke, `warp`: how far its wash is set off its line (0 none .. 3 full).
    */
-  const brush = { tag: null as BrushTag | null, round: 0, warp: 0 }
+  /** `along` (amendment 08 §1(b)): the world axis ('x', 'y', 'z') a part's strokes follow on the faces that hold it: a leg is painted down its length on every side */
+  const brush = { tag: null as BrushTag | null, round: 0, warp: 0, stroke: 0, plain: '', along: '' }
+  /** amendment 08 §1: the masses (each face of a box built while `brush.stroke` is its part's seed; `brush.plain` names the faces that keep their fill: 'py') */
+  const faces: FaceRec[] = []
+  /** the half width under which a tail's slit is not printed, mm (0.8 device px where the subject stands; set at every layout) */
+  const uThin = new THREE.Vector4(0, 0, 0, 0.8)
+  const strokeMats: { uSp: THREE.IUniform<THREE.Vector4> }[] = []
+  /** Amendment 08 §1: the aux material of one face of a brushed box, its strokes laid in the face's own plane. `axes`: which way its u and v run in the world. */
+  const strokeMat = (ink: Ink, id: number, size: [number, number], axes: [V3, V3], centre: V3, seed: number, plain: boolean) => {
+    const want = 'xyz'.indexOf(brush.along || '-')
+    const longV = want >= 0 && axes[1][want] !== 0 ? true : want >= 0 && axes[0][want] !== 0 ? false : size[1] > size[0]
+    const axis = axes[longV ? 1 : 0]
+    // tails point away from the theme's light: by day the wall's (from over the wall, falling toward the lens), by night the lantern
+    const away: V3 = look?.theme === 'dark' ? [centre[0] - LANTERN.x, centre[1] - LANTERN.y, centre[2] - LANTERN.z] : [0.4, -0.8, 0.6]
+    const sign = axis[0] * away[0] + axis[1] * away[1] + axis[2] * away[2] >= 0 ? 1 : -1
+    const list = faceStrokes(size[longV ? 1 : 0], size[longV ? 0 : 1], seed, plain)
+    const v4 = (n: number) => Array.from({ length: n }, () => new THREE.Vector4())
+    const [uSk, uSm, uSs, uSp] = [v4(3), v4(3), v4(3 * TAIL_SLITS), { value: new THREE.Vector4(0, 0, 0, uThin.w) }]
+    list.forEach((st, k) => {
+      uSk[k].set(st.at, st.half, st.from, st.to)
+      uSm[k].set(st.seed, st.load, st.pinch[0], st.pinch[1])
+      uSp.value.setComponent(k, st.pinch[2])
+      st.slits.forEach((sl, j) => uSs[k * TAIL_SLITS + j].set(...sl))
+    })
+    strokeMats.push({ uSp })
+    return { material: mat(ink, id, THREE.FrontSide, STROKE_BODY, undefined, STROKE_HEAD, { uFace: { value: new THREE.Vector4(size[0], size[1], longV ? 1 : 0, sign) }, uSk: { value: uSk }, uSm: { value: uSm }, uSs: { value: uSs }, uSp }), strokes: list.length }
+  }
+  /** mm per device px where the shot's subject stands: a slit under 1.6 px wide is not printed */
+  const setStrokeScale = (mm: number) => {
+    for (const m of strokeMats) m.uSp.value.w = 0.8 * mm
+    uThin.w = 0.8 * mm
+  }
   const uD0 = { value: 0 }
   const cache = new Map<string, THREE.ShaderMaterial>()
   let nextId = 1
@@ -64,9 +99,11 @@ export function createKit(look?: { theme: InkTheme; pal: Palette; han?: string; 
     extra?: Record<string, THREE.IUniform>,
   ) => {
     const soft = wash.value || brush.warp > 0 ? 1 : 0
-    const flags = (brush.tag && brush.tag.line !== false ? 1 : 0) + 2 * brush.round + 4 * brush.warp + 16 * (brush.tag?.protect ? 1 : 0)
+    // amendment 08 §1(f): bit 1, a mass: it has no contour (its line is its bone stroke); a protected part keeps one closed contour
+    const flags = (brush.tag && !brush.tag.protect ? 1 : 0) + 2 * brush.round + 4 * brush.warp + 16 * (brush.tag?.protect ? 1 : 0)
     const group = brush.tag?.group ?? 0
-    const key = params || extra ? '' : `${ink.fam}|${ink.weight}|${ink.col.join(',')}|${id}|${side}|${body}|${rim.value}|${soft}|${flags}|${group}`
+    const stroke = brush.stroke ? 1 : 0
+    const key = params || extra ? '' : `${ink.fam}|${ink.weight}|${ink.col.join(',')}|${id}|${side}|${body}|${rim.value}|${soft}|${flags}|${group}|${stroke}`
     const hit = key && cache.get(key)
     if (hit) return hit
     const m = new THREE.ShaderMaterial({
@@ -77,7 +114,7 @@ export function createKit(look?: { theme: InkTheme; pal: Palette; han?: string; 
       uniforms: {
         uCol: { value: new THREE.Vector3(...ink.col) },
         uAux: { value: new THREE.Vector3(ink.fam, ink.weight + 4 * rim.value + 16 * soft, id) },
-        uFlag: { value: new THREE.Vector2(flags, group) },
+        uFlag: { value: new THREE.Vector3(flags, group, stroke) },
         uP: { value: params ?? new THREE.Vector4() },
         uD0,
         ...extra,
@@ -107,8 +144,31 @@ export function createKit(look?: { theme: InkTheme; pal: Palette; han?: string; 
   const box = (w: number, h: number, d: number, at: V3, inks: BoxInks, opts: PartOpts = {}) => {
     const f = 'fam' in inks ? { rest: inks } : inks
     // BoxGeometry group order: +X, -X, +Y, -Y, +Z, -Z
-    const faces = [f.px, f.nx, f.py, f.ny, f.pz, f.nz].map((k) => k ?? f.rest)
-    return mesh(new THREE.BoxGeometry(w, h, d), faces, at, opts)
+    const six = [f.px, f.nx, f.py, f.ny, f.pz, f.nz].map((k) => k ?? f.rest)
+    const m = mesh(new THREE.BoxGeometry(w, h, d), six, at, opts)
+    if (brush.tag && brush.stroke) {
+      const [x, y, z] = [w / 2, h / 2, d / 2]
+      // each face's corners in the order of its uv: (0,0), (1,0), (1,1), (0,1)
+      const quad: Record<string, [V3[], V3, [number, number]]> = {
+        px: [[[x, -y, z], [x, -y, -z], [x, y, -z], [x, y, z]], [1, 0, 0], [d, h]],
+        nx: [[[-x, -y, -z], [-x, -y, z], [-x, y, z], [-x, y, -z]], [-1, 0, 0], [d, h]],
+        py: [[[-x, y, z], [x, y, z], [x, y, -z], [-x, y, -z]], [0, 1, 0], [w, d]],
+        ny: [[[-x, -y, -z], [x, -y, -z], [x, -y, z], [-x, -y, z]], [0, -1, 0], [w, d]],
+        pz: [[[-x, -y, z], [x, -y, z], [x, y, z], [-x, y, z]], [0, 0, 1], [w, h]],
+        nz: [[[x, -y, -z], [-x, -y, -z], [-x, y, -z], [x, y, -z]], [0, 0, -1], [w, h]],
+      }
+      // which way each face's u and v run (BoxGeometry)
+      const axes: Record<string, [V3, V3]> = { px: [[0, 0, -1], [0, 1, 0]], nx: [[0, 0, 1], [0, 1, 0]], py: [[1, 0, 0], [0, 0, -1]], ny: [[1, 0, 0], [0, 0, 1]], pz: [[1, 0, 0], [0, 1, 0]], nz: [[-1, 0, 0], [0, 1, 0]] }
+      const mats = m.material as THREE.ShaderMaterial[]
+      ;['px', 'nx', 'py', 'ny', 'pz', 'nz'].forEach((k, i) => {
+        const plain = brush.plain.includes(k)
+        const centre: V3 = [at[0] + quad[k][1][0] * x, at[1] + quad[k][1][1] * y, at[2] + quad[k][1][2] * z]
+        const made = strokeMat(six[i], m.userData.id as number, quad[k][2], axes[k], centre, brush.stroke * 31 + i * 7, plain)
+        mats[i] = made.material
+        faces.push({ mesh: m, name: brush.tag!.name, face: k, corners: quad[k][0], normal: quad[k][1], ink: six[i], size: quad[k][2], strokes: made.strokes, plain })
+      })
+    }
+    return m
   }
 
   /** Box given by its extents. */
@@ -140,5 +200,5 @@ export function createKit(look?: { theme: InkTheme; pal: Palette; han?: string; 
     return mesh(geo, faces.map((face) => face.ink), [0, 0, 0], opts)
   }
 
-  return { scene, uD0, newId, peekId, mat, mesh, box, span, decal, quads, ink, rim, wash, brush, look }
+  return { scene, uD0, newId, peekId, mat, mesh, box, span, decal, quads, ink, rim, wash, brush, faces, setStrokeScale, look }
 }

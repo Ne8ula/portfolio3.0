@@ -34,7 +34,9 @@ export function buildTea(kit: Kit, yawDeg: number) {
   // round 5: the tray's top is `top`, a step off the kettle's wash, so the kettle's foot does not run into it
   kit.brush.tag = { name: 'tray', group: 2 }
   kit.brush.warp = 1
-  span(TRAY.x, [TOP_Y, y0], TRAY.z, { py: TOP_FLAT, rest: INK })
+  kit.brush.stroke = 239 // amendment 08 §1
+  span(TRAY.x, [TOP_Y, y0], TRAY.z, { py: kit.look?.theme === 'dark' ? TOP_SHADE : TOP_FLAT, rest: INK }) // amendment 08 §2: by night `topShade` on the slab's `top`
+  kit.brush.stroke = 0
   kit.wash.value = 1 // amendment 04 §4: kettle, cup and steam are washed; the tray is the slab's
 
   // teapot: body, lid, knob, spout at 40 degrees toward the cup (-X), bail over the lid
@@ -43,8 +45,9 @@ export function buildTea(kit: Kit, yawDeg: number) {
   // the two) shows where they meet; no band rounds it. The lid is told from it by a hard step. By night `row` under a
   // `top` lid (anything darker is lost on the night wall: a flat mass); by day `topShade` under a `row` lid.
   const dark = kit.look?.theme === 'dark'
-  const BODY = dark ? ROW : TOP_SHADE
-  const LID = dark ? TOP_FLAT : ROW
+  // amendment 08 §2: by night the kettle stands toward the lantern: `top` (on the `topShade` wall) under a `row` lid
+  const BODY = dark ? TOP_FLAT : TOP_SHADE
+  const LID = ROW
   kit.brush.tag = { name: 'kettle', group: 2, pale: dark }
   kit.brush.warp = 2
   kit.brush.round = 1 // amendment 07 §1(c): body, lid and spout take the one shade stroke
