@@ -11,7 +11,8 @@ import { LANTERN } from './lantern'
 import { CORE, WALL } from './screen'
 
 export type InkSwitch = '0' | 'a' | 'c' | 'd'
-export const inkSwitch = (v: unknown): InkSwitch => (v === 'a' || v === 'c' || v === 'd' ? v : '0')
+/** Direction 04: no switch (or anything else) is the site's picture, `4` (light.ts); `0` is round 10's, `a`, `c`, `d` the candidates. */
+export const inkSwitch = (v: unknown): InkSwitch | '4' => (v === 'a' || v === 'c' || v === 'd' || v === '0' ? v : '4')
 
 /**
  * C's three upright slabs in the wall's plane (mm: x0, x1, top; each rises from the wall's foot), widths 5:3:2. One slab

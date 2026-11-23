@@ -10,10 +10,13 @@ import { TOP_Y } from './path'
 import { NOISE, STEAM_BODY } from './shaders'
 
 // D03a E1: the tray occupies .30 of the 750 mm slab; the set shrinks with it.
-const TRAY = { x: [277.5, 502.5] as [number, number], z: [70, 227.5] as [number, number], h: 10 }
-const POT = { x: 427.5, z: 145 }
-const CUP = { x: 315, z: 190 }
-const S = 1.2
+// Direction 04 §3: the table's right end, 0.06 T clear of the gourd; the set stands 1.55 to the player's 1 (the spec
+// scales the player and the sleeves down by the same ratio and leaves the tea set: on the frame the two are one picture,
+// and the player's own mm, which the flight, the bands and the track shots are written in, stand).
+const TRAY = { x: [650, 925] as [number, number], z: [30, 250] as [number, number], h: 10 }
+const POT = { x: 822, z: 118 }
+const CUP = { x: 700, z: 202 }
+const S = 1.55
 /**
  * Amendment 06 §1: one stroke. `wide`: 9u at its widest in MAIN (1.02 px a mm at the tray). The S: `sway`
  * mm to each side over `turns` of a wave, in 48 segments (12 showed their corners); its least radius on the frame is
@@ -51,7 +54,7 @@ export function buildTea(kit: Kit, yawDeg: number) {
   const dark = kit.look?.theme === 'dark'
   // amendment 08 §2: by night the kettle stands toward the lantern: `top` (on the `topShade` wall) under a `row` lid
   const BODY = dark ? TOP_FLAT : TOP_SHADE
-  const LID = ROW
+  const LID = kit.d04 ? BODY : ROW // direction 04 §1: no second tone
   kit.brush.tag = { name: 'kettle', group: 2, pale: dark }
   kit.brush.warp = 2
   kit.brush.round = 1 // amendment 07 §1(c): body, lid and spout take the one shade stroke

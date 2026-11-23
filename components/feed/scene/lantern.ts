@@ -7,54 +7,62 @@ import * as THREE from 'three'
 
 import { LANTERN_LIT, rgb } from './inks'
 import type { Kit, V3 } from './kit'
-import { TOP_Y } from './path'
+
+const FLOOR_Y = 270 // desk.ts FLOOR_Y (desk.ts reads kit.ts, which reads this file)
 import { SHADE_BODY } from './shaders'
 
-/** D03a E1: the mast and shade sit over the tea side, not behind the plinth. */
-export const LANTERN = { x: 470, y: 781, z: 106, r: 44, h: 78, rodY: 870 }
-const HANG = { cord: 44, cap: 6, ring: 8, tassel: 56, block: 40 }
-
+/**
+ * Direction 04 §3, §4: the post stands on the floor behind the table and its arm reaches over it, so the lantern hangs
+ * over the gap between player and gourd; the disc lies in the inner half of its pool. It is the scene's one light that
+ * casts: where its body hangs now is where the light stands (centre).
+ */
+export const LANTERN = { x: 325, y: 850, z: 30, r: 58, h: 100, rodY: 1040 }
+const HANG = { cord: 134, cap: 6, ring: 8, tassel: 60, block: 44 }
+/** §4: it sways this far on its hook (rad) with this period (ms); a push takes it to push and is damped over damp ms. */
+export const SWAY = { rest: (1.5 * Math.PI) / 180, period: 7000, push: (7 * Math.PI) / 180, damp: 5000, swing: 1900 }
 
 export function buildLantern(kit: Kit) {
   const { span, mesh, box } = kit
   const { INK, WARM } = kit.ink
-  const object = 'lamp'
+  const object = 'lantern'
   const { x, y, z, r, h, rodY } = LANTERN
 
-  // The mast's foot stands at the compact slab's back edge; the rod turns on it.
-  const mastZ = z - 276
+  const mastZ = z - 245
   kit.brush.tag = { name: 'mast', group: 0, protect: true }
-  const mast = span([x - 7, x + 7], [TOP_Y, rodY], [mastZ - 7, mastZ + 7], INK, { object })
-  /** the rod and what hangs from it, about the mast's axis; the shade's centre stands `reach` mm out along the rod */
+  const mast = span([x - 6, x + 6], [FLOOR_Y, rodY], [mastZ - 6, mastZ + 6], INK, { object })
+  /** the rod and what hangs from it, about the mast's axis; the shade's centre stands reach mm out along the rod */
   const arm = new THREE.Group()
   arm.position.set(x, 0, mastZ)
   kit.scene.add(arm)
   const reach = z - mastZ
-  const parent = arm
-  // The 290mm rod ends over the shade's centre.
-  span([-7, 7], [rodY, rodY + 14], [-7, reach + 7], INK, { object, parent, id: mast.userData.id as number })
+  span([-6, 6], [rodY, rodY + 12], [-6, reach + 6], INK, { object, parent: arm, id: mast.userData.id as number })
+  /** what hangs: cord, cap, shade, ring and tassel, about the hook */
+  const hang = new THREE.Group()
+  hang.position.set(0, rodY, reach)
+  arm.add(hang)
+  const parent = hang
+  const cy = y - rodY
   kit.brush.tag = { name: 'lantern', group: 0, line: false, protect: true }
-  mesh(new THREE.CylinderGeometry(2, 2, HANG.cord, 8), INK, [0, rodY - HANG.cord / 2, reach], { object, parent, cast: false }) // cord
+  mesh(new THREE.CylinderGeometry(2, 2, HANG.cord, 8), INK, [0, -HANG.cord / 2, 0], { object, parent, cast: false }) // cord
   // the cap is as wide as the shade's mouth (0.36 r), the foot ring 5 mm wider
-  mesh(new THREE.CylinderGeometry(0.36 * r, 0.36 * r, HANG.cap, 32), INK, [0, y + h / 2 + HANG.cap / 2, reach], { object, parent }) // cap
-  mesh(new THREE.CylinderGeometry(0.36 * r + 5, 0.36 * r + 5, HANG.ring, 32), INK, [0, y - h / 2 - HANG.ring / 2, reach], { object, parent }) // foot ring
+  mesh(new THREE.CylinderGeometry(0.36 * r, 0.36 * r, HANG.cap, 32), INK, [0, cy + h / 2 + HANG.cap / 2, 0], { object, parent }) // cap
+  mesh(new THREE.CylinderGeometry(0.36 * r + 5, 0.36 * r + 5, HANG.ring, 32), INK, [0, cy - h / 2 - HANG.ring / 2, 0], { object, parent }) // foot ring
 
-  // shade: nine profile points, widest at mid height; light theme: one 12 mm paper stripe down a meridian that faces the lens
+  // shade: nine profile points, widest at mid height
   const profile = [[0.36, -0.5], [0.65, -0.41], [0.86, -0.27], [0.97, -0.13], [1, 0], [0.97, 0.13], [0.86, 0.27], [0.65, 0.41], [0.36, 0.5]]
-  // amendment 02 §B5: the body follows the `warm` token; under `?lantern=lit` it alone keeps the red-orange
   const bodyHex = kit.look?.lantern === 'lit' ? LANTERN_LIT : kit.look!.pal.warm
   const BODY = { ...WARM, col: rgb(bodyHex) }
-  const shade = mesh(new THREE.LatheGeometry(profile.map(([pr, py]) => new THREE.Vector2(pr * r, py * h)), 64), BODY, [0, y, reach], { object, parent, side: THREE.DoubleSide })
-  const shadeMat = kit.mat(BODY, shade.userData.id as number, THREE.DoubleSide, SHADE_BODY, new THREE.Vector4(kit.look?.theme === 'light' ? 1 : 0, 0.84))
+  const shade = mesh(new THREE.LatheGeometry(profile.map(([pr, py]) => new THREE.Vector2(pr * r, py * h)), 64), BODY, [0, cy, 0], { object, parent, side: THREE.DoubleSide })
+  const shadeMat = kit.mat(BODY, shade.userData.id as number, THREE.DoubleSide, SHADE_BODY, new THREE.Vector4(0, 0.84))
   shade.material = shadeMat
 
-  // tassel (the pull chain; in this look it toggles the theme)
-  const under = y - h / 2 - HANG.ring
+  // tassel (the pull chain: it switches the theme)
+  const under = cy - h / 2 - HANG.ring
   const chain = new THREE.Group()
-  chain.position.set(0, under, reach)
-  arm.add(chain)
-  const cord = box(4, HANG.tassel, 4, [0, -HANG.tassel / 2, 0], INK, { parent: chain, object, cast: false })
-  const block = box(12, HANG.block, 12, [0, -HANG.tassel - HANG.block / 2, 0], WARM, { parent: chain, object, cast: false })
+  chain.position.set(0, under, 0)
+  hang.add(chain)
+  const cord = box(4, HANG.tassel, 4, [0, -HANG.tassel / 2, 0], INK, { parent: chain, object: 'tassel', cast: false })
+  const block = box(14, HANG.block, 14, [0, -HANG.tassel - HANG.block / 2, 0], WARM, { parent: chain, object: 'tassel', cast: false })
 
   kit.brush.tag = null
   const uCol = (m: THREE.Mesh | THREE.ShaderMaterial) =>
@@ -63,17 +71,24 @@ export function buildLantern(kit: Kit) {
   const lit = [uCol(shadeMat), uCol(block)]
   const rodInk = uCol(cord)
   /** the shade's centre in the world, as the rod stands */
-  const centre = (): V3 => [x + reach * Math.sin(arm.rotation.y), y, mastZ + reach * Math.cos(arm.rotation.y)]
+  const at = new THREE.Vector3()
+  const centre = (): V3 => { hang.updateWorldMatrix(true, false); return hang.localToWorld(at.set(0, cy, 0)).toArray() as V3 }
   const about = (lo: number, hi: number) => {
     const [cx, , cz] = centre()
     return { min: [cx - r, lo, cz - r] as V3, max: [cx + r, hi, cz + r] as V3 }
   }
 
   // The printed source cannot occlude its own shadow light from inside its closed shade.
-  kit.scene.traverse(o => { if (o.userData.object === object) o.castShadow = false })
+  kit.scene.traverse(o => { if (o.userData.object === object || o.userData.object === 'tassel') o.castShadow = false })
   return {
     chain,
     chainY: under,
+    /** §4: the angle it hangs at on its hook, rad (it swings left and right on the frame) */
+    swing(angle: number) { hang.rotation.z = angle; hang.updateMatrixWorld(true) },
+    /** where its body hangs now: the light */
+    centre,
+    /** the post and arm as one bent path, floor to hook (stroke 1) */
+    path: [[x, FLOOR_Y, mastZ], [x, rodY + 6, mastZ], [x, rodY + 6, z]] as V3[],
     /** Direction 03 §3 DECK ("the lantern's view: lantern and mast are not drawn; their glow stays"): an overhead lens draws neither. */
     show(on: boolean) {
       if (mast.visible === on) return false
@@ -92,15 +107,17 @@ export function buildLantern(kit: Kit) {
       rodInk.set(...(rgb(on ? pal.jade : pal.ink) as unknown as V3))
     },
     anchor: [x, y + h / 2, z] as V3,
+    ids: [mast.userData.id as number, block.userData.id as number] as [number, number],
+    tasselIds: [cord.userData.id as number, block.userData.id as number] as [number, number],
     /** shade and tassel, for the button's box (where the lantern hangs now) */
     get box() {
-      return about(under - HANG.tassel - HANG.block, y + h / 2)
+      return about(y - h / 2 - HANG.ring - HANG.tassel - HANG.block, y + h / 2)
     },
     /** the lit part: the shade alone */
     get glow() {
       return about(y - h / 2, y + h / 2)
     },
     /** mast to tassel, for the box report (the rod over the deck) */
-    all: { min: [x - r, TOP_Y, z - 283] as V3, max: [x + r, rodY + 14, z + r] as V3 },
+    all: { min: [x - r, FLOOR_Y, mastZ - 6] as V3, max: [x + r, rodY + 12, z + r] as V3 },
   }
 }

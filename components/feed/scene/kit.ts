@@ -32,7 +32,9 @@ export type FaceRec = { mesh: THREE.Mesh; name: string; face: string; corners: V
 export type Kit = ReturnType<typeof createKit>
 
 /** `look`: the ink look's theme and palette (direction 02 spike); without it, the print look. */
-export function createKit(look?: { theme: InkTheme; pal: Palette; han?: string; sans?: string; lantern?: 'token' | 'lit' }) {
+export function createKit(look?: { theme: InkTheme; pal: Palette; han?: string; sans?: string; lantern?: 'token' | 'lit'; ink?: string }) {
+  /** direction 04 §1: nothing is laid on a face by hand: a mass is one token on every face and carries no stroke (the light tells its faces apart) */
+  const d04 = look?.ink === '4'
   const scene = new THREE.Scene()
   const ink = inkSet(look?.theme)
   /** rim-line colour (inks.ts RIM) of the parts built from now on; the ink look's print pass reads it */
@@ -148,9 +150,10 @@ export function createKit(look?: { theme: InkTheme; pal: Palette; han?: string; 
   const box = (w: number, h: number, d: number, at: V3, inks: BoxInks, opts: PartOpts = {}) => {
     const f = 'fam' in inks ? { rest: inks } : inks
     // BoxGeometry group order: +X, -X, +Y, -Y, +Z, -Z
-    const six = [f.px, f.nx, f.py, f.ny, f.pz, f.nz].map((k) => k ?? f.rest)
+    const one = d04 && brush.tag && !brush.tag.protect ? (f.py ?? f.rest) : null
+    const six = [f.px, f.nx, f.py, f.ny, f.pz, f.nz].map((k) => one ?? k ?? f.rest)
     const m = mesh(new THREE.BoxGeometry(w, h, d), six, at, opts)
-    if (brush.tag && brush.stroke) {
+    if (brush.tag && brush.stroke && !d04) {
       const [x, y, z] = [w / 2, h / 2, d / 2]
       // each face's corners in the order of its uv: (0,0), (1,0), (1,1), (0,1)
       const quad: Record<string, [V3[], V3, [number, number]]> = {
@@ -204,5 +207,5 @@ export function createKit(look?: { theme: InkTheme; pal: Palette; han?: string; 
     return mesh(geo, faces.map((face) => face.ink), [0, 0, 0], opts)
   }
 
-  return { scene, uD0, newId, peekId, mat, mesh, box, span, decal, quads, ink, rim, wash, brush, faces, look }
+  return { scene, uD0, d04, newId, peekId, mat, mesh, box, span, decal, quads, ink, rim, wash, brush, faces, look }
 }

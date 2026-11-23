@@ -47,13 +47,16 @@ function buildTeaTable(kit: Kit) {
   kit.brush.warp = 1 // a board 24 mm thick: its wash stands 4 to 6u off its line (and the top keeps its reserves under 2%)
   kit.brush.stroke = 211 // amendment 08 §1: each face a mass of one to three strokes; the top keeps its fill (H3)
   kit.brush.plain = 'py'
-  const slab = span([-247.5, 502.5], [TOP_Y - 24, TOP_Y], [-180, 270], { ...faces, py: dark ? kit.ink.TOP : TOP3 })
+  // direction 04 §3: one long low table, 1,780 mm: crate, player, gourd and tea, left to right
+  const SLAB: [number, number] = [-800, 980]
+  const slab = span(SLAB, [TOP_Y - 24, TOP_Y], [-180, 270], { ...faces, py: kit.d04 ? TOP_FLAT : dark ? kit.ink.TOP : TOP3 })
   type Bounds = { min: [number, number, number]; max: [number, number, number] }
   // round 6: the left one stands 20 mm further in (it was x -210): its outer face stood 3 px inside amendment 06 §2's margin round the Arm
-  const supportL: Bounds = { min: [-190, FLOOR_Y, -100], max: [-130, TOP_Y - 24, 230] }
-  const supportR: Bounds = { min: [385, FLOOR_Y, -100], max: [475, TOP_Y - 24, 230] }
+  const supportL: Bounds = { min: [-730, FLOOR_Y, -110], max: [-670, TOP_Y - 24, 220] }
+  const supportR: Bounds = { min: [850, FLOOR_Y, -110], max: [910, TOP_Y - 24, 220] }
   // round 6: flush with the left support (it stood 10 mm proud: a sliver of shadow and a dot of line at its corner)
-  const base: Bounds = { min: [-190, FLOOR_Y, -140], max: [475, FLOOR_Y + 24, 20] }
+  // (direction 04: nothing of the set touches the floor but legs and post: the stretcher hangs between the legs, 90 mm up)
+  const base: Bounds = { min: [-670, FLOOR_Y + 90, 30], max: [850, FLOOR_Y + 120, 80] }
   kit.wash.value = 1 // amendment 04 §4: the slab is drawn tight, its legs are washed
   for (const b of [supportL, supportR, base]) {
     kit.brush.warp = b === base ? 2 : 3
@@ -74,7 +77,7 @@ function buildTeaTable(kit: Kit) {
   scene.add(carriage)
   // amendment 01 §A2: what may not stand in a text zone (mm boxes: x, y, z spans)
   const boxes: Record<string, Bounds> = {
-    slab: { min: [-247.5, TOP_Y - 24, -180], max: [502.5, TOP_Y, 270] },
+    slab: { min: [SLAB[0], TOP_Y - 24, -180], max: [SLAB[1], TOP_Y, 270] },
     supportL, supportR, base,
   }
   return { slabId: slab.userData.id as number, carriage, boxes }

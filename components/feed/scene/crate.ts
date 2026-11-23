@@ -67,7 +67,7 @@ export function buildCrate(kit: Kit, anisotropy: number, dx = 0, dy = 0, dz = 0)
   // Amendment 06 §1, the dark steps: by night the tray is `top` where the lantern lights it (its fronts, its rims, the
   // side toward the deck) and `topShade` elsewhere, never `row` and never the floor's own dark; by day it stays ink.
   const night = kit.look?.theme === 'dark'
-  const [BODY, RIM_TOP, FRONT, LIT_END] = night ? [TOP_SHADE, TOP_FLAT, TOP_FLAT, TOP_SHADE] : [INK, INK, RULE, END]
+  const [BODY, RIM_TOP, FRONT, LIT_END] = kit.d04 ? [TOP_FLAT, TOP_FLAT, TOP_FLAT, TOP_FLAT] : night ? [TOP_SHADE, TOP_FLAT, TOP_FLAT, TOP_SHADE] : [INK, INK, RULE, END]
   const hex = kit.look?.pal ?? HEX
   // §11 ground per cover, catalogue order: the sleeve's top edge, and its front if the cover cannot be painted
   const GROUNDS = [hex.sheet, hex.ink, hex.ink, hex.top, hex.ink, hex.sheet]

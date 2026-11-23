@@ -2007,4 +2007,122 @@ async function round11() {
   fs.writeFileSync(path.join(dir, 'gate.txt'), `ink=${ink}\n` + lines.join('\n') + '\n');
 }
 
-if (require.main === module) (process.argv.includes('--r11') ? round11() : process.argv.includes('--r10') ? round10() : process.argv.includes('--r8') ? round8() : process.argv.includes('--r7') ? round7() : process.argv.includes('--r6') ? round6() : process.argv.includes('--r5') ? round5() : process.argv.includes('--r4s') ? round3Fix(true, true) : process.argv.includes('--r4') ? round3Fix(true) : process.argv.includes('--r3fix') ? round3Fix() : process.argv.includes('--d03f') ? secondTurn() : main()).catch(error => { console.error(error); process.exitCode = 1; });
+
+// Run B, step B2 (direction 04, the first cut's scene): `--b2 [--only=main,push,crop,crate,deck,ask,ratios]` -> captures/b2-scene/.
+// Harness frames (canvas only, `labels=0&weather=clear`), 1920 x 1080. One line per test, appended to checks.txt.
+async function b2() {
+  const dir = path.resolve(__dirname, '../captures/b2-scene'); fs.mkdirSync(dir, { recursive: true });
+  const arg = k => (process.argv.find(a => a.startsWith(`--${k}=`)) || '').slice(k.length + 3), only = arg('only').split(',').filter(Boolean), want = k => !only.length || only.includes(k);
+  const lines = [], say = (name, ok, note) => { const l = `${ok === null ? 'INFO' : ok ? 'PASS' : 'FAIL'} ${name}: ${note}`; lines.push(l); console.log(l); };
+  const browser = await chromium.launch({ channel: 'chromium', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
+  const errors = [];
+  const open = async (theme, q = '', w = 1920, h = 1080) => {
+    const p = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
+    p.on('pageerror', e => errors.push(String(e))); p.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    await p.goto(`http://localhost:3000/v4-scene?labels=0&weather=clear&theme=${theme}${q}`);
+    await p.waitForFunction(() => window.__feedScene?.ready, null, { timeout: 90000 });
+    await sleep(900);
+    return p;
+  };
+  const grabTo = async (p, file) => { const url = await p.evaluate(() => document.querySelector('canvas').toDataURL()); fs.writeFileSync(path.join(dir, file), Buffer.from(url.split(',')[1], 'base64')); return path.join(dir, file); };
+  const sc = (p, fn, a) => p.evaluate(`(${fn})(window.__feedScene.scene, ${JSON.stringify(a ?? null)})`);
+  const rawOf = async file => sharp(file).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const lin = v => { const c = v / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }, lum = (d, i) => 0.2126 * lin(d[i]) + 0.7152 * lin(d[i + 1]) + 0.0722 * lin(d[i + 2]);
+  try {
+    if (want('main')) {
+      for (const theme of ['dark', 'light']) {
+        const p = await open(theme, '&rm=1');
+        const file = await grabTo(p, `MAIN-V16-${theme}.png`);
+        if (theme === 'dark') {
+          say('renderer', null, await sc(p, s => s.info().renderer));
+          await sharp(file).resize(320).png().toFile(path.join(dir, 'MAIN-320-dark.png'));
+          // L2 (rubric H3, capture-v4/lamp.cjs's method on the scene's own mask of the slab's top): A = mean of the brightest 5% of the visible desk top, B = its median
+          const mask = await p.evaluate(() => { const s = window.__feedScene.scene; s.mask('slab'); const d = document.querySelector('canvas').toDataURL(); s.mask(false); return d; });
+          const m = await sharp(Buffer.from(mask.split(',')[1], 'base64')).removeAlpha().raw().toBuffer({ resolveWithObject: true }), f = await rawOf(file), v = [];
+          let clip = 0;
+          for (let i = 0, n = f.info.width * f.info.height; i < n; i++) { if (m.data[i * 3] > 127) v.push(lum(f.data, i * 3)); if (Math.max(f.data[i * 3], f.data[i * 3 + 1], f.data[i * 3 + 2]) >= 250) clip++; }
+          v.sort((a, b) => a - b);
+          const top = v.slice(Math.floor(v.length * 0.95)), A = top.reduce((a, b) => a + b, 0) / Math.max(1, top.length), B = v[Math.floor(v.length / 2)];
+          say('L2 (dark, MAIN)', A / B <= 2.6, `A:B ${(A / B).toFixed(2)} (A ${A.toFixed(4)}, B ${B.toFixed(4)}, ${v.length} px of desk top; 2.6 asked)`);
+          say('clipping (dark, MAIN)', clip / (f.info.width * f.info.height) <= 0.001, `${clip} px within 5/255 of clipping (0.1% of the frame is ${Math.round(f.info.width * f.info.height / 1000)})`);
+        }
+        await p.close();
+      }
+    }
+    if (want('ratios')) {
+      const p = await open('dark', '&rm=1');
+      const r = await sc(p, s => { const o = s.anchors().objects, w = n => o[n + 'Max'].x - o[n + 'Min'].x, h = n => o[n + 'Max'].y - o[n + 'Min'].y; const T = Math.hypot(o.tableR.x - o.tableL.x, o.tableR.y - o.tableL.y); const i = s.info(); return { T, frame: innerWidth, plinth: Math.hypot(o.plinthR.x - o.plinthL.x, o.plinthR.y - o.plinthL.y), crate: Math.hypot(o.sleeveR.x - o.sleeveL.x, o.sleeveR.y - o.sleeveL.y), kettle: o.kettleFoot.y - o.kettleTop.y, gourd: o.gourdFoot.y - o.gourdTop.y, plinthBox: w('deck'), crateBox: w('crate'), boxes: ['crate', 'deck', 'gourd', 'tea'].map(n => [o[n + 'Min'].x, o[n + 'Max'].x]), ends: [o.tableL.x, o.tableR.x], shards: i.figure?.count }; });
+      const pct = v => (100 * v).toFixed(1) + '%', within = (v, a, b) => v >= a && v <= b;
+      say('T of the frame', within(r.T / r.frame, 0.58, 0.64), `${pct(r.T / r.frame)} (58 to 64% asked; T ${r.T.toFixed(0)} px)`);
+      say('plinth : T', within(r.plinth / r.T, 0.30, 0.34), `${(r.plinth / r.T).toFixed(3)} along its near edge (0.30 to 0.34); its box on the frame, depth included: ${(r.plinthBox / r.T).toFixed(3)}`);
+      say('front sleeve : T', within(r.crate / r.T, 0.20, 0.24), `${(r.crate / r.T).toFixed(3)} along its foot (0.20 to 0.24); the crate's box on the frame: ${(r.crateBox / r.T).toFixed(3)}`);
+      say('kettle height : plinth width', r.kettle / r.plinth >= 0.36, `${(r.kettle / r.plinth).toFixed(3)} (0.36 or more)`);
+      say('gourd height : kettle height', within(r.gourd / r.kettle, 1.15, 1.35), `${(r.gourd / r.kettle).toFixed(3)} (1.25 asked)`);
+      const gaps = r.boxes.slice(1).map((b, i) => (b[0] - r.boxes[i][1]) / r.T);
+      say('air between neighbours', gaps.every(g => g >= 0.06), `${gaps.map(g => g.toFixed(3)).join(', ')} of T (crate-player, player-gourd, gourd-tea; 0.06 or more)`);
+      say('ends', (r.boxes[0][0] - r.ends[0]) / r.T >= 0.03 && (r.ends[1] - r.boxes[3][1]) / r.T >= 0.03, `${((r.boxes[0][0] - r.ends[0]) / r.T).toFixed(3)}, ${((r.ends[1] - r.boxes[3][1]) / r.T).toFixed(3)} of T (0.03 or more)`);
+      say('shards', within(r.shards, 1200, 2400), `${r.shards} (1,200 to 2,400)`);
+      await p.close();
+    }
+    if (want('push') || want('crop')) {
+      // E13: the lantern held at -7 and +7 degrees: the pool's centroid on the table top moves 24 px or more
+      const p = await open('dark', '');
+      const cent = async (deg, file) => {
+        await sc(p, (s, d) => s.holdLantern(d), deg); await sleep(500);
+        const f = await grabTo(p, file), d = await rawOf(f);
+        const mask = await p.evaluate(() => { const s = window.__feedScene.scene; s.mask('slab'); const u = document.querySelector('canvas').toDataURL(); s.mask(false); return u; });
+        const m = await sharp(Buffer.from(mask.split(',')[1], 'base64')).removeAlpha().raw().toBuffer();
+        const v = []; for (let i = 0, n = d.info.width * d.info.height; i < n; i++) if (m[i * 3] > 127) v.push([lum(d.data, i * 3), i % d.info.width]);
+        // the pool: what the desk top holds over its own median, weighed by how far over
+        const med = v.map(q => q[0]).sort((a, b) => a - b)[Math.floor(v.length / 2)]; let [sw, sx] = [0, 0];
+        for (const [l, x] of v) { const k = Math.max(0, l - med); sw += k; sx += k * x; }
+        return sx / Math.max(1e-9, sw);
+      };
+      if (want('push')) {
+        const [a, b] = [await cent(-7, 'MAIN-push-left.png'), await cent(7, 'MAIN-push-right.png')];
+        say('E13 pool centroid', Math.abs(b - a) >= 24, `${Math.abs(b - a).toFixed(1)} px between -7 and +7 degrees (24 or more)`);
+      }
+      if (want('crop')) {
+        await sc(p, s => s.holdLantern(0)); await sleep(500);
+        const f = await grabTo(p, 'tmp-crop.png'), o = await sc(p, s => s.anchors().objects);
+        const x0 = Math.max(0, Math.round(o.deckMin.x - 40)), y0 = Math.max(0, Math.round(o.lanternMin.y - 110)), x1 = Math.min(1920, Math.round(o.lanternMax.x + 260)), y1 = Math.min(1080, Math.round(o.deckMax.y + 60));
+        await sharp(f).extract({ left: x0, top: y0, width: x1 - x0, height: y1 - y0 }).png().toFile(path.join(dir, 'crop-disc-lantern-top.png')); fs.unlinkSync(f);
+        say('crop', null, `crop-disc-lantern-top.png ${x1 - x0} x ${y1 - y0} at 100%`);
+      }
+      await sc(p, s => s.holdLantern(null)); await p.close();
+    }
+    if (want('crate')) {
+      const p = await open('dark', '&rm=1&shot=CRATE');
+      await sc(p, s => { s.setFan(true); s.setHighlight(2); }); await sleep(700);
+      await grabTo(p, 'CRATE-lifted.png'); say('crate', null, 'CRATE-lifted.png (sleeve 3 lifted)'); await p.close();
+    }
+    if (want('deck')) {
+      const p = await open('dark', '&rm=1&shot=DECK&record=2'); await sleep(400);
+      await grabTo(p, 'DECK.png');
+      const cut = await sc(p, s => { const o = s.anchors().objects; return ['gourd', 'tea', 'deck'].filter(n => { const a = o[n + 'Min'], b = o[n + 'Max']; const inX = b.x > 0 && a.x < innerWidth, inY = b.y > 0 && a.y < innerHeight; return inX && inY && (a.x < 0 || b.x > innerWidth || a.y < 0 || b.y > innerHeight); }); });
+      say('DECK: no neighbour cut', cut.length === 0, cut.length ? `cut by the frame: ${cut.join(', ')}` : 'deck, gourd and tea whole or out'); await p.close();
+    }
+    if (want('ask')) {
+      const p = await open('dark', '');
+      const t0 = Date.now();
+      await sc(p, s => { window.__ask = []; const t = performance.now(); s.setShot('ASK'); s.setAsk(true, { over: null }); const poll = () => { if (s.askReady()) window.__ask.push(performance.now() - t); else requestAnimationFrame(poll); }; poll(); });
+      await sleep(Math.max(0, 1000 - (Date.now() - t0))); await grabTo(p, 'ASK-1000ms.png');
+      await p.waitForFunction(() => window.__ask.length > 0, null, { timeout: 8000 }); const ms = await p.evaluate(() => window.__ask[0]);
+      say('ASK ready', ms + 400 <= 2300 + 60, `the figure stands ${ms.toFixed(0)} ms after the call (1,900 asked; the questions' 400 ms are the stage's: 2,300)`);
+      await sleep(900); await grabTo(p, 'ASK-ready.png');
+      const a = await sc(p, s => { const o = s.anchors().objects; return { x: o.gourdMouth.x / innerWidth, y: o.gourdMouth.y / innerHeight, top: o.figureMin.y }; });
+      say('ASK pose', Math.abs(a.x - 0.6) < 0.02 && Math.abs(a.y - 0.72) < 0.02, `the mouth at ${(100 * a.x).toFixed(1)}% of the width and ${(100 * a.y).toFixed(1)}% of the height (60, 72); the figure's top at y ${a.top.toFixed(0)} px`);
+      await sc(p, s => s.setQuestion(1)); await sleep(250); await grabTo(p, 'ASK-scatter.png');
+      await sc(p, s => { s.setAsk(false); s.setShot('MAIN'); }); await sleep(1500); await grabTo(p, 'ASK-closed-MAIN.png');
+      // a key during the rise: an instant call gives ready within a frame
+      await sc(p, s => { s.setShot('ASK'); s.setAsk(true, { over: null }); }); await sleep(300);
+      const cutNow = await sc(p, s => { s.setAsk(true, { over: null, instant: true }); return s.askReady(); });
+      say('ASK cut to ready', cutNow === true, `askReady() ${cutNow} in the same task as the instant call, 300 ms into the rise`);
+      await p.close();
+    }
+  } finally { await browser.close(); }
+  for (const e of [...new Set(errors)]) say('page error', false, e.slice(0, 300));
+  fs.appendFileSync(path.join(dir, 'checks.txt'), `-- ${new Date().toISOString()} --only=${only.join(',') || 'all'}\n` + lines.join('\n') + '\n');
+}
+
+if (require.main === module) (process.argv.includes('--b2') ? b2() : process.argv.includes('--r11') ? round11() : process.argv.includes('--r10') ? round10() : process.argv.includes('--r8') ? round8() : process.argv.includes('--r7') ? round7() : process.argv.includes('--r6') ? round6() : process.argv.includes('--r5') ? round5() : process.argv.includes('--r4s') ? round3Fix(true, true) : process.argv.includes('--r4') ? round3Fix(true) : process.argv.includes('--r3fix') ? round3Fix() : process.argv.includes('--d03f') ? secondTurn() : main()).catch(error => { console.error(error); process.exitCode = 1; });

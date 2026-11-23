@@ -9,6 +9,7 @@ import type { InkSwitch } from './bakeoff'
 import { FLOOR_Y } from './desk'
 import type { InkTheme, Palette } from './inks'
 import { LANTERN } from './lantern'
+import { lightPrintFrag } from './light'
 import { createLines } from './lines'
 import { DRY, GLOW_FRAG, PRINT_FRAG, PRINT_VERT, SLITS, SS, STROKES, WALL_MEASURE_FRAG, inkPrintFrag } from './shaders'
 
@@ -43,9 +44,11 @@ export function createPasses(
   renderer: THREE.WebGLRenderer,
   scene: THREE.Scene,
   camera: THREE.PerspectiveCamera,
-  look?: { theme: InkTheme; pal: Palette; grain?: boolean; ink?: InkSwitch },
+  look?: { theme: InkTheme; pal: Palette; grain?: boolean; ink?: InkSwitch | '4' },
 ) {
   const dark = look?.theme === 'dark'
+  /** direction 04: the site's picture (light.ts); the harness's `ink=0|a|c|d` keep the earlier pass */
+  const d04 = look?.ink === '4'
   const linear = { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }
   const nearest = { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }
   const rtLit = new THREE.WebGLRenderTarget(4, 4, { ...linear, depthBuffer: true })
@@ -79,7 +82,8 @@ export function createPasses(
   if (dark) key.position.set(LANTERN.x, LANTERN.y, LANTERN.z)
   else key.position.copy(key.target.position).addScaledVector(look ? KEY_WALL : KEY, 6000)
   key.castShadow = true
-  key.shadow.mapSize.set(4096, 4096)
+  key.shadow.mapSize.set(d04 ? 2048 : 4096, d04 ? 2048 : 4096)
+  if (d04) key.shadow.radius = 2.5 // direction 04 §4: a shadow's edge is soft over 4 to 12u
   Object.assign(key.shadow.camera, dark ? { near: 1, far: 6000 } : { left: -2600, right: 2600, top: 2600, bottom: -2600, near: 1000, far: 12000 })
   key.shadow.bias = -0.00005
   key.shadow.normalBias = look ? 0 : 3
@@ -103,7 +107,7 @@ export function createPasses(
   const lines = createLines({ tND: shared.tND, uRes: shared.uRes })
   const vec4s = (n: number) => Array.from({ length: n }, () => new THREE.Vector4())
   const printMat = look
-    ? fsMat(inkPrintFrag(look.pal, look.theme, FLOOR_Y, candidate(look.ink ?? '0', look.pal, look.theme)), {
+    ? fsMat(d04 ? lightPrintFrag(look.pal, look.theme, FLOOR_Y) : inkPrintFrag(look.pal, look.theme, FLOOR_Y, candidate(look.ink === 'a' || look.ink === 'c' || look.ink === 'd' ? look.ink : '0', look.pal, look.theme)), {
         ...shared,
         uU: { value: 1 },
         uDark: { value: dark ? 1 : 0 },
@@ -123,6 +127,11 @@ export function createPasses(
         uKey: { value: new THREE.Vector2() },
         uMm: { value: new THREE.Vector2(1, 1) },
         uKD0: { value: 0 },
+        uL: { value: new THREE.Vector3().copy(key.position) },
+        uLk: { value: new THREE.Vector4(dark ? 1 : 0, 0, 0, 1) },
+        uDisc: { value: new THREE.Vector4() },
+        uFig: { value: new THREE.Vector4() },
+        uKeep: { value: new THREE.Vector4() },
         uSlitA: { value: Array.from({ length: SLITS }, () => new THREE.Vector4()) },
         uSlitB: { value: Array.from({ length: SLITS }, () => new THREE.Vector4()) },
         uBandA: { value: vec4s(4) },
@@ -219,6 +228,20 @@ export function createPasses(
     renderer.setScissorTest(false)
   }
 
+  /**
+   * Direction 04 §4: the light as it stands this frame. `at`: the lantern's body (by night the shadow's light stands there too);
+   * `level` 0..1; `clock` s (the bamboo's sway); `disc`: the record's top centre and radius (0: none); `fig`: the figure's light and level;
+   * `keep`: the name block on the frame, device px from the bottom-left (null: none).
+   */
+  const setLight = (v: { at: [number, number, number]; level: number; clock: number; disc: [number, number, number, number]; fig: [number, number, number, number]; keep: [number, number, number, number] | null }) => {
+    const u = printMat.uniforms
+    if (!u.uL) return
+    if (dark) { key.position.set(...v.at); u.uL.value.set(...v.at) }
+    u.uLk.value.set(dark ? v.level : 0, v.clock, v.keep ? 1 : 0, 1)
+    u.uDisc.value.set(...v.disc)
+    u.uFig.value.set(...v.fig)
+    if (v.keep) u.uKeep.value.set(...v.keep)
+  }
   /** §A7: the light plate. Off: no cast-shadow tint anywhere and the light patch prints the top. */
   const setLamp = (on: boolean) => {
     printMat.uniforms.uLamp.value = on ? 1 : 0
@@ -354,5 +377,5 @@ export function createPasses(
     ground.geometry.dispose()
   }
 
-  return { render, lines, setStrokes, setDry, setStage, setLamp, setHot, setInk, setBreaks, setOnly, setFlat, setWall, setPool, measureWall, uniformNames, dispose }
+  return { render, lines, setLight, d04, setStrokes, setDry, setStage, setLamp, setHot, setInk, setBreaks, setOnly, setFlat, setWall, setPool, measureWall, uniformNames, dispose }
 }

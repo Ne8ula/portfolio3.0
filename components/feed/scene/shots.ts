@@ -67,14 +67,16 @@ const GROOVE = shot([-311.9, 781.3, 342.8], [-212.76, 675.28, 69.09], 34, [48, 1
 // rect, so the lettering's ground is the floor alone. FOV 20: the pot's box binds the fit on the right, and a longer lens
 // lets the slab reach 93% of E's zone (disc 458u). Yaw is held by E-1 (disc ÷ slab box 0.40, disc 440u), pitch by E's 62°.
 // The V16 fit is reused in mm at V21 and V32.
-const OVER = shot([58, 1459, 592], [-15, 360, 0], 20, [48, 110, 640, 970])
-const MAIN = shot([-321.44, 976.74, 890.42], [-85, 570, 8], 30, ZONES.z1)
+// direction 04 §3: the player from above as before, the lens moved along the table so gourd and tea stand whole beside it
+const OVER = shot([373, 1519, 612], [300, 420, 20], 20, [48, 110, 640, 970])
+// direction 04 §3: MAIN keeps its angles and is re-placed to hold the whole table (the fit in feed-scene.ts sets its distance)
+const MAIN = shot([-298.3, 1240.8, 1451.9], [80, 590, 40], 30, ZONES.z1)
 export const SHOTS: Record<ShotName, Shot> = {
   // Direction 03 seeds are fitted against whole objects and lettering at a fixed 1920u width in feed-scene.ts.
   // d03-scene-r1: deck share 24.74% (30–33% target FAIL); the name zone is clear.
   MAIN,
   // D03b: low three-quarter, the sleeve foreground and the whole tea side behind it.
-  CRATE: shot([-780.75, 624.75, 336.62], [-300, 500, 0], 30, [48, 110, 860, 970]),
+  CRATE: shot([-900, 930, 640], [-360, 760, 0], 30, [48, 110, 860, 970]),
   // D03a E: a high three-quarter of the whole table; conditional crate visibility is fitted without moving this pose.
   DECK: OVER,
   // D03d: whole headshell and label above the foot; the record surface dominates the right field.
@@ -83,12 +85,12 @@ export const SHOTS: Record<ShotName, Shot> = {
   // Overhead keeps the label whole above the foot band while the record runs out of frame.
   T3: shot([-84, 1149, 183], [-84, 649, 183], 30, [48, 110, 780, 970], DOWN),
   T4: shot([-400, 710, 800], [-200, 800, 0], 34, [48, 110, 700, 930]),
-  T5: shot([800, 920, 700], [210, 650, 120], 34, [48, 110, 700, 930]),
-  // §A2: DECK's framing
-  ASK: OVER,
+  T5: shot([1375, 950, 720], [785, 680, 140], 34, [48, 110, 700, 930]),
+  // direction 04 §8: its own low pose at the gourd; feed-scene.ts sets it from the gourd's mouth (this seed is never drawn)
+  ASK: shot([243, 890, 1670], [243, 974, 70], 30, [48, 110, 640, 970]),
   // D03a F: nearly square to the wall; PLATE's fit also holds the panel under the name's full 380px height.
-  PLATE: shot([-134.77, 879.02, 957.75], [-85, 570, 8], 30, [0, 0, 0, 0]),
-  'PLATE-P': shot([-133, 977, 920], [-85, 570, 8], 30, [0, 0, 0, 0]),
+  PLATE: shot([30.2, 899, 989.8], [80, 590, 40], 30, [0, 0, 0, 0]),
+  'PLATE-P': shot([32, 997, 952], [80, 590, 40], 30, [0, 0, 0, 0]),
 }
 
 /** Direction 03 §5: the rain poses (MAIN-R, CRATE-R) where the shot's own, drawn back, cannot hold §5's tests; the scene holds either to the frame and the lettering. */
@@ -154,8 +156,8 @@ export function cutFor(from: ShotName, to: ShotName): Cut {
   const [a, b] = [rank(from), rank(to)]
   const cut = (kind: Device, ms: number, back = false, pre = 0): Cut => ({ kind, back, ms, pre })
   if (a === 1 && b === 2) return cut('flight', 700) // Choose
-  if (b === 4) return cut('leaf', 600) // Ask
-  if (a === 4) return cut('leaf', 400, true) // Back: ASK to the shot it left
+  if (b === 4) return cut('leaf', 1350) // Ask (direction 04 §8: the one camera move ends at 1,350 ms)
+  if (a === 4) return cut('leaf', 600, true) // Back: ASK to the shot it left
   if (b === 3) return a === 3 ? cut('slip', 400) : cut('drop', 400, false, a === 2 ? 100 : 0) // track to track; Needle drop
   if (b === 2) return a === 3 ? cut('drop', 300, true) : cut('travel', 400) // Back: track to DECK
   if (b === 1) return a === 0 ? cut('riffle', 400) : a === 2 ? cut('flight', 500, true) : cut('travel', 500) // Crate open; Back: DECK to CRATE

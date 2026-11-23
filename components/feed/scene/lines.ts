@@ -172,7 +172,8 @@ export function createLines(shared: { tND: THREE.IUniform; uRes: THREE.IUniform 
         const pts = raw.map((p, i): [number, number, number] => {
           const [a, b] = [raw[Math.max(0, i - 1)], raw[Math.min(raw.length - 1, i + 1)]]
           const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
-          const sway = (1.3 * Math.sin(steps[i] / 30 + c.seed) + 0.7 * Math.sin(steps[i] / 13 + 2.1 * c.seed)) * u
+          // (direction 04 §1: its four strokes, group 0, are straight where the geometry is straight: no sway)
+          const sway = c.group === 0 ? 0 : (1.3 * Math.sin(steps[i] / 30 + c.seed) + 0.7 * Math.sin(steps[i] / 13 + 2.1 * c.seed)) * u
           return [p[0] - ((b[1] - a[1]) / l) * sway, p[1] + ((b[0] - a[0]) / l) * sway, p[2]]
         })
         const base = P.length / 3

@@ -12,7 +12,8 @@ export type FeedState = { view: 'desk' | 'crate'; record: number | null };
 export type ShotName = 'MAIN' | 'CRATE' | 'DECK' | 'T1' | 'T2' | 'T3' | 'T4' | 'T5' | 'ASK' | 'PLATE' | 'PLATE-P';
 
 /** Direction 03 §14: `single` is the jade single (it replaces `ask`), `tassel` the lantern's tassel (it will replace `lamp`). */
-export type SceneTarget = 'crate' | 'sleeve' | 'deck' | 'lamp' | 'sheet' | 'band' | 'ask' | 'single' | 'tassel' | null;
+/** Direction 04 §4, §8: `gourd` is the 问 gourd (it replaces `single`; `single` and `ask` are no longer sent), `lantern` the lantern's body (the scene pushes it itself; `lamp` is no longer sent), `tassel` switches the theme. */
+export type SceneTarget = 'crate' | 'sleeve' | 'deck' | 'lamp' | 'sheet' | 'band' | 'ask' | 'single' | 'tassel' | 'gourd' | 'lantern' | null;
 
 /** Scene → stage. `index` is a catalogue index for sleeves, or 0–4 for band hover/pick. */
 export type SceneEvent =
@@ -20,7 +21,9 @@ export type SceneEvent =
   | { type: 'busy'; busy: boolean }
   | { type: 'hover' | 'pick'; target: SceneTarget; index?: number }
   /** Direction 02 amendment 01 §A5, §A7: the weather's state and whether it is held, on every change. */
-  | { type: 'weather'; state: WeatherState | WeatherPhase; held: boolean };
+  | { type: 'weather'; state: WeatherState | WeatherPhase; held: boolean }
+  /** Direction 04 §8: the gourd's figure: `rise` when `setAsk(true)` starts it, `ready` when it stands (1,900 ms later, or at once on an instant call), `closed` when it has drained (600 ms after `setAsk(false)`). */
+  | { type: 'ask'; phase: 'rise' | 'ready' | 'closed' };
 
 /** Direction 02 amendment 01 §A5: `auto` is the cycle; a named state holds. Round 5 (owner, final direction): fog is removed. */
 export type WeatherState = 'auto' | 'clear' | 'rain';
@@ -112,7 +115,7 @@ export type FeedLook = {
   /** Round 4a (amendment 02 §B5): `token` (default) the lantern's body prints the `warm` token; `lit` its body alone keeps #F0622E. */
   lantern?: 'token' | 'lit';
   /** Direction 03 amendment 11 (harness only): a bake-off candidate's ink treatment (A line, C silhouette, D C-prime: C laid as dry strokes against the paper's fibre; B is not built). Omitted or `0`: the picture as built. */
-  ink?: '0' | 'a' | 'c' | 'd';
+  ink?: '0' | 'a' | 'c' | 'd' | '4';
 };
 
 export type FeedSceneOptions = {
@@ -134,6 +137,10 @@ export type FeedScene = {
   setReducedMotion?(on: boolean): void;
   setAsk?(on: boolean, options?: { over: number | null; instant?: boolean }): void;
   setQuestion?(band: number | null): void;
+  /** Direction 04 §8: the figure stands formed (the rise has ended or was cut). */
+  askReady?(): boolean;
+  /** Direction 04 §4: push the lantern (to 7 degrees, damped over 5 s); `dir` -1 left, 1 right (default 1). Nothing under reduced motion. */
+  pushLantern?(dir?: -1 | 1): void;
   setAnswering?(on: boolean): void;
   setBlankBand?(state: 'cut' | 'uncut'): void;
   /** Null returns the sleeve; optional destination is the DOM cover's canvas-relative box. */

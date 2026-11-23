@@ -13,7 +13,8 @@ import { buildDesk, FLOOR_Y, TOP_Y } from './desk'
 import { createDevices } from './devices'
 import { INK_DARK, INK_LIGHT, RIM } from './inks'
 import { createKit } from './kit'
-import { LANTERN, buildLantern } from './lantern'
+import { FIGURE, GOURD, buildGourd } from './gourd'
+import { LANTERN, SWAY, buildLantern } from './lantern'
 import { GROUP_AT, bonesOf } from './lines'
 import type { Bone, Chain } from './lines'
 import { STEP_MS, createMarks } from './marks'
@@ -25,7 +26,8 @@ import { pickSleeve } from './pick'
 import { BLUR, PANEL, SPRIG_AT, WALL, buildScreen } from './screen'
 import { BLOCK, NAME_CLEAR, PLATES, RAIN_POSES, ZONES, cutFor, fitPose, isShot, shotPose, zoneOf } from './shots'
 import type { Shot, ShotName, Zone } from './shots'
-import { buildSingle, questionRadius, SINGLE } from './single'
+import { SINGLE } from './single'
+import type { buildSingle } from './single'
 import { buildSleeveTurn } from './sleeve-turn'
 import { buildTea } from './tea'
 import { FAN, LIFT, createVinyl } from './vinyl'
@@ -36,6 +38,8 @@ import type { Box, WeatherView } from './weather'
 export type FeedSceneDebug = { yawDeg?: number; pitchDeg?: number; fovDeg?: number; foldYU?: number }
 export type FeedSceneWithInfo = FeedScene & {
   info(): Record<string, unknown>
+  /** Direction 04 §4, captures only: hold the lantern at an angle on its hook, degrees (null: it sways again). */
+  holdLantern?(deg: number | null): void
   mask?(on: boolean | 'wall' | 'field' | 'slab' | 'slab-lit' | 'pool' | 'shadow' | 'room' | 'parts' | 'runout' | 'line' | 'strokes' | 'bone' | 'wash' | 'fibre'): void
   tryPose?(c: V3, t: V3, fov?: number, up?: V3): void
   leaves?(on: boolean): void
@@ -50,7 +54,8 @@ export type FeedSceneWithInfo = FeedScene & {
 }
 
 /** Direction 02 §2, ink look only: where the deck and the crate stand on the tea table, mm from where the print look builds them. */
-const PLACE = { deck: [30, 120] as const, crate: [55, -300, 110] as const }
+// direction 04 §3: the crate stands on the table's left end (it stood on the floor, 300 mm lower)
+const PLACE = { deck: [30, 120] as const, crate: [45, 0, 110] as const }
 /** Ink look: the lens's planes, mm. The 壹 shot stands close over the record; the glass wall runs to x +-9000. */
 const LENS = { near: 30, far: 30000 }
 /**
@@ -130,10 +135,10 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
   const tea = look ? buildTea(kit, -30) : null
   // direction 03 §2: the jade single, in its cradle on the slab between the deck and the tea tray
   const singleIds: [number, number] = [kit.peekId(), 0]
-  kit.brush.tag = { name: 'single', group: 2, line: false, protect: true }
-  const single = look ? buildSingle(kit) : null
-  kit.brush.tag = null
-  const singleHome = single?.box
+  // direction 04 §8: the 问 gourd stands in the single's place; the single is not built (its module is left unreferenced)
+  const single = null as ReturnType<typeof buildSingle> | null
+  const gourd = buildGourd(kit)
+  const singleHome = gourd.box
   singleIds[1] = kit.peekId() - 1
   kit.rim.value = 0
   kit.wash.value = 1 // amendment 04 §4: the wall's reflection on the floor is a wash (the wall itself is loose by its family)
@@ -182,6 +187,8 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
   const safeTop = () => (narrow() ? Math.max(166, topInset / size.u + 16) : topInset / size.u + 16 > MAIN_TOP + 0.5 ? topInset / size.u + 16 : MAIN_TOP)
   /** MAIN's room beyond amendment 04 §3's edge clearances, u: what holds the object share at 20% of a 1920 x 1080 frame (measured from the `room` mask) */
   const MAIN_PAD = 28
+  /** direction 04 §3: MAIN's side room, u: what stands the table top's near edge at 58 to 64% of a 1920u frame */
+  const MAIN_SIDE = 368
   const MAIN_TOP = 144
   let pose: { pos: V3; d: number; f: number } | null = null
   let steamStep = -1
@@ -247,15 +254,21 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
   const memo = (key: string, make: () => Shot) => fits.get(key) ?? fits.set(key, make()).get(key)!
   const corners = (b: { min: V3; max: V3 }) => [b.min[0], b.max[0]].flatMap((x) => [b.min[1], b.max[1]].flatMap((y) => [b.min[2], b.max[2]].map((z): V3 => [x, y, z])))
   /** the desk and every object on it, as boxes at rest (mm): what a frame may not cut (direction 03 §3 "whole or absent") */
-  const deckShot = (name: ShotName) => name === 'DECK' || name === 'ASK'
-  const things = (name: ShotName = shot): { min: V3; max: V3 }[] => [
-    ...Object.values(desk.boxes ?? {}),
-    ...(!deckShot(name) ? [{ min: crate.box.min, max: [crate.box.max[0], crate.box.max[1] + (name === 'CRATE' ? LIFT.max : 0), crate.box.max[2]] }] : []),
-    { min: [deck.box.min[0] - 12, deck.box.min[1], deck.box.min[2]], max: deck.box.max },
-    ...(tea ? [tea.tray, tea.all, tea.cup, tea.steamBox] : []),
-    ...(lantern && !deckShot(name) && !steep(shotPose(name)) ? [lantern.all] : []),
-    ...(singleHome ? [singleHome] : []),
-  ] as { min: V3; max: V3 }[]
+  const deckShot = (name: ShotName) => name === 'DECK'
+  // direction 04 §3: MAIN and the plates hold the whole table; CRATE closes on its left end (crate and player); DECK holds
+  // the player with gourd and tea whole (the crate is out); a track shot its own subject and the player
+  const things = (name: ShotName = shot): { min: V3; max: V3 }[] => {
+    const whole = name === 'MAIN' || name === 'PLATE' || name === 'PLATE-P' || name === 'ASK'
+    const right = whole || name === 'DECK' || name === 'T5'
+    return [
+      ...(whole ? Object.values(desk.boxes ?? {}) : []),
+      ...(whole || name === 'CRATE' ? [{ min: crate.box.min, max: [crate.box.max[0], crate.box.max[1] + (name === 'CRATE' ? LIFT.max : 0), crate.box.max[2]] }] : []),
+      { min: [deck.box.min[0] - 12, deck.box.min[1], deck.box.min[2]], max: deck.box.max },
+      ...(tea && right ? [tea.tray, tea.all, tea.cup, tea.steamBox] : []),
+      ...(lantern && (whole || name === 'T4') ? [lantern.all] : []),
+      ...(right ? [singleHome] : []),
+    ] as { min: V3; max: V3 }[]
+  }
   /** the frame: its width in u, and the rows it adds under the 1080u line (a taller canvas only adds rows below) */
   const frameW = () => Math.round(size.w / size.u)
   const footRows = () => Math.round(size.h / size.u) - FRAME_U
@@ -272,6 +285,15 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     const a = shotPose(name)
     if (!look || !size.u) return a
     const [w, foot] = [frameW(), footRows()]
+    if (name === 'ASK') return memo(`ASK|${w}`, () => {
+      // direction 04 §8: lower and nearer, 3 degrees upward; the gourd's mouth at 60% of the frame's width and 72% of its
+      // height; the figure (2.4 gourd heights) ends under the bar. Solved from the mouth: `mm` a u at the gourd.
+      const [m, f] = [gourd.mouth, 540 / Math.tan((a.fov * Math.PI) / 360)]
+      const mm = (0.72 * 1080 - 150) / FIGURE.h
+      const dist = f / mm
+      const t: V3 = [m[0] - (0.1 * Math.min(w, 2400)) / mm, m[1] + (0.22 * 1080) / mm, m[2]]
+      return { ...a, t, c: [t[0], t[1] - dist * Math.tan((3 * Math.PI) / 180), t[2] + dist] }
+    })
     // CRATE must hold the tea side and mast too, not just the raised sleeve and player.
     const all = things(name).flatMap(corners)
     if (name === 'PLATE' || name === 'PLATE-P') {
@@ -281,7 +303,6 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
         const angle = i * Math.PI / 48
         points.push({ p: [FLOOR_WASH[0] + FLOOR_WASH[2] * Math.cos(angle), FLOOR_Y, FLOOR_WASH[1] + FLOOR_WASH[3] * Math.sin(angle)], m: 8 / size.u, left: 8 / size.u, top: 8 / size.u, bottom: 1080 - (size.h - 8) / size.u })
       }
-      if (name === 'PLATE') points.push({ p: [PANEL.x[1], FLOOR_Y, PANEL.z], m: 0, left: 0, top: 382 / size.u, bottom: 0 })
       return memo(`${name}|${w}|${foot}`, () => fitPose(a, points, w, FLOOR_Y + 60))
     }
     // Track lenses keep their direction, but their surrounding objects must also clear the band.
@@ -302,9 +323,9 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       // Amendment 08 §5: MAIN at rest has no band, and its pose does not change: the fit keeps the band's foot of round 6
       // (128u, so 144u here) whatever the stage's top inset is. (The inset is in c, the chrome's unit, not u: read here it
       // moved the pose by 2 to 17 mm at V21.)
-      const [side, top, nameFoot] = [96 + MAIN_PAD, MAIN_TOP + 32 + MAIN_PAD, MAIN_TOP + 24 + 240 + 48]
+      const [side, top, nameFoot] = [MAIN_SIDE, MAIN_TOP + 32 + MAIN_PAD, 320 + 48] // (direction 04: the name block ends 320u down; 48u under it)
       return memo('MAIN|field', () => fitPose(a,
-        [...all.map((p) => ({ p, m: side, top, bottom: side })), ...corners(crate.box).map((p) => ({ p, m: side, top: nameFoot, bottom: side }))], fw, FLOOR_Y + 60))
+        [...all.map((p) => ({ p, m: side, top, bottom: 96 + MAIN_PAD })), ...corners(crate.box).map((p) => ({ p, m: side, top: nameFoot, bottom: 96 + MAIN_PAD }))], fw, FLOOR_Y + 60))
     }
     const left = deckShot(name) ? 690 : (narrow() ? 468 : name === 'CRATE' ? 860 : 680) + 20
     return memo(`${name}|base|${fw}|${safeTop()}|${narrow() ? foot : 0}`, () => fitPose(a,
@@ -374,6 +395,8 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
   const haloCss = (): [number, number, number, number] => {
     if (!lantern?.shown) return [0, 0, 0, 0]
     const b = boxOf(corners(lantern.glow))
+    // direction 04: the shade's own half sizes (the print pass makes body and halo from them)
+    if (passes.d04) return [(b.left + b.right) / 2, (b.top + b.bottom) / 2, (b.right - b.left) / 2, (b.bottom - b.top) / 2]
     const max = discShape().major * size.u * 0.29
     return [(b.left + b.right) / 2, (b.top + b.bottom) / 2, Math.min(max, (b.right - b.left) * 0.72), Math.min(max, (b.bottom - b.top) * 0.72)]
   }
@@ -399,6 +422,20 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
    */
   const boneList = (): Bone[] => {
     if (!look || !desk.boxes || !tea) return []
+    if (passes.d04) {
+      // direction 04 §1: four strokes in the whole scene, ink, still: (1) the lantern's post and arm, one bent stroke;
+      // (2) under the player, along the plinth's near foot, landing at its near-left corner, dry before 80% of the edge;
+      // (3) under the crate, its near foot, the same way; (4) under the slab's near long edge, landing at the left end, dry by 70%
+      const [s, p, c] = [desk.boxes.slab, deck.box, crate.box]
+      const run = (x0: number, x1: number, y: number, z: number, share: number): V3[] => [[x0, y, z], [x0 + (x1 - x0) * share, y, z]]
+      const four: Bone[] = [
+        { name: 'plinth', group: 0, pts: run(p.min[0], p.max[0], TOP_Y + 4, p.max[2] + 1, 0.78), wide: 11, peak: 0.3, tail: 0, seed: 2.9 },
+        { name: 'slab', group: 0, pts: run(s.min[0], s.max[0], s.min[1] - 3, s.max[2], 0.68), wide: 13, peak: 0.25, tail: 0, seed: 1.3 },
+      ]
+      if (lantern?.shown) four.push({ name: 'post', group: 0, pts: lantern.path, wide: 12, peak: 0.3, tail: 0, seed: 6.1, knuckle: 1 })
+      if (pickable.some((m) => m.userData.object === 'crate' && m.visible)) four.push({ name: 'crate', group: 0, pts: run(c.min[0], c.max[0], TOP_Y + 4, c.max[2] + 1, 0.78), wide: 11, peak: 0.3, tail: 0, seed: 8.4 })
+      return four
+    }
     const dark = look.theme === 'dark'
     const [s, L, R, p, c, k] = [desk.boxes.slab, desk.boxes.supportL, desk.boxes.supportR, deck.box, crate.box, tea.pot]
     const out: Bone[] = []
@@ -586,7 +623,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     still = false
   }
   /** The arm's yaw now due: parked, over the band's middle, or (§5 bars) 14/n mm further in per bar of n. */
-  const yawDue = () => ask ? question === null ? 0 : armYaw(question === questionCount() ? 39 : questionRadius(question, questionCount(), answerProgress)) : (band === null ? 0 : armYaw(BANDS[band] + (bar[1] > 1 ? ARM.band / 2 - ((bar[0] + 0.5) * ARM.band) / bar[1] : 0)))
+  const yawDue = () => ask ? 0 : (band === null ? 0 : armYaw(BANDS[band] + (bar[1] > 1 ? ARM.band / 2 - ((bar[0] + 0.5) * ARM.band) / bar[1] : 0)))
   /** Ink look: the arm over the band (or parked) and that band lit, at once. In a track the stylus rests on the record. */
   const applyBand = () => {
     if (!look) return
@@ -786,10 +823,28 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     fitK = weather.fit
     if (!whip && !trial) layout(moving && fitK > 0 && fitK < 1)
   }
+  /** direction 04 §4: the light as it stands this frame: the lantern where it hangs, its level, the disc, the figure, the name block */
+  let lampLevel = 1
+  const lightNow = () => {
+    if (!passes.d04 || !lantern) return
+    const k = size.u * size.dpr
+    const named = shot === 'MAIN' || shot === 'PLATE' || shot === 'PLATE-P'
+    const disc = deck.records.some((r) => r.group.visible)
+    passes.setLight({
+      at: lantern.centre(),
+      level: lantern.shown ? lampLevel : 0.6 * lampLevel,
+      clock: reduced ? 0 : performance.now() / 1000,
+      disc: [deck.platter.position.x, PLATTER.top + RECORD.h, deck.platter.position.z, disc ? RECORD.r : 0],
+      fig: gourd.light(),
+      // the name block: L+48 to L+420, 84u to 320u from the top (shots.ts NAME_BLOCK)
+      keep: named ? [48 * k, canvas.height - 320 * k, 420 * k, canvas.height - 84 * k] : null,
+    })
+  }
   const print = () => {
     // round 5: a caster moved (a sleeve rose): no rain mark is left standing over it
     if (bake) weather?.redraw()
     // round 5: the lantern's light falls on what stands under it, where it hangs now (its rod swings clear of an overhead lens)
+    lightNow()
     if (lantern && look?.theme === 'dark') passes.setPool((lantern.glow.min[0] + lantern.glow.max[0]) / 2, (lantern.glow.min[2] + lantern.glow.max[2]) / 2, POOL, lantern.glow.min[1] - FLOOR_Y)
     // round 4c: a part of the awning came or went: the shadow mask and the glow are baked with it
     if (weather?.draw(weatherView)) bake = true
@@ -805,6 +860,9 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     options.onEvent({ type: 'ready' })
   }
 
+  /** §4: the last push (when, which way), and a held angle (captures: `info`'s harness only) */
+  const pushed = { t0: -1e9, dir: 1 }
+  let swayHeld: number | null = null
   function tick(now: number) {
     frame = 0
     if (disposed || !size.w) return
@@ -843,6 +901,19 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       driftStep = (driftStep + 1) % 24
       screen.drift(driftStep, sway.mm)
       dirty = true
+    }
+    // direction 04 §4: the lantern sways on its hook (1.5 degrees, 7 s) and answers a push (7 degrees, damped over 5 s);
+    // pool, highlight and shadows follow every frame. Reduced motion: it hangs still.
+    if (passes.d04 && lantern && !reduced) {
+      const since = now - pushed.t0
+      const push = since < SWAY.damp ? pushed.dir * SWAY.push * Math.exp((-3.2 * since) / SWAY.damp) * Math.cos((2 * Math.PI * since) / SWAY.swing) * (1 - since / SWAY.damp) : 0
+      lantern.swing((swayHeld ?? SWAY.rest * Math.sin((2 * Math.PI * now) / SWAY.period)) + push)
+      if (lantern.shown) dirty = bake = true
+    }
+    // §8: the figure held: its shards drift (the rise and the drain are clips)
+    if (ask && gourd.at >= FIGURE.ready && !timeline.active('cut')) {
+      gourd.place(FIGURE.ready, reduced && !gourd.shaking ? null : now)
+      if (!reduced || gourd.shaking) dirty = true
     }
     spun = still ? 0 : spun + dt
     const priorAngle = deck.platter.rotation.y
@@ -914,10 +985,10 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
   /** The hovered object's outline prints jade (the lamp's chain and bead instead, §A7); the sheet's edge is the DOM's and stays ink. */
   const applyHover = () => {
     const { target, index } = hover
-    lamp.setHot(target === 'lamp')
+    lamp.setHot(target === 'tassel')
     const sleeve = target === 'sleeve' && index !== undefined ? crate.sleeves[index] : undefined
     const lit = vinyl.highlight === null ? undefined : crate.sleeves[vinyl.highlight]
-    passes.setHot(target === 'crate' ? crateIds : target === 'deck' ? deckIds : target === 'single' ? singleIds : sleeve ? [sleeve.id, sleeve.id] : none, lit ? [lit.id, lit.id] : none)
+    passes.setHot(target === 'crate' ? crateIds : target === 'deck' ? deckIds : target === 'gourd' ? gourd.ids : target === 'lantern' ? lantern.ids : sleeve ? [sleeve.id, sleeve.id] : none, lit ? [lit.id, lit.id] : none)
     invalidate()
   }
   /** where the pointer last was over the canvas (client px), or null */
@@ -938,6 +1009,13 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     at = e.type === 'pointerleave' ? null : { x: e.clientX, y: e.clientY }
     point()
   }
+  /** §4: a click on the lantern pushes it (away from the side clicked) */
+  const pushLantern = (dir: -1 | 1 = 1) => {
+    if (reduced) return
+    pushed.t0 = performance.now()
+    pushed.dir = dir
+    schedule()
+  }
   const onClick = (e: MouseEvent) => {
     if (cutting) return
     // A click's coordinates are whole px and a pointermove's are not: on a band's edge the same pointer named two
@@ -946,6 +1024,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     // its hover first, on the state as it is now, so the pick is always what the hover says.
     if (!at || Math.abs(at.x - e.clientX) > 1 || Math.abs(at.y - e.clientY) > 1) at = { x: e.clientX, y: e.clientY }
     const picked = point()
+    if (picked.target === 'lantern') pushLantern(at.x < canvas.getBoundingClientRect().left + anchors().objects.lantern.x ? 1 : -1)
     if (picked.target) options.onEvent({ type: 'pick', ...picked })
   }
   // The context is back (three.js has rebuilt its GL state on this same event, registered before this one):
@@ -1023,13 +1102,14 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
   /** Round 3d: the solid things in the frame as CSS-px boxes, cut to the canvas; one out of the frame is left out. */
   const solids = (): NonNullable<Anchors['solids']> => {
     const things: [string, V3[]][] = [
-      ['lantern', parts((name) => name === 'lamp')],
+      ['lantern', parts((name) => name === 'lantern' || name === 'tassel')],
       ['crate', parts((name) => name === 'crate' || name.startsWith('sleeve-'))],
       ['deck', parts((name) => name === 'deck')],
       ['tea', tea ? [...corners(tea.tray), ...corners(tea.pot), ...corners(tea.cup)] : []],
       // round 5: the arm's headshell and stylus head, where the arm stands (the track shot's legend keeps off it)
       ['cartridge', deck.cartridge.flatMap(cornersOf)],
-      ['single', single ? corners(single.box) : []],
+      ['gourd', corners(gourd.box)],
+      ['figure', shot === 'ASK' ? corners(gourd.figure) : []],
     ]
     const out: NonNullable<Anchors['solids']> = []
     for (const [name, points] of things) {
@@ -1065,8 +1145,18 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       objects.platter = toCss(deck.platter.position.x, PLATTER.top + RECORD.h, deck.platter.position.z)
     }
     // each object's projected box as two more points (top-left, bottom-right), for the stage's DOM targets
-    if (single) objects.single = toCss(...single.anchor)
-    for (const [name, b] of [['lamp', lamp.box], ['crate', crate.box], ['deck', deck.box], ...(single ? [['single', single.box] as const] : [])] as const) {
+    // direction 04 §8: the gourd, its mouth and the figure's box as it stands formed; `single` and `lamp` stay as aliases
+    objects.gourd = objects.single = mid(gourd.box)
+    objects.gourdMouth = toCss(...gourd.mouth)
+    objects.lantern = objects.lamp
+    const s = desk.boxes?.slab
+    if (s) { objects.tableL = toCss(s.min[0], s.max[1], s.max[2]); objects.tableR = toCss(s.max[0], s.max[1], s.max[2]) }
+    // direction 04 §3's ratios are read off these: the plinth's near edge, the front sleeve's foot, the gourd's and the kettle's plumb lines
+    objects.plinthL = toCss(deck.box.min[0], TOP_Y, deck.box.max[2]); objects.plinthR = toCss(deck.box.max[0], TOP_Y, deck.box.max[2])
+    objects.sleeveL = toCss(crate.box.max[0] - 17.5 - SLEEVE.size, TOP_Y, crate.box.max[2]); objects.sleeveR = toCss(crate.box.max[0] - 17.5, TOP_Y, crate.box.max[2])
+    objects.gourdFoot = toCss(GOURD.x, TOP_Y, GOURD.z); objects.gourdTop = toCss(GOURD.x, TOP_Y + GOURD.h, GOURD.z)
+    if (tea) { const m = (tea.pot.min[0] + tea.pot.max[0]) / 2, z = (tea.pot.min[2] + tea.pot.max[2]) / 2; objects.kettleFoot = toCss(m, tea.pot.min[1], z); objects.kettleTop = toCss(m, tea.all.max[1], z) }
+    for (const [name, b] of [['lamp', lamp.box], ['lantern', lamp.box], ['crate', crate.box], ['deck', deck.box], ['single', gourd.box], ['gourd', gourd.box], ['figure', gourd.figure], ...(tea ? [['kettle', tea.all] as const, ['tea', { min: tea.tray.min, max: tea.all.max }] as const] : [])] as const) {
       const css = boxCss(b.min, b.max)
       objects[`${name}Min`] = { x: css.left, y: css.top }
       objects[`${name}Max`] = { x: css.right, y: css.bottom }
@@ -1690,33 +1780,47 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     schedule()
   }
 
+  /** direction 04 §8: the figure stands formed (the rise ended or was cut) */
+  let askFormed = false
+  const askEvent = (phase: 'rise' | 'ready' | 'closed') => options.onEvent({ type: 'ask', phase })
+  /**
+   * Direction 04 §8: open or close the gourd. Open: the stopper lifts (0 to 250 ms), the lantern dims to 40% (0 to 600),
+   * the fragments leave the mouth (300 to 900) and take their places from the bottom up (900 to 1,900): `ready`. An
+   * instant call, a skip or reduced motion cuts to ready. Close: the same run backward in 600 ms: `closed`. The
+   * camera's one move is the change of shot (`setShot('ASK')`, 1,350 ms).
+   */
   const setAsk = (on: boolean, opts?: { over: number | null; instant?: boolean }) => {
-    const over = opts ? opts.over : state.record
-    const changed = on !== ask || over !== askOver
-    if (!changed && !opts?.instant) return
-    askOver = over
+    askOver = opts ? opts.over : state.record
+    const changed = on !== ask
+    if (!changed && !(opts?.instant && on && !askFormed)) return
     ask = on
     if (changed) {
       answering = false
       answerProgress = 0
       question = 0
     }
-    const from = single?.progress ?? 0
-    const run = (k: number) => {
-      single?.place(from + ((on ? 1 : 0) - from) * k, askOver !== null, !reduced)
-      if (k === 1) applyBand()
+    timeline.drop('ask')
+    const from = gourd.at
+    const lay = (ms: number) => {
+      gourd.place(ms, null)
+      lampLevel = 1 - 0.6 * Math.min(1, ms / FIGURE.dim)
     }
-    lightWall(3, on)
-    if (reduced || opts?.instant || !ready || from === (on ? 1 : 0)) { timeline.drop('single'); run(1); invalidate(true); return }
-    device = { kind: 'single', back: !on }
-    timeline.add(performance.now(), [{ at: 0, dur: on ? 600 : 400, key: 'single', group: 'cut', cast: true, steps: 14, run }])
+    const run = on
+      ? (k: number) => { lay(from + (FIGURE.ready - from) * k); if (k === 1 && !askFormed) { askFormed = true; askEvent('ready') } }
+      : (k: number) => { lay(from * (1 - k)); if (k === 1) askEvent('closed') }
+    if (on && changed) askEvent('rise')
+    if (!on) askFormed = false
+    if (reduced || opts?.instant || !ready) { run(1); invalidate(true); return }
+    device = { kind: 'gourd', back: !on }
+    timeline.add(performance.now(), [{ at: 0, dur: on ? Math.max(1, FIGURE.ready - from) : FIGURE.drain, key: 'ask', group: 'cut', cast: true, run }])
     syncBusy(); schedule()
   }
   const setQuestion = (next: number | null) => {
     question = next !== null && Number.isInteger(next) && next >= 0 && next <= questionCount() ? next : null
     answerProgress = 0
     stepArm(false)
-    single?.question(question, questionCount(), 0)
+    // direction 04 §8: a third of the shards scatter and re-form in 500 ms
+    if (ask && askFormed && next !== null) gourd.shake('scatter', performance.now(), next)
     invalidate(true)
   }
 
@@ -1725,6 +1829,8 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
 
   return {
     setAsk,
+    askReady: () => askFormed,
+    pushLantern,
     turnSleeve(index, opts) {
       if (index !== null && !sleeveTurn.select(index)) return
       if (index === null && sleeveTurn.index === null) return
@@ -1741,6 +1847,8 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     },
     setQuestion,
     setAnswering(on) {
+      // direction 04 §8, the unavailable row: the figure breaks to a loose cloud for 600 ms and re-forms
+      if (on && ask && askFormed) gourd.shake('cloud', performance.now())
       answering = on
       timeline.drop('answer')
       const run = (k: number) => { answerProgress = k * (bar[0] + 1) / bar[1]; applyBand(); if (k === 1) answering = false }
@@ -1935,7 +2043,13 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       if (layout()) print() // synchronous: resizing the buffer clears it
     },
     anchors,
-    info,
+    info: () => ({ ...info(), figure: { count: gourd.count, at: gourd.at, formed: askFormed }, lantern: { level: lampLevel, at: lantern.centre() } }),
+    holdLantern(deg) {
+      swayHeld = deg === null ? null : (deg * Math.PI) / 180
+      pushed.t0 = -1e9
+      if (reduced) lantern.swing(swayHeld ?? 0)
+      invalidate(true)
+    },
     turn,
     /** Ink look, measurement only: stand the lens at another C and T (mm; and FOV, and up) in the current shot, until the next `setShot`. */
     tryPose(c, t, fov, up) {
@@ -1987,7 +2101,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       crate.dispose()
       deck.dispose()
       screen?.dispose()
-      single?.dispose()
+      gourd.dispose()
       weather?.dispose()
       kit.scene.traverse((o) => {
         const m = o as THREE.Mesh
