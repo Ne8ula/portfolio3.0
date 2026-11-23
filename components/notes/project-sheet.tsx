@@ -4,7 +4,7 @@ import { Credit, LegendPlayer, NotesFrame, Seal } from './chrome'
 import { NUMERALS, TRACKS } from './labels'
 import { RecordCover } from './record-cover'
 import { ProjectIndex, RecordNeighbours } from './project-navigation'
-import { Arm, Player, Side } from './player'
+import { Player, Side } from './player'
 import { ContributionBands } from './project-bands'
 import './pages.css'
 
@@ -50,7 +50,7 @@ function RecordElement({ project }: { project: Project }) {
       <figcaption data-fact={fact(`outcomes.${i}`)}>{text}</figcaption>
     </figure>)}</div>
     case 'shanghainoir': return <figure className="player-loose liner-own-noir" data-own={project.slug} id="element">
-      <svg viewBox="0 0 520 420" aria-hidden="true"><Side size={400} /><Arm size={400} radius={224} /></svg>
+      <svg viewBox="0 0 520 420" aria-hidden="true"><Side size={400} /></svg>
       <figcaption className="liner-own-display" data-display data-fact={fact('outcomes.0')}>{project.outcomes[0]}</figcaption>
     </figure>
     case 'procgendungeon': return <ContributionBands slug={project.slug} rows={project.contributions} />

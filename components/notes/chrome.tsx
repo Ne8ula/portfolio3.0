@@ -5,12 +5,11 @@ import { barFoot } from './bar-geometry'
 import { PROFILE } from '@/lib/portfolio/profile'
 import { PROJECTS } from '@/lib/projects/catalog'
 import { SITE_NAV } from '@/lib/site/navigation'
-import { ThemeControl } from './theme'
+import { Mist } from './mist'
 import { RecordBar, type BarWeather } from './record-bar'
 import { AskSheet } from './ask-sheet'
-import { ListPlayer, LooseSide, Player, ScrollSide, Side } from './player'
+import { ListPlayer, LooseSide, Player } from './player'
 import { fitTitleRules } from './title-rule'
-import { FocusRing } from './focus-ring'
 import './notes.css'
 
 import { NUMERALS } from './labels'
@@ -56,7 +55,7 @@ export function Seal() { return <span className="notes-seal notes-han" lang="zh-
 export function Destinations({ current = 'PROJECTS', askHref }: { current?: Place; askHref?: string }) {
   return <nav className="notes-sides" data-device="destinations" data-subject="1" aria-label="Main navigation">{SITE_NAV.map((item, i) => <LooseSide key={item.label} size={64} caption={item.label.toUpperCase()} han={['唱片', '', '联系', '问'][i]} hanSize={[24, 24, 24, 33][i]} href={item.kind === 'contact' ? '#contact' : item.label === 'Ask' && askHref ? askHref : item.href} current={current === item.label.toUpperCase()} />)}</nav>
 }
-export function TopLine({ current, record, noWebGL = false, onRecord, documentPage = false, backHref, backLabel, mainRest = false, weather }: { current: Place; record?: string; noWebGL?: boolean; onRecord?: (slug: string) => void; documentPage?: boolean; backHref?: string; backLabel?: string; mainRest?: boolean; weather?: BarWeather }) {
+export function TopLine({ current, record, noWebGL = false, onRecord, documentPage = false, backHref, backLabel, weather }: { current: Place; record?: string; noWebGL?: boolean; onRecord?: (slug: string) => void; documentPage?: boolean; backHref?: string; backLabel?: string; mainRest?: boolean; weather?: BarWeather }) {
   const band = useRef<HTMLElement>(null)
   const [contact, setContact] = useState(false)
   useEffect(() => {
@@ -75,8 +74,7 @@ export function TopLine({ current, record, noWebGL = false, onRecord, documentPa
     change(); query.addEventListener('change', change)
     return () => query.removeEventListener('change', change)
   }, [])
-  const rest = mainRest
-  const index = !rest && !documentPage && !['SUMMARY', 'ABOUT', 'PROJECTS'].includes(current) ? <nav className="notes-record-index" data-device="records-index" aria-label="Records">
+  const index = ['DECK', 'TRACK', 'NOTES'].includes(current) ? <nav className="notes-record-index" data-device="records-index" aria-label="Records">
       <span className="notes-index-label notes-mono" data-device="records-index">RECORDS</span>
       {NUMERALS.map((numeral, i) => {
         const project = PROJECTS[i], active = project && (hovered ?? record) === project.slug
@@ -85,12 +83,8 @@ export function TopLine({ current, record, noWebGL = false, onRecord, documentPa
           : <button type="button" key={numeral} data-device="records-index" aria-label={`${numeral} · NOT YET PRESSED`} aria-disabled="true" tabIndex={-1}>{content}</button>
       })}
     </nav> : null
-  const place = contact ? 'CONTACT' : current, href = contact ? '#' : backHref
-  const label = contact ? `BACK TO THE ${current === 'TRACK' ? 'DECK' : current}` : backLabel
   return <header ref={band} className="notes-topline" data-device="top-line" data-chrome="band">
-    {!phone && <RecordBar current={place} backHref={href} backLabel={label} askHref={documentPage ? '?ask=1#ask' : undefined} weather={weather}>{index}</RecordBar>}
-    <div className="notes-phone-topline"><Destinations current={place} askHref={documentPage ? '?ask=1#ask' : undefined} /><WayBack current={place} href={href} label={label} active={phone} /><ThemeControl /></div>
-    <FocusRing />
+    <RecordBar current={current} contact={contact} backHref={backHref} backLabel={backLabel} askHref={documentPage ? '?ask=1#ask' : undefined} weather={weather}>{index}</RecordBar>
   </header>
 }
 
@@ -141,117 +135,78 @@ export function DeskPlate() {
 }
 
 export function ContactLinks({ section = false, tight = false, insert = false }: { section?: boolean; tight?: boolean; insert?: boolean }) {
-  const rows = [...PROFILE.links.map((link, i) => ({ title: link.label, href: link.href, fact: `profile.links.${i}.label` })), ...(PROFILE.email ? [{ title: PROFILE.email, href: `mailto:${PROFILE.email}`, fact: 'profile.email' }] : []), ...(PROFILE.resumeUrl ? [{ title: 'RÉSUMÉ · PDF', href: PROFILE.resumeUrl }] : [])]
-  return <ListPlayer title="CONTACT" han="联系" rows={rows} section={section} compact tight={tight || insert} size={insert ? 96 : 200} footer={insert && <a className="notes-contact-foot" href="#" data-contact-close><svg width="40" height="40" viewBox="0 0 40 40"><Side size={40} word="ESC" /></svg><span className="player-mono" data-control-text="legend">CLOSE</span></a>} />
+  const rows: { title: string; href: string; fact?: string }[] = [...PROFILE.links.map((link, i) => ({ title: link.label, href: link.href, fact: `profile.links.${i}.label` })), ...(PROFILE.email ? [{ title: PROFILE.email, href: `mailto:${PROFILE.email}`, fact: 'profile.email' }] : []), ...(PROFILE.resumeUrl ? [{ title: 'RÉSUMÉ · PDF', href: PROFILE.resumeUrl }] : [])]
+  if (insert) return <div className="notes-contact-rows">{rows.map((row, i) => <a key={row.href} href={row.href}><span className="notes-han" lang="zh-Hans" aria-hidden="true">{NUMERALS[i]}</span><span data-fact={row.fact}>{row.title}</span></a>)}<button type="button" className="notes-mono" data-contact-close>ESC CLOSE</button></div>
+  return <ListPlayer title="CONTACT" han="联系" rows={rows} section={section} compact tight={tight} />
 }
 
 export function ContactCard() {
-  const [desktop, setDesktop] = useState(false)
   const section = useRef<HTMLElement>(null)
   useEffect(() => {
     const card = section.current!, frame = card.closest<HTMLElement>('.notes')!, page = frame.querySelector<HTMLElement>('.notes-page')!
-    const media = matchMedia('(min-width: 768px)'), fitDevice = () => setDesktop(media.matches)
-    fitDevice(); media.addEventListener('change', fitDevice)
-    // Keep the place band usable while the document behind the contact slip is inert.
-    const background = () => [...[...page.children].filter((node): node is HTMLElement => node instanceof HTMLElement && !node.matches('.notes-topline,.needle-chrome')), ...page.querySelectorAll<HTMLElement>('.notes-sides,.notes-theme,.notes-record-index,.needle-weather,[data-bar-band]:not([data-place])')]
-    // Reapply inert when the bar changes place.
-    const observer = new MutationObserver(() => { if (frame.hasAttribute('data-contact-open')) background().forEach(node => { node.inert = true }) })
-    observer.observe(page, { childList: true, subtree: true })
-    let priorFocus: HTMLElement | null = null, scroll = 0, openedHere = false, wantedOpen = false, step = 0
-    let timer: ReturnType<typeof setInterval> | undefined
-    const reduced = () => matchMedia('(prefers-reduced-motion: reduce), (max-width: 767px)').matches
-    const draw = (value: number) => {
-      step = value; card.dataset.contactStep = String(step)
-      card.style.setProperty('--contact-draw', String((4 - step) * -25) + '%')
-    }
-    const finishClose = () => {
-      frame.removeAttribute('data-contact-open')
-      background().forEach(node => { node.inert = false })
-      card.removeAttribute('role'); card.removeAttribute('aria-modal')
-      document.body.style.overflow = ''
-      window.scrollTo(0, scroll); priorFocus?.focus({ preventScroll: true }); openedHere = false
-    }
-    const animate = () => {
-      clearInterval(timer)
-      if (reduced()) { draw(wantedOpen ? 4 : 0); if (!wantedOpen) finishClose(); return }
-      timer = setInterval(() => {
-        // The card starts only once the moving head has actually landed.
-        if (wantedOpen && frame.querySelector('[data-bar-head]')?.getAttribute('data-band') !== 'contact') return
-        draw(Math.max(0, Math.min(4, step + (wantedOpen ? 1 : -1))))
-        if (step === (wantedOpen ? 4 : 0)) { clearInterval(timer); if (!wantedOpen) finishClose() }
-      }, 1000 / 24)
-    }
+    let priorFocus: HTMLElement | null = null, scroll = 0, openedHere = false, open = false
     const fit = () => {
       const post = frame.querySelector('[data-bar-band="contact"]')?.getBoundingClientRect()
       const c = Math.min(1, innerHeight / 1080, innerWidth / 1500)
-      if (post) card.style.setProperty('--contact-left', (post.x - 40 * c) + 'px')
+      const left = Math.max(20, Math.min(post ? post.x - 40 * c : 20, innerWidth - 680 * c - 20))
+      card.style.setProperty('--contact-left', left + 'px')
+      const box = card.getBoundingClientRect()
+      frame.style.setProperty('--mist-x', (box.left + box.width / 2) + 'px')
+      frame.style.setProperty('--mist-y', (box.top + box.height / 2) + 'px')
+      frame.style.setProperty('--mist-width', (box.width + 480 * c) + 'px')
+      frame.style.setProperty('--mist-height', (box.height + 480 * c) + 'px')
+    }
+    const sync = () => {
+      const next = location.hash === '#contact'
+      if (next === open) return
+      open = next
+      if (open) {
+        priorFocus = document.activeElement as HTMLElement; scroll = scrollY
+        frame.setAttribute('data-contact-open', ''); page.inert = true
+        card.setAttribute('role', 'dialog'); card.setAttribute('aria-modal', 'true')
+        document.body.style.overflow = 'hidden'; fit()
+        card.querySelector<HTMLElement>('a,button')?.focus({ preventScroll: true })
+      } else {
+        frame.removeAttribute('data-contact-open'); page.inert = false
+        card.removeAttribute('role'); card.removeAttribute('aria-modal')
+        document.body.style.overflow = ''; window.scrollTo(0, scroll)
+        priorFocus?.focus({ preventScroll: true }); openedHere = false
+      }
     }
     const close = () => {
       if (openedHere) history.back()
       else { history.replaceState(history.state, '', location.pathname + location.search); sync() }
     }
-    const sync = () => {
-      const open = location.hash === '#contact'
-      if (open === wantedOpen) return
-      wantedOpen = open
-      if (open) {
-        if (!frame.hasAttribute('data-contact-open')) { priorFocus = document.activeElement as HTMLElement; scroll = scrollY; draw(0) }
-        frame.setAttribute('data-contact-open', ''); fit()
-        background().forEach(node => { node.inert = true })
-        card.setAttribute('role', 'dialog'); card.setAttribute('aria-modal', 'true')
-        document.body.style.overflow = 'hidden'
-        card.querySelector<HTMLElement>('a,button')?.focus({ preventScroll: true })
-      }
-      animate()
-    }
     const click = (event: MouseEvent) => {
-      const target = (event.target as Element).closest<HTMLAnchorElement>('a[href="#contact"]')
-      if (target) { event.preventDefault(); openedHere = true; history.pushState(history.state, '', '#contact'); sync() }
-      if ((event.target as Element).closest('[data-contact-close]')) { event.preventDefault(); close() }
+      if ((event.target as Element).closest('a[href="#contact"]')) { event.preventDefault(); openedHere = true; history.pushState(history.state, '', '#contact'); sync() }
+      if (open && (event.target as Element).closest('[data-contact-close], [data-mist]')) { event.preventDefault(); close() }
     }
     const key = (event: KeyboardEvent) => {
-      if (!frame.hasAttribute('data-contact-open')) return
+      if (!open) return
       if (event.key === 'Escape') { event.preventDefault(); event.stopImmediatePropagation(); close() }
       if (event.key === 'Tab') {
-        const items = [...frame.querySelectorAll<HTMLElement>('.notes-way-back a,a.notes-way-back'), ...card.querySelectorAll<HTMLElement>('a[href],button')].filter(node => node.checkVisibility())
+        const items = [...card.querySelectorAll<HTMLElement>('a[href],button')]
         const index = items.indexOf(document.activeElement as HTMLElement)
         if (event.shiftKey && index <= 0) { event.preventDefault(); items.at(-1)?.focus() }
         if (!event.shiftKey && index === items.length - 1) { event.preventDefault(); items[0]?.focus() }
       }
     }
-    // Overflow locking alone still lets a late #contact fragment scroll the document.
-    const holdScroll = () => { if (frame.hasAttribute('data-contact-open') && scrollY !== scroll) window.scrollTo(0, scroll) }
-    // A direct contact URL opens the overlay, not the SSR contact section at the document's foot.
+    const holdScroll = () => { if (open && scrollY !== scroll) window.scrollTo(0, scroll) }
     if (location.hash === '#contact') window.scrollTo(0, 0)
-    frame.dataset.enhanced = 'true'; draw(0); sync()
-    window.addEventListener('resize', fit)
-    frame.addEventListener('click', click); window.addEventListener('keydown', key)
-    window.addEventListener('popstate', sync); window.addEventListener('hashchange', sync); window.addEventListener('scroll', holdScroll, { passive: true })
-    return () => { media.removeEventListener('change', fitDevice); clearInterval(timer); window.removeEventListener('resize', fit); observer.disconnect(); frame.removeEventListener('click', click); window.removeEventListener('keydown', key); window.removeEventListener('popstate', sync); window.removeEventListener('hashchange', sync); window.removeEventListener('scroll', holdScroll); frame.removeAttribute('data-contact-open'); frame.removeAttribute('data-enhanced'); card.removeAttribute('role'); card.removeAttribute('aria-modal'); background().forEach(node => { node.inert = false }); document.body.style.overflow = '' }
+    frame.dataset.enhanced = 'true'; sync()
+    addEventListener('resize', fit); frame.addEventListener('click', click); addEventListener('keydown', key)
+    addEventListener('popstate', sync); addEventListener('hashchange', sync); addEventListener('scroll', holdScroll, { passive: true })
+    return () => {
+      removeEventListener('resize', fit); frame.removeEventListener('click', click); removeEventListener('keydown', key)
+      removeEventListener('popstate', sync); removeEventListener('hashchange', sync); removeEventListener('scroll', holdScroll)
+      frame.removeAttribute('data-contact-open'); frame.removeAttribute('data-enhanced'); page.inert = false; document.body.style.overflow = ''
+    }
   }, [])
-  return <section id="contact" ref={section} className="notes-contact" aria-label="Contact" data-device="insert-card">
-    <div className="notes-contact-draw"><ContactLinks insert={desktop} />
-      <div className="notes-contact-close" data-contact-close><BackPlayer href="#" label="CLOSE" /></div>
-    </div>
-  </section>
+  return <section id="contact" ref={section} className="notes-contact" aria-label="Contact" data-device="insert-card"><div className="notes-contact-draw"><ContactLinks insert /></div></section>
 }
 
-export function ScrollThumb() {
-  const [position, setPosition] = useState({ progress: 0, labels: [''], active: 0 })
-  useEffect(() => {
-    const update = () => {
-      const span = document.documentElement.scrollHeight - innerHeight
-      const heads = [...document.querySelectorAll<HTMLElement>('.notes-page [data-track], .notes-page [data-section-player]')].filter(node => node.checkVisibility())
-      const active = Math.max(0, heads.filter(node => node.getBoundingClientRect().top <= innerHeight * .4).length - 1)
-      setPosition({ progress: span > 0 ? scrollY / span : 0, labels: heads.map(node => node.dataset.sectionHan ?? ''), active })
-    }
-    const observer = new MutationObserver(update), frame = document.querySelector('.notes-document-frame')
-    if (frame) observer.observe(frame, { attributes: true, attributeFilter: ['data-ask-open'] })
-    update(); addEventListener('scroll', update, { passive: true }); addEventListener('resize', update)
-    return () => { removeEventListener('scroll', update); removeEventListener('resize', update); observer.disconnect() }
-  }, [])
-  return <div className="notes-scroll" data-device="scroll-thumb" data-chrome="scroll"><ScrollSide {...position} onChange={progress => window.scrollTo(0, progress * (document.documentElement.scrollHeight - innerHeight))} /></div>
-}
+// Compatibility export; the native scrollbar replaces the gutter device.
+export function ScrollThumb() { return null }
 
 /** askSheet={false}: mounted over the stage, which has its own Ask (and its own h1). */
 export function NotesFrame({ children, current, plate = false, noWebGL = false, backHref, backLabel, askSheet = true }: { children: ReactNode; current: Place; plate?: boolean; noWebGL?: boolean; backHref?: string; backLabel?: string; askSheet?: boolean }) {
@@ -263,7 +218,7 @@ export function NotesFrame({ children, current, plate = false, noWebGL = false, 
   }, [])
   // Direction 03 §7: a return is named for the level it leads to; with no deck (a phone) the notes return to the records.
   const noDeck = current === 'NOTES' && phone
-  const returnHref = ask ? '?' : noDeck ? '/projects' : backHref, returnLabel = ask ? `BACK TO THE ${current}` : backLabel ?? (noDeck ? 'BACK TO THE RECORDS' : current === 'NOTES' ? 'BACK TO THE DECK' : undefined)
+  const returnHref = ask ? '/' : noDeck ? '/projects' : backHref, returnLabel = ask ? 'BACK TO THE DESK' : backLabel ?? (noDeck ? 'BACK TO THE RECORDS' : current === 'NOTES' ? 'BACK TO THE DECK' : undefined)
   useEffect(() => {
     const sync = () => setAsk(new URLSearchParams(location.search).get('ask') === '1')
     sync(); addEventListener('popstate', sync)
@@ -290,9 +245,9 @@ export function NotesFrame({ children, current, plate = false, noWebGL = false, 
   return <div ref={frame} className="notes notes-document-frame" data-device="liner-notes" data-ask-open={ask ? '' : undefined}>
     <div className="notes-page" data-device="liner-notes">
       {plate ? <DeskPlate /> : <div className="notes-phone-plate"><DeskPlate /></div>}<TopLine current={ask ? 'ASK' : current} noWebGL={noWebGL} documentPage backHref={returnHref} backLabel={returnLabel} />
-      {children}
+      <div inert={ask || undefined} className="notes-document-content">{children}</div>
       {askSheet && <AskSheet slug={backHref?.split('record=')[1]} open={ask} />}
     </div>
-    <ContactCard /><ScrollThumb />
+    <Mist ask={ask} onClose={() => location.assign('/')} /><ContactCard />
   </div>
 }

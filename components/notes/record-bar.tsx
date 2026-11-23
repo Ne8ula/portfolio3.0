@@ -1,76 +1,70 @@
 'use client'
 
-import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { barFoot, barLayout, barRadius } from './bar-geometry'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { setTheme, useTheme } from './theme'
-import { FocusRecord } from './focus-ring'
 import type { Place } from './chrome'
 import './record-bar.css'
 
 export type BarWeather = { han: string; held: boolean; title: string; onClick: () => void }
-export function RecordBar({ current, backHref = '/', backLabel = 'BACK TO THE DESK', askHref = '/?ask=1', weather, children }: { current: Place; backHref?: string; backLabel?: string; askHref?: string; weather?: BarWeather; children?: ReactNode }) {
-  const host = useRef<HTMLElement>(null), clip = useId(), theme = useTheme()
-  const [viewport, setViewport] = useState({ c: 1, width: 1920 })
-  useEffect(() => {
-    const fit = () => setViewport({ c: Math.min(1, innerHeight / 1080, innerWidth / 1500), width: innerWidth })
-    fit(); addEventListener('resize', fit)
-    return () => removeEventListener('resize', fit)
-  }, [])
-  const layout = barLayout(viewport.c, viewport.width, !!children)
+export function RecordBar({ current, contact = false, backHref = '/', backLabel = 'BACK TO THE DESK', askHref = '/?ask=1', weather, children }: { current: Place; contact?: boolean; backHref?: string; backLabel?: string; askHref?: string; weather?: BarWeather; children?: ReactNode }) {
+  const host = useRef<HTMLElement>(null), theme = useTheme()
   const place = current === 'TRACK' ? 'DECK' : current
-  const selected = ['PROJECTS', 'ABOUT', 'CONTACT', 'ASK'].includes(place) ? place.toLowerCase() : 'place'
-  const target = layout.bands.find(b => b.id === selected)!
-  const [head, setHead] = useState({ x: target.post, y: target.y, grooveX: target.post, grooveY: target.y, band: selected })
-  const pose = useRef(head)
+  const selected = contact ? 'contact' : ['PROJECTS', 'ABOUT', 'ASK'].includes(place) ? place.toLowerCase() : place === 'DESK' ? 'desk' : 'place'
+  const [engaged, setEngaged] = useState<string | null>(null)
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const target = engaged ?? selected
   useEffect(() => {
-    const from = pose.current, to = { x: target.post, y: target.y, grooveX: target.post, grooveY: target.y, band: selected }
-    const draw = (next: typeof head) => { pose.current = next; setHead(next) }
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches || from.band === selected) { draw(to); return }
-    draw({ ...from, y: from.y - 8 })
-    let step = 0
-    const timer = setInterval(() => {
-      step++
-      if (step > 4) { draw(to); clearInterval(timer) }
-      else draw({ ...from, x: from.x + (to.x - from.x) * step / 4, y: from.y + (to.y - from.y) * step / 4 - 8 })
-    }, 1000 / 24)
-    return () => clearInterval(timer)
-  }, [selected, target.post, target.y])
-  const [hover, setHover] = useState<string | null>(null), [focus, setFocus] = useState<string | null>(null)
-  const engaged = layout.bands.find(b => b.id === (focus ?? hover))
-  const bandStyle = (b: typeof target) => {
-    // At the 44px floor, grow the first row's target upward, not into row two.
-    const top = b.y === 72 && layout.height > 128 ? Math.min(36, 108 - 44 / viewport.c) : b.y - 36
-    return { left: `calc(${b.post} * var(--c))`, top: `calc(${top} * var(--c))`, '--bar-baseline': `calc(${b.y - top} * var(--c))`, width: `max(44px, calc(${b.end - b.post + 12} * var(--c)))` } as CSSProperties
-  }
-  const words: Record<string, [string, string?]> = { projects: ['PROJECTS', '唱片'], about: ['ABOUT'], contact: ['CONTACT', '联系'], ask: ['ASK', '问'], weather: ['W', weather?.han], night: ['NIGHT'], day: ['DAY'] }
-  const hrefs: Record<string, string> = { projects: '/projects', about: '/about', contact: '#contact', ask: askHref }
-  return <nav ref={host} className="record-bar" data-bar data-current-band={selected} data-gap={layout.gap} data-rows={layout.height === 128 ? 1 : 2} aria-label="Main navigation" style={{ height: `calc(${layout.height} * var(--c))` }} onPointerLeave={() => setHover(null)} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setFocus(null) }}>
-    <svg className="record-bar-ink" width="7680" height={layout.height} viewBox={`0 0 7680 ${layout.height}`} aria-hidden="true">
-      <defs><clipPath id={clip}><path d={barFoot(7680, layout.height)} /></clipPath></defs>
-      <g clipPath={`url(#${clip})`}>
-        <path className="record-bar-ground" d={barFoot(7680, layout.height)} />
-        {layout.rings.map((ring, i) => <circle key={i} data-bar-ring={ring.kind} cx="-320" cy="-260" r={ring.radius} strokeWidth={ring.weight} />)}
-        <circle data-bar-groove="present" cx="-320" cy="-260" r={barRadius(head.grooveX, head.grooveY)} />
-        {engaged && <circle data-bar-groove="hover" cx="-320" cy="-260" r={barRadius(engaged.post, engaged.y)} />}
-        {focus && engaged && focus !== 'records' && <g data-bar-focus><FocusRecord x={engaged.post} y={engaged.y} /></g>}
-        {layout.bands.filter(b => ['night', 'day'].includes(b.id) || b.id === 'weather' && weather?.held).map(b => <circle key={b.id} data-bar-dot={b.id} cx={b.post} cy={b.y - 9} r="4" />)}
-        <g data-bar-head data-band={head.band} data-post-x={head.x} data-post-y={head.y} transform={`translate(${head.x} ${head.y}) rotate(35) translate(0 -15)`}>
-          <path className="record-bar-shell" d="M-7-12H7V12H-7Z" />
-          <path className="record-bar-cut" d="M-4-7v11h8" />
-          <path className="record-bar-tip" d="M-3 12H3V18H-3Z" />
-        </g>
-      </g>
+    const node = host.current!
+    const fit = () => {
+      const c = Math.min(1, innerHeight / 1080, innerWidth / 1500), unit = innerWidth < 768 ? .75 : c
+      const origin = node.getBoundingClientRect(), word = node.querySelector(`[data-bar-word="${target}"]`)?.getBoundingClientRect()
+      const disc = node.querySelector('[data-bar-record]')!.getBoundingClientRect()
+      const end = node.querySelector('[data-bar-word="ask"]')!.getBoundingClientRect()
+      node.style.setProperty('--pointer-x', `${target === 'desk' ? disc.left - origin.left + disc.width * .92 : word ? word.left - origin.left + word.width / 2 : disc.right - origin.left}px`)
+      node.style.setProperty('--pointer-y', `${target === 'desk' ? disc.top - origin.top + 24 * unit : word ? word.top - origin.top : 48 * unit}px`)
+      node.style.setProperty('--rail-end', `${end.right - origin.left}px`)
+    }
+    fit(); void document.fonts.ready.then(fit)
+    const observer = new ResizeObserver(fit); observer.observe(node)
+    addEventListener('resize', fit)
+    return () => { observer.disconnect(); removeEventListener('resize', fit) }
+  }, [target])
+  useEffect(() => () => clearTimeout(timer.current), [])
+  const enter = (id: string) => { clearTimeout(timer.current); setEngaged(id) }
+  const leave = () => { clearTimeout(timer.current); timer.current = setTimeout(() => setEngaged(null), 400) }
+  const choices = [['projects', 'PROJECTS', '唱片', '/projects'], ['about', 'ABOUT', '', '/about'], ['contact', 'CONTACT', '联系', '#contact'], ['ask', 'ASK', '问', askHref]]
+  return <nav ref={host} className="record-bar" data-bar data-current-band={selected} aria-label="Main navigation" onPointerLeave={leave} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) leave() }}>
+    <div className="record-bar-rail" aria-hidden="true" />
+    <a className="record-bar-desk" href="/" aria-label="DESK" data-bar-band="desk" onPointerEnter={() => enter('desk')} onFocus={() => enter('desk')}>
+      <svg data-bar-record viewBox="0 0 128 51" aria-hidden="true">
+        <ellipse cx="64" cy="27" rx="64" ry="24" fill="var(--nd-jadeDeep)" />
+        <ellipse cx="64" cy="24" rx="63.25" ry="23.25" fill="var(--nd-jadeDeep)" stroke="var(--nd-jade)" strokeWidth="1.5" />
+        {[.88, .72, .49].map(radius => <ellipse key={radius} cx="64" cy="24" rx={64 * radius} ry={24 * radius} fill="none" stroke="var(--nd-rule)" strokeWidth="1" />)}
+        <g transform="translate(64 24) scale(1 .375)"><g data-bar-label className="record-bar-label"><circle r="21" fill="var(--nd-sheet)" /><path d="M9-13v9" stroke="var(--nd-ink)" strokeWidth="3" /></g></g>
+        <path d="M16 13Q64-1 108 14L103 16Q64 5 24 16Z" fill="var(--nd-glass)" />
+      </svg>
+    </a>
+    <div className="record-bar-row">
+      <a className="record-bar-place record-bar-band notes-way-back" data-bar-band="place" data-place={place} href={backHref} onPointerEnter={() => enter(place === 'DESK' ? 'desk' : 'place')} onFocus={() => enter(place === 'DESK' ? 'desk' : 'place')}>
+        <span className="record-bar-word" data-bar-word="place">{place}</span>
+        {place !== 'DESK' && <span className="record-bar-return notes-mono">{backLabel}<span>ESC</span></span>}
+      </a>
+      {choices.map(([id, word, han, href]) => <a key={id} className="record-bar-band" data-bar-band={id} href={href} aria-current={selected === id ? 'page' : undefined} onPointerEnter={() => enter(id)} onFocus={() => enter(id)}><span className="record-bar-word" data-bar-word={id}>{word}{han && <span className="notes-han" lang="zh-Hans">{han}</span>}</span></a>)}
+      {children && <div className="record-bar-index">{children}</div>}
+    </div>
+    <svg className="record-bar-pointer" data-pointer data-bar-head data-band={target} viewBox="-62 -28 68 36" aria-hidden="true">
+      <rect x="-56" y="-28" width="20" height="12" fill="var(--nd-glass)" stroke="var(--nd-jade)" />
+      {/* 44c at 14 degrees from horizontal keeps the established cap line clear. */}
+      <path d="M-46-22L-3.31-11.36" stroke="var(--nd-sheet)" strokeWidth="3" />
+      <rect x="-6" y="-24" width="12" height="20" fill="var(--nd-sheet)" />
+      <path d="M-3-20v11h6" fill="none" stroke="var(--nd-ink)" />
+      <rect data-pointer-tip x="-2" y="-4" width="4" height="4" fill="var(--nd-warm)" />
     </svg>
-    {layout.bands.map(b => {
-      const events = { onPointerEnter: () => setHover(b.id), onFocus: (event: React.FocusEvent<HTMLElement>) => { if (event.target.matches(':focus-visible')) setFocus(b.id) }, onBlur: () => setFocus(null) }
-      if (b.id === 'records') return <div key={b.id} className="record-bar-index" style={bandStyle(b)} {...events}>{children}</div>
-      if (b.id === 'weather' && !weather) return null
-      const word = b.id === 'place' ? [place] : words[b.id]
-      const label = <><span className="record-bar-word" data-bar-word={b.id}>{word[0]}{word[1] && <span className="notes-han" lang="zh-Hans">{word[1]}</span>}</span>{b.id === 'place' && place !== 'DESK' && <span className="record-bar-return notes-mono">{backLabel}<span>ESC</span></span>}</>
-      const props = { ...events, className: `record-bar-band${b.id === 'place' ? ' notes-way-back' : ''}`, style: bandStyle(b), 'data-bar-band': b.id, 'data-place': b.id === 'place' ? place : undefined, 'data-contact-close': b.id === 'place' && place === 'CONTACT' ? '' : undefined }
-      if (b.id === 'place' && place === 'DESK') return <div key={b.id} {...props}>{label}</div>
-      if (b.id === 'place' || hrefs[b.id]) return <a key={b.id} {...props} href={b.id === 'place' ? backHref : hrefs[b.id]} aria-current={selected === b.id ? 'page' : undefined}>{label}</a>
-      return <button key={b.id} type="button" {...props} title={b.id === 'weather' ? weather?.title : undefined} data-theme-choice={b.id === 'night' ? 'dark' : b.id === 'day' ? 'light' : undefined} aria-pressed={b.id === 'weather' ? weather?.held : theme === (b.id === 'night' ? 'dark' : 'light')} onClick={b.id === 'weather' ? weather?.onClick : () => setTheme(b.id === 'night' ? 'dark' : 'light')}>{label}</button>
-    })}
+    <div className="record-bar-window" data-theme-window>
+      <button type="button" className="record-bar-panes" aria-label={`Switch to ${theme === 'dark' ? 'day' : 'night'}`} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>
+        <span className="record-bar-pane record-bar-night notes-mono" data-front={theme === 'dark'}>NIGHT</span><span className="record-bar-pane record-bar-day notes-mono" data-front={theme === 'light'}>DAY</span>
+      </button>
+      <button type="button" className="record-bar-weather notes-mono" title={weather?.title ?? 'Weather held clear'} aria-pressed={weather?.held ?? true} onClick={weather?.onClick}>W <span className="notes-han" lang="zh-Hans">{weather?.han ?? '晴'}</span></button>
+    </div>
   </nav>
 }

@@ -65,25 +65,22 @@ export function ChoiceArm({ index }: { index: number }) {
   const seat = index
   return <svg className="player-choice-arm" width="64" height="64" viewBox="0 0 96 96" style={{ '--choice': seat, '--choice-column': seat % 2, '--choice-row': Math.floor(seat / 2) } as CSSProperties} data-device="choosing-arm"><Arm size={96} radius={48 * (index < 0 ? 1.12 : .8)} lowered={index >= 0} loose /></svg>
 }
-export function LooseSide({ han, hanSize = 22, labelFact, word, caption, captionFact, current = false, href, onClick, pressing, state = 'rest', arm = true, size = 96 }: { han?: string; hanSize?: number; labelFact?: string; word?: string; caption?: ReactNode; captionFact?: string; current?: boolean; href?: string; onClick?: () => void; pressing?: 'dark' | 'light'; state?: PlayerState; arm?: boolean; size?: number }) {
+export function LooseSide({ han, hanSize = 22, labelFact, word, caption, captionFact, current = false, href, onClick, pressing, state = 'rest', size = 96 }: { han?: string; hanSize?: number; labelFact?: string; word?: string; caption?: ReactNode; captionFact?: string; current?: boolean; href?: string; onClick?: () => void; pressing?: 'dark' | 'light'; state?: PlayerState; arm?: boolean; size?: number }) {
   const [engaged, setEngaged] = useState(false)
   const present = current || state === 'present'
-  const lowered = state !== 'unavailable' && (engaged || state === 'hover' || state === 'focus' || present && arm)
-  const content = <><svg className="player-loose-picture" width={size} height={size} viewBox="0 0 96 96" data-device="loose-side"><Side size={96} han={han} hanSize={hanSize} labelFact={labelFact} word={word} pressing={pressing} present={present} />{lowered && <Arm size={96} radius={48 * .80} lowered loose />}</svg>{caption && <span className="player-caption" data-control-text="caption" data-fact={captionFact}>{caption}</span>}{state === 'unavailable' && <span className="player-not-yet player-mono" data-control-text="caption">NOT YET PRESSED</span>}</>
+  const lowered = state !== 'unavailable' && (engaged || state === 'hover' || state === 'focus' || present)
+  const content = <><svg className="player-loose-picture" width={size} height={size} viewBox="0 0 96 96" data-device="loose-side"><Side size={96} han={han} hanSize={hanSize} labelFact={labelFact} word={word} pressing={pressing} present={lowered} /></svg>{caption && <span className="player-caption" data-control-text="caption" data-fact={captionFact}>{caption}</span>}{state === 'unavailable' && <span className="player-not-yet player-mono" data-control-text="caption">NOT YET PRESSED</span>}</>
   const props = { className: 'player-loose', style: { '--loose-size': size } as CSSProperties, 'data-device': 'side-control', 'data-state': present ? 'present' : state, 'data-pressing': pressing, onClick, onPointerEnter: () => setEngaged(true), onPointerLeave: () => setEngaged(false), onFocus: () => setEngaged(true), onBlur: () => setEngaged(false) }
   return href && state !== 'unavailable' ? <a {...props} href={href} aria-current={present ? 'page' : undefined}>{content}</a> : <button {...props} type="button" disabled={state === 'unavailable'} aria-pressed={present}>{content}</button>
 }
 
 /** A plinth carries its Side's lead-in grooves across its whole face (amendment 04 §1), server-rendered. */
 export function Plinth({ size, margin, han, hanSize, labelFact, word, bands, band, lowered }: { size: number; margin: number; han?: string; hanSize?: number; labelFact?: string; word?: string; bands?: number; band?: number; lowered: boolean }) {
-  const radius = size / 2 * (lowered ? bands && band !== undefined && band >= 0 ? bandRadius(band, bands) : .97 : 1.12)
   return <svg className="player-plinth" width="100%" height="100%" data-form="plinth" data-device="player-body">
     <rect className="player-body" x=".75" y=".75" width="calc(100% - 1.5px)" height="calc(100% - 1.5px)" />
     <g className="player-hardware" style={{ '--side': size, '--margin': margin } as CSSProperties}>
       <g data-lead-in>{leadInRadii(size, LEAD_IN_REACH).map(r => <circle key={r} cx={size / 2} cy={size / 2} r={r} />)}</g>
-      <Arm size={size} lowered={lowered} radius={radius} clearance />
       <Side size={size} han={han} hanSize={hanSize} labelFact={labelFact} word={word} bands={bands} band={band} onPlinth present={lowered} />
-      <Arm size={size} lowered={lowered} radius={radius} />
     </g>
     <rect className="player-outline" x=".75" y=".75" width="calc(100% - 1.5px)" height="calc(100% - 1.5px)" />
   </svg>
