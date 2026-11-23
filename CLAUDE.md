@@ -30,8 +30,8 @@ under `app/` and `lib/`). Bar: `npm run lint` and `npm run build`.
 `next build` ignores TS errors, so also run `npx tsc --noEmit`. A local
 production build needs `NEXT_PUBLIC_SITE_URL=https://www.alexxiong.me`.
 `npm run test:unit` (vitest, `tests/unit` only; run from a capital-`C:`
-working directory). Dev server: `http://localhost:3000` (`localhost`, not
-127.0.0.1; reuse the running one).
+working directory). Dev server: `http://localhost:3000` (not 127.0.0.1;
+reuse the running one).
 
 ## Flow and URLs
 
