@@ -2,7 +2,8 @@
 
 One list of what the owner has settled, so nobody has to re-read the four
 direction files to know it. His own words are in `owner-direction-02.md`,
-`owner-direction-03.md`, `owner-direction-04.md` and `owner-direction-05.md`; where this list and his
+`owner-direction-03.md`, `owner-direction-04.md`, `owner-direction-05.md` and
+`owner-direction-06.md`; where this list and his
 words differ, his words win. This file settles what is built. It is not the
 build spec: `portfolio-design` writes that from it (see `RESUME.md`,
 "Automated run").
@@ -16,6 +17,11 @@ build spec: `portfolio-design` writes that from it (see `RESUME.md`,
   record, deck, project) stays whole.
 - **Place.** Chongqing, a tea room at night: dark, dim, cinematic, warm
   light. Flat ink objects, with glass and glow in a few lit parts only.
+- **Minimal and modern, with the jazz-bar light** (2026-11-23,
+  `owner-direction-06.md`): "the result right now feels too busy. However,
+  I do like the ink shaders, just make it more minimal and modern like the
+  modern chinese reference images ive attached as well as remember to
+  retain that jazz bar lighting, its straying further away from it."
 - **Not this:** the printing desk, hanging sheet, print bridge, pin-feed
   paper or perforations of the old FEED TABLE site. None may appear.
 
