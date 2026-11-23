@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { ProjectSheet } from '@/components/notes/project-sheet'
-import { BandRow, ContactCard, Control, Credit, DeskPlate, HeaderB, LooseSide, RecordCover, RecordMark, Seal, SummarySheet, TopLine, WayBack, setTheme } from '@/components/notes'
+import { BandRow, ContactCard, Control, Credit, DeskPlate, HeaderB, LooseSide, NUMERALS, RecordCover, RecordMark, Seal, Side, SummarySheet, TopLine, WayBack, setTheme } from '@/components/notes'
 import { UNAVAILABLE_ANSWER } from '@/components/notes/ask-data'
 import { PROFILE } from '@/lib/portfolio/profile'
 import { PROJECTS } from '@/lib/projects/catalog'
@@ -22,6 +22,13 @@ type SceneHandle = FeedScene & { info(): Record<string, unknown>; turn?: () => {
 declare global { interface Window { __nd?: { scene: SceneHandle; handoff?: { target: AnchorBox; actual: AnchorBox | null; error: number | null } } } }
 const fact = (record: number, field: string) => `projects.${PROJECTS[record].slug}.${field}`
 const isTrack = (s: NeedleState) => /^T[1-5]$/.test(s.shot)
+/** Amendment 04 §5, the notes landing: from the handoff box the sleeve's outline grows past the frame's edges in six steps. */
+const LANDING = { steps: 6, ms: 80 }
+type Landing = { k: number; box: AnchorBox; record: AnchorBox | null }
+const landingRect = ({ k, box }: Landing) => {
+  const e = k / LANDING.steps, past = 2
+  return { left: Math.round(box.left * (1 - e) - past * e), top: Math.round(box.top * (1 - e) - past * e), right: Math.round(box.right + (innerWidth + past - box.right) * e), bottom: Math.round(box.bottom + (innerHeight + past - box.bottom) * e) }
+}
 
 function Fact({ row }: { row: FactRow }) {
   return row.href ? <Control href={row.href}><span data-fact={row.fact}>{row.text}</span></Control> : <p data-fact={row.fact}>{row.text}</p>
@@ -36,7 +43,8 @@ export function NeedleStage() {
   const [mode, setMode] = useState<'loading' | 'live' | 'phone' | 'failed'>('loading')
   const [ready, setReady] = useState(false), [busy, setBusy] = useState(false), [cue, setCue] = useState(true)
   const [notes, setNotes] = useState<number | null>(null)
-  const [notesPhase, setNotesPhase] = useState<'preparing' | 'open'>('preparing')
+  const [notesPhase, setNotesPhase] = useState<'preparing' | 'landing' | 'open'>('preparing')
+  const [landing, setLanding] = useState<Landing | null>(null)
   const [leadReady, setLeadReady] = useState(false)
   const [weather, setWeather] = useState({ state: 'CLEAR', held: false })
   const [reduced, setReduced] = useState(false)
@@ -53,6 +61,24 @@ export function NeedleStage() {
     let disposed = false, applying = false, frame = 0, wheelAt = 0, started = false
     let scene: SceneHandle | null = null
     let notesIndex: number | null = null, handoffFrame = 0, readyTimer: ReturnType<typeof setTimeout> | undefined
+    let landK = 0, landFrame = 0, shutting = false
+    /** The one stepper of the landing: the rect walks from where it stands to the frame (6) or back to the handoff box (0), a step every LANDING.ms. */
+    const land = (to: number, done: () => void) => {
+      cancelAnimationFrame(landFrame)
+      const rect = (selector: string) => root.current?.querySelector(`.needle-liner ${selector}`)?.getBoundingClientRect()
+      const box = rect('.notes-cover canvas'), side = rect('.liner-index [data-form="side"]')
+      const end = () => { landK = to; flushSync(() => { setLanding(null); done() }) }
+      if (rm || !box || landK === to) { end(); return }
+      const from = landK, at = performance.now(), record = side ? { left: side.left, top: side.top, right: side.right, bottom: side.bottom } : null
+      const step = () => {
+        if (disposed) return
+        const k = from + Math.sign(to - from) * Math.min(Math.abs(to - from), Math.floor((performance.now() - at) / LANDING.ms) + 1)
+        if (k === to) { end(); return }
+        if (k !== landK) { landK = k; flushSync(() => { setNotesPhase('landing'); setLanding({ k, box, record }) }) }
+        landFrame = requestAnimationFrame(step)
+      }
+      step()
+    }
     const motion = matchMedia('(prefers-reduced-motion: reduce)')
     let rm = motion.matches
     setReduced(rm)
@@ -100,7 +126,7 @@ export function NeedleStage() {
       publish(next); apply(next)
     }
     const openNotes = (index: number, push = true) => {
-      if (!scene || notesIndex !== null) return
+      if (!scene || notesIndex !== null || shutting) return
       notesIndex = index
       flushSync(() => { setNotes(index); setNotesPhase('preparing') })
       const cover = root.current?.querySelector('.needle-liner .notes-cover canvas')?.getBoundingClientRect()
@@ -114,7 +140,7 @@ export function NeedleStage() {
         const actual = scene?.anchors().cover ?? null
         if (window.__nd) window.__nd.handoff = { target, actual, error: actual ? Math.max(...(['left', 'top', 'right', 'bottom'] as const).map(k => Math.abs(actual[k] - target[k]))) : null }
         if (push) history.pushState({ ...history.state, nd: { state: stateRef.current, from: needleHref(stateRef.current) } }, '',           '/projects/' + PROJECTS[index].slug)
-        setNotesPhase('open'); setBusy(false); scrollTo(0, 0)
+        land(LANDING.steps, () => { setNotesPhase('open'); setBusy(false); scrollTo(0, 0) })
       }
       handoffFrame = requestAnimationFrame(finish)
     }
@@ -186,9 +212,12 @@ export function NeedleStage() {
       const index = PROJECTS.findIndex(p => location.pathname === '/projects/' + p.slug)
       if (index >= 0) { openNotes(index, false); return }
       const returning = notesIndex !== null
-      notesIndex = null; cancelAnimationFrame(handoffFrame); setNotes(null); scrollTo(0, 0)
+      notesIndex = null; cancelAnimationFrame(handoffFrame); scrollTo(0, 0)
       const next = readNeedle(location.search, entry()?.state, stateRef.current.raised)
-      publish(next); apply(next); if (returning) scene?.turnSleeve?.(null, { instant: rm })
+      publish(next); apply(next)
+      // Back reverses the landing: the rect closes on the handoff box, then the sleeve turns back to the crate as before.
+      shutting = returning
+      land(0, () => { shutting = false; setNotes(null); if (returning) scene?.turnSleeve?.(null, { instant: rm }) })
     }
     const key = (event: KeyboardEvent) => {
       if (event.altKey || event.ctrlKey || event.metaKey || document.querySelector('.notes[data-contact-open]')) return
@@ -305,7 +334,7 @@ export function NeedleStage() {
       }
     }
     return () => {
-      disposed = true; clearTimeout(readyTimer); cancelAnimationFrame(handoffFrame); cancelAnimationFrame(frame); observer.disconnect(); scene?.dispose(); sceneRef.current = null; delete window.__nd
+      disposed = true; clearTimeout(readyTimer); cancelAnimationFrame(handoffFrame); cancelAnimationFrame(landFrame); cancelAnimationFrame(frame); observer.disconnect(); scene?.dispose(); sceneRef.current = null; delete window.__nd
       window.removeEventListener('keydown', key); window.removeEventListener('pointerdown', skip, true); window.removeEventListener('popstate', pop); window.removeEventListener('resize', fit); window.removeEventListener('wheel', wheel)
       motion.removeEventListener('change', preference); target?.removeEventListener('webglcontextlost', lost)
     }
@@ -323,6 +352,7 @@ export function NeedleStage() {
   const row = rows[Math.min(state.bar, rows.length - 1)]
   const fallback = mode === 'phone' || mode === 'failed'
   const showingNotes = notes !== null && notesPhase === 'open'
+  const cut = landing && landingRect(landing)
   const scope = project ? { text: project.title, fact: fact(state.record!, 'title') } : { text: PROFILE.name, fact: 'profile.name' }
   const questions = state.record === null ? QUESTIONS.slice(0, 5) : QUESTIONS.slice(5)
   const ask = <>
@@ -333,7 +363,7 @@ export function NeedleStage() {
     {state.question !== null && <><h2 data-device="question">{QUESTIONS[state.question - 1]}</h2><div className="notes-mono" data-device="pressed">PRESSED · WORD FOR WORD</div><div className="needle-answer notes-han" lang="zh-Hans" data-device="answer">答</div>{row && <Fact row={row} />}<div className="notes-mono" data-device="sources">DREW ON {row?.fact}</div></>}
   </>
   if (!hydrated || fallback && state.shot !== 'ASK') return <div className={spikeFonts}><SummarySheet rendererFailure={mode === 'failed'} /></div>
-  return <div ref={root} className={`notes needle-stage ${spikeFonts}`} data-nd-stage data-shot={notes !== null && notesPhase === 'open' ? 'NOTES' : state.shot} data-notes={notes !== null ? notesPhase : undefined} data-busy={busy} data-weather={weather.state} data-ready={ready || fallback} data-reduced={reduced} data-fallback={fallback}>
+  return <div ref={root} className={`notes needle-stage ${spikeFonts}`} data-nd-stage data-shot={notes !== null && notesPhase === 'open' ? 'NOTES' : state.shot} data-notes={notes !== null ? notesPhase : undefined} data-busy={busy || notes !== null && notesPhase !== 'open'} data-weather={weather.state} data-ready={ready || fallback} data-reduced={reduced} data-fallback={fallback}>
     <div className="notes-page needle-page" onClickCapture={event => {
       const placeholder = (event.target as Element).closest<HTMLButtonElement>('.notes-record-index button')
       if (placeholder) send('choose', 6 + [...placeholder.parentElement!.querySelectorAll('button')].indexOf(placeholder))
@@ -360,8 +390,12 @@ export function NeedleStage() {
       {!ready && !fallback && <div className="needle-loading" data-device="lead-in"><svg viewBox="0 0 400 180" aria-hidden="true"><ellipse cx="200" cy="90" rx="190" ry="76" /><ellipse cx="200" cy="90" rx="52" ry="22" /></svg><span className="notes-mono">{leadReady ? 'READY' : 'LEAD-IN'}</span></div>}
     </div>
     {mode !== 'loading' && notes === null && <ContactCard />}
-    {notes !== null && <div className="needle-liner" data-phase={notesPhase} onClickCapture={event => {
+    {notes !== null && landing && cut && <i className="needle-landing-outline" aria-hidden="true" data-step={landing.k} style={{ left: cut.left, top: cut.top, width: cut.right - cut.left, height: cut.bottom - cut.top }} />}
+    {notes !== null && <div className="needle-liner" data-phase={notesPhase} style={cut ? { clipPath: `inset(${cut.top}px ${innerWidth - cut.right}px ${innerHeight - cut.bottom}px ${cut.left}px)` } : undefined} onClickCapture={event => {
       if ((event.target as Element).closest('.notes-way-back a')) { event.preventDefault(); event.stopPropagation(); send('back') }
-    }}><div className="needle-liner-return"><WayBack href={needleHref(state)} label={returnLabel(state)} /></div><ProjectSheet project={PROJECTS[notes]} askSheet={false} /></div>}
+    }}><div className="needle-liner-return"><WayBack href={needleHref(state)} label={returnLabel(state)} /></div><ProjectSheet project={PROJECTS[notes]} askSheet={false} />
+      {/* The record slides out of the sleeve to its seat as the track index's Side, on the same steps. */}
+      {landing?.record && <svg className="needle-landing-record" aria-hidden="true" viewBox="-6 -6 212 212" style={{ left: landing.record.left, top: landing.record.top, width: landing.record.right - landing.record.left, height: landing.record.bottom - landing.record.top, translate: `0 ${Math.round(Math.min(0, (landing.box.top + landing.box.bottom - landing.record.top - landing.record.bottom) / 2) * (1 - landing.k / LANDING.steps))}px` }}><Side size={200} han={NUMERALS[notes]} hanSize={34} bands={5} band={0} onPlinth present /></svg>}
+    </div>}
   </div>
 }

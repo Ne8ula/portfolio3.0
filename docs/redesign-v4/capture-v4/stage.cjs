@@ -399,8 +399,10 @@ const SEQUENCES = [
   ['needle-drop', 400, 'Enter', /^T[1-5]$/],
   ['track-to-track', 400, 'ArrowRight', /^T[1-5]$/],
   ['back-track-deck', 300, 'Escape', 'DECK'],
-  ['open-notes', 500, 'f', null],
-  ['back-notes-deck', 400, 'Escape', 'DECK'],
+  // amendment 04 §5: the sleeve turns (0.5 s, after the notes mount), then its outline grows over the frame in six steps of 80 ms;
+  // back runs the six steps first, then the sleeve's 0.4 s. `half` is asked for inside the six steps (the sixth element), not at half the row.
+  ['open-notes', 1000, 'f', null, [], 800],
+  ['back-notes-deck', 800, 'Escape', 'DECK', [], 200],
   ['back-deck-crate', 500, 'Escape', 'CRATE'],
   ['back-crate-main', 300, 'Escape', 'MAIN'],
   ['ask-open', 600, 'q', 'ASK'],
@@ -421,7 +423,7 @@ async function sequences(run, browser) {
   await onStage(run, browser, 'V16', 'dark', async (page) => {
     await enter(run, page);
     let stopped = null;
-    for (const [row, ms, input, want, extra = []] of SEQUENCES) {
+    for (const [row, ms, input, want, extra = [], halfAt = ms / 2] of SEQUENCES) {
       const id = (f) => `SEQ-${row}-${f}-V16-dark`;
       const ids = ['start', 'half', ...extra.map(([label]) => label), 'end'].map(id);
       if (stopped) { for (const i of ids) missing(run, i, `the session stopped at ${stopped}`); continue; }
@@ -434,7 +436,7 @@ async function sequences(run, browser) {
         await shot(run, page, id('start'), `Before the input of "${row}" (${input})`);
         const t0 = Date.now();
         if (input === 'click:crate') { const c = await point(page, ['crate']); await page.mouse.click(c.x, c.y); } else await page.keyboard.press(input);
-        for (const [label, at] of [['half', ms / 2], ...extra]) {
+        for (const [label, at] of [['half', halfAt], ...extra]) {
           await sleep(Math.max(0, t0 + at - Date.now()));
           await shot(run, page, id(label), `Requested ${Date.now() - t0} ms after the input (${input}); nominal ${at} ms of the row's ${ms} ms`, { timed: true });
         }

@@ -303,8 +303,8 @@ export const STEAM_BODY = /* glsl */ `
 /** Amendment 04 §4.3: the kettle's handle runs dry once: a short break of streaks along the bail (vUv.x along it, vUv.y round it). */
 export const BAIL_BODY = /* glsl */ `
   vec2 back;
-  float dry = streak(vec2(vUv.y * 9.0, vUv.x * 5.0), back);
-  if (dry >= 0.2 + 0.8 * abs(vUv.x + back.y / 5.0 - 0.66) / 0.13) discard;
+  float dry = streak(vec2(vUv.y * 11.0, vUv.x * 5.0), back);
+  if (dry >= 0.1 + 0.9 * abs(vUv.x + back.y / 5.0 - 0.5) / 0.24) discard;
 `
 
 /** §A3 Arrive: the bar of light, behind the glass: x at the wall's foot, half its width (mm; 0: none), its lean (mm per mm of height), its place between flank (0) and core (1). */
@@ -574,6 +574,7 @@ vec4 tap(vec2 uv, vec2 q, vec2 dv, float sh, vec3 floorC, vec2 gk, float pk) {
     // The weight is the place's, not the part's: both sides of an edge draw the same half, so the line's middle stays on the edge.
     float hw = 0.5 + 1.1 * (0.5 + 0.5 * sin((q.x + q.y * 0.37) * 0.018));
     float gap = 600.0;
+    float phase = 400.0;
     if (!jade && ownRank < 2.5) hw = 0.0; // the wall and the panel end in a tide line, not a drawn one
     else if (!jade && (own ? soft : osoft) > 0.5) {
       // amendment 04 §4.4, a washed object: no line on its lit edges; on its shade edges and undersides 1.0 to 3.2 px,
@@ -581,8 +582,9 @@ vec4 tap(vec2 uv, vec2 q, vec2 dv, float sh, vec3 floorC, vec2 gk, float pk) {
       float shade = dot(own ? o : -o, away);
       hw = shade > 0.1 ? 0.5 + 1.1 * smoothstep(0.1, 0.9, shade) : 0.0;
       gap = 300.0;
+      phase = 20.0; // round 5: in MAIN at V16 a gap falls under the kettle's belly
     }
-    if (hw > 0.0 && mod(q.x + q.y * 0.37 + 400.0, gap) >= 10.0 && (differ(nd, textureLod(tND, uv + o * tx * hw, 0.0)) || differ(nd, textureLod(tND, uv + o1 * tx * hw, 0.0)))) {
+    if (hw > 0.0 && mod(q.x + q.y * 0.37 + phase, gap) >= 10.0 && (differ(nd, textureLod(tND, uv + o * tx * hw, 0.0)) || differ(nd, textureLod(tND, uv + o1 * tx * hw, 0.0)))) {
       gLine = 1.0;
       // rim 3: the nearer part's lines are jade whatever stands behind
       bool mine = abs(other.w) < 0.5 || other.z > nd.z;

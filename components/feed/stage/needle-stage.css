@@ -3,6 +3,15 @@
 .needle-stage[data-notes='open'] > .needle-page { position: fixed; inset: 0; visibility: hidden; pointer-events: none; }
 .needle-stage[data-notes='open'] > .needle-page * { visibility: hidden !important; }
 .needle-liner[data-phase='preparing'] * { visibility: hidden !important; }
+/* Amendment 04 §5: while the sleeve opens the notes lie fixed over the stage, cut to the rect needle-stage.tsx steps; no transition. */
+.needle-liner[data-phase='landing'] { position: fixed; inset: 0; z-index: 8; overflow: hidden; pointer-events: none; }
+.needle-landing-outline { position: fixed; z-index: 9; box-sizing: border-box; border: calc(1.5 * var(--u)) solid var(--nd-row); pointer-events: none; }
+html[data-theme='light'] .needle-landing-outline { border-color: var(--nd-ink); }
+/* The record leaves the sleeve from under its cover; the plinth's own Side waits until it is seated. */
+.needle-liner[data-phase='landing'] .liner-artwork { z-index: 2; }
+.needle-liner[data-phase='landing'] .liner-index .player-plinth [data-form='side'] { visibility: hidden; }
+.needle-landing-record { position: fixed; z-index: 1; overflow: visible; fill: none; stroke: var(--nd-ink); stroke-width: 1.5; }
+.needle-landing-record text { stroke: none; }
 /* The mounted stage owns this return destination, not the direct-load sheet. */
 .needle-liner .notes-document-frame .notes-way-back { display: none; }
 .needle-stage .needle-page { position: relative; height: 100svh; overflow: hidden; background: var(--nd-bed); }

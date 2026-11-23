@@ -4,6 +4,7 @@
 // noise threshold in the aux pass, stepped through eight baked phases.
 import * as THREE from 'three'
 
+import { rgb } from './inks'
 import type { Kit, V3 } from './kit'
 import { TOP_Y } from './path'
 import { BAIL_BODY, NOISE, STEAM_BODY, STREAK } from './shaders'
@@ -20,26 +21,30 @@ const RAD = Math.PI / 180
 /** `yawDeg`: the yaw of the lens the steam ribbons face. */
 export function buildTea(kit: Kit, yawDeg: number) {
   const { span, mesh } = kit
-  const { INK, SHEET, TOP_SHADE, JADE_DEEP } = kit.ink
+  const { INK, SHEET, TOP_SHADE, TOP_FLAT, ROW, JADE_DEEP } = kit.ink
   const y0 = TOP_Y + TRAY.h
   const lathe = (pts: number[][]) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r * S, y * S)), 48)
   const both = { side: THREE.DoubleSide }
 
   const trayId = kit.peekId()
-  span(TRAY.x, [TOP_Y, y0], TRAY.z, { py: TOP_SHADE, rest: INK })
+  // round 5: the tray's top is `top`, a step off the kettle's wash, so the kettle's foot does not run into it
+  span(TRAY.x, [TOP_Y, y0], TRAY.z, { py: TOP_FLAT, rest: INK })
   kit.wash.value = 1 // amendment 04 §4: kettle, cup and steam are washed; the tray is the slab's
 
   // teapot: body, lid, knob, spout at 40 degrees toward the cup (-X), bail over the lid
   const potId = kit.peekId()
-  const body = mesh(lathe([[40, 0], [56, 10], [62.5, 30], [60, 50], [50, 68], [34, 80]]), INK, [POT.x, y0, POT.z], both)
-  body.material = kit.mat(INK, body.userData.id as number, THREE.DoubleSide, 'if (vUv.y > 0.7) col = C_RULE;')
-  mesh(lathe([[34, 0], [33, 6], [24, 11], [7, 12]]), TOP_SHADE, [POT.x, y0 + 80 * S, POT.z], both)
+  // Round 5: the body is one wash, a step over ink, so its tide line (one step darker) shows where it meets the wall;
+  // no band rounds it. The lid is told from it by a hard step, and is no ink either (ink has no darker step for a tide):
+  // `bed` by night, `row` by day.
+  const LID = kit.look?.theme === 'dark' ? { ...INK, col: rgb(kit.look.pal.bed) } : ROW
+  mesh(lathe([[40, 0], [56, 10], [62.5, 30], [60, 50], [50, 68], [34, 80]]), TOP_SHADE, [POT.x, y0, POT.z], both)
+  mesh(lathe([[34, 0], [33, 6], [24, 11], [7, 12]]), LID, [POT.x, y0 + 80 * S, POT.z], both)
   mesh(new THREE.SphereGeometry(8 * S, 32, 16), INK, [POT.x, y0 + 98 * S, POT.z])
   const lean = 50 * RAD // from upright toward -X: the spout rises 40 degrees
   const tip: V3 = [POT.x - (50 + 60 * Math.sin(lean)) * S, y0 + (34 + 60 * Math.cos(lean)) * S, POT.z]
-  const spout = mesh(new THREE.CylinderGeometry(6 * S, 9 * S, 60 * S, 32), INK, [POT.x - (50 + 30 * Math.sin(lean)) * S, y0 + (34 + 30 * Math.cos(lean)) * S, POT.z])
+  const spout = mesh(new THREE.CylinderGeometry(6 * S, 9 * S, 60 * S, 32), TOP_SHADE, [POT.x - (50 + 30 * Math.sin(lean)) * S, y0 + (34 + 30 * Math.cos(lean)) * S, POT.z])
   spout.rotation.z = lean
-  const bail = mesh(new THREE.TorusGeometry(36 * S, 5 * S, 16, 48, Math.PI), INK, [POT.x, y0 + 78 * S, POT.z])
+  const bail = mesh(new THREE.TorusGeometry(36 * S, 7 * S, 16, 48, Math.PI), INK, [POT.x, y0 + 78 * S, POT.z])
   bail.material = kit.mat(INK, bail.userData.id as number, THREE.FrontSide, BAIL_BODY, new THREE.Vector4(), NOISE + STREAK)
 
   const cupId = kit.peekId()

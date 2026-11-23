@@ -529,8 +529,8 @@ async function sceneDeck(p, name, w, m, report) {
   const supports = Object.fromEntries(['supportL', 'supportR'].map(n => [n, { heightU: b[n].bottom - b[n].top, shadowPixelsAtFoot: feet[n] ?? 0, pass: b[n].bottom - b[n].top >= 40 && (feet[n] ?? 0) > 0 }]));
   report.deck.push({ file: name + '.png', width: w, E1, E2, E3: { edgePixels: 2 * room.w + 2 * room.h - 4, notWallOrFloor: edgeMiss, pass: !edgeMiss }, E4: { supports, pass: Object.values(supports).every(s => s.pass) }, E5: { pitchDeg: info.pitch, yawDeg: info.yaw, poseMm: info.pose, pass: info.pitch >= 50 && info.pitch <= 62 && Math.abs(info.yaw) <= 25 }, wallFootU: info.wallFoot.map(q => [q.x / u, q.y / u]) });
 }
-async function round3Fix(r4 = false, scene = false) {
-  const dir = path.resolve(__dirname, scene ? '../captures/r4-scene' : r4 ? '../captures/r4-stage' : '../captures/r3fix-stage'); fs.mkdirSync(dir, { recursive: true });
+async function round3Fix(r4 = false, scene = false, folder = '') {
+  const dir = path.resolve(__dirname, folder ? '../captures/' + folder : scene ? '../captures/r4-scene' : r4 ? '../captures/r4-stage' : '../captures/r3fix-stage'); fs.mkdirSync(dir, { recursive: true });
   const report = { renderer: '', captures: [], selection: [], returns: [], tests: {}, errors: [] };
   const browser = await chromium.launch({ channel: 'chromium', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
   const test = (name, pass, evidence) => report.tests[name] = { pass: !!pass, evidence };
@@ -742,4 +742,129 @@ async function round3Fix(r4 = false, scene = false) {
   await browser.close(); if(report.errors.length) process.exitCode=1;
 }
 module.exports = { captureSequence };
-if (require.main === module) (process.argv.includes('--r4s') ? round3Fix(true, true) : process.argv.includes('--r4') ? round3Fix(true) : process.argv.includes('--r3fix') ? round3Fix() : process.argv.includes('--d03f') ? secondTurn() : main()).catch(error => { console.error(error); process.exitCode = 1; });
+// --r5: round 5 (brief r5-landing-ink). The r4s evidence again, into captures/r5-scene, then the notes landing (amendment 04 §5).
+// --r5 --part=landing runs that part alone and merges it into the folder's checks.json.
+async function round5() {
+  const dir = path.resolve(__dirname, '../captures/r5-scene'); fs.mkdirSync(dir, { recursive: true });
+  const part = (process.argv.find(a => a.startsWith('--part=')) || '').slice(7);
+  if (!part) await round3Fix(true, true, 'r5-scene');
+  const file = path.join(dir, 'checks.json'), report = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file)) : { tests: {}, errors: [] };
+  const r5 = report.r5 ??= {}, test = (name, pass, evidence) => report.tests['r5 ' + name] = { pass: !!pass, evidence };
+  const browser = await chromium.launch({ channel: 'chromium', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
+  const HIDE = 'nextjs-portal{display:none!important}';
+  const open = async (theme, reducedMotion = 'no-preference') => { const p = await browser.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1, reducedMotion }); await p.addInitScript(t => localStorage.setItem('nd-theme', t), theme); p.on('pageerror', e => report.errors.push(e.message)); await p.clock.install(); await p.goto('http://localhost:3000/'); await p.waitForSelector('[data-ready="true"]', { timeout: 45000 }); await p.evaluate(() => document.fonts.ready); await p.evaluate(() => window.__nd.scene.setWeather('clear', { instant: true })); return p; };
+  const idle = async p => { await p.waitForFunction(() => document.querySelector('[data-nd-stage]')?.dataset.busy === 'false'); await sleep(350); };
+  const state = p => p.evaluate(() => { const s = document.querySelector('[data-nd-stage]'), l = document.querySelector('.needle-liner'), o = document.querySelector('.needle-landing-outline'), r = o?.getBoundingClientRect(); return { shot: s.dataset.shot, busy: s.dataset.busy, phase: l?.dataset.phase ?? null, step: o ? Number(o.dataset.step) : null, rect: r ? [r.left, r.top, r.right, r.bottom] : null, url: location.pathname + location.search, h1: [...document.querySelectorAll('h1')].filter(e => e.checkVisibility({ visibilityProperty: true })).length, nd: JSON.stringify(history.state?.nd?.state), sleeve: window.__nd.scene.info().sleeveTurn.amount, scrollY, t: performance.now() }; });
+  const raw = async (p, style = '') => { const { data, info } = await sharp(await p.screenshot({ style: HIDE + style })).removeAlpha().raw().toBuffer({ resolveWithObject: true }); return { data, w: info.width, h: info.height }; };
+  const save = (f, name) => sharp(f.data, { raw: { width: f.w, height: f.h, channels: 3 } }).png().toFile(path.join(dir, name));
+  // largest channel difference of two pixels: 1 is the rasteriser's rounding of an anti-aliased edge under a clip, not a mix of two frames
+  const far = (a, b) => Math.max(Math.abs((a >> 16) - (b >> 16)), Math.abs((a >> 8 & 255) - (b >> 8 & 255)), Math.abs((a & 255) - (b & 255)));
+  const area = r => Math.max(0, Math.min(1920, r[2]) - Math.max(0, r[0])) * Math.max(0, Math.min(1080, r[3]) - Math.max(0, r[1]));
+  if (!part || part === 'landing') try {
+    r5.landing = [];
+    for (const theme of ['dark', 'light']) {
+      const out = { theme }, p = await open(theme);
+      await p.keyboard.press('2'); await idle(p); // Chu Yu Hong on the deck, by its key
+      out.renderer = await p.evaluate(() => window.__nd.scene.info().renderer);
+      // 1. at the site's own speed: every animation frame logs the rect
+      const logged = async key => {
+        await p.evaluate(() => { const log = window.__r5log = []; let last = ''; const tick = () => { const s = document.querySelector('[data-nd-stage]'), o = document.querySelector('.needle-landing-outline'), r = o?.getBoundingClientRect(); const now = JSON.stringify([s.dataset.shot, document.querySelector('.needle-liner')?.dataset.phase ?? null, r ? [r.left, r.top, r.right, r.bottom] : null]); if (now !== last) { last = now; log.push({ t: Math.round(performance.now()), v: JSON.parse(now) }); } if (window.__r5log === log) requestAnimationFrame(tick); }; tick(); });
+        const t0 = await p.evaluate(() => Math.round(performance.now())); await p.keyboard.press(key); await sleep(1600); await idle(p);
+        return (await p.evaluate(() => { const l = window.__r5log; window.__r5log = null; return l; })).map(e => ({ ms: e.t - t0, shot: e.v[0], phase: e.v[1], rect: e.v[2] }));
+      };
+      const grows = (log, sign) => { const rects = log.filter(e => e.rect).map(e => e.rect), areas = rects.map(area); return { steps: rects.length, areas, monotone: rects.every((r, i) => !i || (sign > 0 ? r[0] <= rects[i - 1][0] && r[1] <= rects[i - 1][1] && r[2] >= rects[i - 1][2] && r[3] >= rects[i - 1][3] && areas[i] > areas[i - 1] : r[0] >= rects[i - 1][0] && r[1] >= rects[i - 1][1] && r[2] <= rects[i - 1][2] && r[3] <= rects[i - 1][3] && areas[i] < areas[i - 1])) }; };
+      const openLog = await logged('f'), s1 = await state(p), backLog = await logged('Escape'), s2 = await state(p);
+      out.real = { open: { log: openLog, ...grows(openLog, 1), end: s1 }, back: { log: backLog, ...grows(backLog, -1), end: s2 } };
+      out.real.pass = out.real.open.steps === 5 && out.real.open.monotone && s1.shot === 'NOTES' && s1.phase === 'open' && s1.url.startsWith('/projects/') && s1.h1 === 1 && out.real.back.steps === 5 && out.real.back.monotone && s2.shot === 'DECK' && s2.phase === null && s2.url.startsWith('/?record=') && s2.h1 === 1;
+      // 2. the page's clock held at every step: the frame, the page alone and the scene alone at that instant
+      const stepped = async (key, name) => {
+        const deck = await raw(p), frames = [], before = await state(p);
+        await p.clock.pauseAt(new Date(await p.evaluate(() => Date.now()) + 60)); await sleep(200);
+        await p.keyboard.press(key);
+        let last = null;
+        for (let i = 0; i < 200; i++) {
+          await p.clock.runFor(20); const s = await state(p);
+          if (s.phase === 'landing' && s.step !== last) {
+            last = s.step;
+            const a = await raw(p), page = await raw(p, '.needle-liner{clip-path:none!important}.needle-landing-outline{display:none!important}'), scene = await raw(p, '.needle-liner,.needle-liner *{visibility:hidden!important}.needle-landing-outline{display:none!important}');
+            const [l, t, r, b] = s.rect, ring = 2; let inPage = 0, inScene = 0, onLine = 0, neither = 0, lineOdd = 0, pageWrong = 0, sceneWrong = 0; const odd = []; let worst = 0;
+            for (let y = 0; y < a.h; y++) for (let x = 0; x < a.w; x++) {
+              const v = pxOf(a, x, y), inside = x >= l && x < r && y >= t && y < b, deep = x >= l + ring && x < r - ring && y >= t + ring && y < b - ring;
+              if (deep) { inPage++; const d = far(v, pxOf(page, x, y)); if (d) { pageWrong++; worst = Math.max(worst, d); if (d > 1 && odd.length < 12) odd.push([x, y, hexOf(v), hexOf(pxOf(page, x, y))]); } } else if (!inside) { inScene++; const d = far(v, pxOf(scene, x, y)); if (d) { sceneWrong++; worst = Math.max(worst, d); } } else { onLine++; if (v !== pxOf(page, x, y) && v !== pxOf(scene, x, y)) lineOdd++; }
+              if ((deep || !inside) && far(v, pxOf(deep ? page : scene, x, y)) > 1) neither++;
+            }
+            await save(a, `landing-${name}-${theme}-step${s.step}.png`);
+            frames.push({ step: s.step, rect: s.rect, coveredPx: area(s.rect), pagePx: inPage, pageNotExactlyThePage: pageWrong, scenePx: inScene, sceneNotExactlyTheScene: sceneWrong, largestChannelDifference: worst, outlinePx: onLine, outlineNeitherFrame: lineOdd, blendedPx: neither, firstOdd: odd, a });
+          }
+          if (i > 3 && s.busy === 'false' && s.phase !== 'landing' && s.phase !== 'preparing' && s.url !== before.url) break;
+        }
+        await p.clock.resume(); await idle(p);
+        const end = await raw(p); await save(end, `landing-${name}-${theme}-end.png`); await save(deck, `landing-${name}-${theme}-start.png`);
+        // the six steps as one strip, each at a third
+        const cells = [...frames.map(f => f.a), end], small = await Promise.all(cells.map(f => sharp(f.data, { raw: { width: f.w, height: f.h, channels: 3 } }).resize({ width: 640 }).png().toBuffer()));
+        await sharp({ create: { width: 640 * 3 + 8, height: 360 * 2 + 4, channels: 3, background: '#808080' } }).composite(small.map((input, i) => ({ input, left: (i % 3) * 644, top: Math.floor(i / 3) * 364 }))).png().toFile(path.join(dir, `landing-${name}-${theme}-strip.png`));
+        return { frames: frames.map(({ a, ...f }) => f), end: await state(p) };
+      };
+      const deck = await state(p);
+      out.open = await stepped('f', 'open'); out.back = await stepped('Escape', 'back');
+      // the deck is restored as it stood: by Escape from a scrolled page, and by the browser's back
+      const same = s => s.shot === 'DECK' && s.url === deck.url && s.nd === deck.nd && s.sleeve === 0 && s.phase === null && s.h1 === 1 && s.scrollY === 0;
+      await p.keyboard.press('f'); await sleep(1400); await idle(p); await p.mouse.move(960, 600); await p.mouse.wheel(0, 900); await sleep(400); const scrolled = await state(p); await p.keyboard.press('Escape'); await sleep(1200); await idle(p); const byEscape = await state(p);
+      await p.keyboard.press('f'); await sleep(1400); await idle(p); const again = await state(p); await p.goBack(); await sleep(1200); await idle(p); const byBack = await state(p);
+      out.restore = { deck, afterSteppedBack: out.back.end, scrolledTo: scrolled.scrollY, byEscape, notesAgain: again.url, byBack, pass: same(out.back.end) && scrolled.scrollY > 0 && same(byEscape) && again.shot === 'NOTES' && same(byBack) };
+      const clean = (run, sign) => run.frames.length === 5 && run.frames.every((f, i) => f.largestChannelDifference <= 1 && f.blendedPx === 0 && (!i || Math.sign(f.coveredPx - run.frames[i - 1].coveredPx) === sign));
+      out.pass = out.real.pass && clean(out.open, 1) && out.open.end.shot === 'NOTES' && clean(out.back, -1) && out.back.end.shot === 'DECK';
+      r5.landing.push(out); await p.close();
+      // 3. reduced motion: the clock stepped 16 ms at a time, every frame kept
+      const q = await open(theme, 'reduce'); await q.keyboard.press('2'); await idle(q);
+      const swap = async key => {
+        await q.clock.pauseAt(new Date(await q.evaluate(() => Date.now()) + 60)); await sleep(200);
+        const first = await raw(q); await q.keyboard.press(key); const seen = [first];
+        for (let i = 0; i < 12; i++) { await q.clock.runFor(16); seen.push(await raw(q)); }
+        await q.clock.resume(); await idle(q); const last = await raw(q);
+        const same = (a, b) => { let n = 0; for (let i = 0; i < a.data.length; i += 3) if (a.data[i] !== b.data[i] || a.data[i + 1] !== b.data[i + 1] || a.data[i + 2] !== b.data[i + 2]) n++; return n; };
+        const kinds = seen.map(f => same(f, first) === 0 ? 'from' : same(f, last) === 0 ? 'to' : 'other');
+        return { frames: kinds, differingFromBoth: kinds.filter(k => k === 'other').length, end: await state(q) };
+      };
+      out.reduced = { open: await swap('f'), back: await swap('Escape') };
+      out.reduced.pass = out.reduced.open.differingFromBoth === 0 && out.reduced.open.end.shot === 'NOTES' && out.reduced.back.differingFromBoth === 0 && out.reduced.back.end.shot === 'DECK';
+      await q.close();
+    }
+    test('landing: at the site\'s speed the rect only grows over five logged steps to the whole frame, and only shrinks on the way back', r5.landing.every(o => o.real.pass), r5.landing.map(o => ({ theme: o.theme, open: { steps: o.real.open.steps, areas: o.real.open.areas, monotone: o.real.open.monotone, end: o.real.open.end }, back: { steps: o.real.back.steps, areas: o.real.back.areas, monotone: o.real.back.monotone, end: o.real.back.end } })));
+    test('landing: no sampled frame holds a pixel that is neither the scene\'s frame nor the page\'s at that pixel (within 1/255 a channel; the 2 px ring of the outline apart)', r5.landing.every(o => o.pass), r5.landing.map(o => ({ theme: o.theme, open: o.open.frames, back: o.back.frames })));
+    test('landing: back (Escape from a scrolled page, the browser back) restores the deck as it stood: url, state, sleeve home, one h1', r5.landing.every(o => o.restore.pass), r5.landing.map(o => ({ theme: o.theme, ...o.restore })));
+    test('landing: under reduced motion no frame stands between the two states', r5.landing.every(o => o.reduced.pass), r5.landing.map(o => ({ theme: o.theme, ...o.reduced })));
+  } catch (e) { report.errors.push(e.stack); }
+  // items 2 to 4: the tea set's crop (kettle, cup and steam, 40 px round them), token hexes only, no specks
+  if (!part || part === 'ink') try {
+    r5.tea = []; r5.hexes = []; r5.specks = [];
+    for (const theme of ['dark', 'light']) {
+      const pal = require('./make-plate.cjs').tokens(theme), names = Object.fromEntries(Object.entries(pal).map(([k, v]) => ['#' + v.map(c => c.toString(16).padStart(2, '0')).join(''), k]));
+      const p = await browser.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 }); await p.addInitScript(t => localStorage.setItem('nd-theme', t), theme); p.on('pageerror', e => report.errors.push(e.message));
+      for (const [shot, url] of [['MAIN', '/'], ['DECK', '/?record=songofmaka'], ['ASK', '/?ask=1']]) {
+        await p.goto('http://localhost:3000' + url); await p.waitForSelector('[data-ready="true"]', { timeout: 45000 }); await p.evaluate(() => document.fonts.ready); await p.evaluate(() => window.__nd.scene.setWeather('clear', { instant: true })); await idle(p); await sleep(600);
+        const url64 = await p.locator('.needle-canvas').evaluate(c => c.toDataURL()), f = await fromUrl(url64);
+        const count = new Map(); for (let y = 0; y < f.h; y++) for (let x = 0; x < f.w; x++) { const v = pxOf(f, x, y); count.set(v, (count.get(v) ?? 0) + 1); }
+        const list = [...count].sort((a, b) => b[1] - a[1]), total = f.w * f.h, off = list.filter(([v]) => !names[hexOf(v)]), offShare = off.reduce((n, [, c]) => n + c, 0) / total;
+        r5.hexes.push({ shot, theme, canvas: [f.w, f.h], distinctHexes: count.size, offTokenShare: offShare, fiveCommonestOffToken: off.slice(0, 5).map(([v, n]) => ({ hex: hexOf(v), share: n / total })), tokens: list.filter(([v]) => names[hexOf(v)]).map(([v, n]) => ({ token: names[hexOf(v)], share: Math.round(n / total * 1e4) / 1e4 })), pass: offShare < .015 });
+        if (shot !== 'MAIN') continue;
+        r5.renderer = await p.evaluate(() => window.__nd.scene.info().renderer);
+        r5.specks.push({ theme, ...Object.fromEntries(Object.entries(REGIONS).map(([k, r]) => { const t = flatness(f, r, names); return [k, { specksInsideFills: t.specksInsideFills, distinctSpecks: t.distinctSpecks, firstSpecks: t.firstSpecks, singleHexPatches: t.singleHexPatches, patches: t.patches }]; })) });
+        const b = await p.evaluate(() => { const i = window.__nd.scene.info(), u = i.look.uPx, q = ['pot', 'cup', 'steam', 'tray'].map(k => i.boxes[k]); return { left: Math.min(...q.map(r => r.left)) * u, top: Math.min(...q.map(r => r.top)) * u, right: Math.max(...q.map(r => r.right)) * u, bottom: Math.max(...q.map(r => r.bottom)) * u }; });
+        const box = { left: Math.max(0, Math.floor(b.left - 40)), top: Math.max(0, Math.floor(b.top - 40)) }; box.width = Math.min(f.w, Math.ceil(b.right + 40)) - box.left; box.height = Math.min(f.h, Math.ceil(b.bottom + 40)) - box.top;
+        const png = Buffer.from(url64.split(',')[1], 'base64');
+        await sharp(png).extract(box).png().toFile(path.join(dir, `tea-${theme}.png`));
+        await sharp(png).extract(box).resize({ width: box.width * 3, kernel: 'nearest' }).png().toFile(path.join(dir, `tea-${theme}@3x.png`));
+        await p.screenshot({ path: path.join(dir, `MAIN-r5-${theme}.png`), style: HIDE });
+        r5.tea.push({ theme, file: `tea-${theme}.png`, cropPx: box });
+      }
+      await p.close();
+    }
+    test('item 3: under 1.5% of the canvas on no token hex in MAIN, DECK and ASK, both themes', r5.hexes.length === 6 && r5.hexes.every(h => h.pass), r5.hexes.map(({ tokens, ...h }) => h));
+    test('item 4: no speck inside a fill in regions a, b and c of MAIN, both themes', r5.specks.length === 2 && r5.specks.every(s => ['a', 'b', 'c'].every(k => s[k].specksInsideFills === 0)), r5.specks);
+  } catch (e) { report.errors.push(e.stack); }
+  fs.writeFileSync(file, JSON.stringify(report, null, 2));
+  console.log(JSON.stringify({ r5: Object.fromEntries(Object.entries(report.tests).filter(([n]) => n.startsWith('r5 ')).map(([n, t]) => [n, t.pass])), errors: report.errors }, null, 2));
+  await browser.close(); if (report.errors.length) process.exitCode = 1;
+}
+if (require.main === module) (process.argv.includes('--r5') ? round5() : process.argv.includes('--r4s') ? round3Fix(true, true) : process.argv.includes('--r4') ? round3Fix(true) : process.argv.includes('--r3fix') ? round3Fix() : process.argv.includes('--d03f') ? secondTurn() : main()).catch(error => { console.error(error); process.exitCode = 1; });
