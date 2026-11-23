@@ -4,7 +4,6 @@
 // noise threshold in the aux pass, stepped through eight baked phases.
 import * as THREE from 'three'
 
-import { rgb } from './inks'
 import type { Kit, V3 } from './kit'
 import { TOP_Y } from './path'
 import { BAIL_BODY, NOISE, STEAM_BODY, STREAK } from './shaders'
@@ -33,16 +32,18 @@ export function buildTea(kit: Kit, yawDeg: number) {
 
   // teapot: body, lid, knob, spout at 40 degrees toward the cup (-X), bail over the lid
   const potId = kit.peekId()
-  // Round 5: the body is one wash, a step over ink, so its tide line (one step darker) shows where it meets the wall;
-  // no band rounds it. The lid is told from it by a hard step, and is no ink either (ink has no darker step for a tide):
-  // `bed` by night, `row` by day.
-  const LID = kit.look?.theme === 'dark' ? { ...INK, col: rgb(kit.look.pal.bed) } : ROW
-  mesh(lathe([[40, 0], [56, 10], [62.5, 30], [60, 50], [50, 68], [34, 80]]), TOP_SHADE, [POT.x, y0, POT.z], both)
+  // Round 5: the body is one wash, a step off the wall behind it, so its tide line (one step darker than the darker of
+  // the two) shows where they meet; no band rounds it. The lid is told from it by a hard step. By night `row` under a
+  // `top` lid (anything darker is lost on the night wall: a flat mass); by day `topShade` under a `row` lid.
+  const dark = kit.look?.theme === 'dark'
+  const BODY = dark ? ROW : TOP_SHADE
+  const LID = dark ? TOP_FLAT : ROW
+  mesh(lathe([[40, 0], [56, 10], [62.5, 30], [60, 50], [50, 68], [34, 80]]), BODY, [POT.x, y0, POT.z], both)
   mesh(lathe([[34, 0], [33, 6], [24, 11], [7, 12]]), LID, [POT.x, y0 + 80 * S, POT.z], both)
   mesh(new THREE.SphereGeometry(8 * S, 32, 16), INK, [POT.x, y0 + 98 * S, POT.z])
   const lean = 50 * RAD // from upright toward -X: the spout rises 40 degrees
   const tip: V3 = [POT.x - (50 + 60 * Math.sin(lean)) * S, y0 + (34 + 60 * Math.cos(lean)) * S, POT.z]
-  const spout = mesh(new THREE.CylinderGeometry(6 * S, 9 * S, 60 * S, 32), TOP_SHADE, [POT.x - (50 + 30 * Math.sin(lean)) * S, y0 + (34 + 30 * Math.cos(lean)) * S, POT.z])
+  const spout = mesh(new THREE.CylinderGeometry(6 * S, 9 * S, 60 * S, 32), BODY, [POT.x - (50 + 30 * Math.sin(lean)) * S, y0 + (34 + 30 * Math.cos(lean)) * S, POT.z])
   spout.rotation.z = lean
   const bail = mesh(new THREE.TorusGeometry(36 * S, 7 * S, 16, 48, Math.PI), INK, [POT.x, y0 + 78 * S, POT.z])
   bail.material = kit.mat(INK, bail.userData.id as number, THREE.FrontSide, BAIL_BODY, new THREE.Vector4(), NOISE + STREAK)
@@ -91,7 +92,7 @@ export function buildTea(kit: Kit, yawDeg: number) {
     geo.computeVertexNormals()
     const id = -kit.newId()
     const m = mesh(geo, ink, [0, 0, 0], { id, cast: false, side: THREE.DoubleSide })
-    const params = new THREE.Vector4(0, s * 3.7 + 1)
+    const params = new THREE.Vector4(0, s * 3.7 + 1, STEAM.wide)
     m.material = kit.mat(ink, id, THREE.DoubleSide, STEAM_BODY, params, NOISE + STREAK)
     m.receiveShadow = false
     m.frustumCulled = false

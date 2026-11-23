@@ -12,7 +12,7 @@ import { GLOW_FRAG, PRINT_FRAG, PRINT_VERT, SS, WALL_MEASURE_FRAG, inkPrintFrag 
 /** Toward the key light (§5): upper left front. Shadows fall to +X and -Z. */
 export const KEY = new THREE.Vector3(-0.55, 0.75, 0.37).normalize()
 /** Ink look, light (direction 03 §2 one light): by day the light is the wall, its lit panel behind the deck: every cast shadow falls toward the camera and a little to the right. */
-const KEY_WALL = new THREE.Vector3(-0.4, 0.8, -0.6).normalize()
+export const KEY_WALL = new THREE.Vector3(-0.4, 0.8, -0.6).normalize()
 
 /** D03a G1: neutral floor ellipse, centre x/z and semiaxes in mm (1.1W, .7W). */
 export const FLOOR_WASH = [470, 106, 825, 525] as const

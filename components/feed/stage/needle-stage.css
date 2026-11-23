@@ -27,8 +27,9 @@ html[data-theme='light'] .needle-landing-outline { border-color: var(--nd-ink); 
 .needle-stage .needle-name .notes-role { margin-top: calc(14 * var(--u)); font-size: max(16px, calc(24 * var(--u))); line-height: 1.2; }
 /* Amendment 04 §1: the cue is a caption under a loose Side, at the block's right foot beside the role line (mono 13u). */
 .needle-cue { position: absolute; right: 0; top: calc(166 * var(--u)); }
-.needle-cue .player-loose { width: max-content; align-items: flex-end; }
-.needle-cue .player-caption { margin-top: calc(10 * var(--pu)); font: 500 max(11px, calc(13 * var(--pu))) / 1 var(--font-mono), monospace; letter-spacing: .08em; }
+/* Amendment 05 §1 test 2 (amendment 03): a caption is centred under its loose Side. */
+.needle-cue .player-loose { width: max-content; align-items: center; }
+.needle-cue .player-caption { margin-top: calc(12 * var(--pu)); font: 500 max(11px, calc(13 * var(--pu))) / 1 var(--font-mono), monospace; letter-spacing: .08em; }
 .needle-column { --pu: var(--u); position: absolute; left: calc(48 * var(--u)); top: calc(var(--band-height) + 40 * var(--u)); width: calc(590 * var(--u)); max-height: calc(720 * var(--u)); }
 .needle-title { font-size: max(28px, calc(60 * var(--u))); font-weight: 500; line-height: 1.08; margin: 0; overflow-wrap: anywhere; }
 /* Amendment 04 §1: the one jade rule, as long as its line's ink (title-rule.ts sets --rule-left and --rule-width). */
@@ -45,9 +46,12 @@ html[data-theme='light'] .needle-landing-outline { border-color: var(--nd-ink); 
 /* The key on the label: 13u (11 px) as drawn; the Side's picture is two thirds of its 96u drawing. */
 :is(.needle-notes-side, .needle-bars) .player-loose svg .player-mono { font-size: 19.5px; }
 .needle-notes-side, .needle-ask-new { width: calc(352 * var(--u)); }
-:is(.needle-notes-side, .needle-ask-new) .player-loose { width: max-content; margin-left: auto; align-items: flex-end; }
-.needle-ask-new { margin-top: calc(28 * var(--u)); }
-.needle-stage .needle-ask-new > p { margin-top: calc(20 * var(--u)); font-size: max(11px, calc(13 * var(--u))); text-align: right; }
+:is(.needle-notes-side, .needle-ask-new) .player-loose { width: max-content; margin-left: auto; align-items: center; }
+/* Amendment 05 §1: a caption stands 12 to 20u under its Side (16u here). The note under CUT A NEW QUESTION is kept close
+   under its caption, the group 12u higher, so that on the T17 grid no tile holds a line of it without the Side. */
+:is(.needle-notes-side, .needle-ask-new, .needle-bars) .player-caption { margin-top: calc(16 * var(--pu)); }
+.needle-ask-new { margin-top: calc(16 * var(--u)); }
+.needle-stage .needle-ask-new > p { margin-top: calc(12 * var(--u)); font-size: max(11px, calc(13 * var(--u))); text-align: right; }
 .needle-bands .notes-band { --band-cap: calc(24 * var(--u)); }
 .needle-bands .notes-band[data-current='true'] { --band-cap: calc(32 * var(--u)); }
 .needle-proof { --cover-side: calc(360 * var(--u)); --tab-side: calc(56 * var(--u)); display: block; margin-top: calc(76 * var(--u)); width: var(--cover-side); }
@@ -61,7 +65,7 @@ html[data-theme='light'] .needle-landing-outline { border-color: var(--nd-ink); 
 .needle-loading svg { width: 100%; fill: var(--nd-ink); stroke: var(--nd-jade); stroke-width: 4px; }
 .needle-ready { position: absolute; right: calc(48 * var(--u)); top: calc(180 * var(--u)); }
 .needle-bars { display: flex; flex-wrap: wrap; align-items: center; gap: calc(28 * var(--u)); margin-top: calc(24 * var(--u)); }
-.needle-bars .player-loose { width: max-content; align-items: flex-start; }
+.needle-bars .player-loose { width: max-content; align-items: center; }
 .needle-questions { margin-top: calc(24 * var(--u)); }
 .needle-questions .notes-band { --band-cap: calc(18 * var(--u)); }
 .needle-questions .notes-band[data-current='true'] { --band-cap: calc(22 * var(--u)); }

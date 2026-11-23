@@ -412,6 +412,8 @@ function a04Windows(frame, scan) {
   return { pass: failing === 0, windowsHoldingControlText: holding, failingWindows: failing, failingByKind: kinds, examples, bareControls: [...new Set(scan.controlText.filter(t => ['bare', 'link-in-running-text'].includes(t.kind)).map(t => t.kind + ': ' + t.text))] };
 }
 // --r4s: the scene's evidence for round 4 (amendment 01 E, amendment 04 §4), on top of the r4 stage checks.
+// Amendment 01 E.3 drew the crate in a deck shot wider than 1920; amendment 05 §5 (the --r5 mode) draws none.
+const RULING = { crateInWideDeck: true };
 const REGIONS = { a: [1500, 600, 400, 400], b: [1360, 300, 210, 290], c: [640, 200, 360, 220] };
 const lin8 = n => n <= 10 ? n / 3294.6 : ((n / 255 + .055) / 1.055) ** 2.4;
 const pxOf = (f, x, y) => { const i = (y * f.w + x) * 3; return (f.data[i] << 16) | (f.data[i + 1] << 8) | f.data[i + 2]; };
@@ -441,7 +443,7 @@ function maskEdge(m, [x0, y0, w, h], stride = 5) {
 }
 const tally = (f, points) => { const hits = points.map(q => tideAt(f, q.x, q.y, q.nx, q.ny)).filter(Boolean), kinds = {}; for (const t of hits) { const k = `${t.ground} | ${t.tide} x${t.px} | ${t.fill}`; kinds[k] = (kinds[k] ?? 0) + 1; } return { normals: points.length, read: hits.length, readings: Object.fromEntries(Object.entries(kinds).sort((a, b) => b[1] - a[1]).slice(0, 4)), pass: hits.length >= 20 }; };
 /** A04 §4 test 1 on a region: 32 px patches (step 8) that hold one hex, and specks inside a fill (a stray hex of under 6 px, joined by side or corner, that touches no patch edge; a speck is counted once per patch that holds it). */
-function flatness(f, [x0, y0, w, h], names) {
+function flatness(f, [x0, y0, w, h], names, all = false) {
   let single = 0, patches = 0, specks = 0; const hexes = new Map(), where = new Map();
   for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) { const v = pxOf(f, x, y); hexes.set(v, (hexes.get(v) ?? 0) + 1); }
   for (let py = y0; py + 32 <= y0 + h; py += 8) for (let px = x0; px + 32 <= x0 + w; px += 8) {
@@ -453,7 +455,7 @@ function flatness(f, [x0, y0, w, h], names) {
     for (let i = 0; i < 1024; i++) { if (seen[i] || pxOf(f, px + i % 32, py + (i >> 5)) === top) continue; let size = 0, edge = false; const stack = [i]; seen[i] = 1; while (stack.length) { const k = stack.pop(), x = k % 32, y = k >> 5; size++; if (!x || !y || x === 31 || y === 31) edge = true; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) { const X = x + dx, Y = y + dy, j = Y * 32 + X; if (X >= 0 && Y >= 0 && X < 32 && Y < 32 && !seen[j] && pxOf(f, px + X, py + Y) !== top) { seen[j] = 1; stack.push(j); } } } if (!edge && size < 6) { specks++; where.set(`${px + i % 32},${py + (i >> 5)}`, `${hexOf(pxOf(f, px + i % 32, py + (i >> 5)))} x${size} in ${hexOf(top)}`); } }
   }
   const total = w * h, list = [...hexes].sort((a, b) => b[1] - a[1]), token = v => names[hexOf(v)];
-  return { patches, singleHexPatches: single, specksInsideFills: specks, distinctSpecks: where.size, firstSpecks: Object.fromEntries([...where].slice(0, 8)), hexes: hexes.size, tokenShare: list.filter(([v]) => token(v)).reduce((s, [, n]) => s + n, 0) / total, largest: list.slice(0, 6).map(([v, n]) => ({ hex: hexOf(v), token: token(v) ?? null, share: Math.round(n / total * 1e4) / 1e4 })), pass: single > 0 && specks === 0 };
+  return { patches, singleHexPatches: single, specksInsideFills: specks, distinctSpecks: where.size, firstSpecks: Object.fromEntries([...where].slice(0, all ? 400 : 8)), hexes: hexes.size, tokenShare: list.filter(([v]) => token(v)).reduce((s, [, n]) => s + n, 0) / total, largest: list.slice(0, 6).map(([v, n]) => ({ hex: hexOf(v), token: token(v) ?? null, share: Math.round(n / total * 1e4) / 1e4 })), pass: single > 0 && specks === 0 };
 }
 /** A04 §4 test 3 on a zone (a predicate): ground cover, and how long the streaks of `fill` are for their width (principal axes of each connected streak). */
 function runout(f, inZone, ground, fill) {
@@ -524,7 +526,7 @@ async function sceneDeck(p, name, w, m, report) {
   const z = [688, bandU + 8, W - 56, H - 88], inside = (q, r) => q && q.left >= r[0] && q.top >= r[1] && q.right <= r[2] && q.bottom <= r[3];
   const invalid = ['slab', 'supportL', 'supportR', 'plinth', 'platter', 'disc', 'arm', 'counterweight', 'tray', 'pot', 'cup', 'steam', 'single'].filter(n => !inside(b[n], z));
   const crate = b.crate, clear = crate.right + 40 <= b.slab.left || crate.left - 40 >= b.slab.right || crate.bottom + 40 <= b.slab.top || crate.top - 40 >= b.slab.bottom, crateOk = crate.visible === false || inside(crate, [720, bandU + 8, W - 56, H - 88]) && clear;
-  const E2 = { zoneU: z, notWholeInZone: invalid, crate: { visible: crate.visible, wholeAndClearOrAbsent: crateOk, expectedByE: w > 1920, asExpected: crate.visible === (w > 1920), candidateBoxU: Object.fromEntries(Object.entries(info.crateCandidate).map(([k, v]) => [k, v / u])) }, lanternDrawn: info.lantern, pass: !invalid.length && crateOk && !info.lantern && crate.visible === (w > 1920) };
+  const E2 = { zoneU: z, notWholeInZone: invalid, crate: { visible: crate.visible, wholeAndClearOrAbsent: crateOk, expectedByE: RULING.crateInWideDeck && w > 1920, asExpected: crate.visible === (RULING.crateInWideDeck && w > 1920), candidateBoxU: Object.fromEntries(Object.entries(info.crateCandidate).map(([k, v]) => [k, v / u])) }, lanternDrawn: info.lantern, pass: !invalid.length && crateOk && !info.lantern && crate.visible === (RULING.crateInWideDeck && w > 1920) };
   const feet = Object.fromEntries(Object.entries(info.feet).map(([n, q]) => { let px = 0; for (let y = Math.max(0, Math.floor(q.top)); y < Math.min(shadow.h, Math.ceil(q.bottom)); y++) for (let x = Math.max(0, Math.floor(q.left)); x < Math.min(shadow.w, Math.ceil(q.right)); x++) if (on(shadow, x, y)) px++; return [n, px]; }));
   const supports = Object.fromEntries(['supportL', 'supportR'].map(n => [n, { heightU: b[n].bottom - b[n].top, shadowPixelsAtFoot: feet[n] ?? 0, pass: b[n].bottom - b[n].top >= 40 && (feet[n] ?? 0) > 0 }]));
   report.deck.push({ file: name + '.png', width: w, E1, E2, E3: { edgePixels: 2 * room.w + 2 * room.h - 4, notWallOrFloor: edgeMiss, pass: !edgeMiss }, E4: { supports, pass: Object.values(supports).every(s => s.pass) }, E5: { pitchDeg: info.pitch, yawDeg: info.yaw, poseMm: info.pose, pass: info.pitch >= 50 && info.pitch <= 62 && Math.abs(info.yaw) <= 25 }, wallFootU: info.wallFoot.map(q => [q.x / u, q.y / u]) });
@@ -747,8 +749,15 @@ module.exports = { captureSequence };
 async function round5() {
   const dir = path.resolve(__dirname, '../captures/r5-scene'); fs.mkdirSync(dir, { recursive: true });
   const part = (process.argv.find(a => a.startsWith('--part=')) || '').slice(7);
+  // amendment 05 §2's boxes replace amendment 04's for every §4 test of this mode (earlier modes keep theirs)
+  Object.assign(REGIONS, { a: [1000, 780, 800, 280], b: [1300, 340, 240, 260], c: [640, 170, 260, 280] });
+  RULING.crateInWideDeck = false;
+  const file = path.join(dir, 'checks.json'), kept = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file)) : null;
   if (!part) await round3Fix(true, true, 'r5-scene');
-  const file = path.join(dir, 'checks.json'), report = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file)) : { tests: {}, errors: [] };
+  const report = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file)) : { tests: {}, errors: [] };
+  // a whole run writes the file anew: this mode's earlier results (an earlier wording of a test among them) are kept
+  if (part) report.errors = []; // a part's run reports its own errors, not an earlier run's
+  if (kept && !part) { for (const [k, v] of Object.entries(kept.tests)) if (k.startsWith('r5 ')) report.tests[k] ??= v; report.r5 = kept.r5; }
   const r5 = report.r5 ??= {}, test = (name, pass, evidence) => report.tests['r5 ' + name] = { pass: !!pass, evidence };
   const browser = await chromium.launch({ channel: 'chromium', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
   const HIDE = 'nextjs-portal{display:none!important}';
@@ -837,32 +846,159 @@ async function round5() {
   } catch (e) { report.errors.push(e.stack); }
   // items 2 to 4: the tea set's crop (kettle, cup and steam, 40 px round them), token hexes only, no specks
   if (!part || part === 'ink') try {
-    r5.tea = []; r5.hexes = []; r5.specks = [];
+    r5.tea = []; r5.hexes = []; r5.specks = []; r5.steam = []; r5.regions = [];
     for (const theme of ['dark', 'light']) {
       const pal = require('./make-plate.cjs').tokens(theme), names = Object.fromEntries(Object.entries(pal).map(([k, v]) => ['#' + v.map(c => c.toString(16).padStart(2, '0')).join(''), k]));
       const p = await browser.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 }); await p.addInitScript(t => localStorage.setItem('nd-theme', t), theme); p.on('pageerror', e => report.errors.push(e.message));
       for (const [shot, url] of [['MAIN', '/'], ['DECK', '/?record=songofmaka'], ['ASK', '/?ask=1']]) {
         await p.goto('http://localhost:3000' + url); await p.waitForSelector('[data-ready="true"]', { timeout: 45000 }); await p.evaluate(() => document.fonts.ready); await p.evaluate(() => window.__nd.scene.setWeather('clear', { instant: true })); await idle(p); await sleep(600);
-        const url64 = await p.locator('.needle-canvas').evaluate(c => c.toDataURL()), f = await fromUrl(url64);
+        const shots = await grab(p, shot === 'MAIN' ? ['parts', 'line', 'runout', 'shadow', 'pool'] : []), url64 = shots.picture, f = await fromUrl(url64);
         const count = new Map(); for (let y = 0; y < f.h; y++) for (let x = 0; x < f.w; x++) { const v = pxOf(f, x, y); count.set(v, (count.get(v) ?? 0) + 1); }
         const list = [...count].sort((a, b) => b[1] - a[1]), total = f.w * f.h, off = list.filter(([v]) => !names[hexOf(v)]), offShare = off.reduce((n, [, c]) => n + c, 0) / total;
         r5.hexes.push({ shot, theme, canvas: [f.w, f.h], distinctHexes: count.size, offTokenShare: offShare, fiveCommonestOffToken: off.slice(0, 5).map(([v, n]) => ({ hex: hexOf(v), share: n / total })), tokens: list.filter(([v]) => names[hexOf(v)]).map(([v, n]) => ({ token: names[hexOf(v)], share: Math.round(n / total * 1e4) / 1e4 })), pass: offShare < .015 });
         if (shot !== 'MAIN') continue;
         r5.renderer = await p.evaluate(() => window.__nd.scene.info().renderer);
-        r5.specks.push({ theme, ...Object.fromEntries(Object.entries(REGIONS).map(([k, r]) => { const t = flatness(f, r, names); return [k, { specksInsideFills: t.specksInsideFills, distinctSpecks: t.distinctSpecks, firstSpecks: t.firstSpecks, singleHexPatches: t.singleHexPatches, patches: t.patches }]; })) });
+        r5.specks.push({ theme, ...Object.fromEntries(Object.entries(REGIONS).map(([k, r]) => { const t = flatness(f, r, names, true); return [k, { specksInsideFills: t.specksInsideFills, distinctSpecks: t.distinctSpecks, firstSpecks: t.firstSpecks, singleHexPatches: t.singleHexPatches, patches: t.patches }]; })) });
+        // the steam steps through eight baked shapes, six a second: region b again on twelve frames 170 ms apart, counted by distinct picture
+        const phases = new Map(), leafSpecks = [], leafWhere = {}; for (let k = 0; k < 12; k++) { await sleep(170); const g = await fromUrl(await p.locator('.needle-canvas').evaluate(c => c.toDataURL())), t = flatness(g, REGIONS.b, names, true), tc = flatness(g, REGIONS.c, names, true); leafSpecks.push(tc.specksInsideFills); Object.assign(leafWhere, tc.firstSpecks); let h = 0; for (let y = REGIONS.b[1]; y < REGIONS.b[1] + REGIONS.b[3]; y++) for (let x = REGIONS.b[0]; x < REGIONS.b[0] + REGIONS.b[2]; x++) h = (h * 31 + pxOf(g, x, y)) | 0; phases.set(h, { specksInsideFills: t.specksInsideFills, firstSpecks: t.firstSpecks }); }
+        r5.steam.push({ theme, regionCOnTheSameFrames: { specks: leafSpecks, where: leafWhere, note: 'the leaves sway through 24 steps at 4 a second: twelve frames over 2 s hold about eight of them' }, distinctPictures: phases.size, specks: [...phases.values()].map(v => v.specksInsideFills), firstSpecks: [...phases.values()].flatMap(v => Object.entries(v.firstSpecks)).slice(0, 12) });
         const b = await p.evaluate(() => { const i = window.__nd.scene.info(), u = i.look.uPx, q = ['pot', 'cup', 'steam', 'tray'].map(k => i.boxes[k]); return { left: Math.min(...q.map(r => r.left)) * u, top: Math.min(...q.map(r => r.top)) * u, right: Math.max(...q.map(r => r.right)) * u, bottom: Math.max(...q.map(r => r.bottom)) * u }; });
         const box = { left: Math.max(0, Math.floor(b.left - 40)), top: Math.max(0, Math.floor(b.top - 40)) }; box.width = Math.min(f.w, Math.ceil(b.right + 40)) - box.left; box.height = Math.min(f.h, Math.ceil(b.bottom + 40)) - box.top;
         const png = Buffer.from(url64.split(',')[1], 'base64');
         await sharp(png).extract(box).png().toFile(path.join(dir, `tea-${theme}.png`));
         await sharp(png).extract(box).resize({ width: box.width * 3, kernel: 'nearest' }).png().toFile(path.join(dir, `tea-${theme}@3x.png`));
         await p.screenshot({ path: path.join(dir, `MAIN-r5-${theme}.png`), style: HIDE });
-        r5.tea.push({ theme, file: `tea-${theme}.png`, cropPx: box });
+        // item 2 and amendment 05 §2: the tea set measured on the parts and line masks of the same frame
+        const parts = await fromUrl(shots.parts), line = await fromUrl(shots.line), ids = await p.evaluate(() => window.__nd.scene.info().partIds), o = ids.objects;
+        const idAt = (x, y) => { const i = (y * f.w + x) * 3; return parts.data[i] + 256 * parts.data[i + 1]; };
+        const each = (set, fn) => { for (let y = 131; y < f.h - 3; y++) for (let x = 3; x < f.w - 3; x++) if (set.has(idAt(x, y))) fn(x, y); };
+        const boxOf = list => { const set = new Set(list.map(Math.abs)), q = { left: f.w, top: f.h, right: -1, bottom: -1, px: 0 }; each(set, (x, y) => { q.px++; q.left = Math.min(q.left, x); q.right = Math.max(q.right, x + 1); q.top = Math.min(q.top, y); q.bottom = Math.max(q.bottom, y + 1); }); return q; };
+        const [bx, by, bw, bh] = REGIONS.b, inB = Object.fromEntries(['pot', 'cup', 'steam'].map(k => { const q = boxOf(o[k]); return [k, { ...q, pass: q.px > 0 && q.left >= bx + 8 && q.top >= by + 8 && q.right <= bx + bw - 8 && q.bottom <= by + bh - 8 }]; }));
+        const ground = new Set([0, ids.wall, ids.panel]), near4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+        const meets = list => { const set = new Set(list), pts = []; each(set, (x, y) => { for (const [dx, dy] of near4) if (ground.has(idAt(x + dx, y + dy))) { pts.push({ x, y, nx: dx, ny: dy }); break; } }); return pts; };
+        // across an edge on open ground: how many hexes stand within 3 px of it (the ruling: never a fourth)
+        const across = pts => { let most = 0, over = 0; for (const q of pts) { const seen = new Set(); for (let i = -3; i <= 3; i++) seen.add(pxOf(f, q.x + q.nx * i, q.y + q.ny * i)); most = Math.max(most, seen.size); if (seen.size > 3) over++; } return { normals: pts.length, mostHexes: most, normalsOverThree: over }; };
+        const lineAt = (x, y) => line.data[(y * line.w + x) * 3] > 127;
+        const edgeOf = list => { const set = new Set(list), pts = []; each(set, (x, y) => { if (near4.some(([dx, dy]) => !set.has(idAt(x + dx, y + dy)))) pts.push([x, y]); }); return pts; };
+        // the light on the frame, as the print pass takes it: by night the lantern, by day far over the frame's top
+        const halo = await p.evaluate(() => window.__nd.scene.info().haloCssPx), key = theme === 'dark' ? [halo[0], halo[1]] : [f.w / 2, -39 * f.h];
+        // a part's silhouette where it meets open ground, the tray or the slab (another object's line is not its own), each point with its outward normal and
+        // how far that normal faces away from the light (1: straight away, the underside by day), and the thickness there of the line the part carries on its own side (a washed part's line stands whole inside its edge)
+        const open = new Set([...ground, ...o.tray, ...o.slab]);
+        const lined = (list, whole) => { const set = new Set(list), all = new Set(whole), pts = []; each(set, (x, y) => { if (!near4.some(([dx, dy]) => open.has(idAt(x + dx, y + dy)))) return; let gx = 0, gy = 0; for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) if (all.has(idAt(x + dx, y + dy))) { gx -= dx; gy -= dy; } const l = Math.hypot(gx, gy) || 1, ax = x - key[0], ay = y - key[1], al = Math.hypot(ax, ay); let thick = 0; for (let i = -4; i <= 0; i++) { const X = Math.round(x + gx / l * i), Y = Math.round(y + gy / l * i); if (lineAt(X, Y) && set.has(idAt(X, Y))) thick++; } pts.push({ x, y, shade: (gx * ax + gy * ay) / (l * al), thick }); });
+          const bin = (lo, hi) => { const a = pts.filter(q => q.shade >= lo && q.shade < hi); return { edgePx: a.length, lined: a.length ? a.filter(q => q.thick > 0).length / a.length : 0, meanThicknessPx: a.filter(q => q.thick).reduce((s, q) => s + q.thick, 0) / (a.filter(q => q.thick).length || 1) }; };
+          // the gaps in the line along the underside (shade over 0.5), in px of x
+          const under = pts.filter(q => q.shade > .5).sort((a, b) => a.x - b.x), gaps = []; let from = null; for (const q of under) { if (!q.thick) from ??= q.x; else { if (from !== null && q.x - from >= 4) gaps.push(q.x - from); from = null; } }
+          return { silhouettePx: pts.length, linelessShare: pts.filter(q => !q.thick).length / (pts.length || 1), litEdges: bin(-2, -.1), litEdgePxWithALine: pts.filter(q => q.shade < -.1 && q.thick).map(q => [q.x, q.y]).slice(0, 12), turning: bin(.2, .5), shadeEdges: bin(.5, .85), underside: bin(.85, 2), gapsOnTheUndersidePx: gaps }; };
+        const [bodyId, lidId] = o.pot, bailId = o.pot[o.pot.length - 1];
+        // a part's inside (3 px in from its own edge): the hexes it holds
+        const insideOf = id => { const count = new Map(); each(new Set([id]), (x, y) => { for (let dy = -6; dy <= 6; dy++) for (let dx = -6; dx <= 6; dx++) if (idAt(x + dx, y + dy) !== id) return; const v = hexOf(pxOf(f, x, y)); count.set(v, (count.get(v) ?? 0) + 1); }); return Object.fromEntries([...count].sort((a, b) => b[1] - a[1]).map(([v, n]) => [v + (names[v] ? ' ' + names[v] : ' (no token)'), n])); };
+        // the step from lid to body: the hexes on the 7 px across their join
+        const join = { columns: 0, columnsOfTwoHexes: 0, hexes: {} }; each(new Set([lidId]), (x, y) => { if (idAt(x, y + 1) !== bodyId) return; const seen = new Set(); for (let d = -3; d <= 3; d++) seen.add(hexOf(pxOf(f, x, y + d))); join.columns++; if (seen.size === 2) join.columnsOfTwoHexes++; for (const v of seen) join.hexes[v] = (join.hexes[v] ?? 0) + 1; });
+        // the handle's dry break: gaps of 1 to 14 px between two runs of the bail on one row, and the box they stand in
+        const bq = boxOf([bailId]), brk = { px: 0, left: f.w, top: f.h, right: -1, bottom: -1, rows: 0, gapWidths: {} };
+        for (let y = bq.top; y < bq.bottom; y++) { let lastOn = -1, any = false; for (let x = bq.left; x < bq.right; x++) { if (idAt(x, y) !== bailId) continue; const gap = x - lastOn - 1; if (lastOn >= 0 && gap >= 1 && gap <= 14) { brk.px += gap; any = true; brk.gapWidths[gap] = (brk.gapWidths[gap] ?? 0) + 1; brk.left = Math.min(brk.left, lastOn + 1); brk.right = Math.max(brk.right, x); brk.top = Math.min(brk.top, y); brk.bottom = Math.max(brk.bottom, y + 1); } lastOn = x; } if (any) brk.rows++; }
+        await sharp(Buffer.from(shots.line.split(',')[1], 'base64')).extract(box).resize({ width: box.width * 3, kernel: 'nearest' }).png().toFile(path.join(dir, `tea-line-${theme}@3x.png`));
+        // amendment 05 §2: region a holds a wash edge (by night the pool's rim, by day the table's shadow) and a run-out; region c leaves of two steps
+        { const ro = await fromUrl(shots.runout), edge = await fromUrl(shots[theme === 'dark' ? 'pool' : 'shadow']), [ax, ay, aw, ah] = REGIONS.a, [cx, cy, cw, ch] = REGIONS.c; let run = 0, runGround = 0, runFill = 0; const tok = k => (pal[k][0] << 16) | (pal[k][1] << 8) | pal[k][2], gr = tok('bed'), fill = tok('topShade');
+          for (let y = ay; y < ay + ah; y++) for (let x = ax; x < ax + aw; x++) if (on(ro, x, y)) { run++; const v = pxOf(f, x, y); if (v === gr) runGround++; if (v === fill) runFill++; }
+          const leaves = {}; for (let y = cy; y < cy + ch; y++) for (let x = cx; x < cx + cw; x++) { const k = hexOf(pxOf(f, x, y)); leaves[k] = (leaves[k] ?? 0) + 1; }
+          const hexOfToken = k => hexOf(tok(k)), [near, mid] = theme === 'dark' ? ['ink', 'bed'] : ['ink', 'jadeDeep'], top6 = Object.fromEntries(Object.entries(leaves).sort((p, q) => q[1] - p[1]).slice(0, 6));
+          r5.regions.push({ theme, a: { washEdge: theme === 'dark' ? 'the rim of the pool' : 'the edge of the shadow', tide: tally(f, maskEdge(edge, REGIONS.a, 1)), runOutPx: run, groundInIt: runGround, washInIt: runFill }, c: { commonestHexesPx: top6, nearLeafToken: near, middleLeafToken: mid, nearPx: leaves[hexOfToken(near)] ?? 0, middlePx: leaves[hexOfToken(mid)] ?? 0 } }); }
+        r5.tea.push({ theme, file: `tea-${theme}.png`, cropPx: box, masksInBoxB: inB, tide: { kettle: tally(f, meets(o.pot)), cup: tally(f, meets(o.cup)) }, acrossAnEdge: { kettle: across(meets(o.pot)), cup: across(meets(o.cup)) }, line: { kettle: lined([bodyId], o.pot), cup: lined(o.cup, o.cup) }, lid: { bodyInside: insideOf(bodyId), lidInside: insideOf(lidId), acrossTheJoin: join }, handleBreak: { bailPx: bq.px, bailBox: [bq.left, bq.top, bq.right, bq.bottom], gapPx: brk.px, rowsBroken: brk.rows, box: brk.px ? [brk.left, brk.top, brk.right, brk.bottom] : null, gapWidths: brk.gapWidths } });
       }
       await p.close();
     }
     test('item 3: under 1.5% of the canvas on no token hex in MAIN, DECK and ASK, both themes', r5.hexes.length === 6 && r5.hexes.every(h => h.pass), r5.hexes.map(({ tokens, ...h }) => h));
+    test('item 2: the kettle reads a tide where it meets open ground (20 normals; the cup too where it meets any), 25% of each silhouette lineless, no line on lit edges (under 5% of them) and one on the underside (over 60%) that is thicker there than where the edge turns, with a gap of 6 to 14 px, a handle break of 60 px or more, lid and body one token each and two hexes across 90% of their join', r5.tea.length === 2 && r5.tea.every(t => t.tide.kettle.pass && (t.tide.cup.pass || !t.tide.cup.normals) && t.line.kettle.linelessShare >= .25 && t.line.cup.linelessShare >= .25 && t.line.kettle.litEdges.lined < .05 && t.line.kettle.underside.lined > .6 && t.line.kettle.underside.meanThicknessPx > t.line.kettle.turning.meanThicknessPx && t.line.kettle.gapsOnTheUndersidePx.some(g => g >= 6 && g <= 14) && t.handleBreak.gapPx >= 60 && Object.keys(t.lid.bodyInside).length === 1 && Object.keys(t.lid.lidInside).length === 1 && t.lid.acrossTheJoin.columnsOfTwoHexes >= .9 * t.lid.acrossTheJoin.columns), r5.tea);
+    test('amendment 05 §2: region a holds a wash edge read on 20 normals and a run-out with both ground and wash in it; region c holds leaves of two steps (200 px each)', r5.regions.length === 2 && r5.regions.every(g => g.a.tide.pass && g.a.groundInIt > 200 && g.a.washInIt > 200 && g.c.nearPx > 200 && g.c.middlePx > 200), r5.regions);
+    test('amendment 05 §2: the steam, cup and kettle masks lie whole in box b, 8u clear of its edges', r5.tea.length === 2 && r5.tea.every(t => ['pot', 'cup', 'steam'].every(k => t.masksInBoxB[k].pass)), r5.tea.map(t => ({ theme: t.theme, boxB: REGIONS.b, ...t.masksInBoxB })));
     test('item 4: no speck inside a fill in regions a, b and c of MAIN, both themes', r5.specks.length === 2 && r5.specks.every(s => ['a', 'b', 'c'].every(k => s[k].specksInsideFills === 0)), r5.specks);
+    test('item 4: no speck in region b on any shape the steam takes (twelve frames 170 ms apart, both themes)', r5.steam.length === 2 && r5.steam.every(s => s.distinctPictures >= 6 && s.specks.every(n => n === 0)), r5.steam);
+    test('item 4: no speck in region c on twelve frames 170 ms apart as the leaves sway, both themes', r5.steam.length === 2 && r5.steam.every(s => s.regionCOnTheSameFrames.specks.every(n => n === 0)), r5.steam.map(s => ({ theme: s.theme, ...s.regionCOnTheSameFrames })));
   } catch (e) { report.errors.push(e.stack); }
+  // amendment 05: §1 test 2 (captions), §3 (one ground under the lettering, the wall's foot), §4 (the day shadows), §5 (no crate in DECK and ASK)
+  if (!part || part === 'a05') try {
+    const a05 = r5.a05 = { captions: [], rows: [], ground: [], shadows: [], crate: [] };
+    const scan = () => {
+      const u = Math.min(innerHeight / 1080, innerWidth / 1500), stage = document.querySelector('[data-nd-stage]'), shown = n => n.checkVisibility({ visibilityProperty: true });
+      const box = r => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
+      const band = document.querySelector('.needle-page .notes-topline'), bandBottom = band.getBoundingClientRect().bottom + (parseFloat(getComputedStyle(band, '::after').height) || 0);
+      const rects = [], walk = document.createTreeWalker(stage, NodeFilter.SHOW_TEXT);
+      while (walk.nextNode()) { const n = walk.currentNode, e = n.parentElement; if (!n.textContent.trim() || !e || !shown(e) || e.closest('script,style,noscript,nextjs-portal,.notes-visually-hidden')) continue; const range = document.createRange(); range.selectNodeContents(n); for (const r of range.getClientRects()) if (r.width && r.height) rects.push({ text: n.textContent.trim().slice(0, 40), chrome: !!e.closest('.needle-chrome'), ...box(r) }); }
+      const captions = [...stage.querySelectorAll('.player-loose')].filter(shown).map(l => {
+        const cap = l.querySelector(':scope > .player-caption'), pic = l.querySelector('.player-loose-picture'); if (!cap || !pic || !shown(cap)) return null;
+        const v = (pic.querySelector('.player-vinyl') || pic).getBoundingClientRect(), arm = pic.querySelector('[data-form="arm"]'), tip = arm?.querySelector('[data-stylus]')?.getBoundingClientRect(), m = arm?.getScreenCTM();
+        return { text: cap.textContent.trim(), cap: box(cap.getBoundingClientRect()), side: { cx: v.x + v.width / 2, cy: v.y + v.height / 2, r: v.width / 2 }, arm: arm && tip ? { x0: m.a * 32 + m.c * 22 + m.e, y0: m.b * 32 + m.d * 22 + m.f, x1: tip.x + tip.width / 2, y1: tip.y + tip.height / 2 } : null, nothingBetween: pic.nextElementSibling === cap, inBand: !!l.closest('.needle-chrome') };
+      }).filter(Boolean);
+      const column = document.querySelector('.needle-column')?.getBoundingClientRect(), rows = [...stage.querySelectorAll('.needle-bands > button, .needle-questions > button')].filter(shown).map(b => { const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, text: b.textContent.trim().slice(0, 30) }; });
+      const i = window.__nd.scene.info();
+      const askSide = document.querySelector('.needle-ask-new .player-vinyl')?.getBoundingClientRect(), notes = askSide ? [...document.querySelectorAll('.needle-ask-new > p, .needle-ask-new .player-not-yet')].filter(shown).flatMap(n => { const range = document.createRange(); range.selectNodeContents(n); return [...range.getClientRects()].map(r => ({ text: n.textContent.trim().slice(0, 40), cap: box(r), side: { cx: askSide.x + askSide.width / 2, cy: askSide.y + askSide.height / 2, r: askSide.width / 2 }, arm: null })); }) : [];
+      return { u, width: innerWidth, height: innerHeight, bandBottom, rects, captions, notes, rows, dayThrow: i.floor.dayThrow, column: column ? box(column) : null, ids: i.partIds, boxes: i.boxes, feet: i.floor.feet, wallFoot: i.room.wallFoot, uPx: i.look.uPx, blockLeft: i.look.blockLeftPx };
+    };
+    const leader = p => p.evaluate(() => { const l = document.querySelector('[data-stylus-leader]'); if (!l || !l.checkVisibility()) return null; const m = l.getScreenCTM(), at = (x, y) => [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f]; return [...at(l.x1.baseVal.value, l.y1.baseVal.value), ...at(l.x2.baseVal.value, l.y2.baseVal.value)]; });
+    for (const theme of ['dark', 'light']) for (const [w, h] of [[1920, 1080], [3440, 1440], [3840, 1080]]) {
+      const pal = require('./make-plate.cjs').tokens(theme), names = Object.fromEntries(Object.entries(pal).map(([k, v]) => ['#' + v.map(c => c.toString(16).padStart(2, '0')).join(''), k]));
+      const p = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 1 }); await p.addInitScript(t => localStorage.setItem('nd-theme', t), theme); p.on('pageerror', e => report.errors.push(e.message));
+      for (const [shot, url] of [['DECK', '/?record=songofmaka'], ['ASK', '/?ask=1'], ...(w === 1920 ? [['MAIN', '/']] : [])]) {
+        await p.goto('http://localhost:3000' + url); await p.waitForSelector('[data-ready="true"]', { timeout: 45000 }); await p.evaluate(() => document.fonts.ready); await p.evaluate(() => window.__nd.scene.setWeather('clear', { instant: true })); await p.mouse.move(w - 4, h - 4); await idle(p); await sleep(600);
+        const name = `${shot}-${w}-${theme}`, d = await p.evaluate(scan), shots = await grab(p, ['parts', 'shadow']), f = await fromUrl(shots.picture), parts = await fromUrl(shots.parts), shadow = await fromUrl(shots.shadow), u = d.u, o = d.ids.objects;
+        if (!fs.existsSync(path.join(dir, name + '.png')) || part) await p.screenshot({ path: path.join(dir, name + '.png'), style: HIDE });
+        const idAt = (x, y) => { const i = (y * parts.w + x) * 3; return parts.data[i] + 256 * parts.data[i + 1]; }, ground = new Set([0, d.ids.wall, d.ids.panel]), band = Math.ceil(d.bandBottom);
+        const nameOf = id => ground.has(id) ? (id ? 'wall' : 'floor') : Object.entries(o).find(([, list]) => list.map(Math.abs).includes(id))?.[0] ?? 'part ' + id;
+        // §1 test 2: every caption under its own Side; on the T17 grid no tile holds one without its Side
+        if (w === 1920) {
+          const xs = [], ys = []; for (let x = 0; x + 400 * u <= d.width; x += 200 * u) xs.push(x); if (xs[xs.length - 1] !== d.width - 400 * u) xs.push(d.width - 400 * u); for (let y = 0; y + 300 * u <= d.height; y += 200 * u) ys.push(y); if (ys[ys.length - 1] !== d.height - 300 * u) ys.push(d.height - 300 * u);
+          const tilesAlone = c => { const alone = [];
+            for (const y of ys) for (const x of xs) {
+              if (Math.min(c.cap.right, x + 400 * u) - Math.max(c.cap.left, x) < 16 * u || Math.min(c.cap.bottom, y + 300 * u) - Math.max(c.cap.top, y) < Math.min(8 * u, c.cap.bottom - c.cap.top)) continue;
+              let rim = 0; for (let k = 0; k < 720; k++) { const px = c.side.cx + c.side.r * Math.cos(k * Math.PI / 360), py = c.side.cy + c.side.r * Math.sin(k * Math.PI / 360); if (px >= x && px < x + 400 * u && py >= y && py < y + 300 * u) rim++; }
+              let arm = 0; if (c.arm) for (let k = 0; k <= 100; k++) { const px = c.arm.x0 + (c.arm.x1 - c.arm.x0) * k / 100, py = c.arm.y0 + (c.arm.y1 - c.arm.y0) * k / 100; if (px >= x && px < x + 400 * u && py >= y && py < y + 300 * u) arm++; }
+              if (rim * c.side.r * Math.PI / 360 < 24 * u && (!c.arm || arm * Math.hypot(c.arm.x1 - c.arm.x0, c.arm.y1 - c.arm.y0) / 100 < 24 * u)) alone.push([Math.round(x / u), Math.round(y / u)]);
+            }
+            return alone; };
+          const caps = d.captions.map(c => {
+            const gap = (c.cap.top - (c.side.cy + c.side.r)) / u, off = ((c.cap.left + c.cap.right) / 2 - c.side.cx) / u, alone = tilesAlone(c);
+            return { text: c.text, inBand: c.inBand, capTopUnderSideFootU: Math.round(gap * 10) / 10, offCentreU: Math.round(off * 10) / 10, nothingBetween: c.nothingBetween, tilesHoldingItWithoutItsSide: alone, pass: gap >= 0 && gap <= 20 && Math.abs(off) <= 2 && c.nothingBetween && !alone.length };
+          });
+          a05.captions.push({ file: name + '.png', tiles: [xs.length, ys.length], captions: caps, linesOfTheNoteUnderItsSide: d.notes.map(n => ({ text: n.text, topU: Math.round(n.cap.top / u), bottomU: Math.round(n.cap.bottom / u), tilesHoldingItWithoutItsSide: tilesAlone(n) })), pass: caps.length > 0 && caps.every(c => c.pass) });
+          // §1 test 1 as before, captions apart: legends and rows, a 400 x 300 window stepped 20u
+          if (shot !== 'MAIN') { const sc = await p.evaluate(a04Scan), shot1 = await sharp(await p.screenshot({ style: HIDE })).removeAlpha().raw().toBuffer({ resolveWithObject: true }); sc.controlText = sc.controlText.filter(t => t.kind !== 'caption'); a05.rows.push({ file: name + '.png', ...a04Windows({ data: shot1.data, width: shot1.info.width, height: shot1.info.height }, sc) }); }
+        }
+        if (shot !== 'MAIN') {
+          // §3: under every DOM text rect grown 24u the canvas is one hex; the wall's foot leaves the frame, it does not end in it
+          const texts = d.rects.filter(r => !r.chrome && r.bottom > band).map(r => { const count = new Map(); for (let y = Math.max(band, Math.floor(r.top - 24 * u)); y < Math.min(f.h, Math.ceil(r.bottom + 24 * u)); y++) for (let x = Math.max(0, Math.floor(r.left - 24 * u)); x < Math.min(f.w, Math.ceil(r.right + 24 * u)); x++) { const v = pxOf(f, x, y); count.set(v, (count.get(v) ?? 0) + 1); } const list = [...count].sort((a, b) => b[1] - a[1]), n = list.reduce((s, q) => s + q[1], 0); return { text: r.text, hexes: list.length, ground: hexOf(list[0][0]), token: names[hexOf(list[0][0])] ?? null, share: list[0][1] / n }; });
+          const bad = texts.filter(t => t.hexes > 1), ends = d.wallFoot.map(q => ({ x: Math.round(q.x), y: Math.round(q.y), insideTheFrame: q.x > 0 && q.x < d.width && q.y > band && q.y < d.height }));
+          a05.ground.push({ file: name + '.png', textRects: texts.length, rectsOnMoreThanOneHex: bad.length, grounds: [...new Set(texts.map(t => t.ground + ' ' + t.token))], worst: bad.sort((a, b) => a.share - b.share).slice(0, 4), wallFootEnds: ends, pass: texts.length > 0 && !bad.length && ends.every(e => !e.insideTheFrame) });
+          // §5: no crate; hovering each row, its leader crosses nothing but the deck; open floor from the column to the deck
+          let cratePx = 0, between = 0; for (let i = 0; i < parts.w * parts.h; i++) if (o.crate.includes(parts.data[i * 3] + 256 * parts.data[i * 3 + 1])) cratePx++;
+          const slabLeft = Math.min(...['slab', 'supportL', 'supportR', 'plinth'].map(k => d.boxes[k].left)) * d.uPx, x0 = Math.ceil(d.column.right + 8 * u), x1 = Math.floor(slabLeft - 8 * u); for (let y = band; y < parts.h; y++) for (let x = x0; x < x1; x++) if (!ground.has(idAt(x, y))) between++;
+          const notTheDeck = new Set(['crate', 'single', 'tray', 'pot', 'cup', 'steam', 'lantern']), leaders = []; // an id with no name is a part of the player (its platter, its cartridge)
+          for (const row of d.rows) { await p.mouse.move(row.x, row.y); await sleep(450); const l = await leader(p); if (!l) { leaders.push({ row: row.text, leader: null }); continue; } const live = await fromUrl((await grab(p, ['parts'])).parts), crossed = new Set(); for (let k = 0; k <= 400; k++) { const x = Math.round(l[0] + (l[2] - l[0]) * k / 400), y = Math.round(l[1] + (l[3] - l[1]) * k / 400); if (x < 0 || y < band || x >= live.w || y >= live.h) continue; const i = (y * live.w + x) * 3; crossed.add(nameOf(live.data[i] + 256 * live.data[i + 1])); } leaders.push({ row: row.text, leader: l.map(Math.round), crosses: [...crossed], pass: ![...crossed].some(n => notTheDeck.has(n) && !(shot === 'ASK' && n === 'single')) /* in ASK the single is the record on the platter */ }); }
+          await p.mouse.move(w - 4, h - 4);
+          a05.crate.push({ file: name + '.png', crateMaskPx: cratePx, crateBoxVisible: d.boxes.crate.visible, fieldFromColumnToDeckU: Math.round((x1 - x0) / u), objectPxInThatField: between, rowsHovered: leaders.length, leaders, pass: cratePx === 0 && d.boxes.crate.visible === false && between === 0 && leaders.length > 0 && leaders.every(l => l.leader && l.pass) });
+        }
+        if (theme === 'light' && w === 1920 && shot !== 'ASK') {
+          // §4: each cast shadow's bearing on the frame, from its caster's foot to its far end, and no shadow within 48u of a DOM text rect
+          const on = (x, y) => x >= 0 && y >= 0 && x < shadow.w && y < shadow.h && shadow.data[(y * shadow.w + x) * 3] > 127, bearings = {};
+          // a caster's shadow runs from its foot to where the light throws its top (the scene's own numbers, `info().floor.dayThrow`); the printed mask is read along that line
+          for (const [caster, q] of Object.entries(d.dayThrow)) { let lit = 0, n = 0; for (let k = 20; k <= 80; k++) { const x = Math.round(q.foot.x + (q.end.x - q.foot.x) * k / 100), y = Math.round(q.foot.y + (q.end.y - q.foot.y) * k / 100); if (x < 0 || y < band || x >= shadow.w || y >= shadow.h) continue; n++; if (on(x, y)) lit++; }
+            bearings[caster] = { foot: [Math.round(q.foot.x), Math.round(q.foot.y)], farEnd: [Math.round(q.end.x), Math.round(q.end.y)], bearingDeg: Math.round(Math.atan2(q.end.y - q.foot.y, q.end.x - q.foot.x) * 1800 / Math.PI) / 10, printedShadowAlongItsMiddle: n ? lit / n : null }; }
+          let near = 0; const taken = new Uint8Array(shadow.w * shadow.h); for (const r of d.rects) for (let y = Math.max(0, Math.floor(r.top - 48 * u)); y < Math.min(shadow.h, Math.ceil(r.bottom + 48 * u)); y++) for (let x = Math.max(0, Math.floor(r.left - 48 * u)); x < Math.min(shadow.w, Math.ceil(r.right + 48 * u)); x++) if (!taken[y * shadow.w + x]) { taken[y * shadow.w + x] = 1; if (y >= band && on(x, y)) near++; }
+          const table = bearings.supportL.bearingDeg, cast = Object.values(bearings);
+          a05.shadows.push({ file: name + '.png', bearings, tableBearingDeg: table, note: 'bearing: screen angle, 0 right, 90 down. printedShadowAlongItsMiddle: the share of the line\'s middle 60% that the printed shadow mask covers (where the frame holds it)', shadowPxWithin48uOfText: near, pass: cast.length > 0 && cast.every(b => Math.abs(((b.bearingDeg - table + 540) % 360) - 180) <= 20 && (b.printedShadowAlongItsMiddle === null || b.printedShadowAlongItsMiddle >= .8)) && near === 0 });
+        }
+      }
+      await p.close();
+    }
+    test('amendment 05 §1 test 2: every caption within 20u under its Side, centred within 2u, nothing between, and no T17 tile holding 16u of one without 24u of its Side (MAIN, DECK, ASK at V16, both themes)', a05.captions.length === 6 && a05.captions.every(c => c.pass), a05.captions);
+    test('amendment 05 §1 test 1: legends and rows as before, captions apart (DECK, ASK at V16, a window stepped 20u)', a05.rows.length === 4 && a05.rows.every(r => r.pass), a05.rows);
+    test('amendment 05 §3: one hex under every DOM text rect grown 24u, and the wall\'s foot leaves the frame (DECK, ASK; V16, V21, V32; both themes)', a05.ground.length === 12 && a05.ground.every(g => g.pass), a05.ground);
+    test('amendment 05 §4: each day shadow\'s bearing within 20 degrees of the table\'s, none within 48u of a DOM text rect (MAIN, DECK at V16, light)', a05.shadows.length === 2 && a05.shadows.every(g => g.pass), a05.shadows);
+    test('amendment 05 §5: no crate in DECK and ASK, each hovered row\'s leader crosses nothing but the deck, open floor from the column to the deck (V16, V21, V32; both themes)', a05.crate.length === 12 && a05.crate.every(g => g.pass), a05.crate);
+  } catch (e) { report.errors.push(e.stack); }
+  // amendment 05 §4 changes amendment 04 §4 test 4's lamp targets; the brief holds 1.25 and 0.92: both are stated
+  if (report.ink?.length === 2) test('lamp ratio: within 0.1 of the brief\'s 1.25 dark and 0.92 light, and of amendment 05 §4\'s 1.21 dark and 0.98 light', report.ink.every(i => Math.abs(i.lamp.ratio - (i.theme === 'dark' ? 1.25 : .92)) <= .1 && Math.abs(i.lamp.ratio - (i.theme === 'dark' ? 1.21 : .98)) <= .1), report.ink.map(i => ({ theme: i.theme, ratio: i.lamp.ratio, within01OfBrief: Math.abs(i.lamp.ratio - (i.theme === 'dark' ? 1.25 : .92)) <= .1, within01OfAmendment05: Math.abs(i.lamp.ratio - (i.theme === 'dark' ? 1.21 : .98)) <= .1 })));
   fs.writeFileSync(file, JSON.stringify(report, null, 2));
   console.log(JSON.stringify({ r5: Object.fromEntries(Object.entries(report.tests).filter(([n]) => n.startsWith('r5 ')).map(([n, t]) => [n, t.pass])), errors: report.errors }, null, 2));
   await browser.close(); if (report.errors.length) process.exitCode = 1;

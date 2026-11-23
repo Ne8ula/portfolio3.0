@@ -285,7 +285,11 @@ float streak(vec2 s, out vec2 back) {
   float lane = floor(x);
   float dash = 0.4 + 0.8 * hash(vec2(lane, 5.0));
   float y = s.y / dash + hash(vec2(lane, 3.0)) * 57.0;
-  back = vec2(lane + 0.5 - x, (floor(y) + 0.5 - y) * dash);
+  // round 5: the lane's middle is found on the uneven lanes themselves (three Newton steps). Taken as lane + 0.5 - x it
+  // lay up to a fifth of a lane off, differently for each pixel across the lane: one dash got two answers, and dots.
+  float sc = s.x;
+  for (int i = 0; i < 3; i++) sc += (lane + 0.5 - sc - 0.2 * sin(sc * 2.3)) / (1.0 + 0.46 * cos(sc * 2.3));
+  back = vec2(sc - s.x, (floor(y) + 0.5 - y) * dash);
   float h = hash(vec2(lane * 17.31, floor(y)));
   return mod(lane, 2.0) < 0.5 ? 0.8 * h : 0.8 + 0.2 * h;
 }`
@@ -293,18 +297,37 @@ float streak(vec2 s, out vec2 back) {
 /**
  * Steam ribbon (direction-02.md §1: one stroke per ribbon; amendment 04 §4.3, §4.4: `sheet`, no line, no tide): a whole
  * stroke whose top 40% runs dry, in streaks along it that thin to none. vUv.x = 3 x ribbon + 0..1 across, vUv.y up the
- * ribbon. uP.y = source seed.
+ * ribbon. uP.y = source seed, uP.z = the stroke's full width, mm.
  */
 export const STEAM_BODY = /* glsl */ `
   vec2 back;
-  float dry = streak(vec2(fract(vUv.x / 3.0) * 21.0 + floor(vUv.x / 3.0) * 13.0 + uP.y * 5.0, vUv.y * 5.0), back);
-  if (dry >= (1.0 - vUv.y - back.y / 5.0) / 0.4) discard;
+  // Round 5: the lanes are 2.4 mm wide, counted from the stroke's middle line, whatever its width (they were a seventh
+  // of it: toward its point they thinned under a pixel and printed as dots). uP.z: the stroke's full width, mm.
+  float wide = uP.z * pow(max(sin(3.14159265 * vUv.y), 0.0), 0.8) / 2.4; // its width here, in lanes
+  float base = floor(vUv.x / 3.0) * 13.0 + floor(uP.y * 5.0) + 40.5;
+  float sx = (fract(vUv.x / 3.0) * 3.0 - 0.5) * wide + base;
+  float dry = streak(vec2(sx, vUv.y * 5.0), back);
+  float cover = (1.0 - vUv.y - back.y / 5.0) / 0.4;
+  // (the last dashes, whose middle lies in the stroke's top twelfth, are not laid: one stood alone as a 2 px dot)
+  if (dry >= cover || cover < 0.2) discard;
+  if (cover < 1.0) {
+    // in the dry part a lane is whole or not there: one that the stroke's edge cuts, here or at its dash's middle (a
+    // dash is no stub), is not drawn
+    // shortcut: a lane is 2.4 mm whatever the lens, so under 1 px where a shot stands 3 m and more from the tray (none does); then size it from the lens
+    float sc = sx + back.x;
+    float wm = uP.z * pow(max(sin(3.14159265 * (vUv.y + back.y / 5.0)), 0.0), 0.8) / 2.4;
+    if (abs(sc - base) + 0.5 / (1.0 + 0.46 * cos(sc * 2.3)) > 0.5 * min(wide, wm)) discard;
+  }
 `
-/** Amendment 04 §4.3: the kettle's handle runs dry once: a short break of streaks along the bail (vUv.x along it, vUv.y round it). */
+/**
+ * Amendment 04 §4.3: the kettle's handle runs dry once: a break of streaks along the bail (vUv.x along it, vUv.y round it).
+ * Round 5: it stands on the arm that faces MAIN's lens (the bail's crown is behind the lantern's tassel there), over 40% of
+ * the bail's length, so it is seen at 100%.
+ */
 export const BAIL_BODY = /* glsl */ `
   vec2 back;
   float dry = streak(vec2(vUv.y * 11.0, vUv.x * 5.0), back);
-  if (dry >= 0.1 + 0.9 * abs(vUv.x + back.y / 5.0 - 0.5) / 0.24) discard;
+  if (dry >= 0.15 + 0.85 * abs(vUv.x + back.y / 5.0 - 0.74) / 0.2) discard;
 `
 
 /** §A3 Arrive: the bar of light, behind the glass: x at the wall's foot, half its width (mm; 0: none), its lean (mm per mm of height), its place between flank (0) and core (1). */
@@ -351,8 +374,15 @@ export const WALL_BODY = /* glsl */ `
   if (uLum.z > 0.5 && w.x > uCore.w) {
     vec2 tuv = (w - uTile.xy) / uTile.zw;
     vec2 far = w + vec2(uP.z, 0.0);
-    vec2 none;
-    if (texture(tMap, tuv + vec2(uP.z / uTile.z, 0.0)).b > 0.5 && streak(vec2((far.x + far.y * 0.5) / (2.0 * uMm), (far.y - far.x * 0.5) / (36.0 * uMm)), none) < 0.9) col = under;
+    // round 5: a far leaf's streak is a whole lane or none: it prints where its middle line lies in the leaf, here, 4 px
+    // up and down the lane (a stub under 8 px is none) and at its dash's middle. Cut by the leaf's edge pixel by pixel, a
+    // lane was left as dots.
+    vec2 fb;
+    // (lanes of 3 uMm: the wall stands behind the slab that uMm is measured at, and 2 uMm was under a pixel there)
+    float fv = streak(vec2((far.x + far.y * 0.5) / (3.0 * uMm), (far.y - far.x * 0.5) / (36.0 * uMm)), fb);
+    vec2 fuv = tuv + (vec2(uP.z, 0.0) + vec2(2.4, 1.2) * fb.x * uMm) / uTile.zw;
+    vec2 fe = vec2(-1.8, 3.6) * uMm / uTile.zw;
+    if (fv < 0.9 && texture(tMap, fuv).b > 0.5 && texture(tMap, fuv + fe).b > 0.5 && texture(tMap, fuv - fe).b > 0.5 && texture(tMap, fuv + vec2(-14.4, 28.8) * fb.y * uMm / uTile.zw).b > 0.5) col = under;
     if (texture(tMap, tuv + vec2(uP.y / uTile.z, 0.0)).g > 0.5) col = uLeaf[1];
     if (texture(tMap, tuv + vec2(uP.x / uTile.z, 0.0)).r > 0.5) col = uLeaf[0];
   }
@@ -366,7 +396,9 @@ uniform vec3 uLit; // the panel under the bar of light
 ${BAR}`
 /**
  * The ribbed panel (§A1): the flank's token, one brush line per rib at 40 mm pitch, 1.0 to 3.2 px wide, its weight
- * swelling along the rib. uP: x0, width, height (mm).
+ * swelling along the rib. uP: x0, width, height (mm); w: how high a rib rises from the wall's foot (mm). Round 5: a rib is
+ * a token (one step under the flank), so it no longer runs behind the lettering: it rises from the foot to 0.7 to 1.3 of
+ * uP.w and tapers out there, cut where it would be under 1 px.
  */
 export const PANEL_BODY = /* glsl */ `
   vec2 w = vec2(uP.x + vUv.x * uP.y, vUv.y * uP.z);
@@ -376,7 +408,8 @@ export const PANEL_BODY = /* glsl */ `
   if (lit) col = uLit;
   float centre = rib * 40.0 + 12.0 * (hash(vec2(rib, 7.0)) - 0.5);
   float dry = mod(w.y + hash(vec2(rib, 19.0)) * 360.0, 360.0);
-  if (!lit && dry > 12.0 && abs(w.x - centre) < 0.5 * px * fwidth(w.x) * float(${SS})) col = uRib;
+  px *= min(1.0, (uP.w * (0.7 + 0.6 * hash(vec2(rib, 31.0))) - w.y) / 160.0);
+  if (!lit && px >= 1.0 && dry > 12.0 && abs(w.x - centre) < 0.5 * px * fwidth(w.x) * float(${SS})) col = uRib;
 `
 /** The wall's reflection on the floor (§A1): one flat band broken by four dry horizontal gaps, their edges torn by the noise. */
 export const REFLECT_BODY = /* glsl */ `
@@ -455,11 +488,11 @@ const vec3 W2 = ${glsl(pal.top)};
 const vec3 W3 = ${glsl(pal.topShade)};
 const vec3 INK = ${glsl(pal.ink)};
 const vec3 JADE = ${glsl(pal.jade)};
-const vec3 GLOW = ${glsl(pal.glow)}; // direction 03 §2: the lantern's light, in the glaze only (its body is WARM)
 // amendment 04 §4.1: the steps, darkest first
 const vec3 LAD[6] = vec3[6](${(theme === 'dark' ? [pal.ink, pal.bed, pal.topShade, pal.top, pal.row, pal.glass] : [pal.ink, pal.jadeDeep, pal.topShade, pal.top, pal.row, pal.bed]).map(glsl).join(', ')});
-// direction 03 §2 (H3, open point g): the lantern's pool on what stands under it is light, not a stain: a top takes POOL.y of the glow
-const vec2 POOL = vec2(0.35, 0.05);
+// direction 03 §2 (H3, open point g): the lantern's pool on what stands under it is light, not a stain. Round 5: the slab
+// within this share of the pool's radius is lit (one token step)
+const float POOL_LIT = 0.35;
 const float MARK = -4000.0; // a part id under this is a mark (marks.ts MARK_ID)
 const float FLOOR_Y = ${floorY.toFixed(1)};
 ${NOISE}
@@ -502,9 +535,27 @@ vec3 tone(vec4 cc, float fam, float wt, float sh) {
   if (fam > 2.5 && fam < 3.5) return mix(cc.rgb, darker(cc.rgb), sh); // a top is its own wash (wash2, or the slab's wash3)
   return cc.rgb;
 }
+// the floor (mm) under a place on the frame (device px from the bottom-left)
+vec2 floorAt(vec2 px) {
+  vec3 d = uRay0 + uRayX * px.x + uRayY * px.y;
+  return uCam.xz - d.xz * (uCam.y / min(d.y, -1e-4));
+}
 bool shadowAt(vec2 f) {
   vec4 h = uVP * vec4(f.x, FLOOR_Y, f.y, 1.0);
   return textureLod(tGround, h.xy / h.w * 0.5 + 0.5, 0.0).a > 0.4;
+}
+
+// round 5: toward what stands about a place: the sum of the eight directions, r px out, along which a part differs from
+// nd (with me over 0: only ground, a part of a lower rank). Zero: nothing does.
+vec2 sumDir(vec2 uv, vec4 nd, float r, float me) {
+  vec2 s = vec2(0.0);
+  for (int i = 0; i < 8; i++) {
+    float ang = float(i) * 0.7853982;
+    vec2 d = vec2(cos(ang), sin(ang));
+    vec4 t = textureLod(tND, uv + d * (uPx / uRes) * r, 0.0);
+    if (differ(nd, t) && (me < 0.0 || rankOf(t.w) < me)) s += d;
+  }
+  return s;
 }
 
 float gLine = 0.0; // measurement (mask 'line'): a tap of this pixel printed the brush line
@@ -542,12 +593,14 @@ vec4 tap(vec2 uv, vec2 q, vec2 dv, float sh, vec3 floorC, vec2 gk, float pk) {
   vec2 tsum = vec2(0.0);
   vec2 tuv = uv;
   float trank = 0.0;
+  // round 5: a washed part's line stands whole on its own side, to 3.2 px in from the edge: the edge is looked for that far
+  float reach = loose && soft > 0.5 ? 3.3 : 1.6;
   for (int i = 0; i < 8; i++) {
     float ang = float(i) * 0.7853982;
     vec2 d = vec2(cos(ang), sin(ang));
-    vec4 s = textureLod(tND, uv + d * tx * 1.6, 0.0);
+    vec4 s = textureLod(tND, uv + d * tx * reach, 0.0);
     if (differ(nd, s)) {
-      if (!sil) { other = s; ouv = uv + d * tx * 1.6; o1 = d; }
+      if (!sil) { other = s; ouv = uv + d * tx * reach; o1 = d; }
       sil = true;
       osum += d;
       if (hot(s.w)) jade = true;
@@ -575,32 +628,59 @@ vec4 tap(vec2 uv, vec2 q, vec2 dv, float sh, vec3 floorC, vec2 gk, float pk) {
     float hw = 0.5 + 1.1 * (0.5 + 0.5 * sin((q.x + q.y * 0.37) * 0.018));
     float gap = 600.0;
     float phase = 400.0;
+    bool washed = false;
     if (!jade && ownRank < 2.5) hw = 0.0; // the wall and the panel end in a tide line, not a drawn one
     else if (!jade && (own ? soft : osoft) > 0.5) {
       // amendment 04 §4.4, a washed object: no line on its lit edges; on its shade edges and undersides 1.0 to 3.2 px,
       // heaviest where the edge faces straight away from the light, to nothing as it turns to the light; one gap per 300u
       float shade = dot(own ? o : -o, away);
-      hw = shade > 0.1 ? 0.5 + 1.1 * smoothstep(0.1, 0.9, shade) : 0.0;
+      // round 5: where the line begins is decided over 5 px of the edge, not at one place (a direction read off eight
+      // taps wavers there, and left dots)
+      for (int k = -1; k <= 1; k += 2) {
+        vec2 n = sumDir(uv + vec2(-o.y, o.x) * tx * 2.5 * float(k), nd, reach, -1.0);
+        shade = dot(n, n) > 0.09 ? min(shade, dot(own ? normalize(n) : -normalize(n), away)) : 0.0; // no edge there: under 5 px of line is none
+      }
+      hw = shade > 0.25 ? 0.5 + 1.1 * smoothstep(0.25, 0.9, shade) : 0.0;
+      washed = true;
       gap = 300.0;
       phase = 20.0; // round 5: in MAIN at V16 a gap falls under the kettle's belly
     }
+    // round 5: a loose pixel is one hex, read at one tap, so a part of a line under 1 px wide printed there as dots. A
+    // washed part's line stands whole on its own side (1.0 to 3.2 px); a tight part's reaches a whole pixel onto loose
+    // ground, or none.
+    if (washed) hw = own ? 2.0 * hw : 0.0;
+    else if (loose && !own) hw = floor(hw + 0.25);
     if (hw > 0.0 && mod(q.x + q.y * 0.37 + phase, gap) >= 10.0 && (differ(nd, textureLod(tND, uv + o * tx * hw, 0.0)) || differ(nd, textureLod(tND, uv + o1 * tx * hw, 0.0)))) {
       gLine = 1.0;
       // rim 3: the nearer part's lines are jade whatever stands behind
       bool mine = abs(other.w) < 0.5 || other.z > nd.z;
       if (jade || (rim > 2.5 && mine) || (orim > 2.5 && !mine)) return vec4(JADE, 0.0);
-      return vec4(uDark > 0.5 ? W1 : INK, loose ? 1.0 : 0.0);
+      // round 5: by night the line is W1 (row); on a washed part that is row or lighter (the kettle, the cup) it would be lost, and is ink
+      bool pale = (own ? soft : osoft) > 0.5 && stepOf(own ? c : oc.rgb) > 3;
+      return vec4(uDark > 0.5 && !pale ? W1 : INK, loose ? 1.0 : 0.0);
     }
   }
   // amendment 04 §4.2, the tide line: 2 to 3 px inside a wash where it meets open ground, one step darker than the
   // darker of the two; on an object only where no line is drawn (its lit edges)
-  if (tide && (me < 2.5 || dot(normalize(tsum + 1e-4), away) <= 0.1)) {
+  float lit = 0.0;
+  if (tide && me > 2.5) {
+    // round 5: and where the tide ends, likewise
+    vec2 td = normalize(tsum + 1e-4);
+    lit = dot(td, away);
+    for (int k = -1; k <= 1; k += 2) {
+      vec2 n = sumDir(uv + vec2(-td.y, td.x) * tx * 2.5 * float(k), nd, 2.5, me);
+      lit = dot(n, n) > 0.09 ? max(lit, dot(normalize(n), away)) : 1.0;
+    }
+  }
+  if (tide && lit <= 0.15) {
     int at = min(stepOf(c), stepOf(trank < 0.5 ? FIELD : textureLod(tCol, tuv, 0.0).rgb));
     if (at > 0 && at < 6) c = LAD[at - 1];
   }
-  // The lantern's rim stays on the slab top, not its legs or the floor; its halo on the wall is two flat steps.
-  if (top && nd.w == uMeasureId) c = mix(c, GLOW, POOL.y * pk * uDark * uLamp);
-  if (fam > 5.5 && gk.x * uDark * uLamp > 0.0) c = mix(W3, GLOW, gk.x > 0.75 ? 0.3 : 0.16);
+  // The lantern's light stays on the slab top, not its legs or the floor; its halo on the wall is two flat steps.
+  // Round 5, tokens only: the slab under the lantern is one step up the ladder where no shadow falls (a small patch: the
+  // lamp ratio is a mean over it and the slab about it); the halo is the wall's next two steps, row and glass.
+  if (top && nd.w == uMeasureId && pk * uDark * uLamp > 0.5 && sh < 0.5) c = W2;
+  if (fam > 5.5 && gk.x * uDark * uLamp > 0.0) c = gk.x > 0.75 ? LAD[5] : LAD[4];
   return vec4(c, loose ? 1.0 : 0.0);
 }
 
@@ -623,6 +703,14 @@ void main() {
   float e = length(pe);
   float fe = fwidth(e);
   float g = step(0.4, textureLod(tGround, c0 + dv, 0.0).a);
+  // round 5: a cast shadow under 3 px wide is not printed, nor a gap in one (the mask's hairlines printed as dots): a
+  // pixel goes with the eight places 2 px about it when fewer than three, or more than five, are with it
+  float gn = 0.0;
+  for (int i = 0; i < 8; i++) {
+    float ang = float(i) * 0.7853982;
+    gn += step(0.4, textureLod(tGround, c0 + dv + vec2(cos(ang), sin(ang)) * 2.0 * uPx / uRes, 0.0).a);
+  }
+  if (g > 0.5 ? gn < 2.5 : gn > 5.5) g = 1.0 - g;
   if (uOnly > 8.5 && uOnly < 9.5) {
     float id = floor(abs(textureLod(tND, c0, 0.0).w) + 0.5);
     gl_FragColor = vec4(mod(id, 256.0), floor(id / 256.0), 0.0, 255.0) / 255.0;
@@ -661,9 +749,8 @@ void main() {
   float along = 50.0 * uMm.x;
   vec2 fs = vec2(f0.x, f0.y * uMm.y);
   bool inPool = false;
-  if (uDark * uLamp > 0.5 && e <= 1.0) {
-    inPool = true;
-    floorC = W3;
+  bool poolRim = false; // this pixel's pool dash lies where the pool runs dry
+  if (uDark * uLamp > 0.5) {
     vec2 back;
     float dry = streak(vec2(fs.x / lane, fs.y / along), back);
     // the cover at this dash's middle (one answer for the whole dash)
@@ -672,38 +759,60 @@ void main() {
     float chord = sqrt(max(1.0 - pm.x * pm.x, 1e-4));
     float cover = pm.y < -0.6 ? (chord + pm.y) / max(chord - 0.6, 1e-3) : 1.0;
     if (cover < 1.0) {
-      zone = 1.0;
-      if (dry >= cover) { floorC = FIELD; inPool = false; }
-    } else if (e > 1.0 - 2.5 * fe) floorC = INK;
-  }
-  if (g > 0.5) {
-    // the dash this pixel lies in, and its middle on the floor (mm): the whole dash prints, or none of it
-    vec2 from = f0 - uFloor.xy;
-    vec2 fr = vec2(from.x, from.y * uMm.y);
-    vec2 back;
-    float v;
-    vec2 mid;
-    vec2 awayF;
-    if (uDark > 0.5) {
-      float ang = atan(fr.y, fr.x);
-      float rad = length(fr);
-      // lanes fan out from the plumb point: their count doubles with the radius, so each stays 0.67 to 1.33 lanes wide
-      float ring = 0.75 * exp2(ceil(log2(max(rad, 1.0))));
-      v = streak(vec2(ang * ring / lane, rad / along), back);
-      ang += back.x * lane / ring;
-      rad += back.y * along;
-      mid = uFloor.xy + vec2(cos(ang) * rad, sin(ang) * rad / uMm.y);
-      awayF = normalize(mid - uFloor.xy + 1e-3);
-    } else {
-      v = streak(vec2(fs.x / lane, fs.y / along), back);
-      mid = f0 + vec2(back.x * lane, back.y * along / uMm.y);
-      awayF = vec2(0.0, 1.0);
+      // round 5: a lane of the dry rim is whole or not there: it prints where its middle line lies in the pool as it
+      // is laid, whatever the tooth does to the rim (a lane cut along its length printed as dots)
+      vec2 pc = (f0 - uFloor.xy) / uFloor.zw + vec2(back.x * lane / uFloor.z, 0.0);
+      poolRim = true;
+      if (dot(pc, pc) <= 1.0) {
+        zone = 1.0;
+        // a cast shadow takes a whole dash here, or none of it (two sets of dashes cut each other into bits)
+        if (dry < cover && !shadowAt(uFloor.xy + pm * uFloor.zw)) { inPool = true; floorC = W3; }
+      }
+    } else if (e <= 1.0) {
+      inPool = true;
+      floorC = e > 1.0 - 2.5 * fe ? INK : W3;
     }
+  }
+  // the dash this pixel lies in, its middle on the floor (mm) and its lane's middle line at this pixel: the whole dash
+  // prints, or none of it
+  vec2 back;
+  float v;
+  vec2 mid;
+  vec2 ctr;
+  vec2 awayF;
+  if (uDark > 0.5) {
+    // Lanes fan out from the plumb point: their count doubles with the radius, so each stays 0.67 to 1.33 lanes wide.
+    // Round 5: the fan is laid on the frame, about the plumb point as the lens sees it (a line through it on the floor is
+    // a line through it there). Laid on the floor, the lens's yaw squeezed the lanes of one side under a pixel: dots.
+    // shortcut: a lens with the plumb point behind it would lay the fan about a wrong point; no shot stands so.
+    vec4 hp = uVP * vec4(uFloor.x, FLOOR_Y, uFloor.y, 1.0);
+    vec2 pp = (hp.xy / max(hp.w, 1e-3) * 0.5 + 0.5) * uRes;
+    vec2 sp = gl_FragCoord.xy - pp;
+    float ang = atan(sp.y, sp.x);
+    float rad = length(sp);
+    float ring = 0.75 * exp2(ceil(log2(max(rad, 1.0))));
+    v = streak(vec2(ang * ring / 2.6, rad / 50.0), back);
+    ang += back.x * 2.6 / ring;
+    ctr = floorAt(pp + vec2(cos(ang), sin(ang)) * rad);
+    rad += back.y * 50.0;
+    mid = floorAt(pp + vec2(cos(ang), sin(ang)) * rad);
+    awayF = normalize(mid - uFloor.xy + 1e-3);
+  } else {
+    v = streak(vec2(fs.x / lane, fs.y / along), back);
+    ctr = f0 + vec2(back.x * lane, 0.0);
+    mid = f0 + vec2(back.x * lane, back.y * along / uMm.y);
+    awayF = vec2(0.0, 1.0);
+  }
+  // round 5: where a shadow runs dry a lane is whole or not there: it prints where its middle line lies in the shadow
+  // as it is cast, also on the pixels the tooth took from it
+  bool laneIn = dir0.y < -1e-4 && shadowAt(ctr);
+  if (g > 0.5 || laneIn) {
     // how far the shadow runs on from there, away from the light (to 110 mm), and whether that is its far end: a far
     // end is wider than it is deep; an edge that only grazes the light's direction stays whole and carries the tide
     float lo = 0.0;
     float hi = 0.0;
-    if (!shadowAt(mid)) hi = 1.0;
+    // (round 5: a shadow under 8 mm deep at the dash's middle is no far end: a hairline of the mask printed as dots)
+    if (!shadowAt(mid) || !shadowAt(mid - awayF * 8.0)) hi = 1.0;
     else for (int i = 1; i <= 5; i++) {
       if (shadowAt(mid + awayF * 22.0 * float(i))) lo = 22.0 * float(i);
       else { hi = 22.0 * float(i); break; }
@@ -715,19 +824,24 @@ void main() {
     vec2 across = vec2(-awayF.y, awayF.x);
     bool dry = hi > 0.0 && (hi < 1.5 || (shadowAt(mid + across * (0.5 * lo + 6.0)) && shadowAt(mid - across * (0.5 * lo + 6.0))));
     // a shadow under 14 mm across here (a rod's) is not cut into dashes: it would be left as dots
-    bool thin = !shadowAt(f + across * 7.0) && !shadowAt(f - across * 7.0);
+    // (round 5: judged at the dash's middle, as its far end is. Judged at the pixel, one the tooth had moved out of the
+    // shadow was a rod's, and printed alone)
+    bool thin = shadowAt(mid) && !shadowAt(mid + across * 7.0) && !shadowAt(mid - across * 7.0);
     if (thin) dry = false;
-    if (dry) {
-      zone = 1.0;
-      if (v >= lo / 110.0) g = 0.0;
-    }
+    if (dry) zone = 1.0;
+    // Within 110 mm of a far end every dash is laid as a lane, dry or whole: one piece about its middle (no part of it
+    // beyond a gap in the shadow), cut by the shadow as it is cast and not by the tooth, which left pixels of it alone.
+    if (hi > 0.0) g = laneIn && (!dry || v < lo / 95.0) && shadowAt(mix(ctr, mid, 0.33)) && shadowAt(mix(ctr, mid, 0.67)) ? 1.0 : 0.0;
     if (g > 0.5) {
       bool rim = false;
-      if (!dry && !thin) for (int i = 0; i < 8; i++) {
+      // the tide runs where the shadow goes on (110 mm and more past this dash): within that of a far end, a dash that
+      // stays whole (a slanted end, a narrow one) carries none: it was left there in bits
+      if (!dry && !thin && hi == 0.0) for (int i = 0; i < 8; i++) {
         float ang = float(i) * 0.7853982;
         if (textureLod(tGround, c0 + dv + vec2(cos(ang), sin(ang)) * 2.5 * uPx / uRes, 0.0).a < 0.4) rim = true;
       }
-      floorC = uDark > 0.5 ? (rim && inPool ? INK : FIELD) : (rim ? LAD[1] : W3);
+      if (uDark < 0.5) floorC = rim ? LAD[1] : W3;
+      else if (!poolRim) floorC = rim && inPool ? INK : FIELD;
     }
   }
 
@@ -748,7 +862,7 @@ void main() {
     vec3 ray = uRay0 + uRayX * gl_FragCoord.x + uRayY * gl_FragCoord.y;
     vec3 at = uCam + ray * (nd0.z * 1000.0 / uFocal);
     float r = length(at.xz - uPool.xy) / uPool.z;
-    if (at.y < uPool.w) pk = r < 0.6 ? 1.0 : r < 1.0 ? 0.5 : 0.0;
+    if (at.y < uPool.w) pk = r < POOL_LIT ? 1.0 : 0.0;
   }
   vec4 acc = vec4(0.0);
   vec3 first = vec3(0.0);

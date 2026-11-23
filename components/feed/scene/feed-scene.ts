@@ -17,7 +17,7 @@ import { STEP_MS, createMarks } from './marks'
 import type { Fx, P2 } from './marks'
 import { createTimeline, easeOut } from './motion'
 import type { Clip } from './motion'
-import { createPasses, FLOOR_WASH } from './passes'
+import { createPasses, FLOOR_WASH, KEY_WALL } from './passes'
 import { pickSleeve } from './pick'
 import { BAR, BLUR, CORE, PANEL, SPRIG_AT, WALL, buildScreen } from './screen'
 import { BLOCK, NAME_CLEAR, PLATES, RAIN_POSES, ZONES, cutFor, fitPose, isShot, shotPose, zoneOf } from './shots'
@@ -598,10 +598,9 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld(true)
     if (look) {
-      const points = pickable.filter((m) => m.userData.object === 'crate' || String(m.userData.object).startsWith('sleeve-')).flatMap(cornersOf)
-      const b = boxOf(points), slab = desk.boxes ? boxCss(desk.boxes.slab.min, desk.boxes.slab.max) : b
-      // amendment 01 E.3: the crate is drawn in a deck shot only where its whole box stands 8u inside E's zone (under the band), 40u clear of the text zone and the slab
-      const show = !deckShot(shot) || (!narrow() && frameW() > 1920 && !b.cut && b.left >= 720 * u && b.right <= w - 56 * u && b.top >= topInset + 8 * u && b.bottom <= h - 88 * u && (b.right + 40 * u <= slab.left || b.left - 40 * u >= slab.right || b.bottom + 40 * u <= slab.top || b.top - 40 * u >= slab.bottom))
+      // amendment 05 §5 (changes amendment 01 E.3): DECK and ASK draw no crate at any width: the rows' leaders fan across the
+      // floor between the column and the deck, and nothing is drawn over a cover
+      const show = !deckShot(shot)
       for (const m of pickable) if (m.userData.object === 'crate' || String(m.userData.object).startsWith('sleeve-')) m.visible = show
       // DECK and ASK (amendment 01 E's pose): the wall's foot crosses over the lettering's top edge; the ribbed panel's
       // corner would stand in the text column and the reflection's source is out of frame, so neither is drawn
@@ -1225,6 +1224,11 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       floor: {
         pool: { centre: [470, 106], radii: [825, 525], shown: look!.theme === 'dark' && lampOn },
         feet: Object.fromEntries(Object.entries({ ...(desk.boxes ? { supportL: desk.boxes.supportL, supportR: desk.boxes.supportR, base: desk.boxes.base } : {}), ...(pickable.some((m) => m.userData.object === 'crate' && m.visible) ? { crate: crate.box } : {}) }).map(([name, b]) => [name, report(boxCss([b.min[0], FLOOR_Y, b.min[2]], [b.max[0], FLOOR_Y + 2, b.max[2]])).px])),
+        /** amendment 05 §4, by day: where the one light throws the top of each caster, from the middle of its foot: both on the frame, CSS px */
+        dayThrow: Object.fromEntries(Object.entries({ ...(desk.boxes ? { supportL: desk.boxes.supportL, supportR: desk.boxes.supportR } : {}), ...(pickable.some((m) => m.userData.object === 'crate' && m.visible) ? { crate: crate.box } : {}) }).map(([name, b]) => {
+          const [x, z, rise] = [(b.min[0] + b.max[0]) / 2, (b.min[2] + b.max[2]) / 2, (b.max[1] - FLOOR_Y) / KEY_WALL.y]
+          return [name, { foot: toCss(x, FLOOR_Y, z), end: toCss(x - KEY_WALL.x * rise, FLOOR_Y, z - KEY_WALL.z * rise) }]
+        })),
       },
       /** direction 03: the layout the frame is in, and the pose's fit numbers (shots.ts) */
       narrow: narrow(),

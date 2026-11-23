@@ -21,8 +21,9 @@ const TONES = {
 export const WALL = { z: -450, x: [-9000, 9000], y: [270, 2600] } as const
 /** D03b: the compact core centres behind MAIN's deck; the panel stays below CRATE's 25% share. */
 export const CORE = { x: [-195, 485], y0: 620, fall: [155, 400, 400] } as const
-/** The panel also covers the summary plate's complete name ground. */
-export const PANEL = { z: -400, x: [-9000, -500], pitch: 40 } as const
+/** The panel also covers the summary plate's complete name ground.
+ * `rise` (round 5): how high a rib rises from the wall's foot, mm (0.7 to 1.3 of it): MAIN's lettering stands over what is above. */
+export const PANEL = { z: -400, x: [-9000, -500], pitch: 40, rise: 330 } as const
 /** §A1 (was the blade): 560 x 300 x 36, ink, unlit. */
 const SPINE = { x: [-290, 270], y: [270, 570], z: [-266, -230] } as const
 /**
@@ -145,8 +146,8 @@ export function buildScreen(kit: Kit) {
   const hex = (name: keyof typeof pal) => rgb(pal[name])
   const vec = (name: keyof typeof pal) => new THREE.Vector3(...hex(name))
   const flank: Ink = { fam: FAM_WALL, weight: 0, col: hex(set.wall[1]) }
-  // a rib is a line on the flank's token, not a fill: a twelfth of the way to the next step (1.12:1 at most, amendment 01 G2)
-  const rib = vec(set.wall[1]).lerp(vec(theme === 'dark' ? 'row' : 'topShade'), 0.12)
+  // round 5, tokens only: a rib is a brush line one step under the flank (it was a twelfth of the way to the next step)
+  const rib = vec(set.under[1])
 
   // the wall: one part; its zones, its tone and its leaves are all the fragment's
   const [ww, wh] = [WALL.x[1] - WALL.x[0], WALL.y[1] - WALL.y[0]]
@@ -179,7 +180,7 @@ export function buildScreen(kit: Kit) {
   // the ribbed panel, 50 mm before the wall: flank glass, a brush line per rib
   const pw = PANEL.x[1] - PANEL.x[0]
   const panel = mesh(new THREE.PlaneGeometry(pw, wh), flank, [(PANEL.x[0] + PANEL.x[1]) / 2, (WALL.y[0] + WALL.y[1]) / 2, PANEL.z], { cast: false })
-  panel.material = mat(flank, panel.userData.id as number, THREE.FrontSide, PANEL_BODY, new THREE.Vector4(PANEL.x[0], pw, wh, 0), NOISE + PANEL_HEAD, {
+  panel.material = mat(flank, panel.userData.id as number, THREE.FrontSide, PANEL_BODY, new THREE.Vector4(PANEL.x[0], pw, wh, PANEL.rise), NOISE + PANEL_HEAD, {
     uRib: { value: rib.clone() },
     uLit: { value: vec(set.wall[2]) },
     ...tokens,
