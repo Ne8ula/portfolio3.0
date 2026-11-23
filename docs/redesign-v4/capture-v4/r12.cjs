@@ -208,4 +208,4 @@ async function run() {
   } finally { await browser.close(); await fs.writeFile(path.join(out, 'checks.json'), JSON.stringify({ renderer, tests, frames, bounds, input }, null, 2)) }
   if (tests.some(t => !t.pass)) process.exitCode = 1
 }
-module.exports = { captureBaseline, run, steps, tiles }
+module.exports = { captureBaseline, run, steps, tiles, inspect, walk, pixels, interactions }

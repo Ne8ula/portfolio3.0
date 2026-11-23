@@ -24,11 +24,11 @@ describe('amendment 09 bar and sealed sleeve', () => {
     }
   })
   it('keeps rings concentric and fits whole control bands without shrinking targets', () => {
-    expect(barRadius(48, 72)).toBeCloseTo(Math.hypot(32, 56))
+    expect(barRadius(48, 72)).toBeCloseTo(Math.hypot(368, 332))
+    expect(barRadius(48)).toBeCloseTo(Math.hypot(368, 324))
     const html = renderToStaticMarkup(createElement(RecordBar, { current: 'DESK' }))
-    expect(html).toContain('data-bar-label="true" cx="16" cy="16" r="44"')
-    expect(html).toContain('data-bar-hole="true" cx="16" cy="16" r="5"')
-    for (const radius of [48, 53, 60]) expect(html).toContain(`data-bar-dead-wax="true" cx="16" cy="16" r="${radius}"`)
+    expect(html).toContain('cx="-320" cy="-260"')
+    for (const mark of ['label', 'hole', 'dead-wax']) expect(html).not.toContain(`data-bar-${mark}`)
     expect(barFoot()).toBe(barFoot())
     for (const [width, height] of [[1920,1080],[3440,1440],[3840,1080],[1280,900],[1024,768],[768,1024]]) {
       const c = Math.min(1, height / 1080, width / 1500)
@@ -57,11 +57,11 @@ describe('amendment 09 bar and sealed sleeve', () => {
           const last = visible.filter(b => b.y === row).at(-1)!
           const rim = layout.rings.filter(r => r.row === row && r.kind === 'rim')
           const end = last.end - (last.id === 'records' ? Math.max(44, 44 / c) / 2 - 10 : 0)
-          expect(16 + rim[1].radius + rim[1].weight / 2).toBeCloseTo(end + 28)
+          expect(-320 + Math.sqrt((rim[1].radius + rim[1].weight / 2) ** 2 - 260 ** 2)).toBeCloseTo(end + 28)
           expect(rim[1].radius - rim[0].radius).toBe(6)
           const bands = visible.filter(b => b.y === row)
           const gaps = bands.slice(1).filter(b => b.id !== 'day')
-          expect(layout.rings.filter(r => r.row === row && r.kind !== 'rim').map(r => r.radius)).toEqual(gaps.map(b => barRadius((bands[bands.indexOf(b) - 1].end + b.post) / 2, row)))
+          expect(layout.rings.filter(r => r.row === row && r.kind !== 'rim').map(r => r.radius)).toEqual([barRadius(bands[0].post - 30, row - 8), ...gaps.map(b => barRadius((bands[bands.indexOf(b) - 1].end + b.post) / 2, row - 8))])
         }
       }
     }

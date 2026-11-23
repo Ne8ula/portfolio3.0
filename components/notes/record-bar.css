@@ -14,11 +14,9 @@
 .record-bar-ink { position: absolute; inset: 0 auto auto 0; width: calc(7680 * var(--c)); height: 100%; fill: none; pointer-events: none; }
 .record-bar { clip-path: inset(0); }
 .record-bar-ground { fill: var(--nd-bed); }
-.record-bar [data-bar-ring], .record-bar [data-bar-label], .record-bar [data-bar-hole], .record-bar [data-bar-dead-wax] { stroke: var(--notes-quiet); }
-.record-bar [data-bar-label] { fill: var(--nd-top); stroke-width: 1.5; }
-.record-bar [data-bar-hole] { fill: var(--nd-bed); }
-.record-bar [data-bar-hole], .record-bar [data-bar-dead-wax] { stroke-width: 1; }
+.record-bar [data-bar-ring] { stroke: var(--notes-quiet); }
 .record-bar [data-bar-groove] { stroke: var(--notes-quiet); stroke-width: 1.5; }
+.record-bar [data-bar-groove='present'] { stroke: var(--nd-jade); }
 .record-bar [data-bar-dot] { fill: var(--nd-jade); }
 html:not([data-theme='light']) .record-bar [data-bar-dot='day'], html[data-theme='light'] .record-bar [data-bar-dot='night'] { display: none; }
 .record-bar-shell { fill: var(--nd-letter); }
@@ -38,8 +36,7 @@ html:not([data-theme='light']) .record-bar [data-bar-dot='day'], html[data-theme
 .record-bar .notes-index-tag { z-index: 3; }
 @media (forced-colors: active) {
   .record-bar-ground { fill: Canvas; }
-  .record-bar [data-bar-ring], .record-bar [data-bar-label], .record-bar [data-bar-hole], .record-bar [data-bar-dead-wax] { stroke: CanvasText; }
-  .record-bar [data-bar-label], .record-bar [data-bar-hole] { fill: Canvas; }
-  .record-bar [data-bar-groove], .record-bar [data-bar-focus] { stroke: Highlight; }
+  .record-bar [data-bar-ring] { stroke: CanvasText; }
+  .record-bar [data-bar-groove], .record-bar [data-bar-groove='present'], .record-bar [data-bar-focus] { stroke: Highlight; }
   .record-bar-shell { fill: CanvasText; }
 }

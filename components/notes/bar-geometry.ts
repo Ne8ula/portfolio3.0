@@ -1,6 +1,6 @@
 export type BarBand = { id: string; post: number; y: number; end: number }
 const WORD_WIDTH = { projects: 94.3313, about: 70.0248, contact: 91.9058, ask: 37.1118, weather: 15.9088, night: 58.8886, day: 40.2936 }
-export const barRadius = (x: number, y = 72) => Math.hypot(x - 16, y - 16)
+export const barRadius = (x: number, y = 64) => Math.hypot(x + 320, y + 260)
 
 /** Font advances measured at cap 18c; the pixel floors grow the bands, never squeeze the type. */
 export function barLayout(c: number, width: number, index = true) {
@@ -36,15 +36,17 @@ export function barLayout(c: number, width: number, index = true) {
   for (const y of [72, 144]) {
     const row = bands.filter(b => b.y === y && (index || b.id !== 'records'))
     if (!row.length) continue
+    rings.push({ radius: barRadius(row[0].post - 30, y - 8), weight: 1.5, row: y, kind: 'first' })
     row.slice(1).forEach((b, i) => {
       if (b.id === 'day') return
-      const radius = barRadius((row[i].end + b.post) / 2, y)
+      const radius = barRadius((row[i].end + b.post) / 2, y - 8)
       rings.push({ radius, weight: 1.5, row: y, kind: b.id === 'weather' ? 'double' : 'separator' })
       // Amendment 09 §4: night exceeded 20%; the second ring goes after the tube, before glyphs to 20c.
     })
     // The index ends at a centred glyph, not its 44px target's right edge.
     const last = row.at(-1)!, end = last.end - (last.id === 'records' ? Math.max(44, 44 / c) / 2 - 10 : 0)
-    const radius = end + 28 - 16 - 1.5 - 6
+    // The rim reaches furthest right at the viewport's top, not at the baseline.
+    const radius = barRadius(end + 28, 0) - 1.5 - 6
     rings.push({ radius, weight: 1.5, row: y, kind: 'rim' }, { radius: radius + 6, weight: 3, row: y, kind: 'rim' })
   }
   return { bands, rings, gap, height: [...dropped].some(id => id !== 'records' || index) ? 200 : 128 }

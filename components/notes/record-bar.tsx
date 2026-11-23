@@ -49,12 +49,9 @@ export function RecordBar({ current, backHref = '/', backLabel = 'BACK TO THE DE
       <defs><clipPath id={clip}><path d={barFoot(7680, layout.height)} /></clipPath></defs>
       <g clipPath={`url(#${clip})`}>
         <path className="record-bar-ground" d={barFoot(7680, layout.height)} />
-        <circle data-bar-label cx="16" cy="16" r="44" />
-        <circle data-bar-hole cx="16" cy="16" r="5" />
-        {[48, 53, 60].map(radius => <circle key={radius} data-bar-dead-wax cx="16" cy="16" r={radius} />)}
-        {layout.rings.map((ring, i) => <circle key={i} data-bar-ring={ring.kind} cx="16" cy="16" r={ring.radius} strokeWidth={ring.weight} />)}
-        <circle data-bar-groove="present" cx="16" cy="16" r={barRadius(head.grooveX, head.grooveY)} />
-        {engaged && <circle data-bar-groove="hover" cx="16" cy="16" r={barRadius(engaged.post, engaged.y)} />}
+        {layout.rings.map((ring, i) => <circle key={i} data-bar-ring={ring.kind} cx="-320" cy="-260" r={ring.radius} strokeWidth={ring.weight} />)}
+        <circle data-bar-groove="present" cx="-320" cy="-260" r={barRadius(head.grooveX, head.grooveY)} />
+        {engaged && <circle data-bar-groove="hover" cx="-320" cy="-260" r={barRadius(engaged.post, engaged.y)} />}
         {focus && engaged && focus !== 'records' && <g data-bar-focus><FocusRecord x={engaged.post} y={engaged.y} /></g>}
         {layout.bands.filter(b => ['night', 'day'].includes(b.id) || b.id === 'weather' && weather?.held).map(b => <circle key={b.id} data-bar-dot={b.id} cx={b.post} cy={b.y - 9} r="4" />)}
         <g data-bar-head data-band={head.band} data-post-x={head.x} data-post-y={head.y} transform={`translate(${head.x} ${head.y}) rotate(35) translate(0 -15)`}>
