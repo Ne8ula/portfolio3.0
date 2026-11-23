@@ -147,7 +147,13 @@ async function arrive(run, browser, theme) {
  */
 async function road(run, browser, size, theme, slug, ids, log) {
   await onStage(run, browser, size, theme, async (page) => {
+    if (log) await require('./arrival.cjs').watchArrival(page);
     await enter(run, page);
+    if (log) {
+      run.arrival = await require('./arrival.cjs').readArrival(page);
+      const timing = `First paint → ready: ${Math.round(run.arrival.paintToReady)} ms; first paint → Arrive end: ${Math.round(run.arrival.paintToArriveEnd)} ms; inputs: ${run.arrival.inputs}. Measured on the page's performance clock, fresh visit, no input.`;
+      log.push(timing, ''); run.notes.push(timing);
+    }
     const n = run.slugs.indexOf(slug);
     let [k, inputs, prev] = [0, 0, null];
     const frame = async (label) => {
@@ -399,10 +405,9 @@ const SEQUENCES = [
   ['needle-drop', 400, 'Enter', /^T[1-5]$/],
   ['track-to-track', 400, 'ArrowRight', /^T[1-5]$/],
   ['back-track-deck', 300, 'Escape', 'DECK'],
-  // amendment 04 §5: the sleeve turns (0.5 s, after the notes mount), then its outline grows over the frame in six steps of 80 ms;
-  // back runs the six steps first, then the sleeve's 0.4 s. `half` is asked for inside the six steps (the sixth element), not at half the row.
-  ['open-notes', 1000, 'f', null, [], 800],
-  ['back-notes-deck', 800, 'Escape', 'DECK', [], 200],
+  // Amendment 07: half is observed at step 6 of 12, never guessed from mount latency.
+  ['open-notes', 1000, 'f', null],
+  ['back-notes-deck', 1000, 'Escape', 'DECK'],
   ['back-deck-crate', 500, 'Escape', 'CRATE'],
   ['back-crate-main', 300, 'Escape', 'MAIN'],
   ['ask-open', 600, 'q', 'ASK'],
@@ -421,6 +426,7 @@ const seqIds = () => SEQUENCES.flatMap(([row, , , , extra = []]) => ['start', 'h
 /** Every row: the frame before the input, at half its time, and after `busy` has ended, each timestamped. Also the extras' T1. */
 async function sequences(run, browser) {
   await onStage(run, browser, 'V16', 'dark', async (page) => {
+    await page.clock.install();
     await enter(run, page);
     let stopped = null;
     for (const [row, ms, input, want, extra = [], halfAt = ms / 2] of SEQUENCES) {
@@ -434,12 +440,21 @@ async function sequences(run, browser) {
           await key(page, 'q', 'ASK');
         }
         await shot(run, page, id('start'), `Before the input of "${row}" (${input})`);
-        const t0 = Date.now();
+        const t0 = Date.now(), notes = row === 'open-notes' || row === 'back-notes-deck';
+        if (notes) await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 100));
         if (input === 'click:crate') { const c = await point(page, ['crate']); await page.mouse.click(c.x, c.y); } else await page.keyboard.press(input);
         for (const [label, at] of [['half', halfAt], ...extra]) {
-          await sleep(Math.max(0, t0 + at - Date.now()));
-          await shot(run, page, id(label), `Requested ${Date.now() - t0} ms after the input (${input}); nominal ${at} ms of the row's ${ms} ms`, { timed: true });
+          if (notes) {
+            let step = null;
+            for (let elapsed = 0; elapsed < 5000 && step !== '6'; elapsed += 8) { await page.clock.runFor(8); step = await page.locator('.needle-landing').getAttribute('data-step', { timeout: 100 }).catch(() => null); }
+            if (step !== '6') throw new Error(`${row} did not expose step 6 of 12`);
+            await shot(run, page, id(label), `${input}; held at observed sleeve step 6 of 12 (24/s)`, { timed: true });
+          } else {
+            await sleep(Math.max(0, t0 + at - Date.now()));
+            await shot(run, page, id(label), `Requested ${Date.now() - t0} ms after the input (${input}); nominal ${at} ms of the row's ${ms} ms`, { timed: true });
+          }
         }
+        if (notes) await page.clock.resume();
         await sleep(Math.max(0, t0 + ms - Date.now()));
         await calm(page);
         const d = await scan(page);

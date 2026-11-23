@@ -61,13 +61,16 @@ export function Arm({ size, radius, lowered = false, loose = false, scroll = fal
 }
 
 export function ChoiceArm({ index }: { index: number }) {
-  const seat = Math.max(0, index)
+  if (index < 0) return null
+  const seat = index
   return <svg className="player-choice-arm" width="64" height="64" viewBox="0 0 96 96" style={{ '--choice': seat, '--choice-column': seat % 2, '--choice-row': Math.floor(seat / 2) } as CSSProperties} data-device="choosing-arm"><Arm size={96} radius={48 * (index < 0 ? 1.12 : .8)} lowered={index >= 0} loose /></svg>
 }
 export function LooseSide({ han, hanSize = 22, labelFact, word, caption, captionFact, current = false, href, onClick, pressing, state = 'rest', arm = true, size = 96 }: { han?: string; hanSize?: number; labelFact?: string; word?: string; caption?: ReactNode; captionFact?: string; current?: boolean; href?: string; onClick?: () => void; pressing?: 'dark' | 'light'; state?: PlayerState; arm?: boolean; size?: number }) {
+  const [engaged, setEngaged] = useState(false)
   const present = current || state === 'present'
-  const content = <><svg className="player-loose-picture" width={size} height={size} viewBox="0 0 96 96" data-device="loose-side"><Side size={96} han={han} hanSize={hanSize} labelFact={labelFact} word={word} pressing={pressing} present={present} />{present && arm && <Arm size={96} radius={48 * .80} lowered loose />}</svg>{caption && <span className="player-caption" data-control-text="caption" data-fact={captionFact}>{caption}</span>}{state === 'unavailable' && <span className="player-not-yet player-mono" data-control-text="caption">NOT YET PRESSED</span>}</>
-  const props = { className: 'player-loose', style: { '--loose-size': size } as CSSProperties, 'data-device': 'side-control', 'data-state': present ? 'present' : state, 'data-pressing': pressing, onClick }
+  const lowered = state !== 'unavailable' && (engaged || state === 'hover' || state === 'focus' || present && arm)
+  const content = <><svg className="player-loose-picture" width={size} height={size} viewBox="0 0 96 96" data-device="loose-side"><Side size={96} han={han} hanSize={hanSize} labelFact={labelFact} word={word} pressing={pressing} present={present} />{lowered && <Arm size={96} radius={48 * .80} lowered loose />}</svg>{caption && <span className="player-caption" data-control-text="caption" data-fact={captionFact}>{caption}</span>}{state === 'unavailable' && <span className="player-not-yet player-mono" data-control-text="caption">NOT YET PRESSED</span>}</>
+  const props = { className: 'player-loose', style: { '--loose-size': size } as CSSProperties, 'data-device': 'side-control', 'data-state': present ? 'present' : state, 'data-pressing': pressing, onClick, onPointerEnter: () => setEngaged(true), onPointerLeave: () => setEngaged(false), onFocus: () => setEngaged(true), onBlur: () => setEngaged(false) }
   return href && state !== 'unavailable' ? <a {...props} href={href} aria-current={present ? 'page' : undefined}>{content}</a> : <button {...props} type="button" disabled={state === 'unavailable'} aria-pressed={present}>{content}</button>
 }
 

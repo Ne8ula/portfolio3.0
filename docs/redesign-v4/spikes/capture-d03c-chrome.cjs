@@ -287,4 +287,4 @@ async function main() {
     assert(checks.summary.every(x=>x.tests.facts),'Source facts must remain exact')
   } finally {await browser.close()}
 }
-(process.argv.includes('--r6') ? require('../capture-v4/r6.cjs').run({ measure, relation, scrollChecks, source, flatten }) : main()).catch(error=>{console.error(error);process.exitCode=1})
+(process.argv.includes('--r7') ? require('../capture-v4/r7.cjs').run({ measure, relation, scrollChecks, source, flatten }) : process.argv.includes('--r6') ? require('../capture-v4/r6.cjs').run({ measure, relation, scrollChecks, source, flatten }) : main()).catch(error=>{console.error(error);process.exitCode=1})

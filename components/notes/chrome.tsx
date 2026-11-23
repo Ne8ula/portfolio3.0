@@ -6,8 +6,9 @@ import { PROJECTS } from '@/lib/projects/catalog'
 import { SITE_NAV } from '@/lib/site/navigation'
 import { ThemeControl } from './theme'
 import { AskSheet } from './ask-sheet'
-import { ChoiceArm, ListPlayer, LooseSide, Player, ScrollSide } from './player'
+import { ListPlayer, LooseSide, Player, ScrollSide } from './player'
 import { fitTitleRules } from './title-rule'
+import { FocusRing } from './focus-ring'
 import './notes.css'
 
 import { NUMERALS } from './labels'
@@ -38,8 +39,8 @@ export function BandRow({ number, title, fact, children, href, current = false, 
 export function SilkText({ text }: { text: string; phone?: boolean }) {
   return <span className="notes-han notes-silk" lang="zh-Hans" data-device="name-block">{text}</span>
 }
-export function HeaderB({ compact = false }: { compact?: boolean }) {
-  return <header className={`notes-header-b ${compact ? 'notes-header-compact' : ''}`} data-device="name-block">
+export function HeaderB({ compact = false, main = false }: { compact?: boolean; main?: boolean }) {
+  return <header className={`notes-header-b ${compact ? 'notes-header-compact' : ''} ${main ? 'notes-header-main' : ''}`} data-device="name-block">
     <div data-group="header-b" data-device="name-block" data-part="name">
       <span data-fact="profile.chineseName"><SilkText text={PROFILE.chineseName} phone={compact} /></span>
       <h1 className="notes-name" data-fact="profile.name" data-device="name-block">{PROFILE.name}</h1>
@@ -51,7 +52,7 @@ export function HeaderB({ compact = false }: { compact?: boolean }) {
 export function Seal() { return <span className="notes-seal notes-han" lang="zh-Hans" data-device="seal" data-part="seal">渝</span> }
 
 export function Destinations({ current = 'PROJECTS', askHref }: { current?: Place; askHref?: string }) {
-  return <nav className="notes-sides" data-device="destinations" data-subject="1" aria-label="Main navigation">{SITE_NAV.map((item, i) => <LooseSide key={item.label} size={64} caption={item.label.toUpperCase()} han={['唱片', '', '联系', '问'][i]} hanSize={[24, 24, 24, 33][i]} href={item.kind === 'contact' ? '#contact' : item.label === 'Ask' && askHref ? askHref : item.href} current={current === item.label.toUpperCase()} arm={false} />)}<ChoiceArm index={['PROJECTS', 'ABOUT', 'CONTACT', 'ASK'].indexOf(current)} /></nav>
+  return <nav className="notes-sides" data-device="destinations" data-subject="1" aria-label="Main navigation">{SITE_NAV.map((item, i) => <LooseSide key={item.label} size={64} caption={item.label.toUpperCase()} han={['唱片', '', '联系', '问'][i]} hanSize={[24, 24, 24, 33][i]} href={item.kind === 'contact' ? '#contact' : item.label === 'Ask' && askHref ? askHref : item.href} current={current === item.label.toUpperCase()} />)}</nav>
 }
 export function TopLine({ current, record, noWebGL = false, onRecord, documentPage = false, backHref, backLabel }: { current: Place; record?: string; noWebGL?: boolean; onRecord?: (slug: string) => void; documentPage?: boolean; backHref?: string; backLabel?: string }) {
   const band = useRef<HTMLElement>(null)
@@ -84,7 +85,7 @@ export function TopLine({ current, record, noWebGL = false, onRecord, documentPa
           : <button type="button" key={numeral} data-device="records-index" aria-label={`${numeral} · NOT YET PRESSED`} aria-disabled="true" tabIndex={-1}>{content}</button>
       })}
     </nav>}
-    <ThemeControl />
+    <ThemeControl /><FocusRing />
   </header>
 }
 
@@ -99,8 +100,9 @@ export function BackPlayer({ href = '/', label = 'BACK TO THE DESK' }: { href?: 
 }
 export function WayBack({ current = 'DESK', href = '/', label = 'BACK TO THE DESK' }: { current?: Place; href?: string; label?: string }) {
   const desk = current === 'DESK'
-  const player = <Player size={64} margin={12} word={desk ? undefined : 'ESC'} current className="player-back player-way-back player-place"><span className="player-place-word" data-control-text="legend">{current === 'TRACK' ? 'DECK' : current}</span>{!desk && <span className="player-mono player-place-return" data-control-text="legend">{label}</span>}</Player>
-  return <nav className="notes-way-back" data-device="way-back" data-chrome="back" data-place={current === 'TRACK' ? 'DECK' : current} data-contact-close={current === 'CONTACT' ? '' : undefined} aria-label="Current place and way back">{desk ? player : <a className="notes-back-link" href={href}>{player}</a>}</nav>
+  const [focused, setFocused] = useState(false)
+  const player = <Player size={64} margin={12} word="ESC" current={focused} className="player-back player-way-back player-place"><span className="player-place-word" data-control-text="legend">{current === 'TRACK' ? 'DECK' : current}</span><span className="player-mono player-place-return" data-control-text="legend">{label}</span></Player>
+  return <nav className="notes-way-back" data-device="way-back" data-chrome="back" data-place={current === 'TRACK' ? 'DECK' : current} data-contact-close={current === 'CONTACT' ? '' : undefined} aria-label="Current place and way back">{desk ? <LooseSide size={64} caption="DESK" current arm={false} /> : <a className="notes-back-link" href={href} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>{player}</a>}</nav>
 }
 
 export function DeskPlate() {
@@ -114,7 +116,7 @@ export function DeskPlate() {
     {(['dark', 'light'] as const).map(theme => <picture key={theme} data-plate-theme={theme} data-device="desk-plate">
       <source data-device="desk-plate" media="(max-width: 767px)" srcSet={`/v4/plate-phone-${theme}.png`} width="1560" height="1170" />
       {/* Native picture preserves the exact plate crop and intrinsic dimensions. */}
-      <img src={`/v4/plate-summary-${theme}.png`} srcSet={`/v4/plate-summary-${theme}.png 3840w, /v4/plate-summary-${theme}@2x.png 7680w`} sizes="max(100vw, calc(3840 * min(100vh / 1080, 100vw / 1500)))" width="3840" height="560" alt="" data-device="desk-plate" fetchPriority="high" onError={event => { event.currentTarget.style.visibility = 'hidden' }} onLoad={event => { event.currentTarget.style.visibility = 'visible' }} />
+      <img src={`/v4/plate-summary-${theme}.png`} srcSet={`/v4/plate-summary-${theme}.png 3840w, /v4/plate-summary-${theme}@2x.png 7680w`} sizes="max(100vw, calc(3840 * min(100vh / 1080, 100vw / 1500, 1px)))" width="3840" height="560" alt="" data-device="desk-plate" fetchPriority="high" onError={event => { event.currentTarget.style.visibility = 'hidden' }} onLoad={event => { event.currentTarget.style.visibility = 'visible' }} />
     </picture>)}
   </div>
 }

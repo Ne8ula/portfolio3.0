@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useSyncExternalStore } from 'react'
-import { ChoiceArm, LooseSide } from './player'
+import { LooseSide } from './player'
 
 const readTheme = () => document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'
 const subscribe = (notify: () => void) => {
@@ -26,6 +26,5 @@ export function ThemeControl() {
   }, [])
   return <div className="notes-theme" data-device="theme-control" data-subject="6" aria-label="Theme">
     {(['dark', 'light'] as const).map(value => <span key={value} data-theme-choice={value}><LooseSide size={64} pressing={value} caption={value === 'dark' ? 'NIGHT' : 'DAY'} current={theme === value} arm={false} onClick={() => setTheme(value)} /></span>)}
-    <ChoiceArm index={theme === 'dark' ? 0 : 1} />
   </div>
 }
