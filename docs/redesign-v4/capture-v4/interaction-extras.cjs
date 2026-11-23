@@ -24,10 +24,12 @@ function inspectFocus() {
   const sample = document.createElement('span'); sample.style.color = style.getPropertyValue('--nd-jade'); document.body.append(sample);
   const jade = getComputedStyle(sample).color; sample.remove();
   const barRing = node.closest('[data-bar]')?.querySelector('[data-bar-focus]');
-  const marker = node.closest('.notes')?.querySelector('[data-focus-marker]'), ring = barRing ?? marker?.querySelector('[data-focus-ink]');
+  const marker = node.closest('.notes')?.querySelector('[data-focus-marker]'), ring = (barRing ?? marker)?.querySelector('[data-focus-ink]');
+  const drawing = barRing ?? marker, radii = new Set([...drawing?.querySelectorAll('circle') ?? []].map(n => n.getAttribute('r')));
+  const label = !!drawing?.querySelector('[data-focus-label]') || !!node.closest('.player')?.querySelector('[data-label-circle]') || !!node.querySelector('[data-part="numeral"], .notes-tab, [data-label-circle]');
   const r = ring?.getBoundingClientRect(), weight = ring ? parseFloat(getComputedStyle(ring).strokeWidth) : 0;
   return { tag: node.tagName, text: node.textContent, focusVisible: node.matches(':focus-visible'), outline: style.outlineStyle,
-    marker: barRing ? 'bar' : marker?.dataset.focusMarker, ring: r?.toJSON(), weight, color: ring ? getComputedStyle(ring).stroke : null, jade, shadow: style.boxShadow,
+    rings: radii.size, label, marker: barRing ? 'bar' : marker?.dataset.focusMarker, ring: r?.toJSON(), weight, color: ring ? getComputedStyle(ring).stroke : null, jade, shadow: style.boxShadow,
     rect: box.toJSON(), visible: node.checkVisibility() && box.top >= 0 && box.bottom <= innerHeight && box.left >= 0 && box.right <= innerWidth,
     whole: !!r && r.left - weight / 2 >= 0 && r.top - weight / 2 >= 0 && r.right + weight / 2 <= innerWidth && r.bottom + weight / 2 <= innerHeight };
 }
@@ -53,7 +55,7 @@ async function capture(run, browser, theme) {
       if (selector) {
         const tabs = await tabTo(page, selector); await calm(page);
         check = { tabs, ...await page.evaluate(inspectFocus) };
-        check.pass = check.focusVisible && check.outline === 'none' && check.marker && check.weight >= 3 && check.color === check.jade && check.shadow === 'none' && check.visible && check.whole;
+        check.pass = check.rings >= 2 && check.label && check.focusVisible && check.outline === 'none' && check.marker && check.weight >= 3 && check.color === check.jade && check.shadow === 'none' && check.visible && check.whole;
         how = `${tabs} real Tab presses from a fresh ${route}; keyboard focus on ${selector}; no focus() or injected style`;
       } else {
         const distance = await page.evaluate(() => (document.documentElement.scrollHeight - innerHeight) / 2);

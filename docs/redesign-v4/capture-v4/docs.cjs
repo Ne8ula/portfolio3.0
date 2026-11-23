@@ -84,10 +84,17 @@ async function contact(run, browser) {
     const link = page.locator('a[href$="#contact"]:visible').first();
     if (!(await link.count())) throw new Absent('/ has no visible a[href$="#contact"]: the insert card has no link');
     const label = (await link.innerText()).replace(/\s+/g, ' ').trim();
+    await page.clock.install();
+    await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 100));
     await link.click();
     const card = page.locator('#contact').first();
     if (!(await card.count())) throw new Absent('no #contact element after the click: the insert card is not built');
     await card.waitFor({ state: 'visible', timeout: 5000 });
+    for (let elapsed = 0; elapsed < 2000 && await card.getAttribute('data-contact-step') !== '2'; elapsed += 8) await page.clock.runFor(8);
+    if (await card.getAttribute('data-contact-step') !== '2') throw new Error('Contact card did not reach step 2 of 4');
+    await shot(run, page, 'E8-mid-V16-dark', 'One real click from MAIN; capture clock held at observed card step 2 of 4, head landed on CONTACT', { timed: true });
+    await page.clock.runFor(100);
+    if (await card.getAttribute('data-contact-step') !== '4') throw new Error('Contact card did not finish opening');
     await shot(run, page, 'E8-contact-V16-dark', `One real click on "${label}" (a[href$="#contact"]) from / ${run.stage === 'present' ? '(MAIN)' : '(this build has no stage: the card stands over what / shows)'}`);
   });
 }

@@ -14,7 +14,6 @@
 .record-bar-ground { fill: var(--nd-bed); }
 .record-bar [data-bar-ring] { stroke: var(--notes-quiet); }
 .record-bar [data-bar-groove] { stroke: var(--nd-jade); stroke-width: 1.5; }
-.record-bar [data-bar-focus] { stroke: var(--nd-jade); stroke-width: 3; }
 .record-bar [data-bar-dot] { fill: var(--nd-jade); }
 html:not([data-theme='light']) .record-bar [data-bar-dot='day'], html[data-theme='light'] .record-bar [data-bar-dot='night'] { display: none; }
 .record-bar-shell { fill: var(--nd-letter); }

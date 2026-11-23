@@ -21,8 +21,8 @@ const lamp = require('./capture-v4/lamp.cjs');
 const sheets = require('./capture-v4/sheets.cjs');
 const interactions = require('./capture-v4/interaction-extras.cjs');
 
-// direction-03's manifest: the road and E6's first project are Song of Maka; E6's second is Tencent Games
-const ROAD = 'songofmaka';
+// E6 keeps its original projects; amendment 10 walks L1 with canonical record 叁.
+
 const PAGES = ['songofmaka', 'tencentgames'];
 const WIDE = ['V16', 'V21', 'V32'];
 const each = (...lists) => lists.reduce((acc, list) => acc.flatMap((a) => list.map((b) => [...a, b])), [[]]);
@@ -56,6 +56,7 @@ async function main() {
   const run = createRun(options.name, options);
   const t0 = Date.now();
   Object.assign(run, (({ strings, slugs, titles, profileName }) => ({ facts: strings, slugs, titles, profileName }))(facts.readFacts()));
+  const ROAD = run.slugs[2];
 
   // every required item, in the manifest's order
   const e3 = each(WIDE, THEMES).map(([size, theme]) => `E3-main-${size}-${theme}`);
@@ -69,10 +70,10 @@ async function main() {
   ];
   need(run, 'E1-first-paint-V16-dark', 'E1-loading-ready-V16-dark');
   need(run, ...each(THEMES, ['0000', '1000', '2000']).map(([theme, ms]) => `E2-arrive-${ms}-V16-${theme}`));
-  need(run, ...e3.flatMap((id) => [id, `${id}-320`]));
+  need(run, ...e3.flatMap((id) => [id, `${id}-320`]), ...THEMES.flatMap(t => [`E3-idle-a-V16-${t}`, `E3-idle-b-V16-${t}`]));
   need(run, 'E4-hover-crate-V16-dark', 'E5a-crate-V16-dark', 'E5b-chosen-V16-dark', ...e5c, 'E5d-notes-V16-dark');
   need(run, ...e6.map(([slug, size, theme]) => `E6-${slug}-first-${size}-${theme}`), ...PAGES.map((slug) => `E6-${slug}-scrolled-V16-dark`));
-  need(run, 'E7-projects-V16-dark', 'E7-covers-V16-dark', 'E8-about-V16-dark', 'E8-contact-V16-dark');
+  need(run, 'E7-projects-V16-dark', 'E7-covers-V16-dark', 'E8-about-V16-dark', 'E8-contact-V16-dark', 'E8-mid-V16-dark');
   need(run, ...e9.flatMap(([size, theme, scrolled]) => [`E9-summary-first-${size}-${theme}`, ...(scrolled ? [`E9-summary-scrolled-${size}-${theme}`] : [])]));
   need(run, 'E10-back-main-V16-dark');
   need(run, ...THEMES.flatMap((t) => [`E11-1-rest-V16-${t}`, `E11-2-open-V16-${t}`, `E11-3-answer-V16-${t}`]), 'E11-bars-V16-dark', 'E11-third-V16-dark');
@@ -105,7 +106,7 @@ async function main() {
         throw e;
       } finally {
         if (log.length && wanted(run, 'L1-input-log')) { // a road that stopped half way is still logged: where it stopped is H1's evidence
-          fs.writeFileSync(path.join(run.out, 'L1-input-log.md'), [`# L1: input log, E3 to E5d to E10 (${ROAD}, 1920 x 1080, dark)`, '', `Run ${run.name}, ${run.started.toISOString()}; renderer ${run.renderer}. Real mouse and keys; each line is a DOM read or a pixel count, taken once \`data-busy\` was false.`, '', ...log, ...(stopped ? ['', `**THE ROAD STOPPED: ${line(stopped)}**`] : []), ''].join('\n'));
+          fs.writeFileSync(path.join(run.out, 'L1-input-log.md'), [`# L1: input log, E3 to E5d to E10 (record 叁, ${ROAD}, 1920 x 1080, dark)`, '', `Run ${run.name}, ${run.started.toISOString()}; renderer ${run.renderer}. Real mouse and keys; each line is a DOM read or a pixel count, taken once \`data-busy\` was false.`, '', ...log, ...(stopped ? ['', `**THE ROAD STOPPED: ${line(stopped)}**`] : []), ''].join('\n'));
           done(run, 'L1-input-log', 'L1-input-log.md', { how: stopped ? `Written as each input was made; THE ROAD STOPPED: ${line(stopped)}` : 'Written as each input was made: the road to the notes and the three returns' });
         }
       }
@@ -118,7 +119,7 @@ async function main() {
     }
     await section(run, 'E7 listing and covers', ['E7-projects-V16-dark', 'E7-covers-V16-dark'], () => docs.listing(run, browser));
     await section(run, 'E8 about', ['E8-about-V16-dark'], () => docs.pageFrames(run, browser, 'V16', 'dark', '/about', { first: 'E8-about-V16-dark', how: 'Direct load of /about' }));
-    await section(run, 'E8 insert card', ['E8-contact-V16-dark'], () => docs.contact(run, browser));
+    await section(run, 'E8 insert card', ['E8-contact-V16-dark', 'E8-mid-V16-dark'], () => docs.contact(run, browser));
     for (const [size, theme, scrolled] of e9) {
       const ids = [`E9-summary-first-${size}-${theme}`, ...(scrolled ? [`E9-summary-scrolled-${size}-${theme}`] : [])];
       await section(run, `E9 ${size} ${theme}, WebGL refused`, ids, () => docs.pageFrames(run, browser, size, theme, '/', { first: ids[0], scrolled: ids[1], anchor: '#records', noWebgl: true, how: 'Direct load of / with HTMLCanvasElement.prototype.getContext returning null for webgl and webgl2' }));
@@ -130,9 +131,9 @@ async function main() {
     }
 
     for (const theme of THEMES) await section(run, `E11 the single, ${theme}`, [`E11-1-rest-V16-${theme}`, `E11-2-open-V16-${theme}`, `E11-3-answer-V16-${theme}`], () => stage.askFrames(run, browser, theme));
-    await section(run, 'E11 the longest answer by bars', ['E11-bars-V16-dark'], () => stage.askBars(run, browser, ROAD));
+    await section(run, 'E11 the longest answer by bars', ['E11-bars-V16-dark'], () => stage.askBars(run, browser, PAGES[0]));
     await section(run, 'E11 a third pressed question (a question can no longer be typed)', ['E11-third-V16-dark'], () => stage.askThird(run, browser));
-    await section(run, 'E12 now playing', ['E12-turn-1-V16-dark', 'E12-turn-2-V16-dark'], () => stage.nowPlaying(run, browser, ROAD));
+    await section(run, 'E12 now playing', ['E12-turn-1-V16-dark', 'E12-turn-2-V16-dark'], () => stage.nowPlaying(run, browser, PAGES[0]));
     await section(run, 'Sequences: each row of §4, and T1', [...stage.seqIds(), 'EX-t1-V16-dark'], () => stage.sequences(run, browser));
     await section(run, 'Extras: rain and the awning', [...stage.weatherIds, 'EX-rain-main-V16-dark', 'EX-awning-1-blueprint-V16-dark', 'EX-awning-2-wireframe-V16-dark', 'EX-awning-3-object-V16-dark'], () => stage.weather(run, browser));
     await section(run, 'Extras: 1024 x 768 MAIN and DECK', ['EX-main-1024x768-dark', 'EX-deck-1024x768-dark'], () => stage.road(run, browser, '1024x768', 'dark', ROAD, { main: 'EX-main-1024x768-dark', c: 'EX-deck-1024x768-dark' }, null));

@@ -1,9 +1,9 @@
 export type BarBand = { id: string; post: number; y: number; end: number }
 const WORD_WIDTH = { projects: 94.3313, about: 70.0248, contact: 91.9058, ask: 37.1118, weather: 15.9088, night: 58.8886, day: 40.2936 }
-export const barRadius = (x: number, y = 64) => Math.hypot(x + 320, y + 260)
+export const barRadius = (x: number, y = 64) => Math.hypot(x + 320, y + 900)
 
 /** Font advances measured at cap 18c; the pixel floors grow the bands, never squeeze the type. */
-export function barLayout(c: number, width: number, index: boolean) {
+export function barLayout(c: number, width: number, index = true) {
   const wordScale = Math.max(1, 16 / (18 * c)), han = Math.max(20, 18 / c)
   const make = (gap: number) => {
     const bands: BarBand[] = [{ id: 'place', post: 48, y: 72, end: 288 }]
@@ -13,11 +13,11 @@ export function barLayout(c: number, width: number, index: boolean) {
       const glyph = ['projects', 'contact'].includes(id) ? 8 + 2 * han : ['ask', 'weather'].includes(id) ? 8 + han : 0
       bands.push({ id, post, y: 72, end: post + 26 + WORD_WIDTH[id] * wordScale + glyph })
     }
-    if (index) bands.push({ id: 'records', post: bands.at(-1)!.end + gap, y: 72, end: bands.at(-1)!.end + gap + 26 + 9 * Math.max(44, 44 / c) })
+    bands.push({ id: 'records', post: bands.at(-1)!.end + gap, y: 72, end: bands.at(-1)!.end + gap + 26 + 9 * Math.max(44, 44 / c) })
     return bands
   }
-  let bands = make(56), gap = 56
-  if (bands.at(-1)!.end + 36 > width / c - 40) { bands = make(48); gap = 48 }
+  const gap = 48
+  let bands = make(gap)
   // Move whole bands in the ruled order, keeping the room controls together on row two.
   const dropped = new Set<string>()
   for (const group of [['records'], ['night', 'day'], ['weather']]) {
@@ -35,18 +35,19 @@ export function barLayout(c: number, width: number, index: boolean) {
   const rings: { radius: number; weight: number; row: number; kind: string }[] = []
   for (const y of [72, 144]) {
     const row = bands.filter(b => b.y === y)
-    if (!row.length) continue
+    if (!row.length || !index && row.every(b => b.id === 'records')) continue
     rings.push({ radius: barRadius(row[0].post - 30, y - 8), weight: 1.5, row: y, kind: 'first' })
     row.slice(1).forEach((b, i) => {
       if (b.id === 'day') return
-      const radius = barRadius((row[i].end + b.post) / 2, y - 8)
+      const clearance = b.id === 'projects' ? 16 : ['about', 'contact'].includes(b.id) ? 8 : 0
+      const radius = barRadius((row[i].end + b.post) / 2 + clearance, y - 8)
       rings.push({ radius, weight: 1.5, row: y, kind: b.id === 'weather' ? 'double' : 'separator' })
       // Amendment 09 §4: night exceeded 20%; the second ring goes after the tube, before glyphs to 20c.
     })
     const radius = barRadius(row.at(-1)!.end + 30, y - 8)
     rings.push({ radius, weight: 1.5, row: y, kind: 'rim' }, { radius: radius + 6, weight: 3, row: y, kind: 'rim' })
   }
-  return { bands, rings, gap, height: dropped.size ? 200 : 128 }
+  return { bands, rings, gap, height: [...dropped].some(id => id !== 'records' || index) ? 200 : 128 }
 }
 
 /** One fixed wash edge shared by every place and theme. */

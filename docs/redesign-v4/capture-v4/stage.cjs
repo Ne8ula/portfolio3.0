@@ -88,6 +88,13 @@ async function rest(run, browser, size, theme) {
       run.l2[theme].masks[name] = path.join(run.out, file);
       run.extras.push({ file, of: 'L2-lamp', what: `Scene object-ID ${name} mask immediately after E3; same camera and pixel grid` });
     }
+    for (const frame of ['a', 'b']) {
+      if (frame === 'b') await page.clock.runFor(500);
+      const id = `E3-idle-${frame}-V16-${theme}`;
+      const idle = await page.evaluate(() => ({ ms: performance.now(), turn: window.__nd.scene.info().turn, boxes: window.__nd.scene.info().boxes }));
+      await shot(run, page, id, 'MAIN idle, no input; clock held for each frame, exactly 500 ms between a and b', { timed: true });
+      Object.assign(run.items.get(id), { idle });
+    }
   });
 }
 

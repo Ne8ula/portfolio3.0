@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { barFoot, barLayout, barRadius } from './bar-geometry'
 import { setTheme, useTheme } from './theme'
+import { FocusRecord } from './focus-ring'
 import type { Place } from './chrome'
 import './record-bar.css'
 
@@ -48,10 +49,10 @@ export function RecordBar({ current, backHref = '/', backLabel = 'BACK TO THE DE
       <defs><clipPath id={clip}><path d={barFoot(7680, layout.height)} /></clipPath></defs>
       <g clipPath={`url(#${clip})`}>
         <path className="record-bar-ground" d={barFoot(7680, layout.height)} />
-        {layout.rings.map((ring, i) => <circle key={i} data-bar-ring={ring.kind} cx="-320" cy="-260" r={ring.radius} strokeWidth={ring.weight} />)}
-        <circle data-bar-groove="present" cx="-320" cy="-260" r={barRadius(head.grooveX, head.grooveY)} />
-        {engaged && <circle data-bar-groove="hover" cx="-320" cy="-260" r={barRadius(engaged.post, engaged.y)} />}
-        {focus && engaged && <circle data-bar-focus cx={engaged.post} cy={engaged.y} r="14" />}
+        {layout.rings.map((ring, i) => <circle key={i} data-bar-ring={ring.kind} cx="-320" cy="-900" r={ring.radius} strokeWidth={ring.weight} />)}
+        <circle data-bar-groove="present" cx="-320" cy="-900" r={barRadius(head.grooveX, head.grooveY)} />
+        {engaged && <circle data-bar-groove="hover" cx="-320" cy="-900" r={barRadius(engaged.post, engaged.y)} />}
+        {focus && engaged && focus !== 'records' && <g data-bar-focus><FocusRecord x={engaged.post} y={engaged.y} /></g>}
         {layout.bands.filter(b => ['night', 'day'].includes(b.id) || b.id === 'weather' && weather?.held).map(b => <circle key={b.id} data-bar-dot={b.id} cx={b.post} cy={b.y - 9} r="4" />)}
         <g data-bar-head data-band={head.band} data-post-x={head.x} data-post-y={head.y} transform={`translate(${head.x} ${head.y}) rotate(35) translate(0 -15)`}>
           <path className="record-bar-shell" d="M-7-12H7V12H-7Z" />

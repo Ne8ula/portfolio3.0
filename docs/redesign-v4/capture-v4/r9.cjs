@@ -20,6 +20,7 @@ async function settle(page, url) {
   await page.waitForTimeout(300)
 }
 async function measure(page) {
+  await page.locator('[data-bar]:visible').first().waitFor()
   return page.evaluate(() => {
     const bars = [...document.querySelectorAll('[data-bar]')].filter(n => n.checkVisibility()), bar = bars[0]
     if (!bar) throw Error('No visible record bar')
@@ -38,8 +39,8 @@ async function measure(page) {
       tiles++
       let ringLength = 0
       for (const r of rings) for (let y = 0; y < bar.clientHeight / c; y += .5) {
-        const px = (-320 + Math.sqrt(Math.max(0, r.r ** 2 - (y + 260) ** 2))) * c
-        if (px >= x && px <= x + 400) ringLength += .5 * c * Math.sqrt(1 + ((y + 260) / ((px / c) + 320)) ** 2)
+        const px = (r.cx + Math.sqrt(Math.max(0, r.r ** 2 - (y - r.cy) ** 2))) * c
+        if (px >= x && px <= x + 400) ringLength += .5 * c * Math.sqrt(1 + ((y - r.cy) / ((px / c) - r.cx)) ** 2)
       }
       const hardware = [headRect, ...numeralRects].some(r => r.right > x && r.left < x + 400)
       if (ringLength < 24 * c && !hardware) badTiles++
@@ -47,7 +48,9 @@ async function measure(page) {
     const quiet = css.getPropertyValue('--notes-quiet').trim(), tokens = Object.fromEntries(['bed','letter','jade','warm'].map(k => [k, css.getPropertyValue('--nd-' + k).trim()]))
     const foot = bar.querySelector('.record-bar-ground'), footPoints = []
     for (let i = 0, length = foot.getTotalLength(); i < length; i += 8) { const p = foot.getPointAtLength(i); if (p.y > 100 && p.x < innerWidth / c) footPoints.push(p.y) }
-    return { width: innerWidth, height: innerHeight, c, count: bars.length, place: place?.dataset.place, placeCount: bar.querySelectorAll('[data-place]').length, headCount: bar.querySelectorAll('[data-bar-head]').length, head: { band: head.dataset.band, x: +head.dataset.postX, y: +head.dataset.postY }, words, back: !!bar.querySelector('.record-bar-return'), index: !!bar.querySelector('.notes-record-index'), targets, overlaps, fonts, rings, tokens: { ...tokens, quiet }, tiles, badTiles, foot: [Math.min(...footPoints), Math.max(...footPoints)], bar: rect(bar), header: document.querySelector('.needle-name') ? rect(document.querySelector('.needle-name')) : null, info: window.__nd ? { boxes: window.__nd.scene.info().boxes, discArea: window.__nd.scene.info().discShape.area, renderer: window.__nd.scene.info().renderer } : null }
+    const scene = window.__nd?.scene.info(), unit = scene?.canvas.u ?? 1
+    const boxes = scene && Object.fromEntries(Object.entries(scene.boxes).map(([key, b]) => [key, { ...b, left: b.left * unit, right: b.right * unit, top: b.top * unit, bottom: b.bottom * unit }]))
+    return { width: innerWidth, height: innerHeight, c, count: bars.length, place: place?.dataset.place, placeCount: bar.querySelectorAll('[data-place]').length, headCount: bar.querySelectorAll('[data-bar-head]').length, head: { band: head.dataset.band, x: +head.dataset.postX, y: +head.dataset.postY }, words, back: !!bar.querySelector('.record-bar-return'), index: !!bar.querySelector('.notes-record-index'), targets, overlaps, fonts, rings, tokens: { ...tokens, quiet }, tiles, badTiles, foot: [Math.min(...footPoints), Math.max(...footPoints)], bar: rect(bar), header: document.querySelector('.needle-name') ? rect(document.querySelector('.needle-name')) : null, info: scene ? { boxes, discArea: scene.discShape.area * unit * unit, renderer: scene.renderer } : null }
   })
 }
 async function snap(page, name) { await page.screenshot({ path: path.join(out, name + '.png') }) }
@@ -63,7 +66,7 @@ async function pixelBounds(file, m) {
     if (same(color, jade) || same(color, warm)) accent++
     if (y >= height - 12 * m.c) continue
     if (same(color, quiet)) {
-      const radius = Math.hypot((x + .5) / m.c + 320, (y + .5) / m.c + 260)
+      const radius = Math.hypot((x + .5) / m.c - m.rings[0].cx, (y + .5) / m.c - m.rings[0].cy)
       ringResidual = Math.max(ringResidual, Math.min(...m.rings.map(r => Math.max(0, Math.abs(radius - r.r) - r.weight / 2))))
     }
     if (!colors.some(t => same(t, color))) {
@@ -90,7 +93,7 @@ async function pixelBounds(file, m) {
   }
   return { loud, accent, largest, discArea: m.info?.discArea, loudShare: m.info ? loud / m.info.discArea : null, accentShare: m.info ? accent / m.info.discArea : null, ringResidual, nonTokenInterior, smallLoudShare: smallLoud / (small.info.width * small.info.height), quietContrast: contrast(quiet, bed) }
 }
-async function firstPaint(browser, size, theme, report) {
+async function firstPaint(browser, size, theme, report, folder = out) {
   const page = await browser.newPage({ viewport: size, deviceScaleFactor: 1 })
   const pending = []
   await page.addInitScript(t => { localStorage.setItem('nd-theme', t); document.documentElement?.setAttribute('data-theme', t) }, theme)
@@ -107,7 +110,7 @@ async function firstPaint(browser, size, theme, report) {
   await page.waitForTimeout(250)
   await page.addStyleTag({ content: 'nextjs-portal{display:none!important}' })
   const before = await measure(page), tag = `${size.width}-${theme}`
-  await snap(page, `E1-${tag}`)
+  await page.screenshot({ path: path.join(folder, `E1-${tag}.png`) })
   await page.unroute('**/*')
   let ready = false
   for (let n = 0; n < 1500 && !ready; n++) {
@@ -117,14 +120,14 @@ async function firstPaint(browser, size, theme, report) {
   }
   if (!ready) throw Error('First frame did not reach READY')
   const after = await measure(page)
-  await snap(page, `E2-first-${tag}`)
+  await page.screenshot({ path: path.join(folder, `E2-first-${tag}.png`) })
   const lettering = Math.max(delta(before.header, after.header), ...Object.keys(before.words).map(k => delta(before.words[k], after.words[k])))
-  const a = await sharp(path.join(out, `E1-${tag}.png`)).removeAlpha().raw().toBuffer(), b = await sharp(path.join(out, `E2-first-${tag}.png`)).removeAlpha().raw().toBuffer()
+  const a = await sharp(path.join(folder, `E1-${tag}.png`)).removeAlpha().raw().toBuffer(), b = await sharp(path.join(folder, `E2-first-${tag}.png`)).removeAlpha().raw().toBuffer()
   let changed = 0
   for (let i = 0; i < a.length; i += 3) if (Math.max(...[0,1,2].map(k => Math.abs(a[i+k]-b[i+k]))) > 8) changed++
   report.firstPaint.push({ tag, lettering, changedShare: changed / (size.width * size.height), plateGone: await page.locator('.needle-arrive-plate').count() === 0 })
   report.measures.push({ tag: 'E1-' + tag, ...before }, { tag: 'E2-' + tag, ...after })
-  if (size.width === 1920 && theme === 'dark') await sharp({ create: { width: 3840, height: 1080, channels: 3, background: '#000' } }).composite([{ input: path.join(out, `E1-${tag}.png`), left: 0, top: 0 }, { input: path.join(out, `E2-first-${tag}.png`), left: 1920, top: 0 }]).png().toFile(path.join(out, 'E1-beside-E2.png'))
+  if (size.width === 1920 && theme === 'dark') await sharp({ create: { width: 3840, height: 1080, channels: 3, background: '#000' } }).composite([{ input: path.join(folder, `E1-${tag}.png`), left: 0, top: 0 }, { input: path.join(folder, `E2-first-${tag}.png`), left: 1920, top: 0 }]).png().toFile(path.join(folder, 'E1-beside-E2.png'))
   await page.close()
 }
 async function motionCheck(page, report) {
@@ -210,7 +213,7 @@ async function run() {
   const maxWordDelta = Math.max(...report.measures.filter(m => m.width >= 1920).flatMap(m => Object.keys(baseline.words).filter(k => k !== 'place' && m.words[k]).map(k => delta(baseline.words[k],m.words[k]))))
   const structureFailures = report.measures.filter(m => m.count !== 1 || m.placeCount !== 1 || m.headCount !== 1 || (m.place === 'DESK' ? m.back || m.index : !m.back) || m.head.band !== (['PROJECTS','ABOUT','CONTACT','ASK'].includes(m.place) ? m.place.toLowerCase() : 'place')).length
   const ringResidual = Math.max(...report.pixels.map(p => p.ringResidual)), quietContrast = Math.max(...report.pixels.map(p=>p.quietContrast))
-  const footMisses = report.measures.reduce((n,m) => n + m.rings.filter(r => -320 + Math.sqrt(Math.max(0, r.r ** 2 - (m.bar.height / m.c - 12 + 260) ** 2)) < 0).length, 0)
+  const footMisses = report.measures.reduce((n,m) => n + m.rings.filter(r => r.cx + Math.sqrt(Math.max(0, r.r ** 2 - (m.bar.height / m.c - 12 - r.cy) ** 2)) < 0).length, 0)
   const nonTokenInterior = report.pixels.reduce((n,p)=>n+p.nonTokenInterior,0)
   const minTarget = Math.min(...report.measures.flatMap(m=>m.targets.flatMap(t=>[t.width,t.height]))), overlaps = report.measures.reduce((n,m)=>n+m.overlaps.length,0)
   const minHan = Math.min(...report.measures.flatMap(m=>m.fonts.filter(f=>f.han).map(f=>f.size))), minMono = Math.min(...report.measures.flatMap(m=>m.fonts.filter(f=>!f.han).map(f=>f.size)))
@@ -229,4 +232,4 @@ async function run() {
   await fs.writeFile(path.join(out,'checks.txt'),lines.join('\n')+'\n')
   lines.forEach(line=>console.log(line))
 }
-module.exports = { run }
+module.exports = { run, settle, measure, pixelBounds, firstPaint, contrast, rgb, delta }

@@ -1,6 +1,8 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import { FocusRecord } from '@/components/notes/focus-ring'
+import { ListPlayer } from '@/components/notes/player'
 import { TopLine } from '@/components/notes/chrome'
 import { RecordBar } from '@/components/notes/record-bar'
 import { ProjectSheet } from '@/components/notes/project-sheet'
@@ -22,15 +24,38 @@ describe('amendment 09 bar and sealed sleeve', () => {
     }
   })
   it('keeps rings concentric and fits whole control bands without shrinking targets', () => {
-    expect(barRadius(48, 72)).toBeCloseTo(Math.hypot(368, 332))
+    expect(barRadius(48, 72)).toBeCloseTo(Math.hypot(368, 972))
     expect(barFoot()).toBe(barFoot())
     for (const [width, height] of [[1920,1080],[3440,1440],[3840,1080],[1280,900],[1024,768],[768,1024]]) {
       const c = Math.min(1, height / 1080, width / 1500)
-      const layout = barLayout(c, width, true)
+      const layout = barLayout(c, width)
+      expect(layout.gap).toBe(48)
       expect(layout.bands).toHaveLength(9)
       for (const band of layout.bands) expect(band.end * c).toBeLessThan(width)
       expect(layout.rings.filter(r => r.kind === 'rim')).toHaveLength(layout.height === 128 ? 2 : 4)
     }
+  })
+  it('reserves the same words without giving MAIN an empty wrapped index row', () => {
+    const rest = barLayout(768 / 1080, 1366, false), deck = barLayout(768 / 1080, 1366, true)
+    expect(rest.bands).toEqual(deck.bands)
+    expect(rest.height).toBe(128)
+    expect(deck.height).toBe(200)
+    expect(rest.gap).toBe(deck.gap)
+  })
+  it('draws the same grooved keyboard record, or a clear numeral label', () => {
+    const mark = renderToStaticMarkup(createElement(FocusRecord, { x: 48, y: 72 }))
+    expect(mark.match(/<circle/g)).toHaveLength(4)
+    expect(mark).toContain('data-focus-label="true"')
+    expect(mark).toContain('var(--nd-jadeDeep)')
+    const numeral = renderToStaticMarkup(createElement(FocusRecord, { x: 48, y: 72, numeral: true }))
+    expect(numeral.match(/<circle/g)).toHaveLength(2)
+    expect(numeral).not.toContain('var(--nd-sheet)')
+  })
+  it('keeps the contact footer inside one compact list Player', () => {
+    const html = renderToStaticMarkup(createElement(ListPlayer, { size: 96, tight: true, rows: [{ title: 'LINK', href: '#' }], footer: createElement('a', { href: '#', 'data-contact-close': true }, 'CLOSE') }))
+    expect(html.match(/data-form="plinth"/g)).toHaveLength(1)
+    expect(html).toContain('--side:96')
+    expect(html).toContain('data-contact-close="true"')
   })
   it('prints Tencent’s sealed constraint and all four contributions once, without excerpts', () => {
     const project = PROJECTS.find(p => p.slug === 'tencentgames')!

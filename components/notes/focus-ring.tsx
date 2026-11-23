@@ -1,12 +1,20 @@
 'use client'
 
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
-type Mark = { kind: 'side' | 'sleeve' | 'plain'; x: number; y: number; radius: number; weight: number; clip?: number; line?: number[] }
+type Mark = { kind: 'side' | 'plain' | 'numeral'; x: number; y: number; radius: number; weight: number; line?: number[] }
+
+export function FocusRecord({ x, y, radius = 16, unit = 1, numeral = false }: { x: number; y: number; radius?: number; unit?: number; numeral?: boolean }) {
+  return <g data-focus-record transform={`translate(${x} ${y})`}>
+    <circle data-focus-ink r={radius - 1.5 * unit} fill={numeral ? 'none' : 'var(--nd-jadeDeep)'} stroke="var(--nd-jade)" strokeWidth={3 * unit} />
+    <circle r={radius - 6.5 * unit} fill="none" stroke={numeral ? 'var(--nd-jade)' : 'var(--nd-bed)'} strokeWidth={unit} />
+    {!numeral && <><circle r={radius * .4} fill="none" stroke="var(--nd-bed)" strokeWidth={unit} /><circle data-focus-label r={4 * unit} fill="var(--nd-sheet)" /></>}
+  </g>
+}
 
 /** The ring follows the actual painted Side, not its caption or plinth's hit box. */
 export function FocusRing() {
-  const host = useRef<SVGSVGElement>(null), clip = useId()
+  const host = useRef<SVGSVGElement>(null)
   const [mark, setMark] = useState<Mark | null>(null)
   useEffect(() => {
     const frame = host.current?.closest('.notes')
@@ -14,13 +22,15 @@ export function FocusRing() {
     const tick = () => {
       const target = document.activeElement
       let next: Mark | null = null
-      if (target instanceof HTMLElement && target.closest('.notes') === frame && target.matches(':focus-visible') && target.checkVisibility() && !target.closest('[data-bar]') && !(target.closest('.needle-cue') && frame?.hasAttribute('data-restored-focus'))) {
+      if (target instanceof HTMLElement && target.closest('.notes') === frame && target.matches(':focus-visible') && target.checkVisibility() && (!target.closest('[data-bar]') || target.closest('.notes-record-index')) && !(target.closest('.needle-cue') && frame?.hasAttribute('data-restored-focus'))) {
         const c = Math.min(1, innerHeight / 1080, innerWidth / 1500)
         const cover = target.matches('.notes-record-row,.needle-proof,summary') && target.querySelector('.notes-cover-art')
-        const side = target.querySelector('.player-vinyl') ?? target.closest('.player')?.querySelector('.player-vinyl')
+        const candidateSide = target.querySelector('.player-vinyl') ?? target.closest('.player')?.querySelector('.player-vinyl')
+        const side = candidateSide?.checkVisibility() ? candidateSide : null
         if (cover) {
-          const r = cover.getBoundingClientRect(), radius = r.height * .46
-          next = { kind: 'sleeve', x: r.right - radius + 20 * c, y: r.top + r.height / 2, radius, weight: 4 * c, clip: r.right }
+          const numeral = target.querySelector('.notes-tab'), r = (numeral ?? cover).getBoundingClientRect()
+          next = numeral ? { kind: 'numeral', x: r.x + r.width / 2, y: r.y + r.height / 2, radius: Math.max(r.width, r.height) / 2 + 8 * c, weight: 3 * c }
+            : { kind: 'plain', x: r.right + 24 * c, y: r.y + r.height / 2, radius: 16 * c, weight: 3 * c }
         } else if (side) {
           // Native focus reveals the row, but can leave its Player's ring off-screen.
           if (target !== focused && !target.closest('.notes-topline')) {
@@ -36,9 +46,8 @@ export function FocusRing() {
           }
         } else {
           const numeral = target.querySelector('[data-part="numeral"]'), r = (numeral ?? target).getBoundingClientRect()
-          const css = getComputedStyle(numeral ?? target), line = parseFloat(css.lineHeight) || parseFloat(css.fontSize) * 1.5
-          const radius = (numeral ? parseFloat(css.fontSize) * 1.6 : line) / 2
-          next = { kind: 'plain', x: numeral ? r.x + r.width / 2 : r.x - 12 * c - radius, y: r.y + r.height / 2, radius, weight: 3 * c }
+          const radius = numeral ? Math.max(r.width, r.height) / 2 + 8 * c : 16 * c
+          next = { kind: numeral ? 'numeral' : 'plain', x: numeral ? r.x + r.width / 2 : r.x - 8 * c - radius, y: r.y + r.height / 2, radius, weight: 3 * c }
         }
       }
       focused = target
@@ -51,11 +60,11 @@ export function FocusRing() {
   }, [])
   return <svg ref={host} className="notes-focus-ring" aria-hidden="true" data-focus-marker={mark?.kind}>
     {mark && <>
-      <defs><clipPath id={clip}><rect x={mark.clip ?? 0} y="0" width="100%" height="100%" /></clipPath></defs>
-      <g clipPath={mark.clip === undefined ? undefined : `url(#${clip})`}>
-        <circle cx={mark.x} cy={mark.y} r={mark.radius} fill={mark.kind === 'sleeve' ? 'var(--nd-jadeDeep)' : 'none'} stroke="var(--nd-ink)" strokeWidth={mark.weight + 3} />
+      {mark.kind === 'plain' || mark.kind === 'numeral' ? <FocusRecord x={mark.x} y={mark.y} radius={mark.radius} unit={mark.weight / 3} numeral={mark.kind === 'numeral'} /> : <>
+        <circle cx={mark.x} cy={mark.y} r={mark.radius} fill="none" stroke="var(--nd-ink)" strokeWidth={mark.weight + 3} />
         <circle data-focus-ink cx={mark.x} cy={mark.y} r={mark.radius} fill="none" stroke="var(--nd-jade)" strokeWidth={mark.weight} />
-      </g>
+        <circle cx={mark.x} cy={mark.y} r={mark.radius - mark.weight * 1.5} fill="none" stroke="var(--nd-jade)" strokeWidth={mark.weight / 3} />
+      </>}
       {mark.line && <line x1={mark.line[0]} y1={mark.line[1]} x2={mark.line[2]} y2={mark.line[3]} stroke="var(--nd-jade)" strokeWidth="1.5" />}
     </>}
   </svg>

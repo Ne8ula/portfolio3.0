@@ -112,16 +112,17 @@ export function SectionHead({ word, han = '', levelOne = false, heading: Heading
   return <Player han={han} className={`player-head ${levelOne ? 'player-level-one' : ''}`} section={section ? word : undefined}><Heading id={id} data-control-text="legend">{word}</Heading>{levelOne && <i className="player-title-rule" aria-hidden="true" />}</Player>
 }
 export type PlayerRow = { title: string; fact?: string; href?: string }
-export function ListPlayer({ rows, title, han = '', hanSize = 30, labelFact, activeBand = -1, section = true, compact = false, tight = false }: { rows: readonly PlayerRow[]; title?: string; han?: string; hanSize?: number; labelFact?: string; activeBand?: number; section?: boolean; compact?: boolean; tight?: boolean }) {
+export function ListPlayer({ rows, title, han = '', hanSize = 30, labelFact, activeBand = -1, section = true, compact = false, tight = false, size = 200, footer }: { rows: readonly PlayerRow[]; title?: string; han?: string; hanSize?: number; labelFact?: string; activeBand?: number; section?: boolean; compact?: boolean; tight?: boolean; size?: number; footer?: ReactNode }) {
   const [hoveredBand, setBand] = useState(-1)
   const band = hoveredBand < 0 ? activeBand : hoveredBand
-  return <Player size={200} margin={tight ? 16 : 28} han={han} hanSize={hanSize} labelFact={labelFact} bands={rows.length} band={band} current={activeBand >= 0} className={`player-list ${compact ? 'player-link-list' : ''} ${tight ? 'player-tight' : ''}`} section={section ? title ?? 'CAPABILITIES' : undefined}>
+  return <Player size={size} margin={tight ? 16 : 28} han={han} hanSize={hanSize} labelFact={labelFact} bands={rows.length} band={band} current={activeBand >= 0} className={`player-list ${compact ? 'player-link-list' : ''} ${tight ? 'player-tight' : ''}`} section={section ? title ?? 'CAPABILITIES' : undefined}>
     {title && <h2 data-control-text="legend">{title}</h2>}
     <div className="player-rows">{rows.map((row, i) => {
       const content = <><span className="player-number" data-part="numeral" data-control-text="legend" lang="zh-Hans">{['壹', '贰', '叁', '肆', '伍', '陆', '柒', '捌', '玖'][i]}</span><span className="player-row-word" data-control-text="legend" data-fact={row.fact}>{row.title}</span></>
       const props = { className: 'player-row', 'data-row': i, 'data-current': band === i, onPointerEnter: () => setBand(i), onPointerLeave: () => setBand(-1), onFocus: () => setBand(i), onBlur: () => setBand(-1) }
       return row.href ? <a {...props} key={row.title} href={row.href}>{content}</a> : <div {...props} key={row.title} tabIndex={0}>{content}</div>
     })}</div>
+    {footer}
   </Player>
 }
 
