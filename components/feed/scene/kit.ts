@@ -69,7 +69,8 @@ export function createKit(look?: { theme: InkTheme; pal: Palette; han?: string; 
     const away: V3 = plain ? [0, 0, 1] : look?.theme === 'dark' ? [centre[0] - LANTERN.x, centre[1] - LANTERN.y, centre[2] - LANTERN.z] : [0.4, -0.8, 0.6]
     const side = cross[0] * away[0] + cross[1] * away[1] + cross[2] * away[2] >= 0 ? 2 : 1
     const tide = plain ? (brush.tide ? [side, 0, 6] : [0, 0, 6]) : [face === 'pz' ? 0 : side, 1, 9]
-    const list = faceStrokes(size[longV ? 1 : 0], size[longV ? 0 : 1], seed, plain, upright, brush.lift)
+    // (by day a leg's long hold stood its lower half in the floor wash's own load token: the leg dissolved into the mass under the table)
+    const list = faceStrokes(size[longV ? 1 : 0], size[longV ? 0 : 1], seed, plain, upright && look?.theme === 'dark', brush.lift)
     const v4 = (n: number) => Array.from({ length: n }, () => new THREE.Vector4())
     const [uSk, uSm, uSe] = [v4(3), v4(3), v4(3)]
     list.forEach((st, k) => {

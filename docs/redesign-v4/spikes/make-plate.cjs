@@ -33,10 +33,11 @@ async function wallColumns(page, width, height, dpr) {
   await page.evaluate(()=>window.__feedScene.scene.mask('field'))
   const floor=await raw(await page.locator('main > canvas').screenshot({style:HIDE}))
   await page.evaluate(()=>window.__feedScene.scene.mask(false))
-  const columns=[0,width*dpr-1].map(x=>{
+  const W=Math.round(width*dpr),H=Math.round(height*dpr) // (2.1: whole device pixels)
+  const columns=[0,W-1].map(x=>{
     let wallRows=0,floorRows=0
-    while(wallRows<height*dpr&&wall.data[(wallRows*width*dpr+x)*3]>127)wallRows++
-    for(let y=wallRows;y<height*dpr;y++)if(floor.data[(y*width*dpr+x)*3]>127)floorRows++
+    while(wallRows<H&&wall.data[(wallRows*W+x)*3]>127)wallRows++
+    for(let y=wallRows;y<H;y++)if(floor.data[(y*W+x)*3]>127)floorRows++
     return {x:x/dpr,wallRows:wallRows/dpr,floorRows:floorRows/dpr}
   })
   const minimum=height*160/560,delta=Math.abs(columns[0].wallRows-columns[1].wallRows)
@@ -46,11 +47,18 @@ async function wallColumns(page, width, height, dpr) {
 async function renderPlates(browser, evidence=path.resolve(__dirname,'../captures/d03a-scene')) {
   fs.mkdirSync(out,{recursive:true});fs.mkdirSync(evidence,{recursive:true})
   const checks={}
-  for(const theme of ['dark','light'])for(const [kind,shot,width,height,dpr,target] of [
+  // Round 8 continuation: /summary shows the plate 8064c x 1176c (2.1 x: a desk 1000c wide), and the browser takes the
+  // `@2x` file for it at every desktop size (sizes 8064c against 3840w and 7680w). That file is now the plate at its shown
+  // size, 8064 x 1176, native at ratio 1: the same 3840 x 560 frame at ratio 2.1, so the pose and the anchor are the 1x
+  // file's (the PLATE fit is in CSS px: an 8064 x 1176 frame at ratio 1 stands the desk 740 px wide at its left). Native at
+  // ratio 2 would be 16128 x 2352: its supersampled targets (32256 px) pass the GPU's 16384 px limit, so at ratio 2 this
+  // file is doubled. `k`: a summary frame over the 3840 x 560 one the checks' numbers are in (1 today).
+  for(const theme of ['dark','light'])for(const [kind,shot,width,height,dpr,target,suffix=''] of [
     ['summary','PLATE',3840,560,1,[1809,60,2569,520]],
-    ['summary','PLATE',3840,560,2,[1809,60,2569,520]],
+    ['summary','PLATE',3840,560,2.1,[1809,60,2569,520],'@2x'],
     ['phone','PLATE-P',1560,1170,1,[125,140,1435,1030]],
   ]) {
+    const k=kind==='summary'?width/3840:1
     const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:dpr}),errors=[]
     page.on('pageerror',e=>errors.push(e.message))
     try {
@@ -60,9 +68,9 @@ async function renderPlates(browser, evidence=path.resolve(__dirname,'../capture
       assert(!/swiftshader|software|llvmpipe/i.test(info.renderer),`Real GPU required: ${info.renderer}`)
       const u=Math.min(height/1080,width/1500),boxes=Object.values(info.boxes).filter(b=>b.visible!==false)
       const bounds=[Math.min(...boxes.map(b=>b.left)),Math.min(...boxes.map(b=>b.top)),Math.max(...boxes.map(b=>b.right)),Math.max(...boxes.map(b=>b.bottom))].map(n=>n*u)
-      const file=`plate-${kind}-${theme}${dpr===2?'@2x':''}.png`
+      const file=`plate-${kind}-${theme}${suffix}.png`
       const png=await page.locator('main > canvas').screenshot({path:path.join(out,file),type:'png',style:HIDE}),meta=await sharp(png).metadata()
-      assert.equal(meta.width,width*dpr);assert.equal(meta.height,height*dpr)
+      assert.equal(meta.width,Math.round(width*dpr));assert.equal(meta.height,Math.round(height*dpr))
       fs.copyFileSync(path.join(out,file),path.join(evidence,file));fs.writeFileSync(path.join(evidence,file.replace('.png','.json')),JSON.stringify(info,null,2))
       await page.evaluate(()=>window.__feedScene.scene.mask('pool'))
       const mask=await raw(await page.locator('main > canvas').screenshot({style:HIDE}))
@@ -73,20 +81,20 @@ async function renderPlates(browser, evidence=path.resolve(__dirname,'../capture
       const F1=await wallColumns(page,width,height,dpr),F3=await toneCheck(png,info.boxes,theme,u*dpr)
       F3.minimumSupportWidthCssPx=Math.min(...['supportL','supportR'].map(n=>(info.boxes[n].right-info.boxes[n].left)*u))
       if(F3.minimumSupportWidthCssPx<20)F3.result='FAIL'
-      const layout=bounds[0]>=target[0]&&bounds[1]>=target[1]&&bounds[2]<=target[2]&&bounds[3]<=target[3]
+      const layout=bounds[0]>=target[0]*k&&bounds[1]>=target[1]*k&&bounds[2]<=target[2]*k&&bounds[3]<=target[3]*k
       const foot=info.room.wallFoot,overscan=[-foot[0].x/width,(foot[1].x-width)/width]
       F1.overscan={shares:overscan,result:verdict(overscan.every(v=>v>=.15))}
       if(F1.overscan.result==='FAIL')F1.result='FAIL'
       let nameGround=null
       if(kind==='summary') {
         const frame=await raw(png),values=[],linear=v=>v<=10?v/3294.6:((v/255+.055)/1.055)**2.4
-        for(let y=20*dpr;y<380*dpr;y++)for(let x=1040*dpr;x<1740*dpr;x++){const i=(y*width*dpr+x)*3;values.push(.2126*linear(frame.data[i])+.7152*linear(frame.data[i+1])+.0722*linear(frame.data[i+2]))}
+        for(let y=Math.round(20*k*dpr);y<Math.round(380*k*dpr);y++)for(let x=Math.round(1040*k*dpr);x<Math.round(1740*k*dpr);x++){const i=(y*meta.width+x)*3;values.push(.2126*linear(frame.data[i])+.7152*linear(frame.data[i+1])+.0722*linear(frame.data[i+2]))}
         values.sort((a,b)=>a-b);const median=values[Math.floor(values.length/2)],flatShare=values.filter(v=>Math.abs(v-median)<=.04).length/values.length
-        const [a,b]=info.room.panelFoot,panelFootAtRight=a.y+(1740-a.x)*(b.y-a.y)/(b.x-a.x),coreLeft=info.fit.core.left*u
-        const objectHits=Object.entries(info.boxes).filter(([,b])=>b.visible!==false&&b.left*u<1740&&b.right*u>1040&&b.top*u<380&&b.bottom*u>20).map(([n])=>n)
-        nameGround={rectCssPx:[1040,20,1740,380],median,flatShare,panelFootAtRightCssPx:panelFootAtRight,coreLeftCssPx:coreLeft,objectHits,result:verdict(flatShare>=.97&&!objectHits.length&&panelFootAtRight>=380&&b.x>=1740&&coreLeft>=1760)}
+        const [a,b]=info.room.panelFoot,panelFootAtRight=a.y+(1740*k-a.x)*(b.y-a.y)/(b.x-a.x),coreLeft=info.fit.core.left*u
+        const objectHits=Object.entries(info.boxes).filter(([,b])=>b.visible!==false&&b.left*u<1740*k&&b.right*u>1040*k&&b.top*u<380*k&&b.bottom*u>20*k).map(([n])=>n)
+        nameGround={rectCssPx:[1040,20,1740,380].map(v=>v*k),median,flatShare,panelFootAtRightCssPx:panelFootAtRight,coreLeftCssPx:coreLeft,objectHits,result:verdict(flatShare>=.97&&!objectHits.length&&panelFootAtRight>=380*k&&b.x>=1740*k&&coreLeft>=1760*k)}
       }
-      checks[file]={renderer:info.renderer,size:[meta.width,meta.height],boundsCssPx:bounds,targetCssPx:target,boxes:info.boxes,pose:info.look.pose,F1,F3,pool,nameGround,layout:{result:verdict(layout)},errors,result:verdict(layout&&pool.result==='pass'&&F1.result==='pass'&&F3.result==='pass'&&(!nameGround||nameGround.result==='pass')&&!errors.length)}
+      checks[file]={renderer:info.renderer,size:[meta.width,meta.height],boundsCssPx:bounds,targetCssPx:target.map(v=>v*k),boxes:info.boxes,pose:info.look.pose,F1,F3,pool,nameGround,layout:{result:verdict(layout)},errors,result:verdict(layout&&pool.result==='pass'&&F1.result==='pass'&&F3.result==='pass'&&(!nameGround||nameGround.result==='pass')&&!errors.length)}
       fs.writeFileSync(path.join(evidence,'plates.json'),JSON.stringify(checks,null,2));console.log(file,checks[file].result,JSON.stringify(bounds),'wall',JSON.stringify(F1.columns),info.renderer)
     }finally{await page.close()}
   }

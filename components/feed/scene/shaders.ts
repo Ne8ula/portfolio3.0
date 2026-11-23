@@ -341,13 +341,14 @@ export const WALL_BODY = /* glsl */ `
   int ti = k < -0.5 ? 0 : k < 0.25 ? 1 : k < 0.75 ? 2 : 3;
   col = uTone[ti];
   // amendment 10 §1(g): the band is no cut shape: the wall's wash lifts into it. Its head: the flank's token to row to the
-  // band's over 160u, no edge; its side toward the lantern: the same grade over 120u; its side toward the crate: a hard wet
+  // band's over 120u, no edge; its side toward the lantern: the same grade over 60u (10 §1(g)'s shortest: at 160 and 120 the
+  // head read as an airbrushed glow); its side toward the crate: a hard wet
   // edge with its tide line, in runs. By night the band's token is the wall's and nothing shows.
   int tc = uLum.y < -0.5 ? 0 : uLum.y < 0.25 ? 1 : uLum.y < 0.75 ? 2 : 3;
   float band = 0.0;
   if (distance(uTone[tc], uTone[flank]) > 0.01 && w.x > uCore.x) {
     float wy = w.y + 5.0 * sin(w.x / 23.0) + 3.0 * sin(w.x / 11.0);
-    band = min(clamp((uCore.z + 60.0 - wy) / 160.0, 0.0, 1.0), clamp((uCore.y + 30.0 - w.x) / 120.0, 0.0, 1.0));
+    band = min(clamp((uCore.z + 60.0 - wy) / 120.0, 0.0, 1.0), clamp((uCore.y + 30.0 - w.x) / 60.0, 0.0, 1.0));
     if (band > 0.0) {
       col = tc == 3 ? (band < 0.5 ? mix(uTone[flank], C_ROW, 2.0 * band) : mix(C_ROW, uTone[3], 2.0 * band - 1.0)) : mix(uTone[flank], uTone[tc], band);
       if (w.x - uCore.x < 2.5 * uMm && band > 0.5 && vnoise(vec2(w.y / (55.0 * uMm), 3.0)) > 0.46) col = uUnder[flank];
@@ -560,6 +561,19 @@ vec4 tap(vec2 uv, vec2 q, vec2 dv, float sh, vec3 floorC, vec2 gk, float pk) {
   if (nd.w < MARK) return vec4(cc.rgb, 0.0);
   // loose: read through the tooth, unless that would move a tight part's edge
   bool loose = abs(nd.w) < 0.5 || fam > 5.5 || soft > 0.5;
+  // amendment 10 §2, one line per edge: the half of a protected part's contour that lies on loose ground (the floor, the
+  // wall, a wash behind the part) is found here, in place: the tooth moved it, and printed a second, broken line 2 to 6u off
+  if (loose && gProt > 0.5) {
+    for (int i = 0; i < 8; i++) {
+      float ang = float(i) * 0.7853982;
+      vec2 at = uv + vec2(cos(ang), sin(ang)) * (0.875 * uU / uRes);
+      vec4 s = textureLod(tND, at, 0.0);
+      if (flagsAt(at) > 15.5 && differ(nd, s) && (abs(nd.w) < 0.5 || s.z < nd.z)) {
+        gLine = 1.0;
+        return vec4(hot(s.w) || mod(floor(textureLod(tCol, at, 0.0).a * 255.0 + 0.5), 128.0) > 95.5 ? JADE : INK, 0.0);
+      }
+    }
+  }
   if (loose) {
     // read through the tooth, unless that would move a tight part's edge. Amendment 08 §1 (07's warp is gone): a mass's
     // strokes lie in its own face; the tooth moves their edges with the part's. Within 6u of a protected part (gProt) an
@@ -679,6 +693,8 @@ vec4 tap(vec2 uv, vec2 q, vec2 dv, float sh, vec3 floorC, vec2 gk, float pk) {
     // amendment 08 §1(f): a protected part keeps one closed contour, 1.75u wide, and nothing more
     else if (!jade && hw > 0.0) { hw = 0.875 * uU / uPx; gap = 1e9; }
     else if (loose && !own) hw = floor(hw + 0.25);
+    // (amendment 10 §2: a protected part's contour on loose ground was laid in place, above: not again through the tooth)
+    if (loose && !own && flagsAt(ouv) > 15.5) hw = 0.0;
     // amendment 06 §1, the dark steps: two sleeves of the row are parted by a 2u gap of rule (the night's line, row, is their own paper)
     bool parted = uDark > 0.5 && !jade && abs(rim - 1.0) < 0.5 && abs(orim - 1.0) < 0.5;
     if (parted) hw = 1.0;
@@ -830,9 +846,10 @@ void main() {
     float s = at.x + B.x + 5.0 * sin(at.y / 23.0 + float(i)) + 3.0 * sin(at.y / 11.0 + 2.0 * float(i));
     float body = pool ? 1.0 : 2.0;
     // (the pool's load is half a step: at a whole one a lighter slab of floor under the lantern stood as a second subject)
-    float load = (pool ? 0.5 : 1.0) * (1.0 - clamp((s - 0.08 * len) / clamp(0.15 * len, 60.0, 400.0), 0.0, 1.0));
+    // (a cast shadow under 320 mm long, the crate's, takes no load, and its lift is half of it at most: it was all grade, no body)
+    float load = !pool && len < 320.0 ? 0.0 : (pool ? 0.5 : 1.0) * (1.0 - clamp((s - 0.08 * len) / clamp(0.15 * len, 60.0, 400.0), 0.0, 1.0));
     // the pool's rim is a lift over 200u at most; a cast shadow runs two steps down to the bare floor over its last 30% (its body keeps 45% or more)
-    float reach = pool ? min(0.4 * len, 200.0) : clamp(0.3 * len, 120.0, 600.0);
+    float reach = pool ? min(0.4 * len, 200.0) : min(clamp(0.3 * len, 120.0, 600.0), 0.5 * len);
     float lift = clamp((s - (len - reach)) / reach, 0.0, 1.0);
     if (laid < 0.5) { fT = clamp(0.5 + 0.5 * at.x / B.x, 0.0, 1.0); fI = float(i); }
     laid += 1.0;

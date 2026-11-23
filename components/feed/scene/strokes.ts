@@ -46,7 +46,7 @@ const STEP = 60
 /**
  * The strokes of a face `long` x `short` mm. Under 110 across: one; to 200: two; wider: three, each lapping the next by
  * 24 mm. A stroke of 160 mm or more is loaded; its body holds 47% of its length or more, so on a short stroke the
- * lift shortens (10 "Which wins"). `upright`: a leg, on whose front (one or two strokes) the load holds 78 mm from its foot (60u and the isolines' wander) (10 §2, night supports).
+ * lift shortens (10 "Which wins"). `upright`: a leg by night, on whose front (one or two strokes) the load holds 84 mm from its foot (60u and the isolines' wander) (10 §2, night supports; by day a leg is loaded as any stroke, (c)).
  * `plain`: one stroke that is the whole face (the slab's top, the plinth's): no load, no taper, over its last 40% a lift
  * of `plainLift` of a step.
  */
@@ -62,7 +62,7 @@ export function faceStrokes(long: number, short: number, seed: number, plain = f
   return Array.from({ length: n }, (_, k): FaceStroke => {
     const to = long - (n > 1 ? 26 * rnd() : 0)
     const loaded = to >= 160
-    const load = loaded ? (upright && n < 3 ? Math.max(0.1 * to, Math.min(78, 0.29 * to)) : to * (0.1 + 0.04 * rnd())) : 0
+    const load = loaded ? (upright && n < 3 ? Math.max(0.1 * to, Math.min(84, 0.31 * to)) : to * (0.1 + 0.04 * rnd())) : 0
     const ramp = loaded ? Math.min(400, Math.max(STEP, 0.2 * to)) : 0
     const lift = Math.max(to * (0.72 + 0.05 * rnd()), load + ramp + 0.47 * to)
     return { at: -OUT + wide / 2 + k * (wide - over), half: wide / 2, from: 0, to, seed: rnd() * 40, load, ramp, lift, liftBy: Math.min(1, Math.max(0, to - lift) / STEP), taper: to * (0.12 + 0.08 * rnd()) }

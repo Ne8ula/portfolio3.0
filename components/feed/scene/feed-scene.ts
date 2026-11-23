@@ -405,8 +405,9 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     out.push(dark
       ? { name: 'slab', group: 1, pts: [[s.max[0] - 14, s.max[1] + 0.5, s.max[2] - 12], [s.min[0] + 12, s.max[1] + 0.5, s.max[2] - 12]], wide: 10, peak: 0.55, tail: 0, seed: 1.3 }
       : { name: 'slab', group: 1, pts: [[s.min[0] + 12, s.min[1] + 7, s.max[2]], [s.max[0] - 14, s.min[1] + 7, s.max[2]]], wide: 11, peak: 0.55, tail: 0, seed: 1.3 })
-    // the plinth's front, at its foot
-    out.push({ name: 'plinth', group: 1, pts: [[p.min[0] + 10, TOP_Y + 16, p.max[2]], [p.max[0] - 10, TOP_Y + 16, p.max[2]]], wide: 12, peak: 0.55, tail: 0, seed: 2.9 })
+    // the plinth's front, at its foot. (10 §2, one line: it stood 16 mm up, 6u over the ink of the plinth's inset base and its
+    // cast shadow: two dark lines side by side along the table front in both themes. It lies on the foot itself now.)
+    out.push({ name: 'plinth', group: 1, pts: [[p.min[0] + 10, TOP_Y + 5, p.max[2]], [p.max[0] - 10, TOP_Y + 5, p.max[2]]], wide: 12, peak: 0.55, tail: 0, seed: 2.9 })
     // the legs: down the front face's right edge (by night that face is lit: top, row at its foot)
     for (const [b, name, seed] of [[L, 'legL', 4.1], [R, 'legR', 5.7]] as const)
       out.push({ name, group: 1, pts: [[b.max[0] - 8, b.max[1] - 8, b.max[2]], [b.max[0] - 8, b.min[1] + 8, b.max[2]]], wide: 10, peak: 0.55, tail: 0, seed })
