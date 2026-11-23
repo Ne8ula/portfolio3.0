@@ -57,7 +57,7 @@ export function NeedleStage() {
     let scene: SceneHandle | null = null
     let notesIndex: number | null = null, handoffFrame = 0, readyTimer: ReturnType<typeof setTimeout> | undefined
     let landK = 0, landFrame = 0, shutting = false, askInstant = false
-    let askTimer: ReturnType<typeof setTimeout> | undefined, mistTimer: ReturnType<typeof setTimeout> | undefined
+    let askTimer: ReturnType<typeof setTimeout> | undefined, mistTimer: ReturnType<typeof setTimeout> | undefined, answerTimer: ReturnType<typeof setTimeout> | undefined
     /** One 24/s stepper draws the sleeve operation forward or in reverse. */
     const land = (to: number, done: () => void) => {
       cancelAnimationFrame(landFrame)
@@ -86,7 +86,7 @@ export function NeedleStage() {
     const save = (s: NeedleState, extra: Partial<HistoryEntry> = {}, push = false) => history[push ? 'pushState' : 'replaceState']({ ...history.state, nd: { ...entry(), ...extra, state: s } }, '', needleHref(s) + location.hash)
     const publish = (s: NeedleState) => {
       if (s.shot !== stateRef.current.shot) setHover('')
-      stateRef.current = s; setState(s); setBack(s.shot === 'ASK' ? MAIN : parentNeedle(s, entry()?.askFrom))
+      stateRef.current = s; setState(s); setBack(parentNeedle(s.shot === 'ASK' ? { ...s, question: null } : s, entry()?.askFrom))
     }
     publish(initial); save(initial)
     const apply = (s: NeedleState, instant = rm) => {
@@ -97,15 +97,16 @@ export function NeedleStage() {
       scene.setFan(s.shot === 'CRATE')
       scene.setHighlight(s.shot === 'CRATE' ? s.raised : null)
       askInstant = instant
-      clearTimeout(askTimer); clearTimeout(mistTimer)
+      clearTimeout(askTimer); askTimer = undefined; clearTimeout(mistTimer); clearTimeout(answerTimer)
+      scene.setAnswering?.(false)
       setAskPhase(s.shot === 'ASK' && !instant && scene.askReady ? 'rise' : 'ready')
       setAskMist(s.shot === 'ASK' && instant)
       if (s.shot === 'ASK' && !instant) mistTimer = setTimeout(() => setAskMist(true), 1300)
       scene.setShot?.(s.shot, { instant })
       scene.setAsk?.(s.shot === 'ASK', { over: s.record, instant })
       if (s.shot === 'ASK') {
-        questionBandRef.current = s.question === null ? questionBandRef.current : s.question - (s.record === null ? 1 : 6)
-        scene.setQuestion?.(questionBandRef.current)
+        questionBandRef.current = s.question === null || s.question === 0 ? 0 : s.question - (s.record === null ? 1 : 6)
+        scene.setQuestion?.(s.question === null || s.question === 0 ? null : questionBandRef.current)
       } else scene.setBand?.(s.shot === 'DECK' || isTrack(s) ? s.band : null)
       scene.setBar?.(s.bar, rows(s).length || 1, { instant })
       scene.setPlayed?.(marked)
@@ -115,8 +116,18 @@ export function NeedleStage() {
     }
     const rows = (s: NeedleState) => s.record !== null && isTrack(s) ? trackRows(s.record, s.band) : []
     const skip = () => {
-      if (scene && !started) { started = true; clearTimeout(readyTimer); setReady(true) }
-      if (scene?.busy?.() || stateRef.current.shot === 'ASK' && (scene?.askReady?.() === false || askTimer !== undefined)) { scene?.setShot?.(stateRef.current.shot, { instant: true }); if (stateRef.current.shot === 'ASK') { askInstant = true; clearTimeout(askTimer); clearTimeout(mistTimer); scene.setAsk?.(true, { over: stateRef.current.record, instant: true }); setAskPhase('ready'); setAskMist(true) } setBusy(false) }
+      if (!scene) return false
+      if (!started) { started = true; clearTimeout(readyTimer); setReady(true) }
+      const rising = stateRef.current.shot === 'ASK' && (scene.askReady?.() === false || askTimer !== undefined)
+      if (scene.busy?.() || rising) {
+        scene.setShot?.(stateRef.current.shot, { instant: true })
+        if (stateRef.current.shot === 'ASK') {
+          askInstant = true; clearTimeout(askTimer); askTimer = undefined; clearTimeout(mistTimer)
+          scene.setAsk?.(true, { over: stateRef.current.record, instant: true }); setAskPhase('ready'); setAskMist(true)
+        }
+        setBusy(false)
+      }
+      return rising
     }
     const go = (next: NeedleState, push = true) => {
       const before = stateRef.current
@@ -155,14 +166,14 @@ export function NeedleStage() {
       if (notesIndex !== null) { history.back(); return }
       const s = stateRef.current
       if (s.shot === 'MAIN') return
-      if (s.shot === 'ASK') { go({ ...MAIN, raised: s.raised }); return }
+      if (s.shot === 'ASK') { go(parentNeedle({ ...s, question: null }, entry()?.askFrom)); return }
       const target = parentNeedle(s, entry()?.askFrom)
       if (entry()?.from === needleHref(target)) history.back()
       else go(target)
     }
     command.current = (name, n = 0) => {
       const s = stateRef.current
-      if (!['raise', 'band'].includes(name)) skip()
+      if (!['raise', 'band'].includes(name) && skip()) return
       if (name === 'crate') go({ ...s, shot: 'CRATE', record: null, question: null, bar: 0 })
       if (name === 'choose') {
         if (!PROJECTS[n]) { scene?.shake?.(n); setHover('NOT YET PRESSED'); return }
@@ -189,7 +200,12 @@ export function NeedleStage() {
         const question = n === count ? 0 : n + (s.record === null ? 1 : 6)
         const next = { ...s, question: s.question === question ? null : question, bar: 0 }
         publish(next); save(next, {}, true)
-        scene?.setQuestion?.(n === count || next.question === null ? null : n); if (n === count) scene?.setAnswering?.(true)
+        scene?.setQuestion?.(n === count || next.question === null ? null : n)
+        clearTimeout(answerTimer); scene?.setAnswering?.(false)
+        if (n === count && next.question !== null) {
+          scene?.setAnswering?.(true)
+          answerTimer = setTimeout(() => scene?.setAnswering?.(false), rm ? 0 : 600)
+        }
       }
       if (name === 'bar') {
         const next = { ...s, bar: Math.max(0, Math.min(rows(s).length - 1, s.bar + n)) }
@@ -205,10 +221,10 @@ export function NeedleStage() {
         readyTimer = setTimeout(() => { if (!disposed && !started && scene) { started = true; setReady(true); if (stateRef.current.shot === 'MAIN') scene.arrive?.() } }, rm ? 0 : 180)
       }
       if (event.type === 'ask') {
-        clearTimeout(askTimer)
-        if (event.phase === 'rise') setAskPhase('rise')
-        if (event.phase === 'ready') { setAskMist(true); setAskPhase(rm || askInstant ? 'ready' : 'writing'); if (!rm && !askInstant) askTimer = setTimeout(() => { askTimer = undefined; setAskPhase('ready') }, 400) }
-        if (event.phase === 'closed') setAskMist(false)
+        clearTimeout(askTimer); askTimer = undefined
+        if (stateRef.current.shot === 'ASK' && event.phase === 'rise') setAskPhase('rise')
+        if (stateRef.current.shot === 'ASK' && event.phase === 'ready') { setAskMist(true); setAskPhase(rm || askInstant ? 'ready' : 'writing'); if (!rm && !askInstant) askTimer = setTimeout(() => { askTimer = undefined; setAskPhase('ready') }, 400) }
+        if (stateRef.current.shot !== 'ASK' && event.phase === 'closed') setAskMist(false)
       }
       if (event.type === 'busy' && !applying) setBusy(!rm && event.busy)
       if (event.type === 'weather') { weatherValue = { state: event.state.toUpperCase(), held: event.held }; setWeather(weatherValue) }
@@ -244,7 +260,7 @@ export function NeedleStage() {
     const key = (event: KeyboardEvent) => {
       if (event.altKey || event.ctrlKey || event.metaKey || document.querySelector('.notes[data-contact-open]')) return
       if (event.target instanceof Element && event.target.closest('input,textarea,select,[contenteditable]')) return
-      skip()
+      if (skip()) { event.preventDefault(); event.stopImmediatePropagation(); return }
       const s = stateRef.current, k = event.key.toLowerCase()
       if (s.shot === 'ASK' && k === 'tab') {
         const items = [...root.current!.querySelectorAll<HTMLElement>('.needle-column button,.needle-column a[href]')].filter(node => node.checkVisibility())
@@ -306,18 +322,18 @@ export function NeedleStage() {
       if (disposed) return
       if (scene && root.current) {
         const anchors = scene.anchors(), u = Math.min(innerHeight / 1080, innerWidth / 1500), c = Math.min(u, 1)
-        const { gourdMin, gourdMax, figureMin, figureMax } = anchors.objects
+        const { gourdMin, gourdMax, gourdMouth, figureMin, figureMax, lanternMin } = anchors.objects
         const gourdHit = root.current.querySelector<HTMLElement>('[data-gourd-hit]')
         if (gourdHit && gourdMin && gourdMax) {
           Object.assign(gourdHit.style, { display: 'block', left: Math.min(gourdMin.x, gourdMax.x) + 'px', top: Math.min(gourdMin.y, gourdMax.y) + 'px', width: Math.abs(gourdMax.x - gourdMin.x) + 'px', height: Math.abs(gourdMax.y - gourdMin.y) + 'px' })
         }
-        if (gourdMin && gourdMax && figureMin && figureMax && stateRef.current.shot === 'ASK') {
-          const left = Math.min(gourdMin.x, figureMin.x), right = Math.max(gourdMax.x, figureMax.x)
-          const top = Math.min(gourdMin.y, figureMin.y), bottom = Math.max(gourdMax.y, figureMax.y)
-          root.current.style.setProperty('--mist-clear-x', (left + right) / 2 + 'px')
-          root.current.style.setProperty('--mist-clear-y', (top + bottom) / 2 + 'px')
-          root.current.style.setProperty('--mist-clear-rx', (right - left) / 2 + 80 * c + 'px')
-          root.current.style.setProperty('--mist-clear-ry', (bottom - top) / 2 + 80 * c + 'px')
+        if (gourdMin && gourdMax && gourdMouth && figureMin && figureMax && stateRef.current.shot === 'ASK') {
+          // Open the whole right-hand field, including the lantern, rather than punching an oval through it.
+          const left = Math.min(gourdMin.x, gourdMax.x, gourdMouth.x, figureMin.x, figureMax.x, lanternMin?.x ?? Infinity)
+          root.current.style.setProperty('--mist-clear-left', left - 32 * c + 'px')
+          root.current.style.setProperty('--mist-mouth-y', gourdMouth.y + 'px')
+          root.current.style.setProperty('--mist-figure-y', Math.min(figureMin.y, figureMax.y) + 'px')
+          root.current.style.setProperty('--mist-gourd-y', Math.max(gourdMin.y, gourdMax.y) + 'px')
         }
         const rects = letteringLines(root.current).map(b => ({ left: b.left - 4 * u, top: b.top - 4 * u, right: b.right + 4 * u, bottom: b.bottom + 4 * u }))
         const band = root.current.querySelector('.needle-page [data-chrome="band"]')
@@ -331,8 +347,9 @@ export function NeedleStage() {
       }
       frame = requestAnimationFrame(tick)
     }
+    const click = (event: MouseEvent) => { if (skip()) { event.preventDefault(); event.stopImmediatePropagation() } }
     window.addEventListener('keydown', key)
-    window.addEventListener('pointerdown', skip, true)
+    window.addEventListener('click', click, true)
     window.addEventListener('popstate', pop)
     window.addEventListener('resize', fit)
     window.addEventListener('wheel', wheel, { passive: false })
@@ -355,8 +372,8 @@ export function NeedleStage() {
       }
     }
     return () => {
-      disposed = true; clearTimeout(readyTimer); clearTimeout(askTimer); clearTimeout(mistTimer); cancelAnimationFrame(handoffFrame); cancelAnimationFrame(landFrame); cancelAnimationFrame(frame); observer.disconnect(); scene?.dispose(); sceneRef.current = null; delete window.__nd
-      window.removeEventListener('keydown', key); window.removeEventListener('pointerdown', skip, true); window.removeEventListener('popstate', pop); window.removeEventListener('resize', fit); window.removeEventListener('wheel', wheel)
+      disposed = true; clearTimeout(readyTimer); clearTimeout(askTimer); clearTimeout(mistTimer); clearTimeout(answerTimer); cancelAnimationFrame(handoffFrame); cancelAnimationFrame(landFrame); cancelAnimationFrame(frame); observer.disconnect(); scene?.dispose(); sceneRef.current = null; delete window.__nd
+      window.removeEventListener('keydown', key); window.removeEventListener('click', click, true); window.removeEventListener('popstate', pop); window.removeEventListener('resize', fit); window.removeEventListener('wheel', wheel)
       motion.removeEventListener('change', preference); target?.removeEventListener('webglcontextlost', lost)
     }
   }, [hydrated])
@@ -374,7 +391,7 @@ export function NeedleStage() {
   const fallback = mode === 'phone' || mode === 'failed'
   const showingNotes = notes !== null && notesPhase === 'open'
   const parts = landing && landingParts(landing, innerWidth, innerHeight, root.current?.querySelector('.notes-topline')?.getBoundingClientRect().bottom ?? 128)
-  const ask = <><h1 id="ask-stage-title" className="notes-visually-hidden">ASK</h1><AskRows slug={project?.slug} active={state.question === null ? -1 : state.question === 0 ? state.record === null ? 5 : 3 : state.question - (state.record === null ? 1 : 6)} onSelect={index => send('question', index)} /><button type="button" className="notes-control notes-mono" onClick={() => send('back')}>BACK TO THE DESK</button></>
+  const ask = <><h1 id="ask-stage-title" className="notes-visually-hidden">ASK</h1><AskRows slug={project?.slug} active={state.question === null ? -1 : state.question === 0 ? state.record === null ? 5 : 3 : state.question - (state.record === null ? 1 : 6)} onSelect={index => send('question', index)} /><button type="button" className="notes-control notes-mono" onClick={() => send('back')}>{returnLabel(back)}</button></>
   if (fallback && state.shot !== 'ASK') return <div className={spikeFonts}><SummarySheet rendererFailure={mode === 'failed'} /></div>
   return <div ref={root} className={`notes needle-stage ${spikeFonts}`} data-initial={!hydrated ? '' : undefined} data-nd-stage data-shot={notes !== null && notesPhase === 'open' ? 'NOTES' : state.shot} data-notes={notes !== null ? notesPhase : undefined} data-busy={busy || notes !== null && notesPhase !== 'open'} data-weather={weather.state} data-ready={ready || fallback} data-reduced={reduced} data-fallback={fallback} data-ask-phase={askPhase}>
     <div className="notes-page needle-page" onClickCapture={event => {
@@ -390,7 +407,7 @@ export function NeedleStage() {
       {!fallback && <canvas inert={state.shot === 'ASK' || undefined} ref={canvas} className="needle-canvas" aria-label="Record player on a tea table" />}
       {!ready && !fallback && <div className="needle-arrive-plate" aria-hidden="true" data-device="arrive-plate">{(['dark', 'light'] as const).map(theme => <img key={theme} data-arrive-theme={theme} src={`/v4/plate-arrive-${theme}.png`} srcSet={`/v4/plate-arrive-${theme}.png 3840w, /v4/plate-arrive-${theme}@2x.png 7680w`} sizes="calc(3840 * min(100vh / 1080, 100vw / 1500))" width="3840" height="1080" alt="" fetchPriority="high" />)}</div>}
       {fallback && <DeskPlate />}
-      {!fallback && state.shot === 'MAIN' && <button type="button" className="needle-gourd-hit" data-gourd-hit aria-label="ASK" onClick={() => send('ask')} onPointerEnter={() => { sceneRef.current?.setHover('gourd'); setHover('ASK') }} onPointerLeave={() => { sceneRef.current?.setHover(null); setHover('') }} onFocus={() => { sceneRef.current?.setHover('gourd'); setHover('ASK') }} onBlur={() => { sceneRef.current?.setHover(null); setHover('') }} />}
+      {!fallback && (state.shot === 'MAIN' || state.shot === 'ASK') && <button type="button" className="needle-gourd-hit" data-gourd-hit aria-label={state.shot === 'ASK' ? 'Close ASK' : 'ASK'} onClick={() => send(state.shot === 'ASK' ? 'back' : 'ask')} onPointerEnter={() => { sceneRef.current?.setHover('gourd'); setHover('ASK') }} onPointerLeave={() => { sceneRef.current?.setHover(null); setHover('') }} onFocus={() => { sceneRef.current?.setHover('gourd'); setHover('ASK') }} onBlur={() => { sceneRef.current?.setHover(null); setHover('') }} />}
       {notes === null && <div className="needle-chrome" data-chrome inert={state.shot === 'ASK' || undefined}><TopLine current={state.shot === 'MAIN' ? 'DESK' : isTrack(state) ? 'TRACK' : state.shot === 'CRATE' ? 'CRATE' : state.shot === 'ASK' ? 'ASK' : 'DECK'} record={PROJECTS[state.record ?? state.raised]?.slug} noWebGL={fallback} onRecord={fallback ? undefined : slug => send('choose', PROJECTS.findIndex(p => p.slug === slug))} backHref={needleHref(back)} backLabel={returnLabel(back)} weather={fallback ? undefined : { han: weatherHan(weather.state), held: weather.held, title: `${weather.state} · ${reduced ? 'W STEPS' : weather.held ? 'W RELEASES' : 'W HOLDS'}`, onClick: () => send('weather') }} /></div>}
       {state.shot === 'MAIN' && <div className="needle-name" data-layout-group><HeaderB main />{hover && <span className="needle-hover notes-mono">{hover}</span>}</div>}
       {state.shot !== 'MAIN' && !showingNotes && <main className="needle-column" role={state.shot === 'ASK' ? 'dialog' : undefined} aria-modal={state.shot === 'ASK' ? true : undefined} aria-labelledby={state.shot === 'ASK' ? 'ask-stage-title' : undefined} data-layout-group data-record={project?.slug}>
@@ -398,7 +415,7 @@ export function NeedleStage() {
         {state.shot === 'DECK' && project && <><div className="needle-title-row"><h1 className="needle-title" data-fact={fact(state.record!, 'title')}>{project.title}</h1><Seal /></div><i className="player-title-rule" aria-hidden="true" /><div className="needle-credits"><Credit label="Category" fact={fact(state.record!, 'category')}>{project.category}</Credit><Credit label="Status" fact={fact(state.record!, 'status')}>{project.status}</Credit><Credit label="Date" fact={fact(state.record!, 'date')}>{project.date}</Credit></div><p className="needle-tagline" data-fact={fact(state.record!, 'tagline')}>{project.tagline}</p><div className="needle-notes-side"><LooseSide size={64} word="F" caption={hover || 'LINER NOTES'} state={hover ? 'hover' : 'rest'} href={`/projects/${project.slug}`} /></div><div className="needle-bands" data-device="band-list">{TRACK_NAMES.map((title, i) => <button key={title} data-band={i} data-device="band" aria-pressed={state.band === i} onPointerEnter={() => send('band', i)} onFocus={() => send('band', i)} onClick={() => send('drop', i)}><BandRow number={i + 1} title={title} current={state.band === i} numeral="end" /></button>)}</div></>}
         {isTrack(state) && project && <><div className="notes-mono" data-fact={fact(state.record!, 'title')}>{project.title}</div><h1 className="needle-title" data-device="track-title"><BandRow number={state.band + 1} title={TRACK_NAMES[state.band]} current /></h1><i className="player-title-rule" aria-hidden="true" />{row && <Fact row={row} />}</>}
         {state.shot === 'ASK' && ask}
-        {isTrack(state) && hover && <div className="needle-shot-cue" data-device="cue"><LooseSide size={52} caption={hover} state="hover" onClick={() => hover.includes('ASK') ? send('ask') : setTheme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light')} /></div>}
+        {isTrack(state) && hover && <div className="needle-shot-cue" data-device="cue"><LooseSide size={52} caption={hover} state="hover" onClick={() => hover.includes('ASK') ? send('ask') : hover === 'PUSH' ? sceneRef.current?.pushLantern?.() : setTheme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light')} /></div>}
         {rows.length > 1 && <div className="needle-bars" data-device="bar-controls"><LooseSide size={64} word="↑" caption="PREVIOUS BAR" onClick={() => send('bar', -1)} /><span className="notes-mono" data-device="bar-counter">BAR {state.bar + 1}/{rows.length}</span><LooseSide size={64} word="↓" caption="NEXT BAR" onClick={() => send('bar', 1)} /></div>}
       </main>}
       {state.shot === 'DECK' && <svg className="needle-leader" aria-hidden="true" data-device="stylus-leader"><line data-stylus-leader /></svg>}

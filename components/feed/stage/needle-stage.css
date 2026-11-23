@@ -26,6 +26,7 @@ html[data-theme='dark'] [data-arrive-theme='light'], html[data-theme='light'] [d
   .needle-arrive-plate { display: none; }
 }
 .needle-chrome { position: absolute; z-index: 4; inset: 0 0 auto; height: var(--band-height); pointer-events: none; }
+.needle-stage[data-shot='ASK'] :is(.needle-chrome, .needle-gourd-hit) { z-index: 10; }
 .needle-chrome a, .needle-chrome button { pointer-events: auto; }
 /* Amendment 04 §3: the name block, L+48, 40u under the band, within 360 x 240u; names cap 56u, role 24u, cue mono 13u. */
 .needle-name { position: absolute; left: calc(48 * var(--c)); top: calc(var(--band-height) + 40 * var(--c)); width: calc(360 * var(--c)); }

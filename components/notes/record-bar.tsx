@@ -20,8 +20,10 @@ export function RecordBar({ current, contact = false, backHref = '/', backLabel 
       const origin = node.getBoundingClientRect(), word = node.querySelector(`[data-bar-word="${target}"]`)?.getBoundingClientRect()
       const disc = node.querySelector('[data-bar-record]')!.getBoundingClientRect()
       const end = node.querySelector('[data-bar-word="ask"]')!.getBoundingClientRect()
-      node.style.setProperty('--pointer-x', `${target === 'desk' ? disc.left - origin.left + disc.width * .92 : word ? word.left - origin.left + word.width / 2 : disc.right - origin.left}px`)
-      node.style.setProperty('--pointer-y', `${target === 'desk' ? disc.top - origin.top + 24 * unit : word ? word.top - origin.top : 48 * unit}px`)
+      const y = target === 'desk' ? disc.top - origin.top + 16 * unit : word ? word.top - origin.top : 88 * unit
+      node.style.setProperty('--pointer-x', `${target === 'desk' ? disc.left - origin.left + disc.width * .94 : word ? word.left - origin.left + word.width / 2 : disc.right - origin.left}px`)
+      node.style.setProperty('--pointer-y', `${y}px`)
+      node.style.setProperty('--rail-y', `${y - 68 * unit}px`)
       node.style.setProperty('--rail-end', `${end.right - origin.left}px`)
     }
     fit(); void document.fonts.ready.then(fit)
@@ -52,13 +54,14 @@ export function RecordBar({ current, contact = false, backHref = '/', backLabel 
       {choices.map(([id, word, han, href]) => <a key={id} className="record-bar-band" data-bar-band={id} href={href} aria-current={selected === id ? 'page' : undefined} onPointerEnter={() => enter(id)} onFocus={() => enter(id)}><span className="record-bar-word" data-bar-word={id}>{word}{han && <span className="notes-han" lang="zh-Hans">{han}</span>}</span></a>)}
       {children && <div className="record-bar-index">{children}</div>}
     </div>
-    <svg className="record-bar-pointer" data-pointer data-bar-head data-band={target} viewBox="-62 -28 68 36" aria-hidden="true">
-      <rect x="-56" y="-28" width="20" height="12" fill="var(--nd-glass)" stroke="var(--nd-jade)" />
-      {/* 44c at 14 degrees from horizontal keeps the established cap line clear. */}
-      <path d="M-46-22L-3.31-11.36" stroke="var(--nd-sheet)" strokeWidth="3" />
-      <rect x="-6" y="-24" width="12" height="20" fill="var(--nd-sheet)" />
-      <path d="M-3-20v11h6" fill="none" stroke="var(--nd-ink)" />
-      <rect data-pointer-tip x="-2" y="-4" width="4" height="4" fill="var(--nd-warm)" />
+    <svg className="record-bar-pointer" data-pointer data-bar-head data-band={target} viewBox="-28 -74 40 84" aria-hidden="true">
+      <rect x="-24" y="-74" width="20" height="12" fill="var(--nd-glass)" stroke="var(--nd-jade)" />
+      <path d={target === 'desk' ? 'M-14-68L-3.36-17.31' : 'M-14-68L-3.36-25.31'} stroke="var(--nd-sheet)" strokeWidth="3" />
+      <g transform={target === 'desk' ? 'translate(0 8)' : undefined}>
+        <rect x="-6" y="-24" width="12" height="20" fill="var(--nd-sheet)" />
+        <path d="M-3-20v11h6" fill="none" stroke="var(--nd-ink)" />
+        <rect data-pointer-tip x="-2" y="-4" width="4" height="4" fill="var(--nd-warm)" />
+      </g>
     </svg>
     <div className="record-bar-window" data-theme-window>
       <button type="button" className="record-bar-panes" aria-label={`Switch to ${theme === 'dark' ? 'day' : 'night'}`} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>

@@ -1,12 +1,14 @@
-.notes-mist { --mist-tone: var(--nd-topShade); position: fixed; z-index: 8; inset: 0; pointer-events: none; visibility: hidden; transition: visibility 0s 600ms; overflow: hidden; mix-blend-mode: normal; }
+.notes-mist { --mist-tone: var(--nd-topShade); position: fixed; z-index: 8; inset: 0; pointer-events: none; visibility: hidden; transition: visibility 0s 600ms; overflow: hidden; mix-blend-mode: lighten; }
 html[data-theme='light'] .notes-mist { --mist-tone: var(--nd-sheet); mix-blend-mode: normal; }
 .notes-mist[data-open='true'] { visibility: visible; pointer-events: auto; transition-delay: 0s; }
-.notes-mist i { position: absolute; left: calc(var(--mist-x, 25vw) - var(--mist-width, 130vw) / 2); top: calc(var(--mist-y, 54vh) - var(--mist-height, 130vh) / 2); width: var(--mist-width, 130vw); height: var(--mist-height, 130vh); background: radial-gradient(ellipse at center, var(--mist-tone) 0 53%, transparent 75%); translate: -100vw 0; transition: translate 600ms ease; }
-.notes-mist i:nth-child(2) { left: -30vw; top: 35vh; width: 160vw; height: 90vh; mix-blend-mode: lighten; background: radial-gradient(ellipse at center, var(--mist-tone) 0 18%, transparent 72%); translate: 100vw 0; transition-duration: 520ms; }
-.notes-mist i:nth-child(3) { left: -60vw; top: 50vh; width: 170vw; height: 80vh; mix-blend-mode: lighten; background: radial-gradient(ellipse at center, var(--mist-tone) 0 22%, transparent 72%); transition-duration: 580ms; }
+.notes-mist i { position: absolute; inset: 0; background: radial-gradient(ellipse max(90vw, var(--mist-width, 90vw)) var(--mist-height, 130vh) at var(--mist-x, 25vw) var(--mist-y, 54vh), var(--mist-tone) 0 45%, transparent 75%); translate: -100vw 0; transition: translate 600ms ease; }
+.notes-mist i:nth-child(2) { background: radial-gradient(ellipse 100vw 42vh at 68vw 68vh, var(--mist-tone) 0 24%, transparent 80%); translate: 100vw 0; transition-duration: 520ms; }
+.notes-mist i:nth-child(3) { background: radial-gradient(ellipse 110vw 30vh at 24vw 94vh, var(--mist-tone) 0 28%, transparent 88%); transition-duration: 580ms; }
 .notes-mist[data-open='true'] i { translate: 0 0; }
-.notes-mist[data-clearing='true'] { mask-image: radial-gradient(ellipse var(--mist-clear-rx, 22vw) var(--mist-clear-ry, 40vh) at var(--mist-clear-x, 66vw) var(--mist-clear-y, 50vh), transparent 0 72%, #000 100%); }
-.notes-mist[data-clearing='true'] i:first-child { left: -50vw; top: -18vh; width: 130vw; height: 140vh; background: radial-gradient(ellipse at center, var(--mist-tone) 0 65%, transparent 82%); }
+.notes-mist[data-clearing='true'] i { mask-image: linear-gradient(to right, #000 calc(var(--mist-clear-left, 52vw) - 200 * var(--c)), transparent var(--mist-clear-left, 52vw)); }
+.notes-mist[data-clearing='true'] i:first-child { background: radial-gradient(ellipse 110vw 130vh at 0 50vh, var(--mist-tone) 0 48%, transparent 80%); }
+.notes-mist[data-clearing='true'] i:nth-child(2) { background: radial-gradient(ellipse 100vw 38vh at 24vw var(--mist-mouth-y, 72vh), var(--mist-tone) 0 30%, transparent 82%); mask-image: linear-gradient(to right, #000 calc(var(--mist-clear-left, 52vw) - 160 * var(--c)), transparent calc(var(--mist-clear-left, 52vw) - 24 * var(--c))); }
+.notes-mist[data-clearing='true'] i:nth-child(3) { background: radial-gradient(ellipse 100vw 32vh at 12vw var(--mist-figure-y, 24vh), var(--mist-tone) 0 22%, transparent 84%), radial-gradient(ellipse 110vw 30vh at 24vw var(--mist-gourd-y, 94vh), var(--mist-tone) 0 28%, transparent 88%); mask-image: linear-gradient(to right, #000 calc(var(--mist-clear-left, 52vw) - 240 * var(--c)), transparent calc(var(--mist-clear-left, 52vw) - 48 * var(--c))); }
 .notes .notes-contact { z-index: 12; }
 .notes .notes-contact-draw { padding: max(24px, calc(48 * var(--c))); transform: none; background: var(--nd-topShade); color: var(--nd-letter); border: 1px solid var(--nd-rule); }
 html[data-theme='light'] .notes .notes-contact-draw { background: var(--nd-sheet); color: var(--nd-ink); }
