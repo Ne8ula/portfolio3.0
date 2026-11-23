@@ -17,6 +17,7 @@ gateway route log, not from the reviewer's own statement.
 | **Round 5** (two reviewers by axis; `ec99589`) | `captures/round-5/` | 8 | 9 | 9 | 9 | 10 | 8 | 8 | **8** | none; H1 to H10 pass |
 | **Round 6** (two reviewers by axis; `b059b4d`) | `captures/round-6/` | 8 | 9 | 9 | 9 | 9 | 8 | 10 | **8** | none; H1 to H10 pass |
 | **Round 7** (two reviewers by axis; `20d49a0`) | `captures/round-7/` | 9 | 9 | 9 | 9 | 10 | 8 | 9 | **8** | none; H1 to H10 pass |
+| **Round 8** (two reviewers by axis; `bceab72`) | `captures/round-8/` | 6 (raw 10) | 10 | 7 (raw 8) | 9 | 10 | 6 (raw 7) | 6 (raw 8) | **6** | H2 (the summary's plate ends inside the frame at V21 and V32), H5 (the bar's terminal tile on DOM sheets) |
 
 ## Baseline — 2026-11-18
 
@@ -152,3 +153,19 @@ a top menu" is not secured by axis 1's 9. Recorded assumption: from round
 8 a wash may grade between token hexes inside a stroke (the owner's own
 words are "more ink like, sort of like chinese traditional painting";
 "flat ink" was the option he chose against glass).
+
+## Round 8 — 2026-11-23
+
+Review: `reviews/20-round-8.md`. Both reviewers `claude-gpt-6.1-sol`
+(session log). Raw 10, 10, 8, 9, 10, 7, 8; capped 6, 10, 7, 9, 10, 6, 6.
+Two caps trip, both regressions of this turn: H2 (the summary's enlarged
+plate ends in a hard rectangle inside the frame at V21 and V32) and H5
+(the bar's rim, moved to the far right, is two bare lines in its own crop
+tile on DOM sheets). Axis 2 rose to 10 (the remembered record); axis 1 is
+10 raw (the idle pair). Axis 6 fell to 7 raw: the graded wash reads as
+"airbrushed internal bands" and "distorted cel", the sixth wording, now
+from the other side. Audit: opened E9 at V21, the E9 crop sheet, E5c
+light; all hold; nothing relabelled. Round 7 (9, 9, 9, 9, 10, 8, 9) is the
+best capped result so far. The approach changes: the two caps fixed at
+once; the ink decided by a side-by-side bake-off read cold from crops, not
+by another ruling scored by a full round.
