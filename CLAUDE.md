@@ -14,8 +14,7 @@
 > docs/redesign-v4/scores.md (best after caps: round 7 at 9, 9, 9, 9, 10,
 > 8, 9). Two decisions are open with the owner and no agent rules on them:
 > which ink picture the site keeps (reviews/21 and 23) and which top bar
-> (reviews/22). The old sites (Editorial Cockpit on `main`; FEED TABLE
-> earlier on this branch) survive only in history.
+> (reviews/22). Earlier sites survive only in history.
 
 ## Overview
 
@@ -63,14 +62,14 @@ scene handle.
   switch the theme (`<html data-theme>`, stored as `nd-theme`).
 - Tooling routes: `/v4-scene` (scene harness for captures and plates;
   `?ink=0|a|c|d` switches the ink bake-off candidates, `0` is the site's
-  picture), `/v4-bakeoff`, `/v4-lettering`, `/v4-print`, `/v4-spike`.
+  picture) and older specimen routes.
 
 ## Architecture
 
 `app/page.tsx` → `components/feed/stage/needle-stage.tsx`.
 
 - `components/feed/contract.ts` — types shared by scene and stage
-  (shots, anchors, `FeedLook`, the scene handle, `setPlayed`).
+  (shots, anchors, the scene handle).
 - `components/feed/scene/` (sole place for three.js): `feed-scene.ts`
   renderer, on-demand loop and API · `shots.ts`/`camera.ts` poses ·
   `passes.ts`/`shaders.ts`/`kit.ts`/`inks.ts` the print pass and aux
@@ -83,9 +82,8 @@ scene handle.
 - `components/feed/stage/`: `needle-stage.tsx`/`.css` the stage, input,
   history and the notes opening · `needle-state.ts` · `notes-landing.ts`
   · `headers.tsx` the name block (reads `PROFILE.chineseName`) ·
-  `scene-loader.ts` dynamic import and WebGL probe. `feed-stage.tsx`,
-  `machine.ts`, `tape.ts`, `stepper.ts`, `sheet-parts.tsx` and the like
-  are the earlier site's and are not mounted.
+  `scene-loader.ts` dynamic import and WebGL probe. Other files
+  there are the earlier site's and are not mounted.
 - `components/notes/` (DOM): `record-bar.tsx`/`bar-geometry.ts` the top
   bar · `chrome.tsx` page chrome and contact card · `player.tsx` the
   Side, Arm and Plinth grammar · `focus-ring.tsx` · `project-sheet.tsx`,
@@ -143,7 +141,7 @@ scene handle.
   bar and page checks): one line per test.
 - `reviews/` — reviewer reports with the orchestrator's audit; `scores.md`;
   `briefs/` — every agent brief; `captures/` and `refs/` are local only.
-- Kept fails are listed in commit messages and RESUME.md; never relabel one.
+- Kept fails: RESUME.md and commit messages; never relabel one.
 
 ## Preserved, do not touch
 
