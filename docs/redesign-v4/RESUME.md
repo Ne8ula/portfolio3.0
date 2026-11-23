@@ -120,7 +120,7 @@ marked DONE. Steps R1 and R2 touch different files and run in parallel.
   and perforations are deleted, since H8 trips if any appears in a
   capture. The orchestrator builds once per round. Risky parts first, on
   a few captures, before the wide rollout.
-- **R5. Scored rounds.** IN PROGRESS: round 3 scored (`e95b101`), capped 6, 8, 7, 9, 3, 6, 6, raw 8, 8, 8, 9, 8, 7, 8; see "Round 3" below. Each round: full capture, a fresh
+- **R5. Scored rounds.** IN PROGRESS: round 4 scored (`28b3f88`), raw 8, 8, 9, 9, 9, 7, 10, capped axis 5 at 3 under H6, see "ROUND 4 SCORED" below; before it round 3 scored (`e95b101`), capped 6, 8, 7, 9, 3, 6, 6, raw 8, 8, 8, 9, 8, 7, 8; see "Round 3" below. Each round: full capture, a fresh
   reviewer on rubric 2.3, the review condensed into `reviews/`, the
   scores into `scores.md`, the orchestrator's audit of every cap against
   the captures (never relabel a result), then fixes. Repeat to the finish
@@ -666,6 +666,30 @@ marked DONE. Steps R1 and R2 touch different files and run in parallel.
   Not yet assigned: `/projects` has no `h1`; `app/globals.css` still
   imports print CSS; scene sleeves use the old painter; the gatefold
   heads OUTCOMES on all six; `CLAUDE.md` describes the old site (R6).
+
+- ROUND 4 SCORED (28b3f88; supersedes "ROUND 4 IS CAPTURED AND NOT
+  SCORED" above: the owner said on 2026-11-22 that the GPT limit had
+  reset and that Astra and Sol may be used when needed, as when Fable
+  runs out). Raw 8, 8, 9, 9, 9, 7, 10; capped the same but axis 5 at 3
+  under H6 (the owner's, see below). H2 and H5 pass. Review
+  `reviews/16-round-4.md`. The frames are 4585b04's: the landing and
+  amendment 05 are not in them. Rounds with no axis improved: 0.
+- IN PROGRESS: `portfolio-design` on `briefs/r5-design-amendment-06.md`
+  (six rulings: ink edges, the quiet field, current place, the crate's
+  cue, a composed element per project, the summary's name).
+  NEXT, when the engineer and amendment 06 are both back: commit each;
+  then two writers with disjoint files: `portfolio-engineer` (Fable)
+  on `components/feed/scene/**` and the plates (amendment 06 §1, §2);
+  `portfolio-engineer-astra` on `components/feed/stage/**`,
+  `components/notes/**`, `app/**` (§3 to §6, `/projects` `h1`, the
+  print CSS import). Add focus and scrollbar frames to the capture
+  (`EX-focus-…`, `EX-scroll-…`) and to the stills brief (axis 3's 10).
+  Then lint, tsc, unit, one build, `capture-v4.cjs round-5`, two fresh
+  Sol reviewers, `reviews/17-round-5.md`.
+- SEEN 2026-11-22 about 21:00 New York, not this session's doing, left
+  untouched and unstaged: tracked files deleted in the working tree
+  (`concepts/web-concept-*.png` ×5, `even-terminal-*.log` ×3). No agent
+  log of this session names them. Never stage them; the owner decides.
 
 - For the capture owner before R5: hide the Next.js development
   indicator (the `N` badge) in every capture; the reviewer counted it
