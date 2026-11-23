@@ -709,6 +709,41 @@ marked DONE. Steps R1 and R2 touch different files and run in parallel.
   For the road reviewer's brief: L3 is no longer empty; say that the
   diff is the owner's own addition of that field.
 
+- STATE at d231a27 (2026-11-22 about 23:00 New York). All of the
+  following is committed; lint, tsc and 191 unit tests pass:
+  e47c550 amendment 06 (six rulings on round 4; no test run);
+  c425d44 the owner's `chineseName` and his re-recorded approvals
+  (his own edits, committed as he left them; the unit suite is green
+  again) with Astra's pages half of amendment 06 (GPT-6 Astra
+  confirmed): fixtures, the name read from `PROFILE.chineseName` on
+  the DOM pages, Silk deleted, one `[data-own]` element per record,
+  `/projects` `h1`; kept fail: the print CSS import stays (8 px differ
+  on the dark home without it);
+  d231a27 the scene's continuation (Fable 5.2 confirmed): tea set as
+  wash, token hexes, amendment 05 built, `captures/r5-dryrun/` clean;
+  kept fails in its commit message.
+- IN PROGRESS, two writers, disjoint files:
+  `portfolio-engineer` (Fable) on `briefs/r6-scene-field.md`
+  (`components/feed/scene/**`, `contract.ts`, plates: amendment 06 §1
+  and §2, the ribs); evidence `captures/r6-scene/` with PROGRESS.md.
+  `portfolio-engineer-astra` on `briefs/r6-stage-astra.md`
+  (`components/feed/stage/**`, `components/notes/**`, `app/**`,
+  `tests/unit/**`, `capture-v4/**`: the stage's name from the fact
+  file, amendment 06 §3 and §4, focus and scroll frames in the
+  official capture); evidence `captures/r6-stage/`.
+  If either is cut off: check tsc and lint, commit what compiles,
+  append the state to its brief, relaunch (Astra may take Fable's
+  brief if Fable is out of usage; the owner allowed that).
+  NEXT when both are back: confirm models; lint, tsc, unit; open MAIN
+  both themes, ASK, the crate with its cue, the band in three states;
+  commit each; one build; `node docs/redesign-v4/capture-v4.cjs
+  round-5`; in `briefs/round-review-*.md` change round 4 to 5, add the
+  new `EX-focus-…` and `EX-scroll-…` frames to the stills list, the
+  `[data-own]` frames' IDs if the capture names them, and one factual
+  line to the road brief: L3 is the owner's own addition of
+  `chineseName`; two fresh Sol reviewers; `reviews/17-round-5.md`.
+  Then R6 (CLAUDE.md, DESIGN.md §3, §5, §7, §8 per amendment 06).
+
 - For the capture owner before R5: hide the Next.js development
   indicator (the `N` badge) in every capture; the reviewer counted it
   as a device with no source.
