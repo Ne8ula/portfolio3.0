@@ -5,7 +5,6 @@ import { flushSync } from 'react-dom'
 import { ProjectSheet } from '@/components/notes/project-sheet'
 import { BandRow, ContactCard, Control, Credit, DeskPlate, HeaderB, LooseSide, NUMERALS, Player, RecordCover, RecordMark, Seal, Side, SummarySheet, TopLine, setTheme } from '@/components/notes'
 import { UNAVAILABLE_ANSWER } from '@/components/notes/ask-data'
-import { DeskList } from '@/components/notes/chrome'
 import { PROFILE } from '@/lib/portfolio/profile'
 import { PROJECTS } from '@/lib/projects/catalog'
 import type { AnchorBox, FeedScene, SceneEvent } from '../contract'
@@ -299,7 +298,7 @@ export function NeedleStage() {
           const stage = root.current.querySelector('.needle-page')!
           const fixed = [...stage.querySelectorAll<HTMLElement>('.needle-name,.needle-column')].map(n => n.getBoundingClientRect())
           const obstacles: AnchorBox[] = [...(anchors.solids ?? []), ...fixed]
-          const chrome = [...stage.querySelectorAll<HTMLElement>('.notes-sides,.notes-theme,.notes-way-back,.notes-record-index,.needle-weather')]
+          const chrome = [...stage.querySelectorAll<HTMLElement>('[data-bar]')]
           for (const node of chrome) node.style.translate = 'none'
           obstacles.push(...chrome.map(node => node.getBoundingClientRect()))
           const movers = ['.needle-now'].flatMap(selector => { const node = stage.querySelector<HTMLElement>(selector); return node ? [node] : [] })
@@ -386,7 +385,7 @@ export function NeedleStage() {
       if (placeholder) send('choose', 6 + [...placeholder.parentElement!.querySelectorAll('button')].indexOf(placeholder))
       const link = (event.target as Element).closest<HTMLAnchorElement>('a')
       if (link?.closest('[data-contact-close]')) return
-      if (link?.closest('.notes-way-back') || link?.matches('.notes-desk-row[href="/"]')) { event.preventDefault(); send('back'); return }
+      if (link?.closest('.notes-way-back')) { event.preventDefault(); send('back'); return }
       if (link?.getAttribute('href')?.startsWith('/?ask')) { event.preventDefault(); send('ask') }
       if (link?.getAttribute('href') === '/?view=crate') { event.preventDefault(); send('crate') }
       if (project && link?.getAttribute('href') === `/projects/${project.slug}`) { event.preventDefault(); send('notes') }
@@ -394,8 +393,8 @@ export function NeedleStage() {
       {!fallback && <canvas ref={canvas} className="needle-canvas" aria-label="Record player on a tea table" />}
       {!ready && !fallback && <div className="needle-arrive-plate" aria-hidden="true" data-device="arrive-plate">{(['dark', 'light'] as const).map(theme => <img key={theme} data-arrive-theme={theme} src={`/v4/plate-arrive-${theme}.png`} srcSet={`/v4/plate-arrive-${theme}.png 3840w, /v4/plate-arrive-${theme}@2x.png 7680w`} sizes="calc(3840 * min(100vh / 1080, 100vw / 1500))" width="3840" height="1080" alt="" fetchPriority="high" />)}</div>}
       {fallback && <DeskPlate />}
-      <div className="needle-chrome" data-chrome><TopLine mainRest={mainRest} current={state.shot === 'MAIN' ? 'DESK' : isTrack(state) ? 'TRACK' : state.shot === 'CRATE' ? 'CRATE' : state.shot === 'ASK' ? 'ASK' : 'DECK'} record={PROJECTS[state.record ?? state.raised]?.slug} noWebGL={fallback} onRecord={fallback ? undefined : slug => send('choose', PROJECTS.findIndex(p => p.slug === slug))} backHref={needleHref(back)} backLabel={returnLabel(back)} weather={!fallback && <div className="needle-weather" data-device="weather" title={`${weather.state} · ${reduced ? 'W STEPS' : weather.held ? 'W RELEASES' : 'W HOLDS'}`}><LooseSide size={64} han={weatherHan(weather.state)} hanSize={33} caption="W" current={weather.held} arm={false} onClick={() => send('weather')} /></div>} /></div>
-      {state.shot === 'MAIN' && <div className="needle-name" data-layout-group><HeaderB main />{mainRest && <DeskList />}{ready && !busy && <div className="needle-cue" data-device="cue" onFocusCapture={event => { if (event.target.matches(':focus-visible') && !root.current?.hasAttribute('data-restored-focus')) { sceneRef.current?.setHover('crate'); setHover('CRATE · OPEN') } }} onBlur={() => { sceneRef.current?.setHover(null); setHover('') }}><LooseSide size={52} caption={hover || 'PICK A RECORD'} state={hover ? 'hover' : 'rest'} href="/?view=crate" /></div>}</div>}
+      <div className="needle-chrome" data-chrome><TopLine mainRest={mainRest} current={state.shot === 'MAIN' ? 'DESK' : isTrack(state) ? 'TRACK' : state.shot === 'CRATE' ? 'CRATE' : state.shot === 'ASK' ? 'ASK' : 'DECK'} record={PROJECTS[state.record ?? state.raised]?.slug} noWebGL={fallback} onRecord={fallback ? undefined : slug => send('choose', PROJECTS.findIndex(p => p.slug === slug))} backHref={needleHref(back)} backLabel={returnLabel(back)} weather={fallback ? undefined : { han: weatherHan(weather.state), held: weather.held, title: `${weather.state} · ${reduced ? 'W STEPS' : weather.held ? 'W RELEASES' : 'W HOLDS'}`, onClick: () => send('weather') }} /></div>
+      {state.shot === 'MAIN' && <div className="needle-name" data-layout-group><HeaderB main />{ready && !busy && <div className="needle-cue" data-device="cue" onFocusCapture={event => { if (event.target.matches(':focus-visible') && !root.current?.hasAttribute('data-restored-focus')) { sceneRef.current?.setHover('crate'); setHover('CRATE · OPEN') } }} onBlur={() => { sceneRef.current?.setHover(null); setHover('') }}><LooseSide size={52} caption={hover || 'PICK A RECORD'} state={hover ? 'hover' : 'rest'} href="/?view=crate" /></div>}</div>}
       {state.shot !== 'MAIN' && !showingNotes && <main className="needle-column" data-layout-group data-record={project?.slug}>
         {state.shot === 'CRATE' && <><h1 className="needle-title" data-device="record-title">{selected ? <span data-fact={fact(state.raised, 'title')}>{selected.title}</span> : 'NOT YET PRESSED'}</h1><i className="player-title-rule" aria-hidden="true" />{selected && <><button className="needle-proof" data-device="sleeve-unit" aria-label={`Choose ${selected.title}`} onClick={() => send('choose', state.raised)}><RecordCover slug={selected.slug} number={state.raised + 1} /></button><button className="needle-crate-cue" data-device="crate-cue" onClick={() => send('choose', state.raised)}><Player size={64} margin={12} han={NUMERALS[state.raised]} current><span className="player-mono" data-control-text="legend">{hover || 'ENTER  PLAY THIS RECORD'}</span><span className="player-mono" data-control-text="legend">ARROWS  NEXT SLEEVE</span></Player></button></>}</>}
         {state.shot === 'DECK' && project && <><div className="needle-title-row"><h1 className="needle-title" data-fact={fact(state.record!, 'title')}>{project.title}</h1><Seal /></div><i className="player-title-rule" aria-hidden="true" /><div className="needle-credits"><Credit label="Category" fact={fact(state.record!, 'category')}>{project.category}</Credit><Credit label="Status" fact={fact(state.record!, 'status')}>{project.status}</Credit><Credit label="Date" fact={fact(state.record!, 'date')}>{project.date}</Credit></div><p className="needle-tagline" data-fact={fact(state.record!, 'tagline')}>{project.tagline}</p><div className="needle-notes-side"><LooseSide size={64} word="F" caption={hover || 'LINER NOTES'} state={hover ? 'hover' : 'rest'} href={`/projects/${project.slug}`} /></div><div className="needle-bands" data-device="band-list">{TRACK_NAMES.map((title, i) => <button key={title} data-band={i} data-device="band" aria-pressed={state.band === i} onPointerEnter={() => send('band', i)} onFocus={() => send('band', i)} onClick={() => send('drop', i)}><BandRow number={i + 1} title={title} current={state.band === i} numeral="end" /></button>)}</div></>}
@@ -416,7 +415,7 @@ export function NeedleStage() {
     </div>}
     {notes !== null && <div className="needle-liner" data-phase={notesPhase} data-text={parts?.text} onClickCapture={event => {
       if ((event.target as Element).closest('[data-contact-close]')) return
-      if ((event.target as Element).closest('.notes-way-back a')) { event.preventDefault(); event.stopPropagation(); send('back') }
+      if ((event.target as Element).closest('.notes-way-back a,a.notes-way-back')) { event.preventDefault(); event.stopPropagation(); send('back') }
     }}><ProjectSheet project={PROJECTS[notes]} askSheet={false} backHref={needleHref(state)} backLabel={returnLabel(state)} />
     </div>}
   </div>{!hydrated && <div className={`needle-start-summary ${spikeFonts}`}><SummarySheet initialDesk /></div>}</>

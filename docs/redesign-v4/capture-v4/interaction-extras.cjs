@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const { THEMES, wanted, withPage, load, calm, shot, missing } = require('./lib.cjs');
 const cases = [
-  ['EX-focus-band', '/', '.notes-desk-row[href="/projects"]'],
+  ['EX-focus-band', '/', '[data-bar-band="projects"]'],
   ['EX-focus-crate', '/?view=crate', '.needle-proof'],
   ['EX-focus-summary-row', '/summary', '.notes-summary .player-row'],
   ['EX-focus-project-link', '/projects/songofmaka', '.liner-links .notes-back-link'],
@@ -23,10 +23,11 @@ function inspectFocus() {
   const node = document.activeElement, style = getComputedStyle(node), box = node.getBoundingClientRect();
   const sample = document.createElement('span'); sample.style.color = style.getPropertyValue('--nd-jade'); document.body.append(sample);
   const jade = getComputedStyle(sample).color; sample.remove();
-  const marker = node.closest('.notes')?.querySelector('[data-focus-marker]'), ring = marker?.querySelector('[data-focus-ink]');
+  const barRing = node.closest('[data-bar]')?.querySelector('[data-bar-focus]');
+  const marker = node.closest('.notes')?.querySelector('[data-focus-marker]'), ring = barRing ?? marker?.querySelector('[data-focus-ink]');
   const r = ring?.getBoundingClientRect(), weight = ring ? parseFloat(getComputedStyle(ring).strokeWidth) : 0;
   return { tag: node.tagName, text: node.textContent, focusVisible: node.matches(':focus-visible'), outline: style.outlineStyle,
-    marker: marker?.dataset.focusMarker, ring: r?.toJSON(), weight, color: ring ? getComputedStyle(ring).stroke : null, jade, shadow: style.boxShadow,
+    marker: barRing ? 'bar' : marker?.dataset.focusMarker, ring: r?.toJSON(), weight, color: ring ? getComputedStyle(ring).stroke : null, jade, shadow: style.boxShadow,
     rect: box.toJSON(), visible: node.checkVisibility() && box.top >= 0 && box.bottom <= innerHeight && box.left >= 0 && box.right <= innerWidth,
     whole: !!r && r.left - weight / 2 >= 0 && r.top - weight / 2 >= 0 && r.right + weight / 2 <= innerWidth && r.bottom + weight / 2 <= innerHeight };
 }

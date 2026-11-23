@@ -14,7 +14,7 @@ export function setTheme(theme: 'dark' | 'light') {
   try { localStorage.setItem('nd-theme', theme) } catch { /* The choice still works without storage. */ }
   window.dispatchEvent(new CustomEvent('needle-drop:theme', { detail: theme }))
 }
-export function ThemeControl() {
+export function useTheme() {
   const theme = useSyncExternalStore(subscribe, readTheme, () => 'dark')
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
@@ -24,6 +24,10 @@ export function ThemeControl() {
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   }, [])
+  return theme
+}
+export function ThemeControl() {
+  const theme = useTheme()
   return <div className="notes-theme" data-device="theme-control" data-subject="6" aria-label="Theme">
     {(['dark', 'light'] as const).map(value => <span key={value} data-theme-choice={value}><LooseSide size={64} pressing={value} caption={value === 'dark' ? 'NIGHT' : 'DAY'} current={theme === value} arm={false} onClick={() => setTheme(value)} /></span>)}
   </div>

@@ -71,8 +71,6 @@ html[data-theme='dark'] [data-arrive-theme='light'], html[data-theme='light'] [d
 .needle-leader { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
 .needle-leader line { stroke: var(--nd-jade); stroke-width: calc(1.5 * var(--c)); }
 .needle-now { position: absolute; left: calc(48 * var(--c)); bottom: calc(40 * var(--c)); display: flex; align-items: center; gap: calc(12 * var(--c)); }
-.needle-weather { position: absolute; z-index: 6; top: calc(18 * var(--chrome-u)); right: calc(704 * var(--chrome-u)); }
-.needle-weather .player-caption { margin-top: calc(12 * var(--pu)); font-size: calc(14 / .69 * var(--pu)); }
 .needle-shot-cue { margin-top: calc(24 * var(--c)); width: fit-content; }
 .needle-loading { position: absolute; top: 40%; left: 44%; width: calc(430 * var(--c)); text-align: center; }
 .needle-loading svg { width: 100%; fill: var(--nd-ink); stroke: var(--nd-jade); stroke-width: 4px; }
@@ -84,16 +82,7 @@ html[data-theme='dark'] [data-arrive-theme='light'], html[data-theme='light'] [d
 .needle-questions .notes-band[data-current='true'] { --band-cap: calc(22 * var(--c)); }
 .needle-answer { color: var(--notes-jade-glyph); font-size: calc(96 * var(--c)); margin: calc(16 * var(--c)) 0; }
 .needle-column h2 { font-size: max(20px, calc(30 * var(--c))); margin: calc(20 * var(--c)) 0; }
-/* One row from 1280: the pressings stand left of the records index (nine 44u cells, R-48). */
-@media (min-width: 1280px) {
-  .needle-chrome .notes-theme { position: absolute; right: calc(500 * var(--chrome-u)); }
-}
-/* Under 1500 px the way back's plinth reaches the weather Side: it closes up to the pressings. */
-@media (min-width: 1280px) and (max-width: 1499px) {
-  .needle-weather { right: calc(668 * var(--chrome-u)); }
-}
 @media (min-width: 768px) and (max-width: 1279px) {
-  .needle-weather { right: calc(256 * var(--chrome-u)); }
   .needle-column { width: calc(600 * var(--c)); max-height: calc(740 * var(--c)); }
   .needle-title { font-size: max(28px, calc(48 * var(--c))); }
   .needle-proof { --cover-side: calc(300 * var(--c)); }
@@ -101,18 +90,6 @@ html[data-theme='dark'] [data-arrive-theme='light'], html[data-theme='light'] [d
   .needle-bands .notes-band { --band-cap: calc(22 * var(--c)); }
   .needle-bands .notes-band[data-current='true'] { --band-cap: calc(28 * var(--c)); }
 }
-/* MAIN's corner has no ground; the ordinary band's boxes are untouched. */
-.needle-chrome .notes-main-chrome { inset: calc(40 * var(--c)) calc(48 * var(--c)) auto auto; width: max-content; height: auto; padding: 0; gap: calc(28 * var(--c)); background: none; }
-.needle-chrome .notes-main-chrome :is(.notes-theme, .needle-weather) { position: relative; inset: auto; }
-.notes-main-chrome .notes-theme { gap: calc(28 * var(--c)); }
-.notes-main-chrome .player-loose { --pu: var(--c); width: max(44px, calc(48 * var(--c))); }
-.notes-main-chrome .player-loose-picture { width: calc(48 * var(--c)); height: calc(48 * var(--c)); }
-.notes-main-chrome .player-caption { font-size: max(14px, calc(14 / .69 * var(--c))); }
-.notes-desk-list { --desk-pitch: max(44px, calc(44 * var(--c))); position: relative; width: max-content; margin-top: calc(17 * var(--c)); }
-.notes-desk-row { display: flex; align-items: center; gap: calc(10 * var(--c)); height: var(--desk-pitch); padding-left: calc(56 * var(--c)); font: 400 max(14px, calc(14 / .69 * var(--c))) / 1 'autarchist-vf', sans-serif; }
-.notes-desk-row .notes-han { font-size: calc(28 * var(--c)); }
-.notes-desk-side { position: absolute; left: 0; top: calc(var(--desk-row) * var(--desk-pitch) + (var(--desk-pitch) - 40 * var(--c)) / 2); width: calc(40 * var(--c)); height: calc(40 * var(--c)); fill: none; stroke: var(--nd-ink); stroke-width: 1.5; pointer-events: none; }
-.notes[data-contact-open] .notes-desk-list { visibility: hidden; }
 @media (max-width: 767px) {
   .needle-stage .needle-page { height: auto; min-height: 100svh; overflow: visible; }
   .needle-canvas, .needle-loading, .needle-name { display: none; }
