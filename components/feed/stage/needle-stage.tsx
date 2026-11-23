@@ -85,6 +85,7 @@ export function NeedleStage() {
     const save = (s: NeedleState, extra: Partial<HistoryEntry> = {}, push = false) => history[push ? 'pushState' : 'replaceState']({ ...history.state, nd: { ...entry(), ...extra, state: s } }, '', needleHref(s) + location.hash)
     const publish = (s: NeedleState) => {
       if (s.shot === 'MAIN' && stateRef.current.shot !== 'MAIN') { setReturningMain(!rm); restoreCrate = true }
+      if (s.shot !== stateRef.current.shot) setHover('')
       stateRef.current = s; setState(s); setBack(parentNeedle(s, entry()?.askFrom))
     }
     publish(initial); save(initial)
@@ -200,7 +201,7 @@ export function NeedleStage() {
       if (event.type === 'busy' && !applying) { setBusy(!rm && event.busy); if (!event.busy) setReturningMain(false) }
       if (event.type === 'weather') { weatherValue = { state: event.state.toUpperCase(), held: event.held }; setWeather(weatherValue) }
       if (event.type === 'hover') {
-        setHover(event.target === 'crate' ? 'CRATE · OPEN' : event.target === 'single' || event.target === 'ask' ? '问 ASK · Q' : event.target === 'lamp' || event.target === 'tassel' ? 'NIGHT · DAY' : '')
+        setHover(event.target === 'crate' && stateRef.current.shot === 'MAIN' ? 'CRATE · OPEN' : event.target === 'single' || event.target === 'ask' ? '问 ASK · Q' : event.target === 'lamp' || event.target === 'tassel' ? 'NIGHT · DAY' : '')
         if (event.target === 'sleeve' && stateRef.current.shot === 'CRATE' && event.index !== undefined) command.current('raise', event.index)
         if (event.target === 'band' && event.index !== undefined) command.current('band', event.index)
       }

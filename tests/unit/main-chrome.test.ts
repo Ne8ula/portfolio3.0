@@ -42,6 +42,20 @@ describe('amendment 09 bar and sealed sleeve', () => {
     expect(deck.height).toBe(200)
     expect(rest.gap).toBe(deck.gap)
   })
+  it('ends the rim at the last visible band without moving a word when the index joins', () => {
+    for (const [width, height] of [[1920,1080],[3440,1440],[3840,1080],[1366,768],[1024,768]]) {
+      const c = Math.min(1, height / 1080, width / 1500)
+      const rest = barLayout(c, width, false), deck = barLayout(c, width, true)
+      expect(rest.bands).toEqual(deck.bands)
+      for (const layout of [rest, deck]) {
+        const visible = layout.bands.filter(b => layout === deck || b.id !== 'records')
+        for (const row of new Set(visible.map(b => b.y))) {
+          const last = visible.filter(b => b.y === row).at(-1)!
+          expect(layout.rings.find(r => r.row === row && r.kind === 'rim')!.radius).toBe(barRadius(last.end + 30, row - 8))
+        }
+      }
+    }
+  })
   it('draws the same grooved keyboard record, or a clear numeral label', () => {
     const mark = renderToStaticMarkup(createElement(FocusRecord, { x: 48, y: 72 }))
     expect(mark.match(/<circle/g)).toHaveLength(4)

@@ -34,8 +34,8 @@ export function barLayout(c: number, width: number, index = true) {
   })
   const rings: { radius: number; weight: number; row: number; kind: string }[] = []
   for (const y of [72, 144]) {
-    const row = bands.filter(b => b.y === y)
-    if (!row.length || !index && row.every(b => b.id === 'records')) continue
+    const row = bands.filter(b => b.y === y && (index || b.id !== 'records'))
+    if (!row.length) continue
     rings.push({ radius: barRadius(row[0].post - 30, y - 8), weight: 1.5, row: y, kind: 'first' })
     row.slice(1).forEach((b, i) => {
       if (b.id === 'day') return

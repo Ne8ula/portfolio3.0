@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { barFoot } from './bar-geometry'
 import { PROFILE } from '@/lib/portfolio/profile'
 import { PROJECTS } from '@/lib/projects/catalog'
 import { SITE_NAV } from '@/lib/site/navigation'
@@ -110,17 +111,31 @@ export function WayBack({ current = 'DESK', href = '/', label = 'BACK TO THE DES
 }
 
 export function DeskPlate() {
-  const plate = useRef<HTMLDivElement>(null)
+  const plate = useRef<HTMLDivElement>(null), clip = useId()
+  const [size, setSize] = useState({ width: 1176, height: 928 })
   useEffect(() => {
-    plate.current?.querySelectorAll('img').forEach(image => {
+    const node = plate.current!
+    node.querySelectorAll('img').forEach(image => {
       if (image.complete && image.naturalWidth === 0) image.style.visibility = 'hidden'
     })
+    const fit = () => {
+      const box = node.getBoundingClientRect(), c = Math.min(1, innerHeight / 1080, innerWidth / 1500)
+      if (box.width && box.height) setSize({ width: box.width / c, height: box.height / c })
+    }
+    const observer = new ResizeObserver(fit)
+    observer.observe(node); fit()
+    return () => observer.disconnect()
   }, [])
-  return <div ref={plate} className="notes-plate" data-device="desk-plate" data-part="plate" aria-hidden="true">
+  const { width, height } = size
+  return <div ref={plate} className="notes-plate" data-device="desk-plate" data-part="plate" aria-hidden="true" style={{ '--plate-left': `url(#${clip}-left)`, '--plate-foot': `url(#${clip}-foot)` } as CSSProperties}>
+    <svg width="0" height="0" style={{ position: 'absolute' }}><defs>
+      <clipPath id={`${clip}-left`} clipPathUnits="objectBoundingBox"><path transform={`scale(${1 / width} ${1 / height}) translate(${width} 0) rotate(90)`} d={barFoot(height, width)} /></clipPath>
+      <clipPath id={`${clip}-foot`} clipPathUnits="objectBoundingBox"><path transform={`scale(${1 / width} ${1 / height})`} d={barFoot(width, height)} /></clipPath>
+    </defs></svg>
     {(['dark', 'light'] as const).map(theme => <picture key={theme} data-plate-theme={theme} data-device="desk-plate">
       <source data-device="desk-plate" media="(max-width: 767px)" srcSet={`/v4/plate-phone-${theme}.png`} width="1560" height="1170" />
       {/* Native picture preserves the exact plate crop and intrinsic dimensions. */}
-      <img src={`/v4/plate-summary-${theme}.png`} srcSet={`/v4/plate-summary-${theme}.png 3840w, /v4/plate-summary-${theme}@2x.png 7680w`} sizes="(max-width: 767px) 100vw, calc(8064 * min(1px, 100vh / 1080, 100vw / 1500))" width="3840" height="560" alt="" data-device="desk-plate" fetchPriority="high" onError={event => { event.currentTarget.style.visibility = 'hidden' }} onLoad={event => { event.currentTarget.style.visibility = 'visible' }} />
+      <img src={`/v4/plate-summary-${theme}.png`} srcSet={`/v4/plate-summary-${theme}.png 3840w, /v4/plate-summary-${theme}@2x.png 8064w`} sizes="(max-width: 767px) 100vw, calc(8064 * min(1px, 100vh / 1080, 100vw / 1500))" width="3840" height="560" alt="" data-device="desk-plate" fetchPriority="high" onError={event => { event.currentTarget.style.visibility = 'hidden' }} onLoad={event => { event.currentTarget.style.visibility = 'visible' }} />
     </picture>)}
   </div>
 }

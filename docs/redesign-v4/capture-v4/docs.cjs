@@ -11,8 +11,8 @@ async function settle(page) {
 }
 
 /**
- * A page's first screen and, with `scrolled`, one scrolled screen: `anchor` brought to y 170, or,
- * when the page has no such anchor, one screen down.
+ * A page's first screen and, with `scrolled`, one scrolled screen: `anchor` uses the page's
+ * native fragment offset (including its section heading), or one screen down if absent.
  */
 async function pageFrames(run, browser, size, theme, url, { first, scrolled, anchor, noWebgl = false, how }) {
   await withPage(run, browser, size, theme, { noWebgl }, async (page) => {
@@ -25,8 +25,7 @@ async function pageFrames(run, browser, size, theme, url, { first, scrolled, anc
       const el = document.querySelector(sel);
       if (el) {
         el.scrollIntoView({ block: 'start', behavior: 'instant' });
-        scrollBy({ top: el.getBoundingClientRect().top - 170, behavior: 'instant' });
-        return `anchor ${sel} brought to y ${Math.round(el.getBoundingClientRect().top)}`;
+        return `anchor ${sel} brought to y ${Math.round(el.getBoundingClientRect().top)} with the native fragment offset`;
       }
       scrollBy({ top: innerHeight, behavior: 'instant' });
       return scrollY > 0 ? `no ${sel} on the page: scrolled one screen instead (scrollY ${Math.round(scrollY)})` : null;

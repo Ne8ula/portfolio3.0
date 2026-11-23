@@ -7,6 +7,8 @@
   .notes:has(.record-bar) { --band-height: calc(128 * var(--c)); }
   .notes:has(.record-bar[data-rows='2']) { --band-height: calc(200 * var(--c)); }
   .notes-topline:has(.record-bar) { height: var(--band-height); display: block; padding: 0; background: none; }
+  html:has(.record-bar) { scroll-padding-top: calc(152 * var(--c)); }
+  html:has(.record-bar[data-rows='2']) { scroll-padding-top: calc(224 * var(--c)); }
 }
 .record-bar { position: relative; width: 100%; color: var(--nd-letter); }
 .record-bar-ink { position: absolute; inset: 0 auto auto 0; width: calc(7680 * var(--c)); height: 100%; fill: none; pointer-events: none; }

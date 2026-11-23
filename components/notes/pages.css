@@ -24,7 +24,7 @@
 .notes .liner-tagline { margin: calc(24 * var(--c)) 0; font-size: max(20px, calc(32 * var(--c))); line-height: 1.375; }
 .liner-links { display: flex; flex-wrap: wrap; gap: calc(28 * var(--c)); margin-top: calc(24 * var(--c)); }
 .liner-body { grid-column: 2; grid-row: 2; margin-top: calc(48 * var(--c)); }
-.liner-track { margin-bottom: calc(96 * var(--c)); scroll-margin-top: calc(var(--band-height) + 48 * var(--c)); }
+.liner-track { margin-bottom: calc(96 * var(--c)); scroll-margin-top: 0; }
 .liner-track-head { display: flex; align-items: baseline; gap: calc(22 * var(--c)); margin-bottom: calc(32 * var(--c)); font-size: max(24px, calc(36 / .69 * var(--c))); line-height: 1.15; font-weight: 450; }
 .liner-track-head .notes-han { flex: 0 0 auto; color: var(--notes-jade-glyph); font-size: calc(83 * var(--c)); }
 .liner-track p + p { margin-top: calc(36 * var(--c)); }
@@ -38,6 +38,8 @@
 .notes .liner-gatefold-string[data-long] { font-size: max(20px, calc(26 / .69 * var(--c))); line-height: 1.15; }
 /* Amendment 06: six compositions, using only the existing player forms. */
 .liner [data-own] { margin-bottom: calc(48 * var(--c)); scroll-margin-top: calc(var(--band-height) + 48 * var(--c)); }
+/* Include the heading's baseline overhang as well as its 32c gap above the artwork. */
+.liner #element { scroll-margin-top: calc(119 * var(--c)); }
 .notes .liner-own-display { font-size: max(24px, calc(34 / .69 * var(--c))); font-weight: 450; line-height: 1.15; }
 .liner-own-context .player { width: 100%; min-height: calc(360 * var(--c)); }
 .liner-sealed-display { position: relative; width: min(100%, calc(872 * var(--c))); }
@@ -136,6 +138,7 @@
   .liner-track { margin-bottom: 64px; scroll-margin-top: 24px; }
   .liner-track-head { gap: 16px; font-size: 28px; margin-bottom: 24px; }
   .liner-track-head .notes-han { font-size: 52px; }
+  .liner #element { scroll-margin-top: 80px; }
   .liner-rows { gap: 24px; margin: 24px 0; }
   .liner-gatefold { display: block; min-height: 0; margin-bottom: 24px; }
   .liner-gatefold .notes-cover { --cover-side: calc(100vw - 40px); margin-bottom: 24px; }

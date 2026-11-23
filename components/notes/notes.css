@@ -249,9 +249,9 @@ html:has(.notes)::-webkit-scrollbar { display: none; }
   .notes-summary-name .notes-renderer-failure .player-caption { text-align: left; }
   .notes-summary-copy { position: relative; width: calc(560 * var(--c)); margin-top: calc(48 * var(--c)); }
   .notes-summary > .notes-records { margin-top: calc(320 * var(--c)); }
-  .notes-page:has(.notes-summary) > .notes-plate { left: calc(var(--notes-x0) + 624 * var(--c)); top: calc(128 * var(--c)); width: calc(1176 * var(--c)); overflow: hidden; }
-  .notes-page:has(.notes-summary) > .notes-plate picture { height: calc(800 * var(--c)); }
-  .notes-page:has(.notes-summary) > .notes-plate img { width: calc(8064 * var(--c)); height: calc(1176 * var(--c)); left: calc(-3759.3 * var(--c)); top: calc(-277.8 * var(--c)); }
+  .notes-page:has(.notes-summary) > .notes-plate { left: calc(var(--notes-x0) + 624 * var(--c)); right: 0; top: 0; width: auto; overflow: hidden; clip-path: var(--plate-left); }
+  .notes-page:has(.notes-summary) > .notes-plate picture { height: calc(928 * var(--c)); clip-path: var(--plate-foot); }
+  .notes-page:has(.notes-summary) > .notes-plate img { width: calc(8064 * var(--c)); height: calc(1176 * var(--c)); left: calc(-3759.3 * var(--c)); top: calc(-149.8 * var(--c)); }
 }
 
 /* At the short-screen width, lose the Side before squeezing the two link columns. */
