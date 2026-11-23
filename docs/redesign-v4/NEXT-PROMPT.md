@@ -1,54 +1,70 @@
-# Prompt for the run under direction 07 and rubric revision 3
+# Prompt for the first cut: the two engineers, then the checkpoint
 
-Written 2026-11-23 after the owner's answers (`owner-direction-07.md`).
-Paste the block below into a new orchestrator session. If a session ends
-before the finish line, paste the same block again: it resumes from the
-resume file. The earlier prompt (rubric 2.3, the automated run of
-2026-11-21) is in Git history.
+Written 2026-11-23, when the design spec (`direction-04.md`) came back.
+The owner asked for this prompt to start the two engineers in a new
+conversation. Paste the block below into a new orchestrator session. If
+the session ends early, paste it again: it resumes from the resume file.
+Earlier prompts are in Git history.
 
 ```
-Continue Redesign v4 under my direction 07 and rubric revision 3.
+Continue Redesign v4: build the first cut of direction 04 with the two
+engineers, then stop at the checkpoint for me.
 
 Read, in this order: docs/redesign-v4/RESUME.md (the section "Run B:
-direction 07, rubric 3" first; everything under it is history),
-docs/redesign-v4/owner-direction-07.md and owner-direction-06.md (my
-words; they win over every amendment), docs/redesign-v4/rubric.md
-(revision 3), AGENTS.md "Active task override — Redesign v4", CLAUDE.md.
+direction 07, rubric 3" first; everything under "History" is the earlier
+run), docs/redesign-v4/owner-direction-07.md (my words; they win over
+every other document), docs/redesign-v4/direction-04.md (the spec for
+the first cut; its section 10 is the checkpoint set), AGENTS.md "Active
+task override — Redesign v4", CLAUDE.md. Check git status and the last
+ten commits. You are the orchestrator; you never author product code.
 
-Carry out Run B from its first step not marked DONE.
-
-Until the checkpoint is marked DONE in RESUME.md: build the first cut,
-then STOP and show me the checkpoint set (the stills and the live
-routes), with at most five questions. Change nothing further until I
-answer. I said: "Do a checkpoint before I finalize, and then I will do
-fully unattended again."
-
-After I have answered the checkpoint: run fully unattended. Do not stop
-to show me anything and do not ask me questions: where something is
-undecided, take the reading closest to owner-direction-07.md, write the
-assumption into RESUME.md and go on. Stop only when one of these is true:
-1. A fresh portfolio-reviewer, confirmed from its session log as
-   claude-gpt-6.1-sol, has scored every axis of rubric revision 3 at 9 or
-   above after caps on a full capture set, and you have audited that
-   round's caps and every 9 and 10 against the captures.
-2. Six scored rounds in a row have improved no axis. Report why.
-3. A permission is denied. Stop that step only, never work around it, and
-   carry on with whatever does not depend on it.
+Step B2, the first cut. Launch both engineers in one message, in the
+background, each told to read its brief file first and follow it:
+- portfolio-engineer (Fable 5.2) on
+  docs/redesign-v4/briefs/r15-scene-first-cut.md. It owns
+  components/feed/scene/**, components/feed/contract.ts,
+  public/v4/plate-*.png and the two scene spike scripts.
+- portfolio-engineer-astra (GPT-6 Astra) on
+  docs/redesign-v4/briefs/r15-stage-first-cut.md. It owns
+  components/feed/stage/**, components/notes/**, app/**, tests/unit/**,
+  capture-v4.cjs, capture-v4/** and the chrome spike script.
+The scene brief is more than one turn of work: when that engineer
+returns part-way, commit what compiles and relaunch it on the same
+brief, telling it to continue from
+docs/redesign-v4/captures/b2-scene/PROGRESS.md, until its items are
+done. If Fable is out of usage, give the scene brief to
+portfolio-engineer-astra instead (one writer per set of files at a
+time). When the scene is in, relaunch the stage engineer once more for
+whatever waited on the scene and for the checkpoint stills.
 
 Every time an agent returns: confirm from its session log which model
-ran; run lint, tsc and the unit tests yourself; open the frames it
-names; commit its own files only, with every measured fail kept as a
-fail in the message. You never author product code. Engineers:
-portfolio-engineer (Fable 5.2) and portfolio-engineer-astra (GPT-6
-Astra) with disjoint files; when Fable is out of usage Astra may take
-its brief. Design rulings: portfolio-design, one document per ruling.
-Scoring: two fresh portfolio-reviewer agents per round, split by axis,
-on the round briefs. A look is settled by building candidates side by
-side and reading them cold (reviews 21 to 23 show how), not by ruling
-one treatment at a time and waiting for a full round.
+ran (grep the "model" fields of
+~/.claude/projects/c--Users-alexx-Documents-portfolio3-0/<session>/subagents/agent-<id>.jsonl);
+run npm run lint, npx tsc --noEmit and npm run test:unit yourself; open
+the frames it names; commit its own files only, on redesign/v4, with
+every measured fail kept as a fail in the message. Never stage
+docs/agent-handoff.md. Keep RESUME.md current after every step.
+
+Step B3, the checkpoint: STOP HERE. When the twelve stills of
+direction-04 section 10 exist in
+docs/redesign-v4/captures/b3-checkpoint/ (with sheet.html), open them
+yourself, run the production build once
+(NEXT_PUBLIC_SITE_URL=https://www.alexxiong.me npm run build), and show
+me: the link to sheet.html, the live routes on http://localhost:3000,
+what was built and what was left out, every kept fail, and the five
+questions of direction-04 section 10. Launch nothing further and score
+nothing until I answer. I said: "Do a checkpoint before I finalize, and
+then I will do fully unattended again."
+
+After I answer the checkpoint, record my words in
+docs/redesign-v4/owner-direction-08.md and carry on with Run B's step
+B4 as RESUME.md describes it (unattended, to every axis of rubric
+revision 3 at 9 or above, scored by fresh portfolio-reviewer agents
+confirmed as claude-gpt-6.1-sol).
 
 Never push, publish, deploy, use Kimi, edit the facts in
 lib/projects/catalog.ts or lib/portfolio/profile.ts, touch
-content/portfolio-approvals.json or the recovered 8A trees, or work
-around a permission denial. Keep RESUME.md current after every step.
+content/portfolio-approvals.json or the recovered 8A trees, start a
+second dev server, or work around a permission denial (a denial stops
+that step only).
 ```
