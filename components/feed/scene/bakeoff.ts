@@ -1,6 +1,7 @@
 // Redesign v4, direction 03 amendment 11 §1: the ink bake-off. Candidate treatments, different in kind, as one switch on
-// the scene harness (`/v4-scene?ink=a|c`: A line, C silhouette; B, wash on paper, is not built, and `ink=b` shows the
-// control); `0`, round 8 as built, is the control and the default everywhere.
+// the scene harness (`/v4-scene?ink=a|c|d`: A line, C silhouette, D C-prime: C laid as dry strokes against the paper's
+// fibre; B, wash on paper, is not built, and `ink=b` shows the control); `0`, round 8 as built, is the control and the
+// default everywhere.
 // A candidate is code spliced into the ink print pass (shaders.ts `inkPrintFrag`, `cand`): with no candidate the pass's
 // source is the default picture's, byte for byte. Same buffers, geometry, shots, poses and tokens. What 10 §1(i) protects
 // (the player's parts, covers, labels, the single, the lantern, steam, marks) is printed by the control's own `tap`.
@@ -9,8 +10,8 @@ import type { InkTheme, Palette } from './inks'
 import { LANTERN } from './lantern'
 import { CORE, WALL } from './screen'
 
-export type InkSwitch = '0' | 'a' | 'c'
-export const inkSwitch = (v: unknown): InkSwitch => (v === 'a' || v === 'c' ? v : '0')
+export type InkSwitch = '0' | 'a' | 'c' | 'd'
+export const inkSwitch = (v: unknown): InkSwitch => (v === 'a' || v === 'c' || v === 'd' ? v : '0')
 
 /**
  * C's three upright slabs in the wall's plane (mm: x0, x1, top; each rises from the wall's foot), widths 5:3:2. One slab
@@ -97,20 +98,130 @@ const body = /* glsl */ `{
   `
 
 /**
+ * The paper (amendment 11 §1 B): one static fibre field for the frame, fixed to the screen in u. Fibres 2 to 5u wide and
+ * 12 to 60u long, bearings over the half turn, each a little bowed, its own height falling from its ridge to its sides and ends (so a wet
+ * stroke misses a hair of it and a dry one all of it: whole fibres at one height printed as scattered needles; five to a 30u cell, read from
+ * the nine cells about a place); under them a slow ground (to 0.45) that only a stroke running dry reaches. It is never
+ * drawn: ink holds where a stroke's load exceeds it. `mask('fibre')` prints it alone, for the no-period test.
+ */
+const PAPER = /* glsl */ `
+vec4 kH4(vec3 p) { vec4 q = fract(p.xyzx * vec4(0.1031, 0.1030, 0.0973, 0.1099)); q += dot(q, q.wzxy + 33.33); return fract((q.xxyz + q.yzzw) * q.zywx); }
+float kFibre(vec2 x) {
+  vec2 c = floor(x / 30.0);
+  float f = 0.45 * (0.6 * vnoise(x / 14.0 + 5.3) + 0.4 * vnoise(x / 5.0 + 37.1));
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 id = c + vec2(float(i), float(j));
+    for (int k = 0; k < 5; k++) {
+      vec4 r = kH4(vec3(id, float(k)));
+      vec4 s = kH4(vec3(id, float(k) + 19.0));
+      vec2 d = x - (id + r.xy) * 30.0;
+      float ang = r.z * 3.14159265;
+      vec2 b = vec2(cos(ang), sin(ang));
+      float hl = 6.0 + 24.0 * r.w * r.w;
+      float al = dot(d, b) / hl;
+      if (abs(al) >= 1.0) continue;
+      float ac = dot(d, vec2(-b.y, b.x)) + (s.x - 0.5) * 0.3 * hl * (1.0 - al * al);
+      float wd = ac / (1.0 + 1.5 * s.y);
+      f = max(f, s.z * (1.0 - wd * wd) * (1.0 - al * al * al * al));
+    }
+  }
+  return f;
+}
+`
+const FIBRE_MASK = /* glsl */ `if (uOnly < -0.5) { gl_FragColor = vec4(vec3(kFibre(gl_FragCoord.xy / uU)), 1.0); return; }`
+
+/**
+ * D, C-prime (probe 1's words on C): C, with three changes. (1) A mass is laid by its strokes (10 §1(b): the landing and
+ * the travel t the aux pass writes) against the paper: solid where the brush lands and along its tide edge, flecked through
+ * its body, and over its last third the fibre is read stretched 8:1 along the bearing, so it breaks into unequal streaks;
+ * where the ink did not take, what stands behind shows (a slab's tone, or bare `bed`). By day the desk's top stays whole
+ * (L2 reads paper on ink as a hot patch). (2) A slab's edge toward the lantern carries a 2u line one step lighter (by day
+ * one step lighter than what stands past it, or it would not show). (3) By night a face the lantern stands before is `top`
+ * on `topShade`, laid by the same strokes; a round body keeps a `row` line on the lantern's side; a shade face stays
+ * `ink` where `bed` stands behind (no `ink` edge lies on `bed`).
+ */
+const DRY = (pal: Palette, theme: InkTheme) => /* glsl */ `
+uniform float uKD0; // the aux depth's zero (kit.ts uD0), mm
+bool kTop(KS s);
+const vec3 K_GROUND = ${glsl(theme === 'dark' ? pal.topShade : pal.bed)}; // what a stroked face holds past its strokes (kit.ts GROUND)
+// a slab's cut edge toward the lantern: a 2u line on the frame, inside that edge
+float kCut(vec2 uv, float n) {
+  vec2 w = kWall(kRay(uv));
+  vec2 wx = kWall(kRay(kAt(uv, vec2(1.0, 0.0), 2.0)));
+  vec2 wy = kWall(kRay(kAt(uv, vec2(0.0, 1.0), 2.0)));
+  bool cut = false;
+  ${SLABS.map((s) => {
+    const inside = `w.x > ${f1(s[0])} && w.x < ${f1(s[1])} && w.y > ${f1(WALL.y[0])} && w.y < ${f1(s[2])}`
+    const over = LANTERN.x > s[0] && LANTERN.x < s[1]
+    const [left, right, top] = [Math.hypot(LANTERN.x - s[0], Math.max(0, LANTERN.y - s[2])), Math.hypot(LANTERN.x - s[1], Math.max(0, LANTERN.y - s[2])), over ? Math.abs(LANTERN.y - s[2]) : Infinity]
+    const past = top <= Math.min(left, right) ? `wy.y > ${f1(s[2])}` : right <= left ? `wx.x > ${f1(s[1])}` : `w.x - (wx.x - w.x) < ${f1(s[0])}`
+    return `if (${inside} && ${past}) cut = true;`
+  }).join('\n  ')}
+  return cut ? (uDark > 0.5 ? n + 1.0 : max(n - 2.0, 0.0)) : n;
+}
+vec3 kPosD(vec2 uv, vec4 nd) { return uCam + kRay(uv) * ((nd.z * 1000.0 + uKD0) / uFocal) + vec3(0.0, FLOOR_Y, 0.0); }
+// a stroke's bearing on the frame: of the two world axes in its face, the one its travel changes along (toward its vanishing point)
+vec2 kBearing(KS a, vec2 uv) {
+  vec3 N = abs(kWorldN(a.nd));
+  vec2 best = vec2(0.0, 1.0);
+  float most = -1.0;
+  for (int i = 0; i < 3; i++) {
+    vec3 A = vec3(float(i == 0), float(i == 1), float(i == 2));
+    if (dot(N, A) > 0.6) continue;
+    vec4 v = uVP * vec4(A, 0.0);
+    vec2 b = abs(v.w) > 1e-5 ? (v.xy / v.w * 0.5 + 0.5) * uRes - uv * uRes : v.xy * uRes;
+    if (dot(b, b) < 1e-8) continue;
+    b = normalize(b);
+    float dt = 0.0;
+    for (int sg = -1; sg <= 1; sg += 2) {
+      KS s = kRead(kAt(uv, b, 24.0 * float(sg)));
+      if (s.kind == 2 && abs(abs(s.nd.w) - abs(a.nd.w)) < 0.5 && mod(floor(s.fg.b * 255.0 + 0.5), 8.0) > 0.5) dt = max(dt, abs(s.fg.a - a.fg.a));
+    }
+    if (dt > most) { most = dt; best = b; }
+  }
+  return best;
+}
+vec3 kDry(KS a, vec2 uv) {
+  bool night = uDark > 0.5;
+  bool rb = mod(floor(mod(floor(a.fg.r * 255.0 + 0.5), 32.0) / 2.0), 2.0) > 0.5;
+  float sb = mod(floor(a.fg.b * 255.0 + 0.5), 32.0);
+  bool none = mod(sb, 8.0) < 0.5; // no stroke lies here: an unstroked mass (a body's load throughout), or a stroked face past its strokes' lift
+  bool past = none && a.fam > 1.5 && a.fam < 2.5 && distance(a.cc.rgb, K_GROUND) < 0.01;
+  if (night && rb && kRead(kAt(uv, normalize(uKey - uv * uRes), 2.0)).kind != 2) return W1;
+  if (!night && kTop(a)) return INK;
+  // the lantern stands before this face (one sign a plane): lit
+  bool lit = night && !rb && (kTop(a) || dot(kWorldN(a.nd), vec3(${f1(LANTERN.x)}, ${f1(LANTERN.y)}, ${f1(LANTERN.z)}) - kPosD(uv, a.nd)) > 5.0);
+  vec3 on = lit ? W2 : INK;
+  vec3 off = lit ? W3 : K_LAD[int(min(kSlabs(kWall(kRay(uv))), 4.0))];
+  if (night && !lit && distance(off, FIELD) < 0.01) return INK;
+  if (past) return off;
+  float t = none ? 0.4 : a.fg.a;
+  float load = sb > 15.5 || t < 0.12 ? 1.0 : t < 0.67 ? mix(0.9, 0.6, (t - 0.12) / 0.55) : 0.6 * (1.0 - t) / 0.33;
+  if (load >= 1.0) return on;
+  vec2 x = uv * uRes / uU;
+  float w = none ? 0.0 : smoothstep(0.6, 0.72, t);
+  float f = 0.0;
+  if (w < 1.0) f += (1.0 - w) * kFibre(x);
+  if (w > 0.0) { vec2 b = kBearing(a, uv); f += w * kFibre(x - 0.875 * b * dot(x, b)); }
+  return load > f ? on : off;
+}
+`
+
+/**
  * C, silhouette: every unprotected object one flat `ink` shape, hard, no tooth; reserve lines at creases and where two
  * masses overlap (the ground's hex: paper by day, `row` by night), ending short of the edge's ends in a taper; a protected
  * part's contour on a mass is a reserve line; the wall's wash is three upright slabs; the floor is `bed` with one flat
  * contact shadow an object; by night no `ink` edge lies on `bed` (it carries a 1.5u `row` line where no slab or pool
  * stands behind it with 24u to spare).
  */
-const C = (pal: Palette, theme: InkTheme) => /* glsl */ `
+const C = (pal: Palette, theme: InkTheme, dry = false) => /* glsl */ `
 const vec3 K_RES = ${glsl(theme === 'dark' ? pal.row : pal.bed)};
 float kSlabs(vec2 w) {
   float n = 0.0;
   ${SLABS.map((s) => `if (w.x > ${f1(s[0])} && w.x < ${f1(s[1])} && w.y > ${f1(WALL.y[0])} && w.y < ${f1(s[2])}) n += 1.0;`).join('\n  ')}
   return n;
 }
-// the cast shadow on the floor, in place; as the control: a hairline of the mask, or a gap in it, is not printed (round 5)
+${dry ? DRY(pal, theme) : ''}// the cast shadow on the floor, in place; as the control: a hairline of the mask, or a gap in it, is not printed (round 5)
 bool kShadow(vec2 uv) {
   float g = step(0.4, textureLod(tGround, uv, 0.0).a);
   float gn = 0.0;
@@ -122,7 +233,7 @@ vec3 kGround(KS s, vec2 uv) {
   vec3 d = kRay(uv);
   if (s.kind == 1) {
     float n = kSlabs(kWall(d));
-    if (kLeaf(s) && n > 0.5) n += 1.0; // a leaf stands on a slab only, one step deeper
+    ${dry ? 'n = kCut(uv, n); ' : ''}if (kLeaf(s) && n > 0.5) n += 1.0; // a leaf stands on a slab only, one step deeper
     if (kHalo(uv)) n += 1.0;           // the halo, as built: one step up from the night wall
     return K_LAD[int(min(n, 4.0))];
   }
@@ -188,7 +299,7 @@ vec3 kLay(KS a, vec2 uv) {
     }
     return g;
   }
-  if (kTop(a)) return INK;
+  if (kTop(a)) return ${dry ? 'kDry(a, uv)' : 'INK'};
   if (kContour(a, uv, jade)) return K_RES;
   // a reserve line at a crease or where two masses overlap: 2u at most, ending 20 to 60u short of the edge's ends; beside a
   // top it lies whole on the other face
@@ -208,7 +319,7 @@ vec3 kLay(KS a, vec2 uv) {
       if (kTop(s) && kInner(a, s)) return K_RES;
     }
   }
-  return INK;
+  return ${dry ? 'kDry(a, uv)' : 'INK'};
 }
 `
 
@@ -288,6 +399,6 @@ vec3 kLay(KS a, vec2 uv) {
 /** The candidate's splice for the ink print pass; none for the control. */
 export function candidate(ink: InkSwitch, pal: Palette, theme: InkTheme): { head: string; body: string } | undefined {
   if (ink === '0') return undefined
-  const head = common(pal, theme) + (ink === 'c' ? C(pal, theme) : A())
-  return { head, body }
+  const head = common(pal, theme) + (ink === 'd' ? PAPER + C(pal, theme, true) : ink === 'c' ? C(pal, theme) : A())
+  return { head, body: ink === 'd' ? FIBRE_MASK + body : body }
 }

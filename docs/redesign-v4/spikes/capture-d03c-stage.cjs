@@ -1898,7 +1898,7 @@ async function round10() {
   console.log(`${lines.filter(l => l.startsWith('pass')).length} pass, ${lines.filter(l => l.startsWith('FAIL')).length} fail`);
 }
 
-// --r11 --ink=<0|a|c> (B, wash on paper, is not built; brief r11-scene-bakeoff; direction-03-amendment-11 §2): one set of the ink bake-off from the scene harness
+// --r11 --ink=<0|a|c|d> (D: C-prime, C laid as dry strokes against the paper's fibre; B, wash on paper, is not built; brief r11-scene-bakeoff; direction-03-amendment-11 §2): one set of the ink bake-off from the scene harness
 // (/v4-scene?ink=<s>, canvas only, reduced motion, weather clear) into captures/r11-bakeoff/src-<s>/: crop-1..6.png (640 x 480 at 100%),
 // E3-light.png, E3-dark.png (1920 x 1080), E3-light-320.png, E3-dark-320.png, rects.json, and the gate, one line a clause, in gate.txt.
 // The rects are the same for every switch. Crops 1, 5: E3 light; 2, 6: E3 dark; 3, 4: E5c light.
@@ -1915,9 +1915,32 @@ const R11_WORDS = {
   E3: { han: [48, 168, 184, 60], name: [48, 222, 352, 95], role: [48, 331, 360, 29], cue: [293, 398, 115, 9] },
   E5c: { title: [48, 168, 517, 65], seal: [581, 172, 57, 56], credits: [48, 280, 359, 22], tagline: [48, 325, 590, 36], liner: [280, 461, 120, 18], bands: [48, 507, 352, 336], now: [48, 1022, 204, 18] },
 };
+// The paper's no-period test (11 §1 B) on the fibre field alone (the scene's mask 'fibre', grey = its value): its autocorrelation along x, y and both
+// diagonals at every lag from 4u to 400u (every second pixel). A peak is a local maximum: the fall from lag 0 is none (a fibre 2 to 5u wide and 12 to
+// 60u long lies on itself at 4u, so the value there is given beside it).
+async function r11Fibre(url64, u) {
+  const d = await fromUrl(url64), W = d.w, H = d.h, N = W * H, v = new Float32Array(N); let m = 0, var0 = 0;
+  for (let i = 0; i < N; i++) m += v[i] = d.data[i * 3]; m /= N; for (let i = 0; i < N; i++) { v[i] -= m; var0 += v[i] * v[i]; } var0 /= N;
+  let peak = { r: -1, lag: 0 }, at4 = -1, from12 = -1, under = 0;
+  for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [1, -1]]) {
+    const step = Math.hypot(dx, dy), rs = [];
+    for (let k = 1; k * step <= 400 * u + step; k++) {
+      let s = 0, n = 0; for (let y = Math.max(0, -k * dy); y < Math.min(H, H - k * dy); y += 2) for (let x = 0; x < W - k * dx; x += 2) { s += v[y * W + x] * v[(y + k * dy) * W + x + k * dx]; n++; }
+      rs.push([k * step / u, s / n / var0]);
+    }
+    for (let i = 0; i < rs.length; i++) {
+      const [lag, r] = rs[i]; if (lag < 4 || lag > 400) continue;
+      if (lag < 4 + step / u) at4 = Math.max(at4, r); if (lag >= 12) from12 = Math.max(from12, r); if (r > .2) under = Math.max(under, lag);
+      if (i > 0 && i < rs.length - 1 && r > rs[i - 1][1] && r >= rs[i + 1][1] && r > peak.r) peak = { r, lag };
+    }
+  }
+  const r3 = x => Math.round(x * 1000) / 1000;
+  return { pass: peak.r <= .2, text: `largest peak ${r3(peak.r)} at ${r3(peak.lag)}u; value at 4u ${r3(at4)}, last lag over 0.2 ${r3(under)}u, largest from 12u on ${r3(from12)}; mean ${r3(m / 255)}, sd ${r3(Math.sqrt(var0) / 255)}` };
+}
 async function round11() {
   const arg = k => (process.argv.find(a => a.startsWith(`--${k}=`)) || '').slice(k.length + 3), ink = arg('ink') || '0';
-  if (!['0', 'a', 'c'].includes(ink)) throw new Error('--ink=0|a|c (B is not built: captures/r11-bakeoff/PROGRESS.md)');
+  if (!['0', 'a', 'c', 'd'].includes(ink)) throw new Error('--ink=0|a|c|d (B is not built: captures/r11-bakeoff/PROGRESS.md)');
+  const paper = ink === 'd';
   const dir = path.resolve(__dirname, '../captures/r11-bakeoff/src-' + ink); fs.mkdirSync(dir, { recursive: true });
   const browser = await chromium.launch({ channel: 'chromium', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
   const errors = [], lines = [], pngOf = url64 => Buffer.from(url64.split(',')[1], 'base64'), r3 = v => Math.round(v * 1000) / 1000;
@@ -1931,11 +1954,11 @@ async function round11() {
     return p;
   };
   const shoot = (p, kinds) => p.evaluate(kinds => { const s = window.__feedScene.scene, c = document.querySelector('canvas'), out = {}; s.mask(false); out.picture = c.toDataURL(); for (const k of kinds) { s.mask(k); out[k] = c.toDataURL(); } s.mask(false); return out; }, kinds);
-  const pictures = {}, sum = { l2: {}, held: {}, prot: {}, words: {}, set: {} };
+  const pictures = {}, sum = { l2: {}, held: {}, prot: {}, words: {}, set: {}, mass: {} };
   let renderer = '';
   try {
     for (const [tag, theme, shot] of [['E3-light', 'light', 'MAIN'], ['E3-dark', 'dark', 'MAIN'], ['E5c-light', 'light', 'DECK'], ['E5c-dark', 'dark', 'DECK']]) {
-      const p = await open(ink, theme, shot), g = await shoot(p, ['parts', 'slab', 'slab-lit']); await sleep(500); const again = await shoot(p, []);
+      const p = await open(ink, theme, shot), g = await shoot(p, ['parts', 'slab', 'slab-lit', ...(paper && tag === 'E3-light' ? ['fibre'] : [])]); await sleep(500); const again = await shoot(p, []);
       const info = await p.evaluate(() => { const i = window.__feedScene.scene.info(); return { renderer: i.renderer, objects: i.brush.objects }; }); renderer = info.renderer; await p.close();
       const control = async () => { const p0 = await open('0', theme, shot), g0 = await shoot(p0, []); await p0.close(); return fromUrl(g0.picture); };
       let f0 = await control(); const [f, f2, parts] = await Promise.all([g.picture, again.picture, g.parts].map(fromUrl)), W = f.w, H = f.h, N = W * H;
@@ -1943,6 +1966,9 @@ async function round11() {
       const hex = (d, i) => (d.data[i * 3] << 16) | (d.data[i * 3 + 1] << 8) | d.data[i * 3 + 2], pid = new Int32Array(N); for (let i = 0; i < N; i++) pid[i] = parts.data[i * 3] + 256 * parts.data[i * 3 + 1];
       // a mask grown by r px (a square)
       const grow = (m, r) => { const a = new Uint8Array(N), b = new Uint8Array(N); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { let on = 0; for (let d = -r; d <= r && !on; d++) on = x + d >= 0 && x + d < W ? m[y * W + x + d] : 0; a[y * W + x] = on; } for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { let on = 0; for (let d = -r; d <= r && !on; d++) on = y + d >= 0 && y + d < H ? a[(y + d) * W + x] : 0; b[y * W + x] = on; } return b; };
+      if (g.fibre) sum.fibre = await r11Fibre(g.fibre, W / 1920);
+      // D: the share of each unprotected object's pixels that hold its stroke's token (ink; by night ink or top): the least
+      if (paper) { const tk = require('./make-plate.cjs').tokens(theme), on = new Set([tk.ink, ...(theme === 'dark' ? [tk.top] : [])].map(t => (t[0] << 16) | (t[1] << 8) | t[2])); let least = null; for (const [name, o] of Object.entries(info.objects)) { if (o.protect) continue; const ids = new Set(o.ids); let n = 0, k = 0; for (let i = 0; i < N; i++) if (ids.has(pid[i])) { n++; if (on.has(hex(f, i))) k++; } if (n > 400 && (!least || k / n < least[1])) least = [name, k / n]; } sum.mass[tag] = least ? `${least[0]} ${r3(least[1])}` : 'none'; }
       // held 0.5 s
       let held = 0; for (let i = 0; i < N; i++) if (hex(f, i) !== hex(f2, i)) held++; sum.held[tag] = held;
       // the protected parts, 4 px in from their own edges (their contours may differ), against ink=0
@@ -1974,6 +2000,8 @@ async function round11() {
   say('protected masks pixel-equal to ink=0 but for contours (4 px in; px that differ, least of up to 3 control loads)', zero(sum.prot), each(sum.prot));
   say('one hex under every word (the site\'s word rects; those on more than one, with their count)', zero(sum.words), each(sum.words));
   say('every pixel a hex of the fixed set or within 1.5 px of an edge (off the protected parts and the outermost pixel of the frame; px that fail)', zero(sum.set), each(sum.set));
+  if (sum.fibre) say('the paper: no autocorrelation peak over 0.2 at any lag from 4u to 400u (the fibre field alone, x, y and both diagonals)', sum.fibre.pass, sum.fibre.text);
+  if (paper) say('60% or more of every mass holds the token of its stroke (the least object a frame; by night ink or top)', Object.values(sum.mass).every(v => !(parseFloat(v.split(' ')[1]) < .6)), each(sum.mass));
   say('renderer', null, renderer);
   for (const e of [...new Set(errors)]) say('error', false, e.slice(0, 400));
   fs.writeFileSync(path.join(dir, 'gate.txt'), `ink=${ink}\n` + lines.join('\n') + '\n');

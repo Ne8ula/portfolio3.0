@@ -35,6 +35,8 @@ export type InkView = {
   vp: number[]
   key: [number, number]
   mm: [number, number]
+  /** amendment 11, candidate D: the aux depth's zero (kit.ts uD0), mm */
+  d0: number
 }
 
 export function createPasses(
@@ -120,6 +122,7 @@ export function createPasses(
         uVP: { value: new THREE.Matrix4() },
         uKey: { value: new THREE.Vector2() },
         uMm: { value: new THREE.Vector2(1, 1) },
+        uKD0: { value: 0 },
         uSlitA: { value: Array.from({ length: SLITS }, () => new THREE.Vector4()) },
         uSlitB: { value: Array.from({ length: SLITS }, () => new THREE.Vector4()) },
         uBandA: { value: vec4s(4) },
@@ -239,6 +242,7 @@ export function createPasses(
     u.uVP.value.fromArray(view.vp)
     u.uKey.value.set(...view.key)
     u.uMm.value.set(...view.mm)
+    u.uKD0.value = view.d0
   }
   /**
    * Ink look, amendment 06 §1: the dry breaks on the floor (two at most), mm. A slit: its middle, its direction (unit),
@@ -297,9 +301,9 @@ export function createPasses(
     if (printMat.uniforms.uFloor) { printMat.uniforms.uFloor.value.x = x; printMat.uniforms.uFloor.value.y = z }
   }
   /** Ink look only, measurement: print the desk-top mask, the glass wall's or the bare field's instead of the picture; amendment 04 §4: 'runout', where a floor wash runs dry; 'line', where the brush line prints. */
-  const setOnly = (on: boolean | 'wall' | 'field' | 'slab' | 'slab-lit' | 'pool' | 'shadow' | 'room' | 'parts' | 'runout' | 'line' | 'strokes' | 'bone' | 'wash', slabId = 0) => {
+  const setOnly = (on: boolean | 'wall' | 'field' | 'slab' | 'slab-lit' | 'pool' | 'shadow' | 'room' | 'parts' | 'runout' | 'line' | 'strokes' | 'bone' | 'wash' | 'fibre', slabId = 0) => {
     if (printMat.uniforms.uOnly) {
-      printMat.uniforms.uOnly.value = on === 'wash' ? 14 : on === 'bone' ? 13 : on === 'strokes' ? 12 : on === 'line' ? 11 : on === 'runout' ? 10 : on === 'parts' ? 9 : on === 'room' ? 8 : on === 'shadow' ? 7 : on === 'pool' ? 6 : on === 'slab-lit' ? 5 : on === 'slab' ? 4 : on === 'field' ? 3 : on === 'wall' ? 2 : on ? 1 : 0
+      printMat.uniforms.uOnly.value = on === 'fibre' ? -1 : on === 'wash' ? 14 : on === 'bone' ? 13 : on === 'strokes' ? 12 : on === 'line' ? 11 : on === 'runout' ? 10 : on === 'parts' ? 9 : on === 'room' ? 8 : on === 'shadow' ? 7 : on === 'pool' ? 6 : on === 'slab-lit' ? 5 : on === 'slab' ? 4 : on === 'field' ? 3 : on === 'wall' ? 2 : on ? 1 : 0
       printMat.uniforms.uMeasureId.value = slabId
     }
   }
