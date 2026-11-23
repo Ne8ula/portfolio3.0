@@ -691,6 +691,24 @@ marked DONE. Steps R1 and R2 touch different files and run in parallel.
   (`concepts/web-concept-*.png` ×5, `even-terminal-*.log` ×3). No agent
   log of this session names them. Never stage them; the owner decides.
 
+- OWNER, 2026-11-22 about 21:20 New York: he added `chineseName:
+  '熊浩辰'` to `lib/portfolio/profile.ts` (his edit, uncommitted in
+  the working tree; commit it together with the fixture fix, never
+  alter it). This answers H6 once the site reads the name from the
+  file. What it broke, measured: tsc fails in two fixtures
+  (`tests/unit/profile.test.ts:11`, `tests/unit/serializers.test.ts:63`,
+  the new required field); `tests/unit/content-approval.test.ts` fails
+  (the profile's hash in `content/portfolio-approvals.json` is stale).
+  The fixtures are an engineer's to fix (Astra's brief). The approvals
+  file is the owner's alone: he runs `npx tsx
+  scripts/record-approvals.ts`; until then that one unit test stays
+  red and is reported as red. Also for Astra: every hardcoded 熊浩辰
+  (`components/feed/stage/headers.tsx`, `components/notes/chrome.tsx`,
+  `summary-sheet.tsx`, `app/about/page.tsx`) reads
+  `PROFILE.chineseName` and carries `data-fact="profile.chineseName"`.
+  For the road reviewer's brief: L3 is no longer empty; say that the
+  diff is the owner's own addition of that field.
+
 - For the capture owner before R5: hide the Next.js development
   indicator (the `N` badge) in every capture; the reviewer counted it
   as a device with no source.
