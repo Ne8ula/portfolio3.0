@@ -15,6 +15,7 @@ gateway route log, not from the reviewer's own statement.
 | **Round 3** (rubric 2.3; Needle Drop; two reviewers by axis) | `captures/round-3/` | 6 (raw 8) | 8 | 7 (raw 8) | 9 | 3 (raw 8) | 6 (raw 7) | 6 (raw 8) | **3** | H2 (band clips objects and chrome at V21 and V32; the plate's pool is cut), H5 (one crop: the way-back plinth's text end), H6 (熊浩辰 is not in the fact files) |
 | **Round 4** (two reviewers by axis; `4585b04`) | `captures/round-4/` | 8 | 8 | 9 | 9 | 3 (raw 9) | 7 | 10 | **3** | H6 (熊浩辰 is not in the fact files); H2 and H5 now pass |
 | **Round 5** (two reviewers by axis; `ec99589`) | `captures/round-5/` | 8 | 9 | 9 | 9 | 10 | 8 | 8 | **8** | none; H1 to H10 pass |
+| **Round 6** (two reviewers by axis; `b059b4d`) | `captures/round-6/` | 8 | 9 | 9 | 9 | 9 | 8 | 10 | **8** | none; H1 to H10 pass |
 
 ## Baseline — 2026-11-18
 
@@ -120,3 +121,16 @@ focus frames; all hold except the scrollbar remark, which misses the
 scroll Side that is in the frames. Next: ink as one material over the
 whole picture, a band that does not compete with the player, V16 chrome
 pixels at V21, Arrive without debris, E9's role clear of the plate.
+
+## Round 6 — 2026-11-23
+
+Review: `reviews/18-round-6.md`. Both reviewers `claude-gpt-6.1-sol`
+(session log). Raw and capped 8, 9, 9, 9, 9, 8, 10; no cap trips. Against
+round 5: axis 7 rose from 8 to 10 (chrome in V16 pixels at V21, focus
+rings, the scroll Side found); axis 5 fell from 10 to 9 on an unchanged
+frame (Tencent's three records read as a reusable list by this reviewer);
+the rest held. Axes 1 and 6 remain at 8: the band still competes with the
+player, and the ink reads as "polygonal toon shading with loose contour
+duplication". Audit: opened E3 light at 100%, E2-0000, E9 V21, E5c dark,
+the Tencent page; all findings hold; none relabelled. The approach changes
+for both axes: masses painted as strokes, and MAIN's chrome restructured.
