@@ -35,8 +35,12 @@ export function buildTea(kit: Kit, yawDeg: number) {
   kit.brush.tag = { name: 'tray', group: 2 }
   kit.brush.warp = 1
   kit.brush.stroke = 239 // amendment 08 §1
+  kit.brush.plain = 'py' // amendment 10: a tray 12 mm high holds no taper: its top is one plain stroke, no lift
+  kit.brush.lift = 0
   span(TRAY.x, [TOP_Y, y0], TRAY.z, { py: kit.look?.theme === 'dark' ? TOP_SHADE : TOP_FLAT, rest: INK }) // amendment 08 §2: by night `topShade` on the slab's `top`
   kit.brush.stroke = 0
+  kit.brush.plain = ''
+  kit.brush.lift = 0.6
   kit.wash.value = 1 // amendment 04 §4: kettle, cup and steam are washed; the tray is the slab's
 
   // teapot: body, lid, knob, spout at 40 degrees toward the cup (-X), bail over the lid

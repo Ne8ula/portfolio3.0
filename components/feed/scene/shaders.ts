@@ -40,7 +40,7 @@ export const auxFrag = (body = '', head = '', pal: { readonly [K in keyof typeof
 precision highp float;
 layout(location = 0) out highp vec4 oND;
 layout(location = 1) out highp vec4 oCol;
-layout(location = 2) out highp vec4 oFlag; // amendment 07: r = 1 brushed + 2 round + 4 * warp (0..3) + 16 protected; g = its group in the opening
+layout(location = 2) out highp vec4 oFlag; // r = 1 brushed + 2 round + 4 * warp (0..3) + 16 protected + 32 * its group in the opening; g = the wash's grade (amendment 10: byte 127 body, 0 the load token, 254 the lift token); b = its strokes; a = its travel t
 uniform vec3 uFlag;
 uniform vec3 uCol;
 uniform vec3 uAux; // family, line weight, part id
@@ -58,6 +58,7 @@ const vec3 C_SHEET = ${glsl(pal.sheet)};
 const vec3 C_RULE = ${glsl(pal.rule)};
 const vec3 C_ROW = ${glsl(pal.row)};
 const vec3 C_TOP = ${glsl(pal.top)};
+const vec3 C_TOP_SHADE = ${glsl(pal.topShade)};
 ${head}
 void main() {
   vec3 n = normalize(vN);
@@ -67,10 +68,12 @@ void main() {
   float wt = uAux.y;
   float id = uAux.z;
   float stk = uFlag.z; // amendment 08 §1: the strokes that lie on this fragment (bits 1, 2, 4), 8 a lap, 16 a load
+  float tv = 0.0; // amendment 10 §1(a): the travel t of the wash that lies here (0 where the brush lands, 1 where it leaves)
+  float gv = 0.0; // its grade: -1 the load token, 0 the body, 1 the lift token
   ${body}
   oND = vec4(n.xy, (vD - uD0) * 0.001, id);
   oCol = vec4(col, (fam + 8.0 * wt) / 255.0);
-  oFlag = vec4(uFlag.xy / 255.0, stk / 255.0, 1.0);
+  oFlag = vec4((uFlag.x + 32.0 * uFlag.y) / 255.0, floor(127.5 + 127.0 * clamp(gv, -1.0, 1.0)) / 255.0, stk / 255.0, clamp(tv, 0.0, 1.0));
 }`
 
 export const SHEET_HEAD = /* glsl */ `
@@ -337,15 +340,28 @@ export const WALL_BODY = /* glsl */ `
   int flank = uLum.x < -0.5 ? 0 : 1;
   int ti = k < -0.5 ? 0 : k < 0.25 ? 1 : k < 0.75 ? 2 : 3;
   col = uTone[ti];
-  if (d <= 0.0 && distance(uTone[ti], uTone[flank]) > 0.01 && min(min(w.x - uCore.x, uCore.y - w.x), uCore.z - w.y) < 2.5 * uMm && vnoise(vec2((w.x + w.y) / (55.0 * uMm), 3.0)) > 0.46) col = uUnder[flank];
+  // amendment 10 §1(g): the band is no cut shape: the wall's wash lifts into it. Its head: the flank's token to row to the
+  // band's over 160u, no edge; its side toward the lantern: the same grade over 120u; its side toward the crate: a hard wet
+  // edge with its tide line, in runs. By night the band's token is the wall's and nothing shows.
+  int tc = uLum.y < -0.5 ? 0 : uLum.y < 0.25 ? 1 : uLum.y < 0.75 ? 2 : 3;
+  float band = 0.0;
+  if (distance(uTone[tc], uTone[flank]) > 0.01 && w.x > uCore.x) {
+    float wy = w.y + 5.0 * sin(w.x / 23.0) + 3.0 * sin(w.x / 11.0);
+    band = min(clamp((uCore.z + 60.0 - wy) / 160.0, 0.0, 1.0), clamp((uCore.y + 30.0 - w.x) / 120.0, 0.0, 1.0));
+    if (band > 0.0) {
+      col = tc == 3 ? (band < 0.5 ? mix(uTone[flank], C_ROW, 2.0 * band) : mix(C_ROW, uTone[3], 2.0 * band - 1.0)) : mix(uTone[flank], uTone[tc], band);
+      if (w.x - uCore.x < 2.5 * uMm && band > 0.5 && vnoise(vec2(w.y / (55.0 * uMm), 3.0)) > 0.46) col = uUnder[flank];
+    }
+  }
   if (uLum.z > 0.5 && w.x > uCore.w) {
     vec2 tuv = (w - uTile.xy) / uTile.zw;
-    if (texture(tMap, tuv + vec2(uP.y / uTile.z, 0.0)).g > 0.5) col = uLeaf[1];
-    if (texture(tMap, tuv + vec2(uP.x / uTile.z, 0.0)).r > 0.5) col = uLeaf[0];
+    if (texture(tMap, tuv + vec2(uP.y / uTile.z, 0.0)).g > 0.5) { col = uLeaf[1]; stk = 128.0; }
+    if (texture(tMap, tuv + vec2(uP.x / uTile.z, 0.0)).r > 0.5) { col = uLeaf[0]; stk = 128.0; }
   }
   // the wall is no lit part (it feeds no glaze); the measure pass reads its zones: core weight 2, its fall 1, flank 0
   fam = 6.0;
   wt = d <= 0.0 && uLum.y > 0.75 ? 2.0 : d < 1.0 ? 1.0 : 0.0;
+  if (stk < 100.0 && band > 0.0) { stk = 64.0; tv = 1.0 - band; }
 `
 export const PANEL_HEAD = /* glsl */ `
 uniform vec3 uLit; // the panel under the bar of light
@@ -447,6 +463,8 @@ const vec3 LAD[6] = vec3[6](${(theme === 'dark' ? [pal.ink, pal.bed, pal.topShad
 // direction 03 §2 (H3, open point g): the lantern's pool on what stands under it is light, not a stain. Round 5: the slab
 // within this share of the pool's radius is lit (one token step)
 const float POOL_LIT = 0.35;
+// amendment 10 §1(h): the floor's ladder from the bare floor up: a wash's place on it is graded between neighbours
+const vec3 FL[4] = vec3[4](${theme === 'dark' ? 'FIELD, W3, W2, W1' : 'FIELD, W1, W2, W3'});
 const float MARK = -4000.0; // a part id under this is a mark (marks.ts MARK_ID)
 const float FLOOR_Y = ${floorY.toFixed(1)};
 ${NOISE}
@@ -483,7 +501,7 @@ vec3 stepDown(vec3 c) { int at = stepOf(c); return at == 6 ? W1 : at == 2 && uDa
 // (by day the step over ink is jadeDeep, which is the accent's: a slit in an ink face shows topShade)
 vec3 stepUp(vec3 c) { int at = stepOf(c); return at == 0 && uDark < 0.5 ? LAD[2] : at < 5 ? LAD[at + 1] : c; }
 // amendment 07: a part's brush flags
-float flagsAt(vec2 uv) { return floor(textureLod(tFlag, uv, 0.0).r * 255.0 + 0.5); }
+float flagsAt(vec2 uv) { return mod(floor(textureLod(tFlag, uv, 0.0).r * 255.0 + 0.5), 32.0); }
 float warpOf(float fl) { return mod(floor(fl / 4.0), 4.0); }
 // §4 Arrive: a part not painted yet shows the bare ground; at its first step only its light tones (top and lighter, paper, the accents)
 vec3 gate(vec3 c, vec2 uv) { return c; }
@@ -493,6 +511,13 @@ vec3 deeper(vec3 c) {
   if (uDark > 0.5) return distance(c, W3) < 0.01 ? W2 : distance(c, W2) < 0.01 ? W1 : c;
   return distance(c, W1) < 0.01 ? W2 : distance(c, W2) < 0.01 ? W3 : c;
 }
+// amendment 10 §1(a): one step toward bed (a stroke's lift token); by night topShade is the ground an object's strokes lie on: no lift under it
+vec3 lighter(vec3 c) {
+  if (uDark > 0.5) return distance(c, W1) < 0.01 ? W2 : distance(c, W2) < 0.01 ? W3 : c;
+  return distance(c, W3) < 0.01 ? W2 : distance(c, W2) < 0.01 ? W1 : distance(c, W1) < 0.01 ? FIELD : c;
+}
+// a wash's grade: a linear mix between two neighbouring ladder tokens: g -1 the load token, 0 the body, 1 the lift token
+vec3 grade(vec3 c, float g) { return g < 0.0 ? mix(c, deeper(c), min(-g, 1.0)) : mix(c, lighter(c), min(g, 1.0)); }
 // what a part is to a wash's edge: 0 the floor, 1 the wall, 2 the ribbed panel, 3 an object. Ground is whatever ranks lower.
 float rankOf(float id) {
   float a = abs(id);
@@ -561,9 +586,11 @@ vec4 tap(vec2 uv, vec2 q, vec2 dv, float sh, vec3 floorC, vec2 gk, float pk) {
   bool shaded = mod(floor(fl / 2.0), 2.0) > 0.5 && dot(nd.xy, away) > 0.3;
   if (shaded) c = stepDown(c);
   // amendment 08 §1(c): and its paper: the stroke leaves a crescent bare on the side toward the light
-  if (mod(floor(fl / 2.0), 2.0) > 0.5 && dot(nd.xy, -away) > 0.66) c = FIELD;
-  // amendment 08 §1(d): a lap of two strokes, a stroke's load: laid when the part's group takes its second layer (§3)
-  if (stk > 7.5 && uStage[int(flag.g * 255.0 + 0.5)] > 1.5) c = deeper(c);
+  if (mod(floor(fl / 2.0), 2.0) > 0.5 && dot(nd.xy, -away) > 0.66) c = uDark > 0.5 ? W3 : FIELD; // (10 §1(f): by night the ground is topShade)
+  // amendment 10 §1: the wash grades (its load, its lift, a lap, a tide line), laid when the part's group takes its second layer (§3)
+  vec3 cb = c; // its body's token: the print pass's own tide line steps from this
+  float gvv = (floor(flag.g * 255.0 + 0.5) - 127.0) / 127.0;
+  if (abs(gvv) > 0.004 && uStage[int(floor((flag.r * 255.0 + 0.5) / 32.0))] > 1.5) c = grade(c, gvv);
   // §1(d): a dry pass on an object: the wash under the stroke shows through a few slits (one step up the ladder)
   if (abs(nd.w) > 0.5 && fl > 0.5) {
     vec2 qd = q + (uv - uv0) * uRes / uU;
@@ -681,8 +708,10 @@ vec4 tap(vec2 uv, vec2 q, vec2 dv, float sh, vec3 floorC, vec2 gk, float pk) {
     }
   }
   if (tide && lit <= 0.15 && gRun > 0.5) {
-    int at = min(stepOf(c), stepOf(trank < 0.5 ? FIELD : textureLod(tCol, tuv, 0.0).rgb));
-    if (at > 0 && at < 6) c = LAD[at - 1];
+    int at = min(stepOf(cb), stepOf(trank < 0.5 ? FIELD : textureLod(tCol, tuv, 0.0).rgb));
+    // (amendment 10 §1(d): one step deeper; by night that is the lighter one, and never bed inside an object)
+    if (uDark > 0.5) c = deeper(cb);
+    else if (at > 0 && at < 6) c = LAD[at - 1];
   }
   // The lantern's light stays on the slab top, not its legs or the floor; its halo on the wall is two flat steps.
   // Round 5, tokens only: the slab under the lantern is one step up the ladder where no shadow falls (a small patch: the
@@ -725,6 +754,15 @@ void main() {
     gn += step(0.4, textureLod(tGround, c0 + dv + vec2(cos(ang), sin(ang)) * 2.0 * uPx / uRes, 0.0).a);
   }
   if (g > 0.5 ? gn < 2.5 : gn > 5.5) g = 1.0 - g;
+  // amendment 10: the shadow map leaves a lit hairline on the floor along the foot of what stands on it (it printed as a row of
+  // paper dots in the wash): a floor place with an object 3.5 px to one side and the shadow 4 px to the other is in the shadow
+  if (g < 0.5) {
+    for (int i = 0; i < 8; i++) {
+      float ang = float(i) * 0.7853982;
+      vec2 d = vec2(cos(ang), sin(ang)) * uPx / uRes;
+      if (rankOf(textureLod(tND, c0 + dv + d * 3.5, 0.0).w) > 2.5 && textureLod(tGround, c0 + dv - d * 4.0, 0.0).a >= 0.4) g = 1.0;
+    }
+  }
   if (uOnly > 8.5 && uOnly < 9.5) {
     float id = floor(abs(textureLod(tND, c0, 0.0).w) + 0.5);
     gl_FragColor = vec4(mod(id, 256.0), floor(id / 256.0), 0.0, 255.0) / 255.0;
@@ -766,45 +804,52 @@ void main() {
   float full = 0.0;   // of them, those whose group has taken its second layer (their laps are laid, §3)
   float bits = 0.0;   // which (measurement, mask 'strokes')
   float edge = 1e6;   // px to the nearest edge of a stroke that lies here alone
+  float fT = 0.0;     // amendment 10: the travel t of the first stroke laid here, and which stroke it is
+  float fI = 0.0;
   float zone = 0.0;   // measurement (mask 'runout'): this floor pixel lies in a wash, in a pass's band
   bool night = uDark * uLamp > 0.5;
+  // Amendment 10 §1(h): a floor wash is one stroke on its bearing: hard at its sides (the cast shadow's own edge, the
+  // stroke's) and where it lands; loaded where it lands (one step deeper), a body, and at its far end a lift down the
+  // ladder to the bare floor: no edge there. Its tone is its travel's alone; the isolines wander. Before its group's
+  // second layer (§3) it stands whole in its body.
+  float fp = -1.0;
   if (onFloor) for (int i = 0; i < ${STROKES}; i++) {
     vec4 A = uStrokeA[i];
     vec4 B = uStrokeB[i];
     bool pool = B.z < 0.5;
     // by night the cast shadows are knocked out of the pool; by day they are the wash
-    // amendment 08 §3: by day the cast shadows stand in frame 0; by night halo and pool enter in two steps: the halo, then the pool whole
     if (B.y <= 0.0 || (pool ? !night || g > 0.5 || uHaloStep < 1.5 : uDark > 0.5 || g < 0.5)) continue;
     vec2 d = f - A.xy - (pool ? uFloor.xy : vec2(0.0));
     vec2 at = vec2(dot(d, A.zw), dot(d, vec2(-A.w, A.z)));
-    float r = (at.x < 0.0 ? 0.33 : 0.04) * B.y;
+    float r = 0.06 * B.y;
     vec2 o = abs(at) - B.xy + r;
     float sd = length(max(o, 0.0)) + min(max(o.x, o.y), 0.0) - r;
     if (sd >= 0.0) continue;
-    bool dry = false;
-    for (int k = 0; k < ${SLITS}; k++) {
-      if (uSlitB[k].x <= 0.0 || abs(uSlitB[k].w - float(i)) > 0.5) continue;
-      vec2 ds = f - uSlitA[k].xy;
-      float t = abs(dot(ds, uSlitA[k].zw)) / uSlitB[k].x;
-      float hw = uSlitB[k].y * min(1.0, (1.0 - t) / ${TAPER.toFixed(2)});
-      if (t < 1.0 && hw >= uSlitB[k].z && abs(dot(ds, vec2(-uSlitA[k].w, uSlitA[k].z))) < hw) dry = true;
-    }
-    if (dry) continue;
+    bool whole = (pool ? uHaloStep : uStage[int(B.w + 0.5)]) > 1.5;
+    float len = 2.0 * B.x;
+    float s = at.x + B.x + 5.0 * sin(at.y / 23.0 + float(i)) + 3.0 * sin(at.y / 11.0 + 2.0 * float(i));
+    float body = pool ? 1.0 : 2.0;
+    // (the pool's load is half a step: at a whole one a lighter slab of floor under the lantern stood as a second subject)
+    float load = (pool ? 0.5 : 1.0) * (1.0 - clamp((s - 0.08 * len) / clamp(0.15 * len, 60.0, 400.0), 0.0, 1.0));
+    // the pool's rim is a lift over 200u at most; a cast shadow runs two steps down to the bare floor over its last 30% (its body keeps 45% or more)
+    float reach = pool ? min(0.4 * len, 200.0) : clamp(0.3 * len, 120.0, 600.0);
+    float lift = clamp((s - (len - reach)) / reach, 0.0, 1.0);
+    if (laid < 0.5) { fT = clamp(0.5 + 0.5 * at.x / B.x, 0.0, 1.0); fI = float(i); }
     laid += 1.0;
-    if ((pool ? uHaloStep : uStage[int(B.w + 0.5)]) > 1.5) full += 1.0;
+    fp = max(fp, whole ? body + load - body * lift : body);
+    if (whole) full += 1.0;
     bits += exp2(float(i));
     edge = min(edge, -sd / max(fpx, 1e-4));
   }
   if (laid > 0.5) {
-    // the tide: inside the wash's own edge, where it runs: by night ink at a stroke's edge, by day a step down at the shadow's
+    floorC = fp < 1.0 ? mix(FL[0], FL[1], max(fp, 0.0)) : fp < 2.0 ? mix(FL[1], FL[2], fp - 1.0) : mix(FL[2], FL[3], min(fp - 2.0, 1.0));
+    // the tide: inside the cast shadow's own edge, in runs, where it still holds its body: one step deeper (by night the pool has none: ink at a stroke's edge inside the other stroke read as scratches)
     bool rim = false;
     if (uDark < 0.5) for (int i = 0; i < 8; i++) {
       float ang = float(i) * 0.7853982;
       if (textureLod(tGround, c0 + dv + vec2(cos(ang), sin(ang)) * 2.5 * uPx / uRes, 0.0).a < 0.4) rim = true;
     }
-    if (uDark > 0.5) floorC = laid > 1.5 && full > 1.5 ? W2 : gRun > 0.5 && edge < 2.5 * uPx ? INK : W3;
-    // (amendment 08: the day shadow's tide is topShade, the wash's own next step; it was jadeDeep, the accent's, a green hairline round every shadow)
-    else floorC = laid > 1.5 && full > 1.5 ? W3 : rim && gRun > 0.5 && full > 0.5 ? W3 : W2;
+    if (uDark < 0.5 && rim && gRun > 0.5 && full > 0.5 && fp > 1.7) floorC = FL[3];
   }
   // The dry break: ground shows through the wash, never ink beyond it. A slit holds its width over its middle and tapers
   // to nothing over the last two fifths of each end; it is not printed where it would be under 1.6 px wide (dots).
@@ -844,6 +889,15 @@ void main() {
   }
   // amendment 07 §1(a): the brush line lies over the washes, unwarped: ink; by night row, but ink on a pale part
   vec4 ln = textureLod(tLine, c0, 0.0);
+  if (uOnly > 13.5) {
+    // 'wash' (amendment 10): r the travel t; g the stroke: 1, 2, 4 a mass's strokes (8 in a lap, 16 in a tide line), 32 + i the floor's stroke i, 64 the band on the wall, 128 a leaf; b the part's id (low byte)
+    vec4 at = textureLod(tND, uvFirst, 0.0);
+    vec4 fg = textureLod(tFlag, uvFirst, 0.0);
+    bool onF = abs(at.w) < 0.5;
+    float sb = floor(fg.b * 255.0 + 0.5);
+    gl_FragColor = vec4(onF ? fT : fg.a, onF ? (laid > 0.5 ? (32.0 + fI) / 255.0 : 0.0) : (sb > 127.5 ? 128.0 : sb > 63.5 ? 64.0 : mod(sb, 32.0)) / 255.0, mod(floor(abs(at.w) + 0.5), 256.0) / 255.0, 1.0);
+    return;
+  }
   if (uOnly > 12.5) {
     // 'bone' (amendment 08 §1(e)): the bone strokes alone
     gl_FragColor = vec4(vec3(step(0.25, ln.r)), 1.0);
@@ -866,7 +920,7 @@ void main() {
   // a loose pixel is one hex (amendment 04 §4.1, §4.2: hard steps); a tight edge keeps its supersampling
   vec3 outc = acc.a > float(SS * SS) - 0.5 ? first : acc.rgb / float(SS * SS);
   // amendment 08 §1(e), §2: the bone strokes lie over the masses: ink by day, glass by night
-  if (ln.r > 0.0) outc = mix(outc, uDark > 0.5 ? LAD[5] : INK, ln.r);
+  if (ln.r > 0.0) outc = mix(outc, INK, ln.r); // (amendment 10 §2: ink in both themes; glass stands on no object)
   gl_FragColor = vec4(outc, 1.0);
 }`
 

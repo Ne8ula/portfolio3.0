@@ -295,9 +295,9 @@ export function createPasses(
     if (printMat.uniforms.uFloor) { printMat.uniforms.uFloor.value.x = x; printMat.uniforms.uFloor.value.y = z }
   }
   /** Ink look only, measurement: print the desk-top mask, the glass wall's or the bare field's instead of the picture; amendment 04 §4: 'runout', where a floor wash runs dry; 'line', where the brush line prints. */
-  const setOnly = (on: boolean | 'wall' | 'field' | 'slab' | 'slab-lit' | 'pool' | 'shadow' | 'room' | 'parts' | 'runout' | 'line' | 'strokes' | 'bone', slabId = 0) => {
+  const setOnly = (on: boolean | 'wall' | 'field' | 'slab' | 'slab-lit' | 'pool' | 'shadow' | 'room' | 'parts' | 'runout' | 'line' | 'strokes' | 'bone' | 'wash', slabId = 0) => {
     if (printMat.uniforms.uOnly) {
-      printMat.uniforms.uOnly.value = on === 'bone' ? 13 : on === 'strokes' ? 12 : on === 'line' ? 11 : on === 'runout' ? 10 : on === 'parts' ? 9 : on === 'room' ? 8 : on === 'shadow' ? 7 : on === 'pool' ? 6 : on === 'slab-lit' ? 5 : on === 'slab' ? 4 : on === 'field' ? 3 : on === 'wall' ? 2 : on ? 1 : 0
+      printMat.uniforms.uOnly.value = on === 'wash' ? 14 : on === 'bone' ? 13 : on === 'strokes' ? 12 : on === 'line' ? 11 : on === 'runout' ? 10 : on === 'parts' ? 9 : on === 'room' ? 8 : on === 'shadow' ? 7 : on === 'pool' ? 6 : on === 'slab-lit' ? 5 : on === 'slab' ? 4 : on === 'field' ? 3 : on === 'wall' ? 2 : on ? 1 : 0
       printMat.uniforms.uMeasureId.value = slabId
     }
   }

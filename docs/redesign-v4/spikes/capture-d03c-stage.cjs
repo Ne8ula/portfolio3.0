@@ -1473,8 +1473,8 @@ async function round7() {
 // checks.json. --label=head files the ink tests in r8-head.json, a file no other run writes (the tree before the change; --force writes it again).
 // The held measures are the r6 run's, into their own folder: node <this> --r6 --folder=r8-scene/held.
 async function round8() {
-  const dir = path.resolve(__dirname, '../captures/r8-scene'); fs.mkdirSync(dir, { recursive: true });
-  const arg = k => (process.argv.find(a => a.startsWith(`--${k}=`)) || '').slice(k.length + 3), part = arg('part'), label = arg('label') || 'now', isHead = label === 'head';
+  const arg = k => (process.argv.find(a => a.startsWith(`--${k}=`)) || '').slice(k.length + 3), dir = path.resolve(__dirname, '../captures/' + (arg('folder') || 'r8-scene')), part = arg('part'), label = arg('label') || 'now', isHead = label === 'head';
+  fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, isHead ? 'r8-head.json' : 'checks.json');
   if (isHead && fs.existsSync(file) && !process.argv.includes('--force')) throw new Error('r8-head.json stands: it is written once (--force to write it again)');
   const report = !isHead && fs.existsSync(file) ? JSON.parse(fs.readFileSync(file)) : { tests: {}, errors: [] };
@@ -1754,4 +1754,148 @@ async function round8() {
   for (const [k, v] of Object.entries(report.tests).filter(([k]) => k.startsWith('r8 '))) console.log(v.pass ? 'pass' : 'FAIL', k.slice(0, 150));
   if (report.errors.length) console.log('errors:', report.errors.map(e => String(e).slice(0, 600)));
 }
-if (require.main === module) (process.argv.includes('--r8') ? round8() : process.argv.includes('--r7') ? round7() : process.argv.includes('--r6') ? round6() : process.argv.includes('--r5') ? round5() : process.argv.includes('--r4s') ? round3Fix(true, true) : process.argv.includes('--r4') ? round3Fix(true) : process.argv.includes('--r3fix') ? round3Fix() : process.argv.includes('--d03f') ? secondTurn() : main()).catch(error => { console.error(error); process.exitCode = 1; });
+// --r10 (brief r10-scene-wash): amendment 10 §1's tests 1 to 4 and §2's, one line a test and frame, on E3 (V16 both themes, V21 dark), E5c V16 dark
+// and E5a V16 both themes, into captures/r10-scene: checks.txt and r10-checks.json; --label=head writes r10-head.json and checks-head.txt (once;
+// --force again). --frame=<tag> runs one frame (nothing filed but its lines). Reads the scene's 'wash' mask: r the travel t, g the stroke (1, 2, 4 a
+// mass's strokes, 8 a lap, 16 a tide line, 32 + i the floor's stroke i, 64 the band on the wall), b the part's id (low byte).
+// The frames, crops, 320 px pair and Arrive are the r8 run's into this folder: node <this> --r8 --part=frames|arrive --folder=r10-scene.
+async function round10() {
+  const dir = path.resolve(__dirname, '../captures/r10-scene'); fs.mkdirSync(dir, { recursive: true });
+  const arg = k => (process.argv.find(a => a.startsWith(`--${k}=`)) || '').slice(k.length + 3), label = arg('label') || 'now', isHead = label === 'head', one = arg('frame');
+  const file = path.join(dir, isHead ? 'r10-head.json' : 'r10-checks.json');
+  if (isHead && fs.existsSync(file) && !process.argv.includes('--force')) throw new Error('r10-head.json stands: it is written once (--force to write it again)');
+  const browser = await chromium.launch({ channel: 'chromium', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
+  const errors = [], lines = [], report = { label, frames: {} }, r3 = v => Math.round(v * 1000) / 1000;
+  const palOf = theme => require('./make-plate.cjs').tokens(theme), pngOf = url64 => Buffer.from(url64.split(',')[1], 'base64');
+  const linc = v => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4, lumOf = h => .2126 * linc(h >> 16) + .7152 * linc(h >> 8 & 255) + .0722 * linc(h & 255);
+  const ratio = (a, b) => (a == null || b == null) ? 0 : r3((Math.max(lumOf(a), lumOf(b)) + .05) / (Math.min(lumOf(a), lumOf(b)) + .05));
+  const modeOf = list => { const m = new Map(); for (const h of list) m.set(h, (m.get(h) ?? 0) + 1); let best = null, n = 0; for (const [h, c] of m) if (c > n) { n = c; best = h; } return best; };
+  const inPoly = (P, x, y) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > y) !== (P[j][1] > y) && x < (P[j][0] - P[i][0]) * (y - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
+  // least squares: the gradient of z over a set of pixels
+  const fitOf = () => { let n = 0, sx = 0, sy = 0, sz = 0, xx = 0, xy = 0, yy = 0, xz = 0, yz = 0; return { add(x, y, z) { n++; sx += x; sy += y; sz += z; xx += x * x; xy += x * y; yy += y * y; xz += x * z; yz += y * z; }, get n() { return n; }, grad() { const a = xx - sx * sx / n, b = xy - sx * sy / n, c = yy - sy * sy / n, d = xz - sx * sz / n, e = yz - sy * sz / n, det = a * c - b * b; return Math.abs(det) < 1e-9 ? [0, 0] : [(d * c - e * b) / det, (e * a - d * b) / det]; } }; };
+
+  const measure = async (p, theme, tag, shot, v16) => {
+    const say = (name, pass, num) => { const l = `${pass === null ? 'info' : pass ? 'pass' : 'FAIL'} | ${tag} | ${name} | ${typeof num === 'string' ? num : JSON.stringify(num)}`; lines.push(l); console.log(l); (report.frames[tag] ??= {})[name] = { pass, num }; };
+    const g = await grab(p, ['parts', 'wash', 'bone', 'line', 'slab', 'slab-lit']); await sleep(500); const g2 = await grab(p, ['parts', 'wash']);
+    const [f, parts, wm, bone, line, f2, parts2, wm2] = await Promise.all([g.picture, g.parts, g.wash, g.bone, g.line, g2.picture, g2.parts, g2.wash].map(fromUrl));
+    const info = await p.evaluate(() => { const i = window.__nd.scene.info(); return { brush: i.brush, u: i.canvas.u, renderer: i.renderer }; });
+    const W = f.w, H = f.h, N = W * H, u = info.u, pal = palOf(theme), dark = theme === 'dark', hx = t => (t[0] << 16) | (t[1] << 8) | t[2];
+    const lad = (dark ? ['bed', 'topShade', 'top', 'row', 'glass'] : ['bed', 'row', 'top', 'topShade', 'ink']).map(k => pal[k]);
+    // a colour's place on the ladder: i + k on the segment between tokens i and i + 1, within 2/255 a channel; NaN: on none
+    const posOf = (r, g1, b) => { let best = NaN, err = 3; for (let i = 0; i < 4; i++) { const A = lad[i], B = lad[i + 1], d = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], k = Math.max(0, Math.min(1, ((r - A[0]) * d[0] + (g1 - A[1]) * d[1] + (b - A[2]) * d[2]) / (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]))), e = Math.max(Math.abs(A[0] + k * d[0] - r), Math.abs(A[1] + k * d[1] - g1), Math.abs(A[2] + k * d[2] - b)); if (e < err) { err = e; best = i + k; } } return err <= 2 ? best : NaN; };
+    const pos = new Float32Array(N), flat = new Uint8Array(N), key = new Int32Array(N), grp = new Int32Array(N), faceOf = new Int16Array(N), soft = new Uint8Array(N), tt = new Float32Array(N), pid = new Int32Array(N), hex = new Int32Array(N), isBone = new Uint8Array(N), isLine = new Uint8Array(N);
+    for (let i = 0; i < N; i++) { const j = i * 3; pid[i] = parts.data[j] + 256 * parts.data[j + 1]; hex[i] = (f.data[j] << 16) | (f.data[j + 1] << 8) | f.data[j + 2]; }
+    const washIds = new Set(Object.values(info.brush.objects).filter(o => !o.protect).flatMap(o => o.ids)), bed = hx(pal.bed), d8 = Math.round(8 * u);
+    const faces = (info.brush.faces ?? []).map(fc => { const P = fc.p, x0 = Math.max(0, Math.floor(Math.min(...P.map(q => q[0])))), x1 = Math.min(W - 1, Math.ceil(Math.max(...P.map(q => q[0])))), y0 = Math.max(0, Math.floor(Math.min(...P.map(q => q[1])))), y1 = Math.min(H - 1, Math.ceil(Math.max(...P.map(q => q[1])))); let own = 0, paper = 0; const px = []; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (pid[y * W + x] === fc.id && inPoly(P, x + .5, y + .5)) { own++; px.push(y * W + x); if (hex[y * W + x] === bed) paper++; } return { ...fc, own, paper, px }; }).filter(fc => fc.own > 400 * u * u);
+    faces.forEach((fc, k) => { for (const i of fc.px) faceOf[i] = k + 1; });
+    // a place clear of every other part by 8u (the tooth moves a loose edge by 6u; the parts mask is read in place)
+    const clear = (i, P = pid) => { const x = i % W, y = (i - x) / W; if (!(x >= d8 && y >= d8 && x < W - d8 && y < H - d8)) return false; for (const d of [d8 >> 1, d8]) for (const o of [-d, d, -d * W, d * W, -d - d * W, d - d * W, -d + d * W, d + d * W]) if (P[i + o] !== P[i]) return false; return true; };
+    for (let i = 0; i < N; i++) {
+      const j = i * 3, r = f.data[j], g1 = f.data[j + 1], b = f.data[j + 2], m = wm.data[j + 1];
+      pos[i] = posOf(r, g1, b); flat[i] = lad.some(t => Math.abs(t[0] - r) <= 2 && Math.abs(t[1] - g1) <= 2 && Math.abs(t[2] - b) <= 2) ? 1 : 0;
+      isBone[i] = bone.data[j] > 127 ? 1 : 0; isLine[i] = line.data[j] > 127 && !isBone[i] ? 1 : 0; tt[i] = wm.data[j] / 255;
+      // a stroke's key: 0x4000 the band, 0x2000 + i a floor stroke, else its face (the report's own; 0: none of them, then its part's low byte) << 4 and its lowest stroke bit
+      key[i] = !m || m >= 128 || isBone[i] || isLine[i] ? 0 : m >= 64 ? 0x4000 : m >= 32 ? 0x2000 | (m & 7) : (m & 7) ? ((m & 7) & -(m & 7)) | ((faceOf[i] ? 0x1000 + faceOf[i] : wm.data[j + 2]) << 4) : 0; soft[i] = m < 64 && (m & 24) ? 1 : 0;
+      grp[i] = !key[i] ? 0 : key[i] >= 0x2000 && key[i] < 0x10000 ? key[i] & 0x6000 : 0x10000 + wm.data[j + 2];
+    }
+    // within 2 px of an edge (another stroke, another part, a line)
+    const near = new Uint8Array(N);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; if ((x + 1 < W && (key[i] !== key[i + 1] || pid[i] !== pid[i + 1])) || (y + 1 < H && (key[i] !== key[i + W] || pid[i] !== pid[i + W]))) for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const X = x + dx, Y = y + dy; if (X >= 0 && Y >= 0 && X < W && Y < H) near[Y * W + X] = 1; } }
+    const strokes = new Map(); let washed = 0, graded = 0, off = 0;
+    for (let i = 0; i < N; i++) if (key[i]) { let s = strokes.get(key[i]); if (!s) strokes.set(key[i], s = { key: key[i], px: [] }); s.px.push(i); if (!near[i]) { washed++; if (Number.isNaN(pos[i])) off++; else if (!flat[i]) graded++; } }
+    const nameOf = Object.fromEntries(Object.entries(info.brush.objects).flatMap(([k, o]) => o.ids.map(id => [id & 255, k])));
+    const rows = [];
+    for (const s of strokes.values()) {
+      const inner = s.px.filter(i => !near[i]); if (inner.length < 300 * u * u) continue;
+      const kind = s.key === 0x4000 ? 'band' : s.key >= 0x2000 && s.key < 0x10000 ? 'floor' : 'object', fc0 = faces[(s.key >> 4) - 0x1001], name = kind === 'object' ? `${fc0 ? fc0.o + '.' + fc0.face : nameOf[(s.key >> 4) & 255] ?? 'part' + (s.key >> 4)}.${s.key & 7}` : kind === 'floor' ? `floor.${s.key & 7}` : 'band';
+      const body = modeOf(inner.map(i => hex[i])), bodyShare = inner.filter(i => Math.abs((hex[i] >> 16) - (body >> 16)) <= 2 && Math.abs((hex[i] >> 8 & 255) - (body >> 8 & 255)) <= 2 && Math.abs((hex[i] & 255) - (body & 255)) <= 2).length / inner.length;
+      let lo = 9, hi = -9, ml = [0, 0], mh = [0, 0], maxT = 0; const fT = fitOf(), zone = [fitOf(), fitOf()], zt = [fitOf(), fitOf()];
+      for (const i of inner) { const x = i % W, y = (i - x) / W, t = tt[i], q = pos[i]; fT.add(x, y, t); if (Number.isNaN(q)) continue; if (q < lo) lo = q; if (q > hi) hi = q; if (t < .15) { ml[0] += q; ml[1]++; } if (t > .85) { mh[0] += q; mh[1]++; } if (!flat[i] && !soft[i]) { const z = t < .5 ? 0 : 1; zone[z].add(x, y, q); zt[z].add(x, y, t); } }
+      for (const i of s.px) if (tt[i] > maxT) maxT = tt[i];
+      const gt = fT.grad(), gl = Math.hypot(gt[0], gt[1]) || 1, ax = [gt[0] / gl, gt[1] / gl];
+      const row = { name, kind, n: inner.length, body: hexOf(body), bodyShare: r3(bodyShare), tokens: hi >= lo ? Math.ceil(hi - .04) - Math.floor(lo + .04) + 1 : 1, landing: ml[1] && mh[1] ? r3(ml[0] / ml[1] - mh[0] / mh[1]) : null, zones: [] };
+      for (const z of [0, 1]) if (zone[z].n >= 150 * u * u) { const gp = zone[z].grad(), gz = zt[z].grad(), a = Math.hypot(gp[0], gp[1]), b = Math.hypot(gz[0], gz[1]); if (a > 1e-6 && b > 1e-9) row.zones.push({ at: z ? 'lift' : 'load', n: zone[z].n, deg: r3(Math.acos(Math.min(1, Math.abs(gp[0] * gz[0] + gp[1] * gz[1]) / (a * b))) * 180 / Math.PI), stepU: r3(1 / (a * u)) }); }
+      // its width along its own bearing: bins 1 px long
+      const bins = new Map(); let s0 = Infinity, s1 = -Infinity;
+      const own = pid[s.px[0]]; for (const i of s.px) { const x = i % W, y = (i - x) / W, sa = Math.round(x * ax[0] + y * ax[1]), ta = -x * ax[1] + y * ax[0]; if (sa < s0) s0 = sa; if (sa > s1) s1 = sa; let b = bins.get(sa); if (!b) bins.set(sa, b = []); b.push(ta); }
+      const len = s1 - s0 + 1, at = k => bins.get(Math.round(s0 + k * (len - 1)))?.length ?? 0, mid = []; for (let k = .3; k <= .6; k += .02) mid.push(at(k)); mid.sort((a, b) => a - b);
+      const full = mid[mid.length >> 1] || 1, tip = ((bins.get(s1)?.length ?? 0) + (bins.get(s1 - 1)?.length ?? 0) + (bins.get(s1 - 2)?.length ?? 0)) / 3;
+      row.lengthU = r3(len / u); row.maxT = r3(maxT); row.tipShare = r3(tip / full); row.taper = maxT < .97 || fc0?.plain ? null : tip / full <= .15 && at(.65) / full >= .8;
+      let slit = 0, runBest = 0; const side = [[], []];
+      for (let sa = s0; sa <= s1; sa++) { const b = bins.get(sa); if (!b) { side[0].push(NaN); side[1].push(NaN); continue; } b.sort((p1, p2) => p1 - p2); side[0].push(b[0]); side[1].push(b[b.length - 1]); if (sa - s0 > .6 * len) for (let k = 1; k < b.length; k++) { const gap = b[k] - b[k - 1], tm = (b[k] + b[k - 1]) / 2, mi = Math.round(sa * ax[1] + tm * ax[0]) * W + Math.round(sa * ax[0] - tm * ax[1]); if (gap > 1.6 && gap < 14 * u && mi >= 0 && mi < N && pid[mi] === own && !key[mi] && !isBone[mi] && !isLine[mi]) { slit++; break; } } }
+      row.slitBins = slit; row.slit = slit >= Math.max(6, .03 * len);
+      // the longest run of a side that stays within 1 px of its own chord, over the stroke's first 70%
+      for (const sd of side) for (let i = Math.round(.05 * len); i < .7 * len; i += 4) { let j = i + Math.round(60 * u), ok = true; while (ok && j < .7 * len) { for (let k = i; k <= j; k += 3) if (!(Math.abs(sd[k] - (sd[i] + (sd[j] - sd[i]) * (k - i) / (j - i))) < 1)) { ok = false; break; } if (ok) j += Math.round(10 * u); } if (j - i - 10 * u > runBest) runBest = j - i - Math.round(10 * u); }
+      row.straightU = r3(Math.max(0, runBest) / u); rows.push(row);
+    }
+    const obj = rows.filter(r => r.kind === 'object'), fl = rows.filter(r => r.kind === 'floor'), zones = rows.flatMap(r => r.zones.map(z => ({ ...z, name: r.name })));
+    const worst = (list, f1, n = 3) => [...list].sort((a, b) => f1(a) - f1(b)).slice(0, n);
+    // §1 test 1
+    say('§1 t1 washed pixels off the ladder segments (0 asked)', off === 0, `${off} of ${washed}`);
+    say('§1 t1 three tokens at most a stroke', rows.every(r => r.tokens <= 3), rows.filter(r => r.tokens > 3).map(r => `${r.name}:${r.tokens}`).join(' ') || 'all');
+    const long = rows.filter(r => r.kind !== 'band' && r.lengthU >= 160);
+    say('§1 t1 landing end deeper than the lift end (strokes of 160u or more)', long.some(r => r.landing !== null) && long.every(r => r.landing === null || r.landing > .2), `${long.filter(r => r.landing !== null && r.landing > .2).length} of ${long.filter(r => r.landing !== null).length} whose two ends are seen; least ${worst(long, r => r.landing ?? -9, 2).map(r => `${r.name}:${r.landing}`).join(' ')}`);
+    // §1 test 2
+    const seen = obj.filter(r => r.taper !== null), tap = seen.filter(r => r.taper);
+    say('§1 t2 object strokes whose seen end tapers (70% asked)', seen.length > 0 && tap.length / seen.length >= .7, `${tap.length} of ${seen.length} (ends hidden: ${obj.length - seen.length}); not: ${seen.filter(r => !r.taper).slice(0, 5).map(r => `${r.name}:${r.tipShare}`).join(' ')}`);
+    say('§1 t2 slit tails: none on an object, two floor strokes at most', obj.every(r => !r.slit) && fl.filter(r => r.slit).length <= 2, `objects ${obj.filter(r => r.slit).length}, floor ${fl.filter(r => r.slit).length}`);
+    const run = Math.max(0, ...rows.filter(r => r.kind !== 'band').map(r => r.straightU));
+    say('§1 t2 longest straight run of a side (140u at most)', run <= 140, `${run}u ${worst(rows.filter(r => r.kind !== 'band'), r => -r.straightU, 3).map(r => `${r.name}:${r.straightU}`).join(' ')}`);
+    if (!dark) { const bad = faces.filter(fc => fc.paper / fc.own > .12); say('§1 t2 paper on a face by day (0 to 12%)', bad.length === 0, `most ${worst(faces, fc => -fc.paper / fc.own, 3).map(fc => `${fc.o}.${fc.face}:${r3(fc.paper / fc.own)}`).join(' ')}`); }
+    else { let n = 0; const by = {}; for (let i = 0; i < N; i++) if (hex[i] === bed && washIds.has(pid[i]) && clear(i)) { n++; const k = nameOf[pid[i] & 255] ?? pid[i]; by[k] = (by[k] ?? 0) + 1; } say('§1 t2 bed pixels inside an object by night (0 asked)', n === 0, `${n} ${JSON.stringify(by)}`); }
+    // §1 test 3: the bound against airbrush
+    say('§1 t3 (1) least body share of a stroke (0.45 asked)', rows.length > 0 && rows.filter(r => r.kind !== 'band').every(r => r.bodyShare >= .45), worst(rows.filter(r => r.kind !== 'band'), r => r.bodyShare, 3).map(r => `${r.name}:${r.bodyShare}`).join(' '));
+    const zn = zones.reduce((a, z) => a + z.n, 0), zin = zones.filter(z => z.deg <= 20).reduce((a, z) => a + z.n, 0);
+    say('§1 t3 (2) graded pixels whose grade runs within 20 deg of the bearing (0.90 asked; fitted per stroke end)', zn > 0 && zin / zn >= .9, zn ? `${r3(zin / zn)}; worst ${worst(zones, z => -z.deg, 3).map(z => `${z.name}.${z.at}:${z.deg}`).join(' ')}` : 'no graded pixel');
+    const per = new Map();
+    for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) { const i = y * W + x; if (!key[i] || key[i] === 0x4000) continue; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const n = i + dx + dy * W; if (isBone[n] || isLine[n] || grp[n] === grp[i]) continue; const q = i + 2 * dx + 2 * dy * W, d = Math.max(Math.abs((hex[i] >> 16) - (hex[q] >> 16)), Math.abs((hex[i] >> 8 & 255) - (hex[q] >> 8 & 255)), Math.abs((hex[i] & 255) - (hex[q] & 255))); const gk = grp[i]; let e = per.get(gk); if (!e) per.set(gk, e = [0, 0]); e[1]++; if (d >= 6) e[0]++; } }
+    const pers = [...per].filter(([, e]) => e[1] >= 200 * u).map(([k, e]) => ({ name: k < 0x10000 ? 'floor' : nameOf[k & 255] ?? 'part' + (k & 255), share: r3(e[0] / e[1]) }));
+    say('§1 t3 (3) least hard share of a wash\'s perimeter (0.60 asked)', pers.length > 0 && pers.every(q => q.share >= .6), worst(pers, q => q.share, 4).map(q => `${q.name}:${q.share}`).join(' '));
+    // (4) a crease between two faces of one part: the jump across it, in ladder steps
+    const creases = [];
+    for (let a = 0; a < faces.length; a++) for (let b = a + 1; b < faces.length; b++) { const A = faces[a], B = faces[b]; if (A.id !== B.id) continue; const sh = A.p.filter(q => B.p.some(r => Math.hypot(q[0] - r[0], q[1] - r[1]) < 2.5)); if (sh.length !== 2) continue; const [P0, P1] = sh, l = Math.hypot(P1[0] - P0[0], P1[1] - P0[1]); if (l < 40 * u) continue; const nx = -(P1[1] - P0[1]) / l, ny = (P1[0] - P0[0]) / l; let n = 0, jump = 0; for (let k = 6; k < l - 6; k += 2) { const x = P0[0] + (P1[0] - P0[0]) * k / l, y = P0[1] + (P1[1] - P0[1]) * k / l, i1 = Math.round(y + ny * 9 * u) * W + Math.round(x + nx * 9 * u), i2 = Math.round(y - ny * 9 * u) * W + Math.round(x - nx * 9 * u); if (!(i1 >= 0 && i2 >= 0 && i1 < N && i2 < N) || pid[i1] !== A.id || pid[i2] !== A.id || isBone[i1] || isBone[i2] || Number.isNaN(pos[i1]) || Number.isNaN(pos[i2])) continue; n++; if (Math.abs(pos[i1] - pos[i2]) >= .5) jump++; } if (n >= 20) creases.push({ name: `${A.o}.${A.face}/${B.face}`, share: r3(jump / n) }); }
+    say('§1 t3 (4) creases with a jump of half a step over 70% of their length', creases.length > 0 && creases.every(c => c.share >= .7), `${creases.filter(c => c.share >= .7).length} of ${creases.length}; least ${worst(creases, c => c.share, 4).map(c => `${c.name}:${c.share}`).join(' ')}`);
+    say('§1 t3 (5) shortest full step of a grade (60u at least; longest 400u)', zones.length > 0 && zones.every(z => z.stepU >= 60 && z.stepU <= 400), zones.length ? `least ${worst(zones, z => z.stepU, 2).map(z => `${z.name}.${z.at}:${z.stepU}u`).join(' ')}; most ${worst(zones, z => -z.stepU, 2).map(z => `${z.name}.${z.at}:${z.stepU}u`).join(' ')}` : 'no grade');
+    say('§1 t3 (6) graded share of washed pixels (0.25 to 0.50 in E3)', shot !== 'MAIN' ? null : graded / washed >= .25 && graded / washed <= .5, `${r3(graded / washed)}`);
+    let headAt = '';
+    let head = 0, bandPx = 0; for (let i = W; i < N; i++) if (key[i] === 0x4000 && pid[i - W] === pid[i] && !isLine[i - W] && wm.data[(i - W) * 3 + 1] < 128 && clear(i) && key[i - 2 * d8] === 0x4000) { bandPx++; const d = Math.max(Math.abs((hex[i] >> 16) - (hex[i - W] >> 16)), Math.abs((hex[i] >> 8 & 255) - (hex[i - W] >> 8 & 255)), Math.abs((hex[i] & 255) - (hex[i - W] & 255))); if (d > head) { head = d; headAt = `${i % W},${Math.floor(i / W)}`; } }
+    if (!dark) say('§1 t3 (g) the band: greatest step between neighbours down a column (3/255 at most)', bandPx > 0 && head <= 3, `${head} at ${headAt} over ${bandPx} px`);
+    // §1 test 4: the bone strokes' count, L2, a held frame
+    const lab = new Int32Array(N), comps = []; for (let i = 0; i < N; i++) if (isBone[i] && !lab[i]) { const c = { px: [i] }; lab[i] = comps.length + 1; for (let k = 0; k < c.px.length; k++) { const j = c.px[k], x = j % W; for (const n of [j - 1, j + 1, j - W, j + W, j - W - 1, j - W + 1, j + W - 1, j + W + 1]) if (n >= 0 && n < N && Math.abs(n % W - x) <= 1 && isBone[n] && !lab[n]) { lab[n] = comps.length + 1; c.px.push(n); } } comps.push(c); }
+    const bones = comps.filter(c => c.px.length >= 40 * u * u);
+    if (shot === 'MAIN') say('§1 t4 bone strokes: joined parts (6 to 10), none a speck', bones.length >= 6 && bones.length <= 10 && bones.length === comps.length, `${bones.length} parts, ${comps.length - bones.length} specks`);
+    if (shot === 'MAIN' && v16) { for (const k of ['picture', 'slab', 'slab-lit']) fs.writeFileSync(path.join(dir, `L2-${k}-${theme}.png`), pngOf(g[k])); const lamp = await require('../capture-v4/lamp.cjs').measure(path.join(dir, `L2-picture-${theme}.png`), path.join(dir, `L2-mask-${theme}.png`), theme, { masks: { slab: path.join(dir, `L2-slab-${theme}.png`), 'slab-lit': path.join(dir, `L2-slab-lit-${theme}.png`) } }); say('§1 t4 L2 (1.5 at most)', lamp.ratio <= 1.5, `${r3(lamp.ratio)}`); }
+    const pid2 = new Int32Array(N); for (let i = 0; i < N; i++) pid2[i] = parts2.data[i * 3] + 256 * parts2.data[i * 3 + 1];
+    let moved = 0; for (let i = 0; i < N; i++) if (key[i] && pid[i] === pid2[i] && clear(i) && clear(i, pid2) && wm.data[i * 3 + 1] === wm2.data[i * 3 + 1] && (f.data[i * 3] !== f2.data[i * 3] || f.data[i * 3 + 1] !== f2.data[i * 3 + 1] || f.data[i * 3 + 2] !== f2.data[i * 3 + 2])) moved++;
+    say('§1 t4, §5 a held frame: washed pixels that differ 0.5 s apart (0 asked)', moved === 0, `${moved}`);
+    // §2
+    const glass = hx(pal.glass), jade = hx(pal.jade); let gj = 0; for (let i = 0; i < N; i++) if ((hex[i] === glass || hex[i] === jade) && washIds.has(pid[i])) gj++;
+    say('§2 glass or jade pixels on slab, legs, stretcher, plinth, tray, crate, tea set (0 asked)', gj === 0, `${gj}`);
+    const br = bones.map(c => { const ring = []; for (const j of c.px) for (const n of [j - 3, j + 3, j - 3 * W, j + 3 * W]) if (n >= 0 && n < N && !isBone[n] && !isLine[n]) ring.push(hex[n]); return ratio(modeOf(c.px.map(j => hex[j])), modeOf(ring)); });
+    say('§2 a bone stroke to the face it lies on (by night 1.9 asked)', dark ? br.length > 0 && br.every(v => v >= 1.9) : null, br.join(' ') || 'none');
+    if (dark) for (const fc of faces.filter(q => /^leg/.test(q.o) && q.face === 'pz')) { const P = fc.p, dx = P[3][0] - P[0][0], dy = P[3][1] - P[0][1], l2 = dx * dx + dy * dy, l = Math.sqrt(l2), foot = [], body = [], floor = []; for (const i of fc.px) { const x = i % W, y = (i - x) / W, v = ((x - P[0][0]) * dx + (y - P[0][1]) * dy) / l2; if (isBone[i]) continue; if (v * l < 60 * u) foot.push(hex[i]); else if (v > .4 && v < .7) body.push(hex[i]); } for (let y = Math.round(Math.max(P[0][1], P[1][1])) + 4; y < Math.min(H, Math.round(Math.max(P[0][1], P[1][1])) + 30 * u); y++) for (let x = Math.round(Math.min(P[0][0], P[1][0])); x <= Math.max(P[0][0], P[1][0]); x++) if (pid[y * W + x] === 0) floor.push(hex[y * W + x]); const fh = modeOf(foot), fo = modeOf(floor), rowShare = foot.filter(h => h === hx(pal.row)).length / (foot.length || 1); say(`§2 night ${fc.o}: foot to floor (2.2), body to floor (1.7), its foot whole in row (0.95)`, ratio(fh, fo) >= 2.2 && ratio(modeOf(body), fo) >= 1.7 && rowShare >= .95, `${ratio(fh, fo)} ${ratio(modeOf(body), fo)} ${r3(rowShare)}`); }
+    // contours (the line mask less the bone strokes): their width as the lesser of the runs across and down, pairs within 5u, a bone stroke within 24u
+    let cn = 0, cw = 0, wide = 0, dbl = 0, nearBone = 0, boneN = 0;
+    for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { const i = y * W + x; if (isLine[i]) { let a = 1, b = 1; for (let k = 1; isLine[i + k] && k < 9; k++) a++; for (let k = 1; isLine[i - k] && k < 9; k++) a++; for (let k = 1; isLine[i + k * W] && k < 9; k++) b++; for (let k = 1; i - k * W >= 0 && isLine[i - k * W] && k < 9; k++) b++; const w = Math.min(a, b); cn++; cw += w; if (w > 3 * u) wide++; for (const d of [1, W]) if (!isLine[i + d]) for (let k = 2; k <= 5 * u + 1 && i + k * d < N; k++) if (isLine[i + k * d]) { dbl++; break; } } else if (isBone[i]) { boneN++; let hit = false; for (let k = 2; k <= 24 * u && !hit; k += 2) hit = (x + k < W && isLine[i + k]) || (x - k >= 0 && isLine[i - k]) || (y + k < H && isLine[i + k * W]) || (y - k >= 0 && isLine[i - k * W]); if (hit) nearBone++; } }
+    say('§2 contour width (mean 1.5 to 2u as read; share over 3u)', cn > 0 && cw / cn / u >= 1.25 && cw / cn / u <= 2.5 && wide / cn < .02, `${r3(cw / cn / u)}u, ${r3(wide / cn)}`);
+    say('§2 contour pixels with another contour within 5u across or down (under 24u of them asked)', dbl <= 24 * u, `${dbl}`);
+    say('§2 bone pixels with a contour within 24u across or down (under 160u2 asked)', nearBone <= 160 * u * u, `${nearBone} of ${boneN}`);
+    report.frames[tag].strokes = rows; report.frames[tag].renderer = info.renderer;
+  };
+  try {
+    for (const [theme, w, h, tag, url, shot] of [['light', 1920, 1080, 'E3-V16-light', '/', 'MAIN'], ['dark', 1920, 1080, 'E3-V16-dark', '/', 'MAIN'], ['dark', 3440, 1440, 'E3-V21-dark', '/', 'MAIN'], ['dark', 1920, 1080, 'E5c-V16-dark', '/?record=songofmaka', 'DECK'], ['light', 1920, 1080, 'E5a-V16-light', '/?view=crate', 'CRATE'], ['dark', 1920, 1080, 'E5a-V16-dark', '/?view=crate', 'CRATE']]) {
+      if (one && one !== tag) continue;
+      const p = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 1 }); await p.addInitScript(t => localStorage.setItem('nd-theme', t), theme);
+      p.on('pageerror', e => errors.push(e.message)); p.on('console', m => { if (m.type() === 'error' && /shader|WebGL|GLSL|program/i.test(m.text())) errors.push(m.text().slice(0, 600)); });
+      await p.goto('http://localhost:3000' + url); await p.waitForSelector('[data-ready="true"]', { timeout: 60000 }); await p.evaluate(() => document.fonts.ready); await p.evaluate(() => window.__nd.scene.setWeather('clear', { instant: true }));
+      await p.mouse.move(4, h - 4); await p.waitForFunction(() => document.querySelector('[data-nd-stage]')?.dataset.busy === 'false'); await sleep(1500);
+      try { await measure(p, theme, tag, shot, w === 1920); } catch (e) { errors.push(`${tag}: ${e.stack}`); }
+      await p.screenshot({ path: path.join(dir, `${tag}-${label}.png`), style: 'nextjs-portal{display:none!important}' }); await p.close();
+    }
+  } finally { await browser.close(); }
+  for (const e of [...new Set(errors)]) console.log('ERROR', e.slice(0, 400));
+  if (!one) { report.errors = [...new Set(errors)]; fs.writeFileSync(file, JSON.stringify(report)); fs.writeFileSync(path.join(dir, isHead ? 'checks-head.txt' : 'checks.txt'), lines.join('\n') + '\n'); }
+  console.log(`${lines.filter(l => l.startsWith('pass')).length} pass, ${lines.filter(l => l.startsWith('FAIL')).length} fail`);
+}
+
+if (require.main === module) (process.argv.includes('--r10') ? round10() : process.argv.includes('--r8') ? round8() : process.argv.includes('--r7') ? round7() : process.argv.includes('--r6') ? round6() : process.argv.includes('--r5') ? round5() : process.argv.includes('--r4s') ? round3Fix(true, true) : process.argv.includes('--r4') ? round3Fix(true) : process.argv.includes('--r3fix') ? round3Fix() : process.argv.includes('--d03f') ? secondTurn() : main()).catch(error => { console.error(error); process.exitCode = 1; });

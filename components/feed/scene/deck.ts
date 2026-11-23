@@ -88,6 +88,7 @@ export function buildDeck(kit: Kit, dx = 0, dz = 0) {
   kit.brush.warp = 3
   kit.brush.stroke = 233 // amendment 08 §1; the top under the platter and the Arm keeps its fill (legibility beats ink on the player)
   kit.brush.plain = 'py'
+  kit.brush.tide = true
   span([dx - 245, dx + 185], [TOP_Y, TOP_Y + 8], [dz - 260, dz + 80], INK, { object }) // inset base 430 x 8 x 340
   // plinth 450 x 54 x 360: lit end bare paper, front one tint down, top the top's shade
   // amendment 08 §2, night: its top `topShade`, the side toward the lantern `row`, the faces away `topShade`
@@ -102,6 +103,7 @@ export function buildDeck(kit: Kit, dx = 0, dz = 0) {
   kit.brush.tag = { name: 'platter', group: 1, protect: true }
   kit.brush.stroke = 0
   kit.brush.plain = ''
+  kit.brush.tide = false
   kit.brush.warp = 0 // the platter, the arm and the disc keep their fills on their lines (legibility beats ink on the player)
   const disc = mesh(new THREE.CylinderGeometry(PLATTER.r, PLATTER.r, PLATTER.h, 128), [INK, RULE, INK], [0, PLATTER.h / 2, 0], {
     parent: platter,
