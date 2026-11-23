@@ -12,7 +12,7 @@ import './notes.css'
 
 import { NUMERALS } from './labels'
 export { NUMERALS } from './labels'
-export type Place = 'DESK' | 'CRATE' | 'DECK' | 'TRACK' | 'NOTES' | 'PROJECTS' | 'ABOUT' | 'SUMMARY' | 'ASK'
+export type Place = 'DESK' | 'CRATE' | 'DECK' | 'TRACK' | 'NOTES' | 'PROJECTS' | 'ABOUT' | 'SUMMARY' | 'ASK' | 'CONTACT'
 
 // Compatibility export: the fused drawing is retired; body heads are plain words.
 export function FusedWord({ word }: { word: string; han: string }) {
@@ -50,20 +50,20 @@ export function HeaderB({ compact = false }: { compact?: boolean }) {
 }
 export function Seal() { return <span className="notes-seal notes-han" lang="zh-Hans" data-device="seal" data-part="seal">渝</span> }
 
-export function Destinations({ current = 'PROJECTS', askHref }: { current?: Place | 'CONTACT'; askHref?: string }) {
+export function Destinations({ current = 'PROJECTS', askHref }: { current?: Place; askHref?: string }) {
+  return <nav className="notes-sides" data-device="destinations" data-subject="1" aria-label="Main navigation">{SITE_NAV.map((item, i) => <LooseSide key={item.label} size={64} caption={item.label.toUpperCase()} han={['唱片', '', '联系', '问'][i]} hanSize={[24, 24, 24, 33][i]} href={item.kind === 'contact' ? '#contact' : item.label === 'Ask' && askHref ? askHref : item.href} current={current === item.label.toUpperCase()} arm={false} />)}<ChoiceArm index={['PROJECTS', 'ABOUT', 'CONTACT', 'ASK'].indexOf(current)} /></nav>
+}
+export function TopLine({ current, record, noWebGL = false, onRecord, documentPage = false, backHref, backLabel }: { current: Place; record?: string; noWebGL?: boolean; onRecord?: (slug: string) => void; documentPage?: boolean; backHref?: string; backLabel?: string }) {
+  const band = useRef<HTMLElement>(null)
   const [contact, setContact] = useState(false)
   useEffect(() => {
-    const update = () => setContact(location.hash === '#contact')
-    update(); addEventListener('popstate', update); addEventListener('hashchange', update)
+    const frame = band.current?.closest('.notes')
+    const update = () => setContact(!!frame?.hasAttribute('data-contact-open'))
     const observer = new MutationObserver(update)
-    const frame = document.querySelector('.notes')
     if (frame) observer.observe(frame, { attributes: true, attributeFilter: ['data-contact-open'] })
-    return () => { removeEventListener('popstate', update); removeEventListener('hashchange', update); observer.disconnect() }
+    update()
+    return () => observer.disconnect()
   }, [])
-  const selected = contact ? 'CONTACT' : ['ABOUT', 'SUMMARY'].includes(current) ? 'ABOUT' : current === 'ASK' ? 'ASK' : 'PROJECTS'
-  return <nav className="notes-sides" data-device="destinations" data-subject="1" aria-label="Main navigation">{SITE_NAV.map((item, i) => <LooseSide key={item.label} size={64} caption={item.label.toUpperCase()} han={['唱片', '', '联系', '问'][i]} hanSize={[24, 24, 24, 33][i]} href={item.kind === 'contact' ? '#contact' : item.label === 'Ask' && askHref ? askHref : item.href} current={selected === item.label.toUpperCase()} arm={false} />)}<ChoiceArm index={['PROJECTS', 'ABOUT', 'CONTACT', 'ASK'].indexOf(selected)} /></nav>
-}
-export function TopLine({ current, record, noWebGL = false, onRecord, documentPage = false }: { current: Place; record?: string; noWebGL?: boolean; onRecord?: (slug: string) => void; documentPage?: boolean }) {
   const [hovered, setHovered] = useState<string | undefined>()
   const [phone, setPhone] = useState(false)
   useEffect(() => {
@@ -72,8 +72,9 @@ export function TopLine({ current, record, noWebGL = false, onRecord, documentPa
     change(); query.addEventListener('change', change)
     return () => query.removeEventListener('change', change)
   }, [])
-  return <header className="notes-topline" data-device="top-line" data-chrome="band">
-    <Destinations current={current} askHref={documentPage ? '?ask=1#ask' : undefined} />
+  return <header ref={band} className="notes-topline" data-device="top-line" data-chrome="band">
+    <Destinations current={contact ? 'CONTACT' : current} askHref={documentPage ? '?ask=1#ask' : undefined} />
+    <WayBack current={contact ? 'CONTACT' : current} href={contact ? '#' : backHref} label={contact ? `BACK TO THE ${current === 'TRACK' ? 'DECK' : current}` : backLabel} />
     {!documentPage && !['SUMMARY', 'ABOUT', 'PROJECTS'].includes(current) && <nav className="notes-record-index" data-device="records-index" aria-label="Records">
       <span className="notes-index-label notes-mono" data-device="records-index">RECORDS</span>
       {NUMERALS.map((numeral, i) => {
@@ -96,8 +97,10 @@ export function LegendPlayer({ href, label, word, han, fact, device = 'legend-co
 export function BackPlayer({ href = '/', label = 'BACK TO THE DESK' }: { href?: string; label?: string }) {
   return <LegendPlayer href={href} label={label} word="ESC" device="way-back-control" size={64} margin={12} className="player-way-back" />
 }
-export function WayBack({ href = '/', label = 'BACK TO THE DESK' }: { href?: string; label?: string }) {
-  return <nav className="notes-way-back" data-device="way-back" data-chrome="back" aria-label="Way back"><BackPlayer href={href} label={label} /></nav>
+export function WayBack({ current = 'DESK', href = '/', label = 'BACK TO THE DESK' }: { current?: Place; href?: string; label?: string }) {
+  const desk = current === 'DESK'
+  const player = <Player size={64} margin={12} word={desk ? undefined : 'ESC'} current className="player-back player-way-back player-place"><span className="player-place-word" data-control-text="legend">{current === 'TRACK' ? 'DECK' : current}</span>{!desk && <span className="player-mono player-place-return" data-control-text="legend">{label}</span>}</Player>
+  return <nav className="notes-way-back" data-device="way-back" data-chrome="back" data-place={current === 'TRACK' ? 'DECK' : current} data-contact-close={current === 'CONTACT' ? '' : undefined} aria-label="Current place and way back">{desk ? player : <a className="notes-back-link" href={href}>{player}</a>}</nav>
 }
 
 export function DeskPlate() {
@@ -125,6 +128,8 @@ export function ContactCard() {
   const section = useRef<HTMLElement>(null)
   useEffect(() => {
     const card = section.current!, frame = card.closest<HTMLElement>('.notes')!, page = frame.querySelector<HTMLElement>('.notes-page')!
+    // Keep the place Player usable while the document behind the contact slip is inert.
+    const background = [...[...page.children].filter((node): node is HTMLElement => node instanceof HTMLElement && !node.matches('.notes-topline,.needle-chrome')), ...page.querySelectorAll<HTMLElement>('.notes-sides,.notes-theme,.notes-record-index,.needle-weather')]
     let priorFocus: HTMLElement | null = null, scroll = 0, openedHere = false
     const close = () => {
       if (openedHere) history.back()
@@ -134,7 +139,7 @@ export function ContactCard() {
       const open = location.hash === '#contact'
       if (open === frame.hasAttribute('data-contact-open')) return
       frame.toggleAttribute('data-contact-open', open)
-      page.inert = open
+      background.forEach(node => { node.inert = open })
       if (open) {
         priorFocus = document.activeElement as HTMLElement; scroll = scrollY
         card.setAttribute('role', 'dialog'); card.setAttribute('aria-modal', 'true')
@@ -153,18 +158,22 @@ export function ContactCard() {
     }
     const key = (event: KeyboardEvent) => {
       if (!frame.hasAttribute('data-contact-open')) return
-      if (event.key === 'Escape') { event.preventDefault(); close() }
+      if (event.key === 'Escape') { event.preventDefault(); event.stopImmediatePropagation(); close() }
       if (event.key === 'Tab') {
-        const items = [...card.querySelectorAll<HTMLElement>('a[href],button')]
+        const items = [...frame.querySelectorAll<HTMLElement>('.notes-way-back a'), ...card.querySelectorAll<HTMLElement>('a[href],button')]
         const index = items.indexOf(document.activeElement as HTMLElement)
         if (event.shiftKey && index <= 0) { event.preventDefault(); items.at(-1)?.focus() }
         if (!event.shiftKey && index === items.length - 1) { event.preventDefault(); items[0]?.focus() }
       }
     }
+    // Overflow locking alone still lets a late #contact fragment scroll the document.
+    const holdScroll = () => { if (frame.hasAttribute('data-contact-open') && scrollY !== scroll) window.scrollTo(0, scroll) }
+    // A direct contact URL opens the overlay, not the SSR contact section at the document's foot.
+    if (location.hash === '#contact') window.scrollTo(0, 0)
     frame.dataset.enhanced = 'true'; sync()
     frame.addEventListener('click', click); window.addEventListener('keydown', key)
-    window.addEventListener('popstate', sync); window.addEventListener('hashchange', sync)
-    return () => { frame.removeEventListener('click', click); window.removeEventListener('keydown', key); window.removeEventListener('popstate', sync); window.removeEventListener('hashchange', sync); frame.removeAttribute('data-contact-open'); frame.removeAttribute('data-enhanced'); card.removeAttribute('role'); card.removeAttribute('aria-modal'); page.inert = false; document.body.style.overflow = '' }
+    window.addEventListener('popstate', sync); window.addEventListener('hashchange', sync); window.addEventListener('scroll', holdScroll, { passive: true })
+    return () => { frame.removeEventListener('click', click); window.removeEventListener('keydown', key); window.removeEventListener('popstate', sync); window.removeEventListener('hashchange', sync); window.removeEventListener('scroll', holdScroll); frame.removeAttribute('data-contact-open'); frame.removeAttribute('data-enhanced'); card.removeAttribute('role'); card.removeAttribute('aria-modal'); background.forEach(node => { node.inert = false }); document.body.style.overflow = '' }
   }, [])
   return <section id="contact" ref={section} className="notes-contact" aria-label="Contact" data-device="insert-card">
     <ContactLinks />
@@ -199,7 +208,7 @@ export function NotesFrame({ children, current, plate = false, noWebGL = false, 
   }, [])
   // Direction 03 §7: a return is named for the level it leads to; with no deck (a phone) the notes return to the records.
   const noDeck = current === 'NOTES' && phone
-  const returnHref = noDeck ? '/projects' : backHref, returnLabel = backLabel ?? (noDeck ? 'BACK TO THE RECORDS' : current === 'NOTES' ? 'BACK TO THE DECK' : undefined)
+  const returnHref = ask ? '?' : noDeck ? '/projects' : backHref, returnLabel = ask ? `BACK TO THE ${current}` : backLabel ?? (noDeck ? 'BACK TO THE RECORDS' : current === 'NOTES' ? 'BACK TO THE DECK' : undefined)
   useEffect(() => {
     const sync = () => setAsk(new URLSearchParams(location.search).get('ask') === '1')
     sync(); addEventListener('popstate', sync)
@@ -225,7 +234,7 @@ export function NotesFrame({ children, current, plate = false, noWebGL = false, 
   }, [ask])
   return <div ref={frame} className="notes notes-document-frame" data-device="liner-notes" data-ask-open={ask ? '' : undefined}>
     <div className="notes-page" data-device="liner-notes">
-      {plate ? <DeskPlate /> : <div className="notes-phone-plate"><DeskPlate /></div>}<TopLine current={ask ? 'ASK' : current} noWebGL={noWebGL} documentPage /><WayBack href={returnHref} label={returnLabel} />
+      {plate ? <DeskPlate /> : <div className="notes-phone-plate"><DeskPlate /></div>}<TopLine current={ask ? 'ASK' : current} noWebGL={noWebGL} documentPage backHref={returnHref} backLabel={returnLabel} />
       {children}
       {askSheet && <AskSheet slug={backHref?.split('record=')[1]} open={ask} />}
     </div>

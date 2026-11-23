@@ -12,8 +12,6 @@ html[data-theme='light'] .needle-landing-outline { border-color: var(--nd-ink); 
 .needle-liner[data-phase='landing'] .liner-index .player-plinth [data-form='side'] { visibility: hidden; }
 .needle-landing-record { position: fixed; z-index: 1; overflow: visible; fill: none; stroke: var(--nd-ink); stroke-width: 1.5; }
 .needle-landing-record text { stroke: none; }
-/* The mounted stage owns this return destination, not the direct-load sheet. */
-.needle-liner .notes-document-frame .notes-way-back { display: none; }
 .needle-stage .needle-page { position: relative; height: 100svh; overflow: hidden; background: var(--nd-bed); }
 .needle-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .needle-chrome { position: absolute; z-index: 4; inset: 0 0 auto; height: var(--band-height); pointer-events: none; }
@@ -47,14 +45,19 @@ html[data-theme='light'] .needle-landing-outline { border-color: var(--nd-ink); 
 :is(.needle-notes-side, .needle-bars) .player-loose svg .player-mono { font-size: 19.5px; }
 .needle-notes-side, .needle-ask-new { width: calc(352 * var(--u)); }
 :is(.needle-notes-side, .needle-ask-new) .player-loose { width: max-content; margin-left: auto; align-items: center; }
-/* Amendment 05 §1: a caption stands 12 to 20u under its Side (16u here). The note under CUT A NEW QUESTION is kept close
-   under its caption, the group 12u higher, so that on the T17 grid no tile holds a line of it without the Side. */
+/* Amendment 05 §1: caption and unavailable note share the block centred under the Side. */
 :is(.needle-notes-side, .needle-ask-new, .needle-bars) .player-caption { margin-top: calc(16 * var(--pu)); }
 .needle-ask-new { margin-top: calc(16 * var(--u)); }
-.needle-stage .needle-ask-new > p { margin-top: calc(12 * var(--u)); font-size: max(11px, calc(13 * var(--u))); text-align: right; }
+.needle-ask-new .player-loose, .needle-ask-new .player-caption { width: 100%; }
 .needle-bands .notes-band { --band-cap: calc(24 * var(--u)); }
 .needle-bands .notes-band[data-current='true'] { --band-cap: calc(32 * var(--u)); }
 .needle-proof { --cover-side: calc(360 * var(--u)); --tab-side: calc(56 * var(--u)); display: block; margin-top: calc(76 * var(--u)); width: var(--cover-side); }
+.needle-crate-cue { display: block; margin-top: calc(24 * var(--u)); text-align: left; }
+.needle-crate-cue .player { width: calc(390 * var(--u)); }
+.needle-crate-cue .player-label { fill: var(--nd-ink); }
+.needle-crate-cue .player-label-text { fill: var(--nd-jade); }
+.needle-crate-cue .player-mono { display: block; width: fit-content; white-space: pre; }
+.needle-crate-cue .player-mono + .player-mono { margin-top: calc(10 * var(--u)); }
 .needle-leader { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
 .needle-leader line { stroke: var(--nd-jade); stroke-width: calc(1.5 * var(--u)); }
 .needle-now { position: absolute; left: calc(48 * var(--u)); bottom: calc(40 * var(--u)); display: flex; align-items: center; gap: calc(12 * var(--u)); }

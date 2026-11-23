@@ -31,7 +31,7 @@ export function Masthead({ state, onInput }: { state: DiscMenuState; onInput: (i
 export function NameBlock({ anchors }: { anchors: GetAnchors }) {
   return <div className="nd-name-block" data-name-block>
     <h1 className="nd-display nd-name" data-profile="name">{PROFILE.name}</h1>
-    <Han anchors={anchors} className="nd-name-han">熊浩辰</Han>
+    <span data-fact="profile.chineseName"><Han anchors={anchors} silk={false} className="nd-name-han">{PROFILE.chineseName}</Han></span>
     <p className="nd-body nd-role" data-profile="targetRole">{PROFILE.targetRole}</p>
   </div>
 }

@@ -10,6 +10,7 @@ html[data-theme='light'] .player { --player-glyph: var(--nd-rain); }
 .player-loose svg .player-mono, .player-plinth .player-mono { font-size: 13px; }
 .player-plinth text { pointer-events: auto; }
 .player-choice-arm { position: absolute; left: calc(var(--choice) * 84 * var(--chrome-u, var(--u))); top: 0; width: calc(64 * max(.875px, var(--u))); height: calc(64 * max(.875px, var(--u))); overflow: visible; pointer-events: none; fill: none; stroke: var(--nd-ink); stroke-width: 1.5; transition: left .24s steps(6, end), top .24s steps(6, end); }
+.notes-topline .player-choice-arm { top: calc(2 * var(--chrome-u)); }
 .player-choice-arm [data-form='arm'] { animation: player-arm-down .24s steps(6, end); }
 @keyframes player-arm-down { from { translate: 0 -6px; } to { translate: 0 0; } }
 @media (prefers-reduced-motion: reduce) { .player-choice-arm { transition: none; } .player-choice-arm [data-form='arm'] { animation: none; } }
@@ -30,6 +31,7 @@ html[data-theme='light'] .player { --player-glyph: var(--nd-rain); }
 .player-loose-picture { width: calc(var(--loose-size, 96) * var(--pu)); height: calc(var(--loose-size, 96) * var(--pu)); overflow: visible; }
 .player-caption { display: block; margin-top: calc(20 * var(--pu)); font-size: calc(18 / .69 * var(--pu)); font-weight: 400; line-height: 1; text-box-trim: trim-both; text-box-edge: cap alphabetic; white-space: nowrap; text-align: center; }
 .player-caption.player-mono { font-size: max(11px, calc(13 * var(--pu))); line-height: 1; }
+.player-caption-note { display: block; margin-top: calc(12 * var(--pu)); white-space: normal; }
 /* The band's captions: cap 14u, 12u under (amendment 04 §3). */
 .notes-topline .player-caption { margin-top: calc(12 * var(--pu)); font-size: calc(14 / .69 * var(--pu)); }
 .player-loose:is(:hover, :focus-visible, [data-state='hover'], [data-state='focus']):not(:disabled) .player-vinyl { fill: var(--nd-jadeDeep); }

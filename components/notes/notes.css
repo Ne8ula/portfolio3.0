@@ -17,6 +17,7 @@ html[data-theme='light'] .notes { --notes-quiet: var(--nd-rule); --notes-jade-gl
 .notes a, .notes button { color: inherit; text-decoration: none; cursor: pointer; }
 .notes button { padding: 0; border: 0; background: none; }
 .notes a:focus-visible, .notes button:focus-visible { outline: max(1.5px, calc(1.5 * var(--u))) solid var(--nd-jade); outline-offset: max(6px, calc(6 * var(--u))); box-shadow: none; }
+.notes :is(a, button, [tabindex='0']) { scroll-margin-block: calc(var(--band-height) + 16 * var(--u)) max(12px, calc(16 * var(--u))); }
 .notes [data-fact] { text-transform: none; letter-spacing: normal; }
 .notes p { font-size: max(16px, calc(24 * var(--u))); line-height: 1.5; }
 .notes-mono { font-family: var(--font-mono), monospace; font-size: max(11px, calc(13 * var(--u))); font-weight: 500; letter-spacing: .08em; line-height: 1.4; }
@@ -91,7 +92,12 @@ html[data-theme='light'] .notes-tab { border: calc(1.5 * var(--u)) solid var(--n
 .notes-topline { position: fixed; z-index: 5; inset: 0 0 auto; height: var(--band-height); padding: calc(18 * var(--chrome-u)) calc(64 * var(--chrome-u)) 0 calc(48 * var(--chrome-u)); display: flex; justify-content: space-between; align-items: flex-start; background: var(--nd-bed); }
 .notes-sides, .notes-theme { position: relative; display: flex; align-items: flex-start; gap: calc(20 * var(--chrome-u, var(--u))); }
 .notes-theme > span { display: block; }
-.notes-way-back { position: fixed; z-index: 6; left: calc(408 * var(--chrome-u)); top: calc(18 * var(--chrome-u)); }
+.notes-way-back { position: absolute; z-index: 6; left: calc(410 * var(--chrome-u)); top: calc(18 * var(--chrome-u)); }
+/* Amendment 06: the same place Player, including DESK, never sizes itself to its return legend. */
+.notes-way-back .player-place { width: calc(290 * var(--chrome-u)); }
+.player-place .player-legends { min-width: 0; }
+.player-place-word { display: block; width: fit-content; font-size: calc(20 * var(--chrome-u)); line-height: 1; }
+.player-place-return { display: block; width: fit-content; margin-top: calc(10 * var(--chrome-u)); white-space: nowrap; }
 .notes-back-link { display: block; width: fit-content; min-width: 44px; min-height: 44px; }
 .notes-record-index { position: absolute; top: calc(18 * var(--chrome-u)); right: calc(48 * var(--chrome-u)); padding-top: calc(16 * var(--chrome-u)); }
 .notes-page > .notes-plate { top: calc(var(--band-height) + 24 * var(--u)); }
@@ -176,13 +182,14 @@ html:has(.notes)::-webkit-scrollbar { display: none; }
 }
 .notes-phone-plate { display: none; }
 @media (max-width: 767px) {
-  /* The 88px discs cannot share one phone row: keep their floors, unpin the band, put the return at the foot. */
-  .notes-document-frame { --notes-column: calc(100vw - 40px); --band-height: 220px; }
+  /* Phone retains the place Player in the band's last row, not at the document's foot. */
+  .notes-document-frame { --notes-column: calc(100vw - 40px); --band-height: 324px; }
   .notes-document-frame .notes-page { display: flex; flex-direction: column; }
   .notes-document-frame .notes-phone-plate { display: block; order: -3; }
   .notes-document-frame .notes-plate { position: relative; top: auto; padding-top: 0; order: -3; }
-  .notes-document-frame .notes-topline { position: relative; height: 220px; order: -2; }
-  .notes-document-frame .notes-way-back { position: static; order: 10; margin: 24px 20px 40px; }
+  .notes-document-frame .notes-topline { position: relative; height: var(--band-height); order: -2; }
+  .notes-document-frame .notes-way-back { position: absolute; margin: 0; }
+  .notes-way-back .player-place { width: 100%; }
   .notes-document-frame .notes-scroll { position: relative; width: fit-content; margin: 24px auto; right: auto; bottom: auto; }
   .notes-document-frame .notes-summary { width: var(--notes-column); margin: 0 auto; padding: 0 0 64px; }
   .notes-document-frame .notes-summary-name { padding-top: 24px; }

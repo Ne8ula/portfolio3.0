@@ -56,11 +56,11 @@ const small = (run, sourceId) => derive(run, `${sourceId}-320`, async () => {
 
 /** One sheet of every E frame captured, all viewports and themes, in ID order, each labelled with its file name. */
 const contactSheet = (run) => derive(run, 'contact-sheet', async () => {
-  const frames = [...run.items.values()].filter((it) => (it.file || it.diagnosticFile) && /^(E\d|EX-summary)/.test(it.id) && !it.id.endsWith('-320'));
+  const frames = [...run.items.values()].filter((it) => (it.file || it.diagnosticFile) && /^(E\d|EX-(summary|focus|scroll))/.test(it.id) && !it.id.endsWith('-320'));
   const tiles = frames.flatMap((it) => [].concat(it.file || it.diagnosticFile).map((file) => ({ input: path.join(run.out, file), label: `${it.status === 'absent' ? 'ABSENT / OLD VIEW ' : ''}${file.replace(/\.png$/, '')}` })));
   if (!tiles.length) return absent(run, 'contact-sheet', 'no E frame was captured');
   await tileSheet(path.join(run.out, 'contact-sheet.png'), tiles, { tw: 480, th: 270, cols: 8 });
-  done(run, 'contact-sheet', 'contact-sheet.png', { how: `${tiles.length} E and direct-summary frames, every viewport and theme; old-view diagnostics labelled ABSENT / OLD VIEW, not new-system evidence` });
+  done(run, 'contact-sheet', 'contact-sheet.png', { how: `${tiles.length} E, direct-summary, focus and scroll frames, every viewport and theme; old-view diagnostics labelled ABSENT / OLD VIEW, not new-system evidence` });
 });
 
 // the baseline's captures of the same four views (docs/redesign-v4/captures/baseline, 1920x1080, both themes)

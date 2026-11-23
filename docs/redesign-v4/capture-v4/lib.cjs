@@ -39,7 +39,7 @@ function createRun(name, { base, only, allowAbsent }) {
 
 const group = (id) => id.split('-')[0];
 /** `--only=E5,L2` selects by ID group; E5 covers E5a to E5d. */
-const wanted = (run, id) => !run.only || id === 'contact-sheet' || run.only.some((t) => group(id) === t || group(id).replace(/[a-d]$/, '') === t || (t === 'E9' && /^(EX|T17-EX)-summary-/.test(id)));
+const wanted = (run, id) => !run.only || id === 'contact-sheet' || run.only.some((t) => id.startsWith(`${t}-`) || group(id) === t || group(id).replace(/[a-d]$/, '') === t || (t === 'E9' && /^(EX|T17-EX)-summary-/.test(id)));
 const need = (run, ...ids) => { for (const id of ids) run.items.set(id, { id, status: 'pending' }); };
 function set(run, id, status, fields) {
   const item = run.items.get(id);

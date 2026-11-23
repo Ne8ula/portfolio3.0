@@ -1,0 +1,85 @@
+// Standalone idiom evidence: real Tab focus and the document's own scroll Side.
+const assert = require('node:assert/strict');
+const { THEMES, wanted, withPage, load, calm, shot, missing } = require('./lib.cjs');
+const cases = [
+  ['EX-focus-band', '/', '.notes-sides a'],
+  ['EX-focus-crate', '/?view=crate', '.needle-proof'],
+  ['EX-focus-summary-row', '/summary', '.notes-summary .player-row'],
+  ['EX-focus-project-link', '/projects/songofmaka', '.liner-links .notes-back-link'],
+  ['EX-scroll-summary', '/summary'],
+  ['EX-scroll-project', '/projects/songofmaka'],
+];
+const groups = cases.map(([id]) => id);
+const ids = () => groups.flatMap(id => THEMES.map(theme => `${id}-V16-${theme}`));
+
+async function tabTo(page, selector) {
+  for (let count = 1; count <= 100; count++) {
+    await page.keyboard.press('Tab');
+    if (await page.evaluate(sel => document.activeElement?.matches(sel), selector)) return count;
+  }
+  throw new Error(`100 real Tab presses did not reach ${selector}`);
+}
+function inspectFocus() {
+  const node = document.activeElement, style = getComputedStyle(node), box = node.getBoundingClientRect();
+  const sample = document.createElement('span'); sample.style.color = style.getPropertyValue('--nd-jade'); document.body.append(sample);
+  const jade = getComputedStyle(sample).color; sample.remove();
+  return { tag: node.tagName, text: node.textContent, focusVisible: node.matches(':focus-visible'), outline: style.outlineStyle,
+    width: parseFloat(style.outlineWidth), color: style.outlineColor, jade, radius: style.borderRadius, shadow: style.boxShadow,
+    rect: box.toJSON(), visible: node.checkVisibility() && box.top >= 0 && box.bottom <= innerHeight && box.left >= 0 && box.right <= innerWidth };
+}
+function inspectScroll() {
+  const node = document.querySelector('.notes-scroll .player-scroll'), box = node.getBoundingClientRect();
+  const heads = [...document.querySelectorAll('.notes-page [data-track],.notes-page [data-section-player]')].filter(n => n.checkVisibility());
+  const active = Math.max(0, heads.filter(n => n.getBoundingClientRect().top <= innerHeight * .4).length - 1);
+  const arm = node.querySelector('[data-form="arm"]'), progress = scrollY / (document.documentElement.scrollHeight - innerHeight);
+  return { progress, percent: Number(node.getAttribute('aria-valuenow')), label: node.getAttribute('aria-valuetext'), expectedLabel: heads[active]?.dataset.sectionHan ?? '',
+    radiusError: Math.abs(Math.hypot(Number(arm.dataset.tipX) - 32, Number(arm.dataset.tipY) - 32) - 32 * (.96 - .32 * progress)),
+    forms: [...node.querySelectorAll('[data-form]')].map(n => n.dataset.form), rect: box.toJSON(), visible: node.checkVisibility() && box.top >= 0 && box.bottom <= innerHeight };
+}
+async function capture(run, browser, theme) {
+  const results = [];
+  for (const [group, route, selector] of cases) {
+    const id = `${group}-V16-${theme}`;
+    if (!wanted(run, id)) continue;
+    await withPage(run, browser, 'V16', theme, {}, async page => {
+      await load(run, page, route);
+      if (route.split('?')[0] === '/') await page.waitForSelector('[data-nd-stage][data-ready="true"]', { timeout: 45000 });
+      await calm(page); await page.mouse.move(1, 1);
+      let check, how;
+      if (selector) {
+        const tabs = await tabTo(page, selector); await calm(page);
+        check = { tabs, ...await page.evaluate(inspectFocus) };
+        // Chromium snaps the authored 1.5px outline to 1 device pixel at DPR 1.
+        check.pass = check.focusVisible && check.outline === 'solid' && check.width >= 1 && check.color === check.jade && check.radius === '0px' && check.shadow === 'none' && check.visible;
+        how = `${tabs} real Tab presses from a fresh ${route}; keyboard focus on ${selector}; no focus() or injected style`;
+      } else {
+        const distance = await page.evaluate(() => (document.documentElement.scrollHeight - innerHeight) / 2);
+        await page.mouse.wheel(0, distance); await calm(page);
+        check = await page.evaluate(inspectScroll);
+        check.pass = check.progress > .4 && check.progress < .6 && Math.abs(check.percent - check.progress * 100) <= 1 && (!check.expectedLabel || check.label === check.expectedLabel) && check.radiusError < .1 && check.forms.includes('side') && check.forms.includes('arm') && check.visible;
+        how = `Real mouse wheel to the middle of ${route}; the site's banded scroll Side and Arm, no replacement scrollbar`;
+      }
+      const item = await shot(run, page, id, how);
+      if (item) item.interaction = check;
+      results.push({ id, ...check });
+      // Preserve the diagnostic frame even when its style or relation fails.
+      if (!check.pass && item) {
+        item.diagnosticFile = item.file; delete item.file;
+        missing(run, id, 'focus/scroll defect; diagnostic frame retained');
+      }
+      assert(check.pass, `${id}: focus/scroll defect (diagnostic frame retained)`);
+    });
+  }
+  return results;
+}
+function selfCheck() {
+  assert.equal(ids().length, 12);
+  assert.equal(new Set(ids()).size, 12);
+  const run = { only: ['EX-focus-band'] };
+  assert(wanted(run, 'EX-focus-band-V16-dark'));
+  assert(!wanted(run, 'EX-focus-crate-V16-dark'));
+  assert(!wanted(run, 'E3-main-V16-dark'));
+  assert(wanted({ only: ['EX'] }, 'EX-scroll-project-V16-light'));
+  assert(wanted({ only: ['E5'] }, 'E5c-deck-V16-dark'));
+}
+module.exports = { groups, ids, capture, selfCheck };

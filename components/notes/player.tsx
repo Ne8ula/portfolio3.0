@@ -43,7 +43,8 @@ export function Side({ size, han = '', hanSize = 22, labelFact, word = '', press
 
 /** Solve the real warm stylus centre, not the headshell origin, against a groove. */
 export function armPose(size: number, radius: number, loose = false, scroll = false) {
-  const px = scroll ? size * .5 : size * 1.16, py = scroll ? size * .5 - 76 : size * (loose ? .30 : .16)
+  // The compact plinth keeps the full 16×20 counterweight inside its 12u margin.
+  const px = scroll ? size * .5 : size * 1.16, py = scroll ? size * .5 - 76 : size * (loose ? .30 : size < 96 ? .28 : .16)
   const dy = 15 * Math.sin(22 * Math.PI / 180)
   const lever = scroll ? 76 : loose ? Math.hypot(70 + 15 * Math.cos(22 * Math.PI / 180), dy) : size * .5
   const length = loose ? 120 : 50 + Math.sqrt(lever ** 2 - dy ** 2) - 15 * Math.cos(22 * Math.PI / 180)
@@ -60,9 +61,10 @@ export function Arm({ size, radius, lowered = false, loose = false, scroll = fal
 }
 
 export function ChoiceArm({ index }: { index: number }) {
-  return <svg className="player-choice-arm" width="64" height="64" viewBox="0 0 96 96" style={{ '--choice': index, '--choice-column': index % 2, '--choice-row': Math.floor(index / 2) } as CSSProperties} data-device="choosing-arm"><Arm size={96} radius={38.4} lowered loose /></svg>
+  const seat = Math.max(0, index)
+  return <svg className="player-choice-arm" width="64" height="64" viewBox="0 0 96 96" style={{ '--choice': seat, '--choice-column': seat % 2, '--choice-row': Math.floor(seat / 2) } as CSSProperties} data-device="choosing-arm"><Arm size={96} radius={48 * (index < 0 ? 1.12 : .8)} lowered={index >= 0} loose /></svg>
 }
-export function LooseSide({ han, hanSize = 22, labelFact, word, caption, captionFact, current = false, href, onClick, pressing, state = 'rest', arm = true, size = 96 }: { han?: string; hanSize?: number; labelFact?: string; word?: string; caption?: string; captionFact?: string; current?: boolean; href?: string; onClick?: () => void; pressing?: 'dark' | 'light'; state?: PlayerState; arm?: boolean; size?: number }) {
+export function LooseSide({ han, hanSize = 22, labelFact, word, caption, captionFact, current = false, href, onClick, pressing, state = 'rest', arm = true, size = 96 }: { han?: string; hanSize?: number; labelFact?: string; word?: string; caption?: ReactNode; captionFact?: string; current?: boolean; href?: string; onClick?: () => void; pressing?: 'dark' | 'light'; state?: PlayerState; arm?: boolean; size?: number }) {
   const present = current || state === 'present'
   const content = <><svg className="player-loose-picture" width={size} height={size} viewBox="0 0 96 96" data-device="loose-side"><Side size={96} han={han} hanSize={hanSize} labelFact={labelFact} word={word} pressing={pressing} present={present} />{present && arm && <Arm size={96} radius={48 * .80} lowered loose />}</svg>{caption && <span className="player-caption" data-control-text="caption" data-fact={captionFact}>{caption}</span>}{state === 'unavailable' && <span className="player-not-yet player-mono" data-control-text="caption">NOT YET PRESSED</span>}</>
   const props = { className: 'player-loose', style: { '--loose-size': size } as CSSProperties, 'data-device': 'side-control', 'data-state': present ? 'present' : state, 'data-pressing': pressing, onClick }

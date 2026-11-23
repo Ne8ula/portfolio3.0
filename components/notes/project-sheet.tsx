@@ -55,10 +55,10 @@ function RecordElement({ project }: { project: Project }) {
   }
 }
 
-export function ProjectSheet({ project, askSheet }: { project: Project; askSheet?: boolean }) {
+export function ProjectSheet({ project, askSheet, backHref, backLabel }: { project: Project; askSheet?: boolean; backHref?: string; backLabel?: string }) {
   const number = PROJECTS.findIndex(item => item.slug === project.slug) + 1
   const fact = (field: string) => `projects.${project.slug}.${field}`
-  return <NotesFrame current="NOTES" backHref={`/?record=${project.slug}`} askSheet={askSheet}>
+  return <NotesFrame current="NOTES" backHref={backHref ?? `/?record=${project.slug}`} backLabel={backLabel} askSheet={askSheet}>
     <main className="notes-document liner" data-project={project.slug}>
       <aside className="liner-record">
         <div className="liner-artwork">
