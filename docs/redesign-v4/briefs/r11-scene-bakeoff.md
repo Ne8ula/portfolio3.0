@@ -97,3 +97,46 @@ candidates are complete, and report: a probe can run on two.
 Model; files changed; which candidates are built, each with its gate
 lines and your two honest lines; how the default was shown unchanged;
 the exact commands that produce each set; what you did not check.
+
+## Continuation (2026-11-23): candidate B only
+
+The first run is committed (`b214389`): the switch, `--r11`, the gate,
+and candidates C and A, both passing the gate. B was left out for want
+of room. A first probe is being read on the control, A and C while you
+work; you are not told its result and do not need it.
+
+This run builds **B, wash on paper** (amendment 11 §1 B), and nothing
+else. Read amendment 11 §1's opening, its "No candidate may" and B;
+`captures/r11-bakeoff/PROGRESS.md`; `components/feed/scene/bakeoff.ts`
+(how A and C splice into the print pass). Do not change A, C or the
+default picture; do not re-run their sets.
+
+- One static, irregular, screen-fixed fibre field decides where ink
+  took: fibres 2 to 5u wide and 12 to 60u long, bearings spread over the
+  half turn, no period (no autocorrelation peak over 0.2 at any lag from
+  4u to 400u; test it in the script). It is never drawn: `bed` stays one
+  hex.
+- One stroke a mass side; 10 §1(b)'s landing, bearing and travel stand.
+  Load falls from 1 at the landing to 0 at the lift; a pixel holds the
+  stroke's token where load exceeds the fibre's value there, else the
+  next token toward `bed`. No ramp anywhere: every washed pixel is one
+  of the fixed set (the ladder, and by day the two fixed `topShade`/`ink`
+  mixes within the first quarter of travel from a landing).
+- The last third of a stroke reads the fibre stretched 8:1 along the
+  bearing, so it breaks into unequal streaks and stops as paper.
+  Pooling within 3 to 6u of an edge where load is over 0.6, one step
+  deeper, hard on both sides.
+- No uniform tooth: an edge moves 0 to 1u where load is over 0.6 and up
+  to 12u where it is under 0.3. Two bone strokes an object at most.
+- DESIGN §5 still stands: "No field of parallel lines of equal pitch and
+  weight, and no dot lattice, anywhere." If the fibre reads as stipple,
+  a screen or a texture laid over the picture, that is B's known way to
+  fail: say so plainly; do not hide it by turning the fibre down until
+  nothing shows.
+
+Then `--r11 --ink=b` (make the script accept it), its ten captures and
+its gate into `captures/r11-bakeoff/src-b/`. Look at `E3-light`,
+`E3-dark` and the two 320 px frames once and write the two honest lines
+into `PROGRESS.md`. Lint and the full type-check clean; the default
+picture pixel-equal on the harness with no `ink` parameter. If B cannot
+be built honestly in this run, say so and leave no half-built code.
