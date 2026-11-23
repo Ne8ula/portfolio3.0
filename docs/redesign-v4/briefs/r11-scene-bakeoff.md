@@ -140,3 +140,63 @@ its gate into `captures/r11-bakeoff/src-b/`. Look at `E3-light`,
 into `PROGRESS.md`. Lint and the full type-check clean; the default
 picture pixel-equal on the harness with no `ink` parameter. If B cannot
 be built honestly in this run, say so and leave no half-built code.
+
+## Continuation 2 (2026-11-23): C′ first, then B
+
+Probe 1 is in (`docs/redesign-v4/reviews/21-probe-1-ink.md`; read its
+table and "Reading it against §2", nothing else of it). The control
+lost; neither A nor C won; **C was ranked first beside the owner's two
+pictures and is kept.** The reviewer's words on what C lacks are the one
+change to make: "The dragon poster's richly broken, scratched and
+granular black surfaces, and the pagoda's luminous depth through
+overlapping glass. M's bench is a largely uniform dark slab crossed by
+hairlines; its background rectangles are flat patches." By night the
+table was "barely visible" and the teapot "nearly featureless". The run
+that was to build B alone was cut off by the usage limit and left
+nothing in the tree.
+
+Build, in this order, as new switches; do not change `ink=0`, A or C,
+and do not re-run their sets:
+
+1. **The fibre field** of amendment 11 §1 B ("Paper"): one static,
+   irregular, screen-fixed field, fibres 2 to 5u wide and 12 to 60u
+   long, bearings spread over the half turn, no period (no
+   autocorrelation peak over 0.2 at any lag from 4u to 400u; test it in
+   the script, one line). Never drawn by itself. It serves both items
+   below.
+2. **`ink=d`: C′, C with ink that answers to the paper.** Everything of
+   C stands (one `ink` shape per unprotected object, reserve lines, the
+   slabs, the night rule), with these changes and no others:
+   - **The black is broken, scratched and granular.** An `ink` mass is
+     laid as one to three broad strokes along its long axis, loaded
+     where they land and running dry where they lift: where the load
+     exceeds the fibre's value the pixel is `ink`, else it is what
+     stands behind (bare `bed`, or the slab). So a mass is solid at its
+     landing and along its shade edge, flecked through its body, and
+     breaks into unequal streaks (the fibre read stretched 8:1 along
+     the bearing) over its last third. At least 60% of every mass stays
+     solid `ink`, so the silhouette still reads at 320 px. No uniform
+     tooth on its edges; no slit comb; no ramp: every pixel is a token
+     hex.
+   - **The slabs are glass with depth.** Where two slabs overlap the
+     overlap is one step from each (as C), and each slab's edge toward
+     the lantern carries a 1.5 to 2.5u line one step lighter than the
+     slab (the glass's cut edge), by day and by night; the slab nearest
+     the lantern is the lightest. Still flat, hard, straight.
+   - **Night.** The table's lit faces (toward the lantern) are `top`,
+     not `ink`, laid by the same dry strokes on a `topShade` ground, so
+     the table is seen; the kettle and cup keep one `row` reserve line
+     each on the lantern side. No `ink` edge lies on `bed` (C's rule).
+3. **`ink=b`: B, wash on paper**, as the first continuation above
+   describes it, if room remains. If not, say so and leave no
+   half-built code.
+4. For each built: `--r11 --ink=<s>` into `src-<s>/`, its ten captures
+   and its gate (the fixed-set clause: every pixel a token hex or within
+   1.5 px of an edge). Look once at `E3-light`, `E3-dark` and the two
+   320 px frames; two honest lines into `PROGRESS.md`: what a stranger
+   would call it, and its worst place. If the fibre reads as stipple, a
+   screen or a texture laid over the picture, say so plainly.
+
+Lint and the full type-check clean; the default picture pixel-equal on
+the harness with no `ink` parameter; nobody else is editing while you
+work. Report as before, short.
