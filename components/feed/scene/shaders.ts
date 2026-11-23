@@ -410,8 +410,9 @@ export const GLYPH_BODY = /* glsl */ `
  * a line on its shade edges only. Amendment 06 §1: a floor wash (the pool, a cast shadow) runs dry once, where it lies
  * farthest from the light: ground shows through it in a few slits (breaks.ts). No grain in a fill.
  * tCol.a = family + 8 * weight + 32 * rim colour + 128 * washed. `floorY`: the floor's height, mm.
+ * `cand` (amendment 11, harness only): a bake-off candidate's code (bakeoff.ts); without it the source is the default picture's, byte for byte.
  */
-export const inkPrintFrag = (pal: Palette, theme: 'dark' | 'light', floorY: number): string => /* glsl */ `
+export const inkPrintFrag = (pal: Palette, theme: 'dark' | 'light', floorY: number, cand: { head: string; body: string } = { head: '', body: '' }): string => /* glsl */ `
 precision highp float;
 #define SS ${SS}
 uniform sampler2D tLit;
@@ -737,7 +738,7 @@ vec4 tap(vec2 uv, vec2 q, vec2 dv, float sh, vec3 floorC, vec2 gk, float pk) {
   return vec4(gate(c, uv), loose ? 1.0 : 0.0);
 }
 
-void main() {
+${cand.head}void main() {
   vec2 p = floor(gl_FragCoord.xy);
   vec2 q = (p - vec2(0.5 * uRes.x, uRes.y)) / uU;
   vec2 c0 = (p + 0.5) / uRes;
@@ -937,7 +938,7 @@ void main() {
   // a loose pixel is one hex (amendment 04 §4.1, §4.2: hard steps); a tight edge keeps its supersampling
   vec3 outc = acc.a > float(SS * SS) - 0.5 ? first : acc.rgb / float(SS * SS);
   // amendment 08 §1(e), §2: the bone strokes lie over the masses: ink by day, glass by night
-  if (ln.r > 0.0) outc = mix(outc, INK, ln.r); // (amendment 10 §2: ink in both themes; glass stands on no object)
+  ${cand.body}if (ln.r > 0.0) outc = mix(outc, INK, ln.r); // (amendment 10 §2: ink in both themes; glass stands on no object)
   gl_FragColor = vec4(outc, 1.0);
 }`
 

@@ -1898,4 +1898,85 @@ async function round10() {
   console.log(`${lines.filter(l => l.startsWith('pass')).length} pass, ${lines.filter(l => l.startsWith('FAIL')).length} fail`);
 }
 
-if (require.main === module) (process.argv.includes('--r10') ? round10() : process.argv.includes('--r8') ? round8() : process.argv.includes('--r7') ? round7() : process.argv.includes('--r6') ? round6() : process.argv.includes('--r5') ? round5() : process.argv.includes('--r4s') ? round3Fix(true, true) : process.argv.includes('--r4') ? round3Fix(true) : process.argv.includes('--r3fix') ? round3Fix() : process.argv.includes('--d03f') ? secondTurn() : main()).catch(error => { console.error(error); process.exitCode = 1; });
+// --r11 --ink=<0|a|c> (B, wash on paper, is not built; brief r11-scene-bakeoff; direction-03-amendment-11 §2): one set of the ink bake-off from the scene harness
+// (/v4-scene?ink=<s>, canvas only, reduced motion, weather clear) into captures/r11-bakeoff/src-<s>/: crop-1..6.png (640 x 480 at 100%),
+// E3-light.png, E3-dark.png (1920 x 1080), E3-light-320.png, E3-dark-320.png, rects.json, and the gate, one line a clause, in gate.txt.
+// The rects are the same for every switch. Crops 1, 5: E3 light; 2, 6: E3 dark; 3, 4: E5c light.
+const R11_RECTS = {
+  'crop-1': { frame: 'E3-light', x: 860, y: 560, w: 640, h: 480, holds: 'table legs, stretcher and the floor wash under the table' },
+  'crop-2': { frame: 'E3-dark', x: 860, y: 560, w: 640, h: 480, holds: 'the same rect by night' },
+  'crop-3': { frame: 'E5c-light', x: 700, y: 440, w: 640, h: 480, holds: 'slab front, plinth side and the disc\'s near rim' },
+  'crop-4': { frame: 'E5c-light', x: 1270, y: 400, w: 640, h: 480, holds: 'kettle, cup and steam' },
+  'crop-5': { frame: 'E3-light', x: 230, y: 420, w: 640, h: 480, holds: 'crate, sleeve tops and the front cover\'s top edge' },
+  'crop-6': { frame: 'E3-dark', x: 1100, y: 150, w: 640, h: 480, holds: 'lantern, post, halo and the wall behind' },
+};
+// the site's words over the canvas at 1920 x 1080 (x, y, w, h), measured from its DOM on 2026-11-23; the bar paints its own ground and is left out
+const R11_WORDS = {
+  E3: { han: [48, 168, 184, 60], name: [48, 222, 352, 95], role: [48, 331, 360, 29], cue: [293, 398, 115, 9] },
+  E5c: { title: [48, 168, 517, 65], seal: [581, 172, 57, 56], credits: [48, 280, 359, 22], tagline: [48, 325, 590, 36], liner: [280, 461, 120, 18], bands: [48, 507, 352, 336], now: [48, 1022, 204, 18] },
+};
+async function round11() {
+  const arg = k => (process.argv.find(a => a.startsWith(`--${k}=`)) || '').slice(k.length + 3), ink = arg('ink') || '0';
+  if (!['0', 'a', 'c'].includes(ink)) throw new Error('--ink=0|a|c (B is not built: captures/r11-bakeoff/PROGRESS.md)');
+  const dir = path.resolve(__dirname, '../captures/r11-bakeoff/src-' + ink); fs.mkdirSync(dir, { recursive: true });
+  const browser = await chromium.launch({ channel: 'chromium', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
+  const errors = [], lines = [], pngOf = url64 => Buffer.from(url64.split(',')[1], 'base64'), r3 = v => Math.round(v * 1000) / 1000;
+  const say = (clause, pass, num) => { const l = `${pass === null ? 'info' : pass ? 'pass' : 'FAIL'} | ${clause} | ${num}`; lines.push(l); console.log(l); };
+  const linc = v => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4;
+  const open = async (s, theme, shot) => {
+    const p = await browser.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 });
+    p.on('pageerror', e => errors.push(e.message)); p.on('console', m => { if (m.type() === 'error' && /shader|WebGL|GLSL|program/i.test(m.text())) errors.push(m.text().slice(0, 900)); });
+    await p.goto(`http://localhost:3000/v4-scene?${s === '0' ? '' : `ink=${s}&`}theme=${theme}&shot=${shot}${shot === 'DECK' ? '&record=0' : ''}&labels=0&rm=1&weather=clear`);
+    await p.waitForFunction(() => window.__feedScene?.ready && window.__feedScene.events.some(e => e.type === 'ready'), null, { timeout: 120000 }); await sleep(1500);
+    return p;
+  };
+  const shoot = (p, kinds) => p.evaluate(kinds => { const s = window.__feedScene.scene, c = document.querySelector('canvas'), out = {}; s.mask(false); out.picture = c.toDataURL(); for (const k of kinds) { s.mask(k); out[k] = c.toDataURL(); } s.mask(false); return out; }, kinds);
+  const pictures = {}, sum = { l2: {}, held: {}, prot: {}, words: {}, set: {} };
+  let renderer = '';
+  try {
+    for (const [tag, theme, shot] of [['E3-light', 'light', 'MAIN'], ['E3-dark', 'dark', 'MAIN'], ['E5c-light', 'light', 'DECK'], ['E5c-dark', 'dark', 'DECK']]) {
+      const p = await open(ink, theme, shot), g = await shoot(p, ['parts', 'slab', 'slab-lit']); await sleep(500); const again = await shoot(p, []);
+      const info = await p.evaluate(() => { const i = window.__feedScene.scene.info(); return { renderer: i.renderer, objects: i.brush.objects }; }); renderer = info.renderer; await p.close();
+      const control = async () => { const p0 = await open('0', theme, shot), g0 = await shoot(p0, []); await p0.close(); return fromUrl(g0.picture); };
+      let f0 = await control(); const [f, f2, parts] = await Promise.all([g.picture, again.picture, g.parts].map(fromUrl)), W = f.w, H = f.h, N = W * H;
+      pictures[tag] = pngOf(g.picture);
+      const hex = (d, i) => (d.data[i * 3] << 16) | (d.data[i * 3 + 1] << 8) | d.data[i * 3 + 2], pid = new Int32Array(N); for (let i = 0; i < N; i++) pid[i] = parts.data[i * 3] + 256 * parts.data[i * 3 + 1];
+      // a mask grown by r px (a square)
+      const grow = (m, r) => { const a = new Uint8Array(N), b = new Uint8Array(N); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { let on = 0; for (let d = -r; d <= r && !on; d++) on = x + d >= 0 && x + d < W ? m[y * W + x + d] : 0; a[y * W + x] = on; } for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { let on = 0; for (let d = -r; d <= r && !on; d++) on = y + d >= 0 && y + d < H ? a[(y + d) * W + x] : 0; b[y * W + x] = on; } return b; };
+      // held 0.5 s
+      let held = 0; for (let i = 0; i < N; i++) if (hex(f, i) !== hex(f2, i)) held++; sum.held[tag] = held;
+      // the protected parts, 4 px in from their own edges (their contours may differ), against ink=0
+      const protIds = new Set(Object.values(info.objects).filter(o => o.protect).flatMap(o => o.ids)), notProt = new Uint8Array(N); for (let i = 0; i < N; i++) notProt[i] = protIds.has(pid[i]) ? 0 : 1;
+      const out4 = grow(notProt, 4), protOf = ref => { let n = 0, diff = 0; const pb = [W, H, 0, 0]; for (let i = 0; i < N; i++) if (!out4[i]) { n++; if (hex(f, i) !== hex(ref, i)) { diff++; const x = i % W, y = (i - x) / W; pb[0] = Math.min(pb[0], x); pb[1] = Math.min(pb[1], y); pb[2] = Math.max(pb[2], x); pb[3] = Math.max(pb[3], y); } } return { n, diff, pb }; };
+      // (two loads of ink=0 differ by a few px inside the front cover's painted art now and then: the least of up to three control loads counts)
+      let pr = protOf(f0); for (let k = 0; k < 2 && pr.diff; k++) { const next = protOf(await control()); if (next.diff < pr.diff) pr = next; } sum.prot[tag] = `${pr.diff} of ${pr.n}${pr.diff ? ` in ${pr.pb.join(',')}` : ''}`;
+      // L2 (rubric H3), by the evidence set's own measure (capture-v4/lamp.cjs) from the scene's slab masks; its work files stay out of the set
+      if (shot === 'MAIN') {
+        const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'r11-l2-')), file = k => path.join(tmp, k + '.png'); fs.writeFileSync(file('picture'), pngOf(g.picture)); fs.writeFileSync(file('slab'), pngOf(g.slab)); fs.writeFileSync(file('slab-lit'), pngOf(g['slab-lit']));
+        try { sum.l2[theme] = r3((await require('../capture-v4/lamp.cjs').measure(file('picture'), file('mask'), theme, { masks: { slab: file('slab'), 'slab-lit': file('slab-lit') } })).ratio); } catch (e) { sum.l2[theme] = NaN; errors.push(`L2 ${theme}: ${e.message}`); }
+        fs.rmSync(tmp, { recursive: true, force: true });
+      }
+      // one hex under every word
+      const bad = []; for (const [name, [x, y, w, h]] of Object.entries(R11_WORDS[tag.split('-')[0]])) { const seen = new Set(); for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++) seen.add(hex(f, yy * W + xx)); if (seen.size > 1) bad.push(`${name} ${seen.size}`); } sum.words[tag] = bad;
+      // every pixel off the protected parts: a hex of the fixed set, or within 1.5 px of an edge (a neighbour that differs by over 4/255: day's bed and row stand 13 apart, and a pixel between them 6 or 7 from each)
+      const pal = require('./make-plate.cjs').tokens(theme), set = new Set(Object.values(pal).map(t => (t[0] << 16) | (t[1] << 8) | t[2]));
+      const isProt = new Uint8Array(N); for (let i = 0; i < N; i++) isProt[i] = 1 - notProt[i]; const near4 = grow(isProt, 4), edge = new Uint8Array(N);
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]]) { if (x + ox < 0 || x + ox >= W || y + oy < 0 || y + oy >= H) continue; const o = oy * W + ox; if (Math.max(Math.abs(f.data[i * 3] - f.data[(i + o) * 3]), Math.abs(f.data[i * 3 + 1] - f.data[(i + o) * 3 + 1]), Math.abs(f.data[i * 3 + 2] - f.data[(i + o) * 3 + 2])) > 4) { edge[i] = 1; break; } } }
+      const byEdge = grow(edge, 1); let off = 0, free = 0, first = ''; for (let i = 0; i < N; i++) if (!near4[i] && i % W > 0 && i % W < W - 1 && i >= W && i < N - W) { free++; if (!set.has(hex(f, i)) && !byEdge[i]) { off++; first ||= ` first at ${i % W},${Math.floor(i / W)} #${hex(f, i).toString(16).padStart(6, '0')}`; } } sum.set[tag] = `${off} of ${free}${first}`;
+    }
+  } finally { await browser.close(); }
+  for (const [name, r] of Object.entries(R11_RECTS)) await sharp(pictures[r.frame]).extract({ left: r.x, top: r.y, width: r.w, height: r.h }).png().toFile(path.join(dir, name + '.png'));
+  for (const theme of ['light', 'dark']) { fs.writeFileSync(path.join(dir, `E3-${theme}.png`), pictures[`E3-${theme}`]); await sharp(pictures[`E3-${theme}`]).resize({ width: 320, kernel: 'lanczos3' }).png().toFile(path.join(dir, `E3-${theme}-320.png`)); }
+  fs.writeFileSync(path.join(dir, 'rects.json'), JSON.stringify(R11_RECTS, null, 1));
+  const each = o => Object.entries(o).map(([k, v]) => `${k} ${Array.isArray(v) ? (v.length ? v.join(', ') : 'all') : v}`).join('; '), zero = o => Object.values(o).every(v => (typeof v === 'number' ? v : Array.isArray(v) ? v.length : parseInt(v, 10)) === 0);
+  say('L2 at 1.6 or less in both themes (E3)', Object.values(sum.l2).every(v => v <= 1.6), each(sum.l2));
+  say('0 px change in a frame held 0.5 s (reduced motion, as captured)', zero(sum.held), each(sum.held));
+  say('protected masks pixel-equal to ink=0 but for contours (4 px in; px that differ, least of up to 3 control loads)', zero(sum.prot), each(sum.prot));
+  say('one hex under every word (the site\'s word rects; those on more than one, with their count)', zero(sum.words), each(sum.words));
+  say('every pixel a hex of the fixed set or within 1.5 px of an edge (off the protected parts and the outermost pixel of the frame; px that fail)', zero(sum.set), each(sum.set));
+  say('renderer', null, renderer);
+  for (const e of [...new Set(errors)]) say('error', false, e.slice(0, 400));
+  fs.writeFileSync(path.join(dir, 'gate.txt'), `ink=${ink}\n` + lines.join('\n') + '\n');
+}
+
+if (require.main === module) (process.argv.includes('--r11') ? round11() : process.argv.includes('--r10') ? round10() : process.argv.includes('--r8') ? round8() : process.argv.includes('--r7') ? round7() : process.argv.includes('--r6') ? round6() : process.argv.includes('--r5') ? round5() : process.argv.includes('--r4s') ? round3Fix(true, true) : process.argv.includes('--r4') ? round3Fix(true) : process.argv.includes('--r3fix') ? round3Fix() : process.argv.includes('--d03f') ? secondTurn() : main()).catch(error => { console.error(error); process.exitCode = 1; });

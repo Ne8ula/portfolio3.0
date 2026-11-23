@@ -3,6 +3,7 @@ import * as THREE from 'three'
 
 import type { AnchorBox, Anchors, FeedScene, FeedSceneOptions, FeedState, SceneTarget } from '@/components/feed/contract'
 
+import { inkSwitch } from './bakeoff'
 import { FOV_DEG, FRAME_U, PITCH_DEG, SHEET_U, YAW_DEG, add } from './camera'
 import type { V3 } from './camera'
 import { buildCrate, SLEEVE, face } from './crate'
@@ -116,6 +117,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     sans: getComputedStyle(canvas).getPropertyValue('--font-sans').trim() || 'sans-serif',
     grain: options.look?.grain,
     lantern: options.look?.lantern,
+    ink: inkSwitch(options.look?.ink),
   }
 
   // D03a G3: silhouettes use the neutral brush rim, not a second warm contour.

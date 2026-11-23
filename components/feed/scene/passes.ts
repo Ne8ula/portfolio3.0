@@ -4,6 +4,8 @@
 // the two masks made from it are baked only when a caster or the camera moved.
 import * as THREE from 'three'
 
+import { candidate } from './bakeoff'
+import type { InkSwitch } from './bakeoff'
 import { FLOOR_Y } from './desk'
 import type { InkTheme, Palette } from './inks'
 import { LANTERN } from './lantern'
@@ -39,7 +41,7 @@ export function createPasses(
   renderer: THREE.WebGLRenderer,
   scene: THREE.Scene,
   camera: THREE.PerspectiveCamera,
-  look?: { theme: InkTheme; pal: Palette; grain?: boolean },
+  look?: { theme: InkTheme; pal: Palette; grain?: boolean; ink?: InkSwitch },
 ) {
   const dark = look?.theme === 'dark'
   const linear = { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }
@@ -99,7 +101,7 @@ export function createPasses(
   const lines = createLines({ tND: shared.tND, uRes: shared.uRes })
   const vec4s = (n: number) => Array.from({ length: n }, () => new THREE.Vector4())
   const printMat = look
-    ? fsMat(inkPrintFrag(look.pal, look.theme, FLOOR_Y), {
+    ? fsMat(inkPrintFrag(look.pal, look.theme, FLOOR_Y, candidate(look.ink ?? '0', look.pal, look.theme)), {
         ...shared,
         uU: { value: 1 },
         uDark: { value: dark ? 1 : 0 },

@@ -111,6 +111,8 @@ export type FeedLook = {
   name: 'ink'; theme: 'dark' | 'light'; hanFont?: string; grain?: boolean;
   /** Round 4a (amendment 02 §B5): `token` (default) the lantern's body prints the `warm` token; `lit` its body alone keeps #F0622E. */
   lantern?: 'token' | 'lit';
+  /** Direction 03 amendment 11 (harness only): a bake-off candidate's ink treatment (A line, C silhouette; B is not built). Omitted or `0`: the picture as built. */
+  ink?: '0' | 'a' | 'c';
 };
 
 export type FeedSceneOptions = {
