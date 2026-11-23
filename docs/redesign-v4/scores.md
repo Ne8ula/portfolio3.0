@@ -14,6 +14,7 @@ gateway route log, not from the reviewer's own statement.
 | **Round 2** | `captures/round-2/` | 6 (raw 9) | 9 | 7 (raw 8) | 9 | 7 (raw 9) | 6 (raw 8) | 6 (raw 8) | **6** | H2 (applied to the offline view), H5 (listing row interior) |
 | **Round 3** (rubric 2.3; Needle Drop; two reviewers by axis) | `captures/round-3/` | 6 (raw 8) | 8 | 7 (raw 8) | 9 | 3 (raw 8) | 6 (raw 7) | 6 (raw 8) | **3** | H2 (band clips objects and chrome at V21 and V32; the plate's pool is cut), H5 (one crop: the way-back plinth's text end), H6 (熊浩辰 is not in the fact files) |
 | **Round 4** (two reviewers by axis; `4585b04`) | `captures/round-4/` | 8 | 8 | 9 | 9 | 3 (raw 9) | 7 | 10 | **3** | H6 (熊浩辰 is not in the fact files); H2 and H5 now pass |
+| **Round 5** (two reviewers by axis; `ec99589`) | `captures/round-5/` | 8 | 9 | 9 | 9 | 10 | 8 | 8 | **8** | none; H1 to H10 pass |
 
 ## Baseline — 2026-11-18
 
@@ -106,3 +107,16 @@ tested again. Not in these frames: the notes landing and amendment 05.
 Next: ink edges that are not a comb, a quieter field round the player,
 the place and the next action shown in the band and the crate, the E9
 name without smudges, a composed element particular to each project.
+
+## Round 5 — 2026-11-22
+
+Review: `reviews/17-round-5.md`. Both reviewers `claude-gpt-6.1-sol`
+(session log). Raw and capped 8, 9, 9, 9, 10, 8, 8; no cap trips. Against
+round 4 after caps: axes 2, 5 and 6 rose, axis 7 fell from 10 to 8 (the
+chrome scales with the viewport's height at V21; round 4's reviewer passed
+the same behaviour), 1, 3 and 4 held. Audit: opened the frames behind the
+10 on axis 5, the V21 margins, the Arrive flecks, the notes opening, the
+focus frames; all hold except the scrollbar remark, which misses the
+scroll Side that is in the frames. Next: ink as one material over the
+whole picture, a band that does not compete with the player, V16 chrome
+pixels at V21, Arrive without debris, E9's role clear of the plate.
