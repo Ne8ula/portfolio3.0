@@ -13,6 +13,7 @@ gateway route log, not from the reviewer's own statement.
 | **Round 1** (first complete round) | `captures/round-1/` | 9 | 7 | 7 (raw 8) | 9 | 7 (raw 8) | 7 | 6 (raw 8) | **6** | H5 (crop test on the header) |
 | **Round 2** | `captures/round-2/` | 6 (raw 9) | 9 | 7 (raw 8) | 9 | 7 (raw 9) | 6 (raw 8) | 6 (raw 8) | **6** | H2 (applied to the offline view), H5 (listing row interior) |
 | **Round 3** (rubric 2.3; Needle Drop; two reviewers by axis) | `captures/round-3/` | 6 (raw 8) | 8 | 7 (raw 8) | 9 | 3 (raw 8) | 6 (raw 7) | 6 (raw 8) | **3** | H2 (band clips objects and chrome at V21 and V32; the plate's pool is cut), H5 (one crop: the way-back plinth's text end), H6 (熊浩辰 is not in the fact files) |
+| **Round 4** (two reviewers by axis; `4585b04`) | `captures/round-4/` | 8 | 8 | 9 | 9 | 3 (raw 9) | 7 | 10 | **3** | H6 (熊浩辰 is not in the fact files); H2 and H5 now pass |
 
 ## Baseline — 2026-11-18
 
@@ -91,3 +92,17 @@ text ends of plinths and for list rows; the crate's hover and click
 agreeing; next and previous in view on a project page with its facts
 upright; brush and wash in the rendering; a quiet field round the
 player.
+
+## Round 4 — 2026-11-22
+
+Review: `reviews/16-round-4.md`. Both reviewers `claude-gpt-6.1-sol`
+(session log). Raw 8, 8, 9, 9, 9, 7, 10. One cap trips, H6, the owner's
+Chinese name absent from `lib/portfolio/profile.ts`; only he can add it.
+Without H6 the minimum is 7. Improved on round 3 after caps: axes 1, 3, 6
+and 7; raw: 3, 5 and 7. Audit: opened the frames behind H2's pass (E9
+V32, E5c V21), axis 6's three finish defects and axis 2's place marks;
+all hold; the 10 on axis 7 is one reviewer on one run and is to be
+tested again. Not in these frames: the notes landing and amendment 05.
+Next: ink edges that are not a comb, a quieter field round the player,
+the place and the next action shown in the band and the crate, the E9
+name without smudges, a composed element particular to each project.
