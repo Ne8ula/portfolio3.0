@@ -127,3 +127,41 @@ Model; files changed; each item done, partly done or not, with its
 numbers; every test that fails, as a fail; what you saw in MAIN both
 themes and the crops; what the stage engineer needs to know; what you
 did not check.
+
+## Continuation (2026-11-23): what the first run left, before round 8 is scored
+
+The first run is committed (`aaab2b7`); the stage turn too. Read
+`captures/r10-scene/PROGRESS.md` and this section; nothing else new.
+Nobody else is editing while you work. Do these, in this order, and
+stop: this is a short turn.
+
+1. **§2's contours on protected parts, which were not built.** The
+   reviewer's words stand unanswered: "E3 sleeve edges and table-front
+   contours show serrated/doubled strokes". One line per edge, 1.5 to 2u,
+   constant, no stair over 1 device px; abutting parts (sleeve on
+   sleeve, tab on cover) share one line: no two contours within 5u of
+   each other over 12u (498 to 501 such pixels today, the same as
+   before). Look at the crate's sleeves and the table front at 100% in
+   both themes before and after.
+2. **The summary plate at its shown size.** The stage now shows the
+   summary plate at about 1.33× (a 1000c desk), so at dpr 1 the page
+   upscales it and the sleeve's lettering and the lines look rough in
+   `captures/r10-stage/E9-first-1920-light.png`. Render the summary
+   plates so that the shown size is native at dpr 1 and the `@2x` twin
+   is native at dpr 2, keeping the names, the pose and the anchor; if
+   the stage's CSS must change a number for that, do not edit it: write
+   the number into `PROGRESS.md` and your report.
+3. **The airbrush bound's worst cases, only where a small change cures
+   them**: the least body share (0.17 on the crate's shadow by day and
+   the legs' side faces by night, against 0.45) and the hard perimeter
+   by day (0.25 against 0.60 on plinth, right leg and the floor wash).
+   The soft places a stranger could call airbrush are the band's head
+   and the mass under the table: shorten or harden there first. Do not
+   start a rewrite; keep what cannot be cured cheaply as a fail.
+4. **Night**: bone to face 1.35 on the plinth and the crate (1.9 asked);
+   the feet whole in `row` in E5c (0.576 and 0.846).
+5. Re-run `--r10` (one line per test), re-render the plates, lint and
+   the full type-check.
+
+Report as before, short: what changed, each number before and after,
+what you saw on the sleeves and the table front at 100%, fails kept.
