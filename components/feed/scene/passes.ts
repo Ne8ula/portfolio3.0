@@ -7,7 +7,7 @@ import * as THREE from 'three'
 import { FLOOR_Y } from './desk'
 import type { InkTheme, Palette } from './inks'
 import { LANTERN } from './lantern'
-import { GLOW_FRAG, PRINT_FRAG, PRINT_VERT, SS, WALL_MEASURE_FRAG, inkPrintFrag } from './shaders'
+import { GLOW_FRAG, PRINT_FRAG, PRINT_VERT, SLITS, SS, WALL_MEASURE_FRAG, inkPrintFrag } from './shaders'
 
 /** Toward the key light (§5): upper left front. Shadows fall to +X and -Z. */
 export const KEY = new THREE.Vector3(-0.55, 0.75, 0.37).normalize()
@@ -112,6 +112,10 @@ export function createPasses(
         uVP: { value: new THREE.Matrix4() },
         uKey: { value: new THREE.Vector2() },
         uMm: { value: new THREE.Vector2(1, 1) },
+        uSlitA: { value: Array.from({ length: SLITS }, () => new THREE.Vector4()) },
+        uSlitB: { value: Array.from({ length: SLITS }, () => new THREE.Vector4()) },
+        uBandA: { value: [new THREE.Vector4(), new THREE.Vector4()] },
+        uBandB: { value: [new THREE.Vector4(), new THREE.Vector4()] },
       })
     : fsMat(PRINT_FRAG, { ...shared, uPeriod: { value: 4 } })
   const glowMat = look ? fsMat(GLOW_FRAG, { tCol: shared.tCol, uRes: { value: new THREE.Vector2(GLOW.w, GLOW.h) }, uTap: { value: new THREE.Vector2() } }) : null
@@ -212,6 +216,26 @@ export function createPasses(
     u.uMm.value.set(...view.mm)
   }
   /**
+   * Ink look, amendment 06 §1: the dry breaks on the floor (two at most), mm. A slit: its middle, its direction (unit),
+   * its half length and half width, and the half width under which it is not printed. A band (measurement): a corner
+   * and the two rows that take a floor point from it to the band's own 0..1 square.
+   */
+  const setBreaks = (breaks: { slits: { at: [number, number]; dir: [number, number]; half: [number, number]; thin: number }[]; corner: [number, number]; rows: [number, number, number, number] }[]) => {
+    const u = printMat.uniforms
+    if (!u.uSlitA) return
+    const slits = breaks.slice(0, 2).flatMap((b) => b.slits.slice(0, SLITS / 2))
+    for (let i = 0; i < SLITS; i++) {
+      const s = slits[i]
+      ;(u.uSlitA.value as THREE.Vector4[])[i].set(s?.at[0] ?? 0, s?.at[1] ?? 0, s?.dir[0] ?? 1, s?.dir[1] ?? 0)
+      ;(u.uSlitB.value as THREE.Vector4[])[i].set(s?.half[0] ?? 0, s?.half[1] ?? 0, s?.thin ?? 0, 0)
+    }
+    for (let i = 0; i < 2; i++) {
+      const b = breaks[i]
+      ;(u.uBandA.value as THREE.Vector4[])[i].set(b?.corner[0] ?? 0, b?.corner[1] ?? 0, b ? 1 : 0, 0)
+      ;(u.uBandB.value as THREE.Vector4[])[i].set(...(b?.rows ?? [0, 0, 0, 0]))
+    }
+  }
+  /**
    * Ink look, round 5: the lantern's light on what stands under it: the shade's axis (x, z, mm), the pool's radius
    * (mm), and the shade's foot over the floor (mm). Two flat steps of the glaze, at 0.6 of the radius and at it.
    */
@@ -272,5 +296,5 @@ export function createPasses(
     ground.geometry.dispose()
   }
 
-  return { render, setLamp, setHot, setInk, setOnly, setFlat, setWall, setPool, measureWall, uniformNames, dispose }
+  return { render, setLamp, setHot, setInk, setBreaks, setOnly, setFlat, setWall, setPool, measureWall, uniformNames, dispose }
 }

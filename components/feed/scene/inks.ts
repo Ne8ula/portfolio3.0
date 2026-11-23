@@ -111,8 +111,8 @@ export const LANTERN_LIT = INK_DARK.glow
 export type InkTheme = 'dark' | 'light'
 export const FAM_LIT = 5 // ink look: a lit glass face, its token flat, never glazed
 
-/** Rim-line colour of a part in the dark ink look (§4): wash1, warm (under the lantern), jade (the slab); `line`: every line of the part is jade, in both themes (the glass blade). */
-export const RIM = { wash: 0, warm: 1, jade: 2, line: 3 } as const
+/** Rim-line colour of a part in the dark ink look (§4): wash1, warm (under the lantern), jade (the slab); `line`: every line of the part is jade, in both themes (the glass blade). `sleeve` (round 6; the print pass never read `warm`, whose code it shares): where two such parts meet by night the line is a 2u `rule` gap. */
+export const RIM = { wash: 0, warm: 1, sleeve: 1, jade: 2, line: 3 } as const
 
 /**
  * The inks the builders use, by role. Without a theme: the print look's own constants, unchanged.

@@ -9,7 +9,7 @@ import * as THREE from 'three'
 import { paintCover } from '@/components/print/covers'
 import { PROJECTS } from '@/lib/projects/catalog'
 
-import { HEX, rgb } from './inks'
+import { HEX, RIM, rgb } from './inks'
 import type { Ink } from './inks'
 import type { Kit, V3 } from './kit'
 import { TOP_Y } from './path'
@@ -63,7 +63,11 @@ export function buildCrate(kit: Kit, anisotropy: number, dx = 0, dy = 0, dz = 0)
   const [baseTop, backTop, lipTop] = [BASE_TOP + dy, BACK_TOP + dy, LIP_TOP + dy]
   const frontTop = kit.look ? lipTop : FRONT_TOP + dy
   const { span, quads, mesh, mat, scene } = kit
-  const { INK, RULE, SHEET, TOP_SHADE, END } = kit.ink
+  const { INK, RULE, SHEET, TOP_SHADE, TOP_FLAT, END } = kit.ink
+  // Amendment 06 §1, the dark steps: by night the tray is `top` where the lantern lights it (its fronts, its rims, the
+  // side toward the deck) and `topShade` elsewhere, never `row` and never the floor's own dark; by day it stays ink.
+  const night = kit.look?.theme === 'dark'
+  const [BODY, RIM_TOP, FRONT, LIT_END] = night ? [TOP_SHADE, TOP_FLAT, TOP_FLAT, TOP_SHADE] : [INK, INK, RULE, END]
   const hex = kit.look?.pal ?? HEX
   // §11 ground per cover, catalogue order: the sleeve's top edge, and its front if the cover cannot be painted
   const GROUNDS = [hex.sheet, hex.ink, hex.ink, hex.top, hex.ink, hex.sheet]
@@ -97,26 +101,29 @@ export function buildCrate(kit: Kit, anisotropy: number, dx = 0, dy = 0, dz = 0)
   const id = kit.newId() // the tray is one part: creases inside, one outline around
   const textures: (THREE.Texture | null)[] = []
 
-  span([x0, x1], [topY, baseTop], [z0, z1], INK, { id, object }) // 16 base
+  span([x0, x1], [topY, baseTop], [z0, z1], night ? { pz: FRONT, px: FRONT, rest: BODY } : INK, { id, object }) // 16 base
   // front wall: one tint down outside, the top's shade inside, ink rim
-  span([x0, x1], [baseTop, frontTop], [z1 - WALL, z1], { pz: RULE, nz: TOP_SHADE, nx: END, py: INK, rest: INK }, { id, object })
+  span([x0, x1], [baseTop, frontTop], [z1 - WALL, z1], { pz: FRONT, nz: TOP_SHADE, nx: LIT_END, py: RIM_TOP, rest: BODY }, { id, object })
   // back wall
-  span([x0, x1], [baseTop, backTop], [z0, z0 + WALL], { pz: TOP_SHADE, nx: END, py: INK, rest: INK }, { id, object })
+  span([x0, x1], [baseTop, backTop], [z0, z0 + WALL], { pz: TOP_SHADE, nx: LIT_END, py: RIM_TOP, rest: BODY }, { id, object })
   // lit-end wall: its top slopes from the back wall down to the front wall
   const zb = z0 + WALL
   const zf = z1 - WALL
   const p = (x: number, y: number, z: number): V3 => [x, y, z]
   quads(
     [
-      { p: [p(x0, baseTop, zf), p(x0, frontTop, zf), p(x0, backTop, zb), p(x0, baseTop, zb)], ink: END },
+      { p: [p(x0, baseTop, zf), p(x0, frontTop, zf), p(x0, backTop, zb), p(x0, baseTop, zb)], ink: LIT_END },
       { p: [p(x0 + WALL, baseTop, zb), p(x0 + WALL, backTop, zb), p(x0 + WALL, frontTop, zf), p(x0 + WALL, baseTop, zf)], ink: TOP_SHADE },
-      { p: [p(x0, backTop, zb), p(x0, frontTop, zf), p(x0 + WALL, frontTop, zf), p(x0 + WALL, backTop, zb)], ink: INK }, // sloping rim
+      { p: [p(x0, backTop, zb), p(x0, frontTop, zf), p(x0 + WALL, frontTop, zf), p(x0 + WALL, backTop, zb)], ink: RIM_TOP }, // sloping rim
     ],
     { id, object },
   )
   // deck-side lip
-  span([x1 - WALL, x1], [baseTop, lipTop], [zb, zf], { nx: TOP_SHADE, rest: INK }, { id, object })
+  span([x1 - WALL, x1], [baseTop, lipTop], [zb, zf], night ? { nx: TOP_SHADE, px: FRONT, py: RIM_TOP, rest: BODY } : { nx: TOP_SHADE, rest: INK }, { id, object })
   kit.wash.value = 0
+  // amendment 06 §1: where two sleeves of the row meet the line is a 2u `rule` gap by night (the print pass reads this rim code)
+  const rimWas = kit.rim.value
+  kit.rim.value = RIM.sleeve
 
   let coverPx = COVER_PX
   /** The cover as a texture, bytes as painted (no colour management); null if the painter is not ready. */
@@ -193,6 +200,23 @@ export function buildCrate(kit: Kit, anisotropy: number, dx = 0, dy = 0, dz = 0)
     }
   })
 
+  kit.rim.value = rimWas
+
+  // Round 6 (amendment 06 §1): the six sleeves cast as one block. The light passed between their top corners and drew a
+  // saw of six teeth along the shadow's edge. The block is as wide as the tray and runs to its back wall (the wall's own
+  // corner cut one more notch); it is never printed (its material writes nothing): it casts only.
+  let caster: THREE.Mesh | null = null
+  if (kit.look) {
+    const [cx, half, zf] = [(x0 + x1) / 2, (x1 - x0) / 2, z1 - WALL - 6]
+    const at = [zf, z0].flatMap((z) => [0, SLEEVE.size].flatMap((up) => [-half, half].flatMap((x) => [cx + x, baseTop + UP[1] * up, z + UP[2] * up])))
+    const geo = new THREE.BufferGeometry()
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(at, 3))
+    geo.setIndex([0, 1, 3, 0, 3, 2, 4, 6, 7, 4, 7, 5, 0, 4, 5, 0, 5, 1, 2, 3, 7, 2, 7, 6, 0, 2, 6, 0, 6, 4, 1, 5, 7, 1, 7, 3])
+    caster = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide }))
+    caster.castShadow = true
+    scene.add(caster)
+  }
+
   /**
    * Paint the covers again at `px` a side: about the size a sleeve is drawn at in the supersampled buffer, so
    * the spine label (0.06 of the cover) reaches the plate texel for sample, not through three mip levels.
@@ -215,6 +239,8 @@ export function buildCrate(kit: Kit, anisotropy: number, dx = 0, dy = 0, dz = 0)
 
   return {
     sleeves,
+    /** the block the sleeves cast as (ink look): hidden with the crate */
+    caster,
     repaint,
     /** each cover as painted, catalogue order: the deck uses them as record labels */
     textures,

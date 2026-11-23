@@ -1,4 +1,6 @@
-// Direction 03 §4/§10: the single, its cradle, question bands and travelling light patch.
+// Direction 03 §4/§10: the single, its question bands and travelling light patch. Amendment 06 §2: at rest it lies on
+// the slab at the platter's angle, behind the tea tray, its far edge propped (10 degrees at most), clear of the 96u
+// margin round the disc and Arm, at 40% of the platter disc's screen area at most.
 import * as THREE from 'three'
 
 import { PLATTER, RECORD } from './deck'
@@ -6,22 +8,27 @@ import type { Kit, V3 } from './kit'
 import { TOP_Y } from './path'
 import { GLYPH_BODY } from './shaders'
 
-export const SINGLE = { r: RECORD.r * .59, h: 3, label: 30, x: 365, z: -110, yawDeg: -25, cradle: [124, 16, 36] as const, sunk: 6 }
+/** `prop`: how far its far edge is raised, degrees (toward the MAIN lens, which stands `yawDeg` round from the desk's front); `glyph`: 问's box on the label, mm (14 px tall in MAIN at V16, lying down). */
+export const SINGLE = { r: RECORD.r * .59, h: 3, label: 30, x: 406, z: -84, yawDeg: -25, prop: 10, glyph: 51 }
 export const questionRadius = (band: number, count: number, progress = 0) => SINGLE.r - 9 - (band + .5) * (SINGLE.r - 45) / count - progress * 3
 
 export function buildSingle(kit: Kit) {
   const { INK, JADE, JADE_DEEP, SHEET } = kit.ink
-  const { r, h, label, x, z, cradle, sunk } = SINGLE
+  const { r, h, label, x, z } = SINGLE
+  const prop = SINGLE.prop * Math.PI / 180
   const object = 'single'
   const stand = new THREE.Group()
   stand.position.set(x, TOP_Y, z)
   stand.rotation.y = SINGLE.yawDeg * Math.PI / 180
   kit.scene.add(stand)
-  kit.box(...cradle, [0, cradle[1] / 2, 0], INK, { parent: stand, object })
+  // the prop: a strip of ink under its far edge
+  const rise = (2 * r - 10) * Math.sin(prop)
+  kit.box(70, rise, 8, [0, rise / 2, -(r - 10)], INK, { parent: stand, object })
   const group = new THREE.Group()
   kit.scene.add(group)
-  const home = new THREE.Vector3(x, TOP_Y + cradle[1] - sunk + r, z)
-  const upright = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, stand.rotation.y, 0, 'YXZ'))
+  // its near edge rests on the slab
+  const home = new THREE.Vector3(x, TOP_Y + r * Math.sin(prop) + h / 2 + .4, z)
+  const upright = new THREE.Quaternion().setFromEuler(new THREE.Euler(prop, stand.rotation.y, 0, 'YXZ'))
   const flat = new THREE.Quaternion()
   const params = new THREE.Vector4(0, -1, 5, 0) // open, question, ready bands, answer progress
   const blank = { value: 0 }
@@ -56,7 +63,7 @@ export function buildSingle(kit: Kit) {
       ctx.font = `104px ${kit.look.han}`
       ctx.fillText('问', 64, 68)
       tex = new THREE.CanvasTexture(canvas)
-      const glyph = kit.mesh(new THREE.PlaneGeometry(label * 1.5, label * 1.5).rotateX(-Math.PI / 2), INK, [0, h / 2 + .6, 0], { parent: group, object, id, cast: false })
+      const glyph = kit.mesh(new THREE.PlaneGeometry(SINGLE.glyph, SINGLE.glyph).rotateX(-Math.PI / 2), INK, [0, h / 2 + .6, 0], { parent: group, object, id, cast: false })
       glyph.material = kit.mat(INK, id, THREE.FrontSide, GLYPH_BODY, new THREE.Vector4(), 'uniform sampler2D tMap;', { tMap: { value: tex } })
     }
   }

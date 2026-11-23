@@ -1,20 +1,25 @@
 // Redesign v4, direction 02 (direction-02.md §1 tea set, §2): the tea tray on the slab's front right corner.
 // Ink teapot (lathe body r100 x 128, lid, knob, spout, bail handle) and a paper cup (r48 x 58) of jade tea on
-// an ink tray, with three steam strokes: flat ribbons that face the MAIN lens, their edges dry-brushed by a
-// noise threshold in the aux pass, stepped through eight baked phases.
+// an ink tray, with one steam stroke, over the cup behind the spout's mouth (amendment 06 §1: two at most; a second, from
+// the spout's tip, rose across the label of the single that lies behind the tray, amendment 06 §2): a flat ribbon that faces the MAIN lens, on a smooth S, tapering to
+// nothing, its top third dry-broken; stepped through eight baked phases.
 import * as THREE from 'three'
 
 import type { Kit, V3 } from './kit'
 import { TOP_Y } from './path'
-import { BAIL_BODY, NOISE, STEAM_BODY, STREAK } from './shaders'
+import { NOISE, STEAM_BODY } from './shaders'
 
 // D03a E1: the tray occupies .30 of the 750 mm slab; the set shrinks with it.
 const TRAY = { x: [277.5, 502.5] as [number, number], z: [70, 227.5] as [number, number], h: 10 }
 const POT = { x: 427.5, z: 145 }
 const CUP = { x: 315, z: 190 }
 const S = 1.2
-/** Three steam strokes, two from the spout and one from the cup. */
-const STEAM = { ribbons: [2, 1], segs: 12, tall: 162, wide: 16.5, sway: 18, phases: 8 }
+/**
+ * Amendment 06 §1: one stroke. `wide`: 9u at its widest in MAIN (1.02 px a mm at the tray). The S: `sway`
+ * mm to each side over `turns` of a wave, in 48 segments (12 showed their corners); its least radius on the frame is
+ * measured by the capture script (24u asked).
+ */
+const STEAM = { ribbons: [1, 1], segs: 48, tall: 132, wide: 8, sway: 12, turns: 0.9, phases: 8 }
 const RAD = Math.PI / 180
 
 /** `yawDeg`: the yaw of the lens the steam ribbons face. */
@@ -43,10 +48,11 @@ export function buildTea(kit: Kit, yawDeg: number) {
   mesh(new THREE.SphereGeometry(8 * S, 32, 16), INK, [POT.x, y0 + 98 * S, POT.z])
   const lean = 50 * RAD // from upright toward -X: the spout rises 40 degrees
   const tip: V3 = [POT.x - (50 + 60 * Math.sin(lean)) * S, y0 + (34 + 60 * Math.cos(lean)) * S, POT.z]
-  const spout = mesh(new THREE.CylinderGeometry(6 * S, 9 * S, 60 * S, 32), BODY, [POT.x - (50 + 30 * Math.sin(lean)) * S, y0 + (34 + 30 * Math.cos(lean)) * S, POT.z])
+  // round 6: the spout is of the body's part (one wash): at its root the line between the two was a dash of 2 to 5 px
+  const spout = mesh(new THREE.CylinderGeometry(6 * S, 9 * S, 60 * S, 32), BODY, [POT.x - (50 + 30 * Math.sin(lean)) * S, y0 + (34 + 30 * Math.cos(lean)) * S, POT.z], { id: potId })
   spout.rotation.z = lean
-  const bail = mesh(new THREE.TorusGeometry(36 * S, 7 * S, 16, 48, Math.PI), INK, [POT.x, y0 + 78 * S, POT.z])
-  bail.material = kit.mat(INK, bail.userData.id as number, THREE.FrontSide, BAIL_BODY, new THREE.Vector4(), NOISE + STREAK)
+  // round 6: the bail is whole (amendment 06 §1 changes amendment 04 §4.3: MAIN has two dry breaks at most, both on the floor)
+  mesh(new THREE.TorusGeometry(36 * S, 7 * S, 16, 48, Math.PI), INK, [POT.x, y0 + 78 * S, POT.z])
 
   const cupId = kit.peekId()
   // teacup, paper; tea, jade
@@ -58,7 +64,14 @@ export function buildTea(kit: Kit, yawDeg: number) {
   const right: V3 = [Math.cos(yawDeg * RAD), 0, -Math.sin(yawDeg * RAD)]
   const ink = SHEET
   const rows = STEAM.segs + 1
-  const sources = [tip, [CUP.x, y0 + 30 * S, CUP.z] as V3].map((from, s) => {
+  const cupTop: V3 = [CUP.x, y0 + 30 * S, CUP.z]
+  // The stroke stands 62 mm behind the cup along MAIN's line of sight (the same column of that frame) and starts 70 mm
+  // higher, just over the spout that reaches across the cup: it rises from the spout, and touches none of its lines.
+  // Before the spout, behind it, or rising past it from the cup, it cut the spout's lines into bits of 1 to 5 px.
+  const back = 62
+  const pitch = 23 * RAD
+  const rise: V3 = [cupTop[0] + back * Math.cos(pitch) * right[2], cupTop[1] - back * Math.sin(pitch) + 70, cupTop[2] - back * Math.cos(pitch) * right[0]]
+  const sources = [rise].map((from, s) => {
     const ribbons = STEAM.ribbons[s]
     /** vertex positions of this source's ribbons at one baked phase */
     const bake = (phase: number) => {
@@ -67,9 +80,10 @@ export function buildTea(kit: Kit, yawDeg: number) {
         const tall = STEAM.tall * (1 - 0.05 * r)
         for (let i = 0; i < rows; i++) {
           const t = i / STEAM.segs
-          // an S-curve that grows from the source, turning through the phases
-          const mid = (r - 0.5) * 30 * t + STEAM.sway * Math.sqrt(t) * Math.sin(2 * Math.PI * (1.15 * t - phase / STEAM.phases) + r * 2.1 + s * 1.3)
-          const half = (STEAM.wide / 2) * Math.sin(Math.PI * t) ** 0.8
+          // an S that grows from the source and turns through the phases; it leaves the source straight (t (2 - t): no corner there)
+          const mid = STEAM.sway * t * (2 - t) * Math.sin(2 * Math.PI * (STEAM.turns * t - phase / STEAM.phases) + s * 1.9)
+          // (the power: full for most of its length, so the top third can hold a slit, and to a point over its last tenth)
+          const half = (STEAM.wide / 2) * Math.sin(Math.PI * t) ** 0.35
           for (const side of [-1, 1]) pos.push(from[0] + right[0] * (mid + side * half), from[1] + tall * t, from[2] + right[2] * (mid + side * half))
         }
       }
@@ -79,7 +93,7 @@ export function buildTea(kit: Kit, yawDeg: number) {
     const uv: number[] = []
     const index: number[] = []
     for (let r = 0; r < ribbons; r++) {
-      for (let i = 0; i < rows; i++) uv.push(r * 3, i / STEAM.segs, r * 3 + 1, i / STEAM.segs)
+      for (let i = 0; i < rows; i++) uv.push(0, i / STEAM.segs, 1, i / STEAM.segs)
       for (let i = 0; i < STEAM.segs; i++) {
         const a = (r * rows + i) * 2
         index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2)
@@ -93,7 +107,7 @@ export function buildTea(kit: Kit, yawDeg: number) {
     const id = -kit.newId()
     const m = mesh(geo, ink, [0, 0, 0], { id, cast: false, side: THREE.DoubleSide })
     const params = new THREE.Vector4(0, s * 3.7 + 1, STEAM.wide)
-    m.material = kit.mat(ink, id, THREE.DoubleSide, STEAM_BODY, params, NOISE + STREAK)
+    m.material = kit.mat(ink, id, THREE.DoubleSide, STEAM_BODY, params, NOISE)
     m.receiveShadow = false
     m.frustumCulled = false
     m.layers.set(2)
@@ -112,13 +126,13 @@ export function buildTea(kit: Kit, yawDeg: number) {
         s.params.x = k % STEAM.phases
       }
     },
-    steamBox: { min: [tip[0] - 45, y0 + 30 * S, tip[2] - 45] as V3, max: [CUP.x + 45, tip[1] + STEAM.tall, CUP.z + 45] as V3 },
+    steamBox: { min: [rise[0] - 30, rise[1], rise[2] - 30] as V3, max: [rise[0] + 30, rise[1] + STEAM.tall, rise[2] + 30] as V3 },
     /** the teapot including its spout and bail */
     all: { min: [tip[0] - 10, y0, POT.z - 62.5 * S] as V3, max: [POT.x + 62.5 * S, y0 + 119 * S, POT.z + 62.5 * S] as V3 },
     /** what was built, mm: for the box report and the stroke count */
     built: { potR: 62.5 * S, potH: 80 * S, cupR: 30 * S, cupH: 36.25 * S, strokes: STEAM.ribbons[0] + STEAM.ribbons[1], steamRise: STEAM.tall * 0.95 },
     /** §A3 Arrive: where the three steam ribbons rise from: the spout twice, the cup */
-    sources: [tip, tip, [CUP.x, y0 + 30 * S, CUP.z] as V3],
+    sources: [tip, tip, cupTop],
     /** the tray */
     tray: { min: [TRAY.x[0], TOP_Y, TRAY.z[0]] as V3, max: [TRAY.x[1], y0, TRAY.z[1]] as V3 },
     /** the teapot's body, lid and knob (spout, bail and tray excluded) */

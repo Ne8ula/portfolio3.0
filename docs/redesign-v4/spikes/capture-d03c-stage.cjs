@@ -1003,4 +1003,262 @@ async function round5() {
   console.log(JSON.stringify({ r5: Object.fromEntries(Object.entries(report.tests).filter(([n]) => n.startsWith('r5 ')).map(([n, t]) => [n, t.pass])), errors: report.errors }, null, 2));
   await browser.close(); if (report.errors.length) process.exitCode = 1;
 }
-if (require.main === module) (process.argv.includes('--r5') ? round5() : process.argv.includes('--r4s') ? round3Fix(true, true) : process.argv.includes('--r4') ? round3Fix(true) : process.argv.includes('--r3fix') ? round3Fix() : process.argv.includes('--d03f') ? secondTurn() : main()).catch(error => { console.error(error); process.exitCode = 1; });
+// --r6: round 6 (brief r6-scene-field; amendment 06 §1 and §2), into captures/r6-scene. A whole run takes the r4s evidence again (shares,
+// lamp, deck, rain, plates), then its own parts; --part=comb|steam|steps|field|single|steady runs one and merges it into the folder's checks.json.
+// --label=head files the comb test under that name: it is run on the tree before the change, to see it fail.
+const mean = a => a.reduce((s, v) => s + v, 0) / (a.length || 1);
+const cvOf = a => a.length ? Math.sqrt(mean(a.map(v => (v - mean(a)) ** 2))) / (mean(a) || 1) : 0;
+/** Amendment 06 §1's "no comb" on one line of samples across a break (0 ground, 1 ink): the runs the line's two ends cut are dropped; ink runs and
+ * ground runs each vary (CV 0.45 or more), and past its first zero the line's autocorrelation stays under 0.35 (nothing repeats at a pitch).
+ * The ruling's count and size, too (its two statistics alone pass a fringe of sixty uneven threads): the line meets nine slits at most, each
+ * 16 px wide at most across its own bearing (`sin`: the sine of the angle the line makes with the slits; a line may cross a slit's taper, so no least width). */
+function comb(bits, sin = 1) {
+  const runs = []; for (const b of bits) { if (runs.length && runs[runs.length - 1][0] === b) runs[runs.length - 1][1]++; else runs.push([b, 1]); }
+  const inner = runs.slice(1, -1), ink = inner.filter(r => r[0]).map(r => r[1]), ground = inner.filter(r => !r[0]).map(r => r[1]);
+  const s = inner.flatMap(([b, n]) => Array(n).fill(b)), m = mean(s), e = s.map(v => v - m), d = e.reduce((t, v) => t + v * v, 0) || 1;
+  const r = k => { let t = 0; for (let i = 0; i + k < e.length; i++) t += e[i] * e[i + k]; return t / d; };
+  let zero = 1; while (zero < e.length / 2 && r(zero) > 0) zero++;
+  let peak = 0, at = 0; for (let k = zero; k < e.length / 2; k++) { const v = r(k); if (v > peak) { peak = v; at = k; } }
+  const round = v => Math.round(v * 1000) / 1000;
+  const wide = ground.map(n => round(n * sin)), sized = ground.length <= 9 && wide.every(w => w <= 16.5);
+  return { inkRuns: ink, groundRuns: ground, slitWidthsPx: wide, slitsMet: ground.length, countAndWidthsPass: sized, cvInk: round(cvOf(ink)), cvGround: round(cvOf(ground)), firstZeroPx: zero, peakPastIt: round(peak), peakAtPx: at, statisticsPass: ink.length >= 3 && ground.length >= 3 && cvOf(ink) >= .45 && cvOf(ground) >= .45 && peak < .35, pass: sized && ink.length >= 3 && ground.length >= 3 && cvOf(ink) >= .45 && cvOf(ground) >= .45 && peak < .35 };
+}
+assert.equal(comb([0, ...Array.from({ length: 80 }, (_, i) => (i % 8 < 3 ? 1 : 0)), 1]).pass, false); // a comb fails
+assert.equal(comb([1, ...[5, 40, 3, 12, 14, 70, 6, 25, 9].flatMap((n, i) => Array(n).fill(i % 2)), 1]).pass, true); // unequal runs pass
+async function round6() {
+  const dir = path.resolve(__dirname, '../captures/r6-scene'); fs.mkdirSync(dir, { recursive: true });
+  const arg = k => (process.argv.find(a => a.startsWith(`--${k}=`)) || '').slice(k.length + 3), part = arg('part'), label = arg('label') || 'now';
+  // amendment 05 §2's boxes a and b, amendment 06 §2's c
+  Object.assign(REGIONS, { a: [1000, 780, 800, 280], b: [1300, 340, 240, 260], c: [640, 150, 260, 180] }); RULING.crateInWideDeck = false;
+  const file = path.join(dir, 'checks.json'), kept = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file)) : null;
+  if (!part) await round3Fix(true, true, 'r6-scene');
+  const report = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file)) : { tests: {}, errors: [] };
+  if (part) report.errors = [];
+  // a whole run writes every r6 result anew; only the run on the tree before the change (--label=head) is kept from the file
+  if (kept && !part) { for (const [k, v] of Object.entries(kept.tests)) if (k.startsWith('r6 item 1 (head)')) report.tests[k] ??= v; report.r6 = kept.r6?.['comb-head'] ? { 'comb-head': kept.r6['comb-head'] } : {}; }
+  const r6 = report.r6 ??= {}, test = (name, pass, evidence) => report.tests['r6 ' + name] = { pass: !!pass, evidence };
+  const browser = await chromium.launch({ channel: 'chromium', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
+  const HIDE = 'nextjs-portal{display:none!important}';
+  const idle = async p => { await p.waitForFunction(() => document.querySelector('[data-nd-stage]')?.dataset.busy === 'false'); await sleep(350); };
+  const open = async (theme, w = 1920, h = 1080) => { const p = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 1 }); await p.addInitScript(t => localStorage.setItem('nd-theme', t), theme); p.on('pageerror', e => report.errors.push(e.message)); return p; };
+  const go = async (p, url) => { await p.goto('http://localhost:3000' + url); await p.waitForSelector('[data-ready="true"]', { timeout: 45000 }); await p.evaluate(() => document.fonts.ready); await p.evaluate(() => window.__nd.scene.setWeather('clear', { instant: true })); await p.mouse.move(4, 1076); await idle(p); await sleep(600); };
+  const palOf = theme => { const pal = require('./make-plate.cjs').tokens(theme); return { pal, tok: k => (pal[k][0] << 16) | (pal[k][1] << 8) | pal[k][2], names: Object.fromEntries(Object.entries(pal).map(([k, v]) => ['#' + v.map(c => c.toString(16).padStart(2, '0')).join(''), k])) }; };
+  const crop = (url64, [x, y, w, h], name, k = 1) => sharp(Buffer.from(url64.split(',')[1], 'base64')).extract({ left: Math.max(0, Math.round(x)), top: Math.max(0, Math.round(y)), width: Math.round(w), height: Math.round(h) }).resize({ width: Math.round(w) * k, kernel: 'nearest' }).png().toFile(path.join(dir, name));
+  // item 1: the dry breaks and the wash edge
+  if (!part || part === 'comb') try {
+    const out = r6['comb-' + label] = [];
+    for (const theme of ['dark', 'light']) {
+      const p = await open(theme); await go(p, '/');
+      const shots = await grab(p, ['parts', 'runout', 'shadow', 'pool']), f = await fromUrl(shots.picture), parts = await fromUrl(shots.parts), ro = await fromUrl(shots.runout), { tok } = palOf(theme), ground = tok('bed');
+      const info = await p.evaluate(() => { const i = window.__nd.scene.info(); return { breaks: i.floor.breaks ?? null, renderer: i.renderer }; });
+      r6.renderer = info.renderer;
+      const idAt = (x, y) => { const i = (y * f.w + x) * 3; return parts.data[i] + 256 * parts.data[i + 1]; };
+      // a line's samples on the open floor: its longest unbroken stretch there
+      const sample = (x0, y0, x1, y1) => { const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0)); let best = [], run = []; for (let k = 0; k <= n; k++) { const x = Math.round(x0 + (x1 - x0) * k / n), y = Math.round(y0 + (y1 - y0) * k / n); if (x >= 0 && y >= 131 && x < f.w && y < f.h && idAt(x, y) === 0) run.push(pxOf(f, x, y) === ground ? 0 : 1); else { if (run.length > best.length) best = run; run = []; } } return run.length > best.length ? run : best; };
+      // the breaks: as the scene names them (each a quad on the frame: its far edge, then its near one), or, on a tree that names none, the parts of the run-out mask
+      let breaks = (info.breaks || []).map(b => ({ name: b.name, slits: b.slits, sin: (() => { const e = [b.quad[1].x - b.quad[0].x, b.quad[1].y - b.quad[0].y], d = [b.quad[3].x - b.quad[0].x, b.quad[3].y - b.quad[0].y]; return Math.abs(e[0] * d[1] - e[1] * d[0]) / (Math.hypot(...e) * Math.hypot(...d)); })(), lines: [.35, .5, .65].map(k => { const a = [b.quad[0].x + (b.quad[3].x - b.quad[0].x) * k, b.quad[0].y + (b.quad[3].y - b.quad[0].y) * k], c = [b.quad[1].x + (b.quad[2].x - b.quad[1].x) * k, b.quad[1].y + (b.quad[2].y - b.quad[1].y) * k]; return [...a, ...c]; }), box: [Math.min(...b.quad.map(q => q.x)) - 40, Math.min(...b.quad.map(q => q.y)) - 40, Math.max(...b.quad.map(q => q.x)) + 40, Math.max(...b.quad.map(q => q.y)) + 40] }));
+      if (!info.breaks) {
+        const seen = new Uint8Array(f.w * f.h);
+        for (let y = 131; y < f.h; y++) for (let x = 0; x < f.w; x++) {
+          if (seen[y * f.w + x] || !on(ro, x, y)) continue;
+          const stack = [[x, y]], pts = []; seen[y * f.w + x] = 1;
+          while (stack.length) { const [a, b] = stack.pop(); pts.push([a, b]); for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) { const X = a + dx, Y = b + dy; if (X >= 0 && Y >= 131 && X < f.w && Y < f.h && !seen[Y * f.w + X] && on(ro, X, Y)) { seen[Y * f.w + X] = 1; stack.push([X, Y]); } } }
+          if (pts.length < 2500) continue;
+          const mx = mean(pts.map(q => q[0])), my = mean(pts.map(q => q[1])); let xx = 0, yy = 0, xy = 0; for (const [a, b] of pts) { xx += (a - mx) ** 2; yy += (b - my) ** 2; xy += (a - mx) * (b - my); }
+          const ang = .5 * Math.atan2(2 * xy, xx - yy), u = [Math.cos(ang), Math.sin(ang)], v = [-u[1], u[0]], along = pts.map(q => (q[0] - mx) * u[0] + (q[1] - my) * u[1]).sort((a, b) => a - b), across = pts.map(q => (q[0] - mx) * v[0] + (q[1] - my) * v[1]).sort((a, b) => a - b);
+          const pick = (list, k) => list[Math.floor((list.length - 1) * k)], [a0, a1, b0, b1] = [pick(along, .02), pick(along, .98), pick(across, .1), pick(across, .9)];
+          breaks.push({ name: `run-out mask part at ${Math.round(mx)}, ${Math.round(my)} (${pts.length} px)`, lines: [.3, .5, .7].map(k => { const b = b0 + (b1 - b0) * k; return [mx + u[0] * a0 + v[0] * b, my + u[1] * a0 + v[1] * b, mx + u[0] * a1 + v[0] * b, my + u[1] * a1 + v[1] * b]; }), box: [Math.min(...pts.map(q => q[0])) - 20, Math.min(...pts.map(q => q[1])) - 20, Math.max(...pts.map(q => q[0])) + 20, Math.max(...pts.map(q => q[1])) + 20] });
+        }
+      }
+      breaks = breaks.map(b => ({ ...b, lines: b.lines.map(l => ({ fromTo: l.map(Math.round), ...comb(sample(...l), b.sin ?? 1) })) })).map(b => ({ ...b, pass: b.lines.every(l => l.pass) }));
+      for (const [i, b] of breaks.entries()) { const x = Math.max(0, b.box[0]), y = Math.max(131, b.box[1]); await crop(shots.picture, [x, y, Math.min(f.w, b.box[2]) - x, Math.min(f.h, b.box[3]) - y], `break-${label}-${theme}-${i}@2x.png`, 2); }
+      // the ribs (HEAD: lower left of the frame, x 0 to 320, y 450 to 730): three lines across them; ground is the line's commonest hex
+      const ribs = [500, 590, 680].map(y => { const count = new Map(); for (let x = 0; x < 320; x++) count.set(pxOf(f, x, y), (count.get(pxOf(f, x, y)) ?? 0) + 1); const g = [...count].sort((a, b) => b[1] - a[1])[0][0], bits = []; for (let x = 0; x < 320; x++) bits.push(pxOf(f, x, y) === g ? 0 : 1); const c = comb(bits); return { y, hexes: count.size, ...c, pass: count.size === 1 || c.pass }; });
+      await crop(shots.picture, [0, 450, 320, 280], `ribs-${label}-${theme}.png`);
+      // elsewhere: a line across a wash's edge (40 px, along the edge's normal) meets two ink runs at most
+      const zoneNear = (x, y) => { for (let dy = -32; dy <= 32; dy += 8) for (let dx = -32; dx <= 32; dx += 8) if (on(ro, x + dx, y + dy)) return true; return false; };
+      const edges = [...maskEdge(await fromUrl(shots.shadow), [0, 131, f.w, f.h - 131], 9), ...(theme === 'dark' ? maskEdge(await fromUrl(shots.pool), [0, 131, f.w, f.h - 131], 9) : [])].filter(q => !zoneNear(q.x, q.y));
+      let over = 0, most = 0; const worst = [];
+      for (const q of edges) { const bits = sample(q.x - q.nx * 20, q.y - q.ny * 20, q.x + q.nx * 20, q.y + q.ny * 20); let n = 0; for (let i = 0; i < bits.length; i++) if (bits[i] && !bits[i - 1]) n++; most = Math.max(most, n); if (n > 2) { over++; if (worst.length < 6) worst.push([q.x, q.y, n]); } }
+      out.push({ theme, breaks: breaks.map(({ box, ...b }) => b), breakCount: breaks.length, ribs, elsewhere: { normals: edges.length, mostInkRuns: most, normalsOverTwo: over, first: worst, pass: edges.length > 50 && over === 0 }, pass: breaks.length > 0 && breaks.length <= 2 && breaks.every(b => b.pass) && ribs.every(r => r.pass) && edges.length > 50 && over === 0 });
+      await p.screenshot({ path: path.join(dir, `MAIN-${label}-1920-${theme}.png`), style: HIDE }); await p.close();
+    }
+    test(`item 1 (${label}): no comb. On three lines across each dry break (two at most in MAIN) ink runs and ground runs each have CV 0.45 or more and autocorrelation past the first zero under 0.35; the ribs pass the same or are gone; elsewhere a line across a wash edge meets two ink runs at most (MAIN at V16, both themes)`, out.length === 2 && out.every(o => o.pass), out);
+  } catch (e) { report.errors.push(e.stack); }
+  // item 2: the steam. Two strokes at most, 9u at the widest, tapering to nothing, on an S with no radius under 24u, the top third a dry break of 2 to 4 slits
+  if (!part || part === 'steam') try {
+    const out = r6.steam = [];
+    for (const theme of ['dark', 'light']) {
+      const p = await open(theme); await go(p, '/');
+      const ids = (await p.evaluate(() => window.__nd.scene.info().partIds.objects.steam)).map(Math.abs), frames = new Map();
+      // the steam steps through eight baked shapes, six a second: twelve frames 170 ms apart, each distinct shape measured once
+      for (let k = 0; k < 12; k++) {
+        await sleep(170); const shots = await grab(p, ['parts']), parts = await fromUrl(shots.parts), w = parts.w, idAt = (x, y) => { const i = (y * w + x) * 3; return parts.data[i] + 256 * parts.data[i + 1]; };
+        const strokes = ids.map(id => {
+          const rows = new Map(); let px = 0; for (let y = 131; y < parts.h; y++) for (let x = 0; x < w; x++) if (idAt(x, y) === id) { px++; if (!rows.has(y)) rows.set(y, []); rows.get(y).push(x); }
+          if (!px) return null;
+          const ys = [...rows.keys()].sort((a, b) => a - b), top = ys[0], foot = ys[ys.length - 1], tall = foot - top + 1, has = (x, y) => x >= 0 && y >= 0 && x < w && y < parts.h && idAt(x, y) === id;
+          // its width at a pixel: the shortest of the four runs through it (across, down, and the two diagonals, these in px of their own length)
+          let widest = 0; for (const [y, xs] of rows) for (const x of xs) { let least = Infinity; for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [1, -1]]) { let n = 1; for (let s = 1; has(x + dx * s, y + dy * s); s++) n++; for (let s = 1; has(x - dx * s, y - dy * s); s++) n++; least = Math.min(least, n * Math.hypot(dx, dy)); } widest = Math.max(widest, least); }
+          // rows a slit splits (two runs or more), and the slits as joined parts of the gaps between a row's runs
+          const gaps = new Set(); let splitLow = 0; for (const [y, xs] of rows) { for (let i = 1; i < xs.length; i++) if (xs[i] - xs[i - 1] > 1 && xs[i] - xs[i - 1] <= 8) { for (let x = xs[i - 1] + 1; x < xs[i]; x++) gaps.add(y * w + x); if (y > top + tall / 3 + 2) splitLow++; } }
+          let slits = 0; const seen = new Set(); for (const g of gaps) { if (seen.has(g)) continue; slits++; const stack = [g]; seen.add(g); while (stack.length) { const q = stack.pop(); for (const d of [1, -1, w, -w, w + 1, w - 1, -w + 1, -w - 1]) if (gaps.has(q + d) && !seen.has(q + d)) { seen.add(q + d); stack.push(q + d); } } }
+          // its middle line below the dry top, a point a row; the radius of the circle through three of them 12 rows apart, and the largest turn between two such chords
+          const mid = ys.filter(y => y > top + tall / 3 + 2).map(y => [mean(rows.get(y)), y]); let least = Infinity, turn = 0;
+          for (let i = 12; i + 12 < mid.length; i++) { const [a, b, c] = [mid[i - 12], mid[i], mid[i + 12]], ab = Math.hypot(b[0] - a[0], b[1] - a[1]), bc = Math.hypot(c[0] - b[0], c[1] - b[1]), ca = Math.hypot(a[0] - c[0], a[1] - c[1]), area = Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) / 2; if (area > 1e-6) least = Math.min(least, ab * bc * ca / (4 * area)); turn = Math.max(turn, Math.abs(Math.atan2(c[0] - b[0], c[1] - b[1]) - Math.atan2(b[0] - a[0], b[1] - a[1])) * 180 / Math.PI); }
+          const widthAt = y => rows.has(y) ? rows.get(y)[rows.get(y).length - 1] - rows.get(y)[0] + 1 : 0;
+          return { px, top, foot, tall, widestPx: Math.round(widest * 10) / 10, slitsInTopThird: slits, rowsSplitBelowIt: splitLow, leastRadiusPx: Math.round(least * 10) / 10, largestTurnDeg: Math.round(turn * 10) / 10, widthAtTopRow: widthAt(top), widthAtFootRow: widthAt(foot) };
+        }).filter(Boolean);
+        const key = JSON.stringify(strokes.map(s => [s.px, s.top, s.foot])); if (!frames.has(key)) { frames.set(key, strokes); if (frames.size === 1) { const b = { l: w, t: parts.h, r: 0, b: 0 }; for (let y = 131; y < parts.h; y++) for (let x = 0; x < w; x++) if (ids.includes(idAt(x, y))) { b.l = Math.min(b.l, x); b.r = Math.max(b.r, x); b.t = Math.min(b.t, y); b.b = Math.max(b.b, y); } await crop(shots.picture, [b.l - 30, b.t - 20, b.r - b.l + 60, b.b - b.t + 40], `steam-${theme}@3x.png`, 3); } }
+      }
+      const all = [...frames.values()], flat = all.flat();
+      out.push({ theme, shapesSeen: all.length, strokes: Math.max(...all.map(s => s.length)), widestPx: Math.max(...flat.map(s => s.widestPx)), leastRadiusPx: Math.min(...flat.map(s => s.leastRadiusPx)), largestTurnDeg: Math.max(...flat.map(s => s.largestTurnDeg)), slitsInTopThird: flat.map(s => s.slitsInTopThird), rowsSplitBelowTheTopThird: Math.max(...flat.map(s => s.rowsSplitBelowIt)), widestEndRowPx: Math.max(...flat.map(s => Math.max(s.widthAtTopRow, s.widthAtFootRow))), shapes: all,
+        pass: all.length >= 6 && all.every(s => s.length >= 1 && s.length <= 2) && flat.every(s => s.widestPx <= 9.5 && s.leastRadiusPx >= 24 && s.slitsInTopThird >= 2 && s.slitsInTopThird <= 4 && s.rowsSplitBelowIt === 0 && Math.max(s.widthAtTopRow, s.widthAtFootRow) <= 3) });
+      await p.close();
+    }
+    test('item 2: the steam. Two strokes at most, each 9.5 px at its widest or under, ending 3 px wide or under at both ends, its middle line\'s least radius 24 px or more (three points 12 rows apart), its top third broken by 2 to 4 slits and no row split below that; on every shape it takes (MAIN at V16, both themes)', out.length === 2 && out.every(o => o.pass), out.map(({ shapes, ...o }) => o));
+  } catch (e) { report.errors.push(e.stack); }
+  // item 3: the dark steps. Medians of relative luminance on the parts mask; contrast as WCAG has it
+  if (!part || part === 'steps') try {
+    const out = r6.steps = [];
+    for (const theme of ['dark', 'light']) {
+      const p = await open(theme); await go(p, '/');
+      const shots = await grab(p, ['parts', 'slab', 'slab-lit']), f = await fromUrl(shots.picture), parts = await fromUrl(shots.parts), { tok, names } = palOf(theme), w = f.w;
+      const { ids, lit } = await p.evaluate(() => { const i = window.__nd.scene.info(); return { ids: i.partIds, lit: i.disc }; }), o = ids.objects, idAt = (x, y) => { const i = (y * w + x) * 3; return parts.data[i] + 256 * parts.data[i + 1]; };
+      const [tray, cover, ...back] = o.crate, legs = new Set([...o.supportL, ...o.supportR, ...o.base]), wall = new Set([ids.wall, ids.panel]);
+      const lums = { cover: [], leg: [], crateBody: [], floor: [], wallBehind: [], floorByLeg: [] }, near = (x, y, set, r) => { for (let dy = -r; dy <= r; dy += 4) for (let dx = -r; dx <= r; dx += 4) { const X = x + dx, Y = y + dy; if (X >= 0 && Y >= 131 && X < w && Y < f.h && set(idAt(X, Y))) return true; } return false; };
+      const count = new Map(); let gapPx = 0, backEdges = 0;
+      for (let y = 131; y < f.h; y++) for (let x = 0; x < w; x++) {
+        const id = idAt(x, y), v = pxOf(f, x, y), l = lumOf(v); count.set(v, (count.get(v) ?? 0) + 1);
+        if (id === cover) lums.cover.push(l); else if (legs.has(id)) lums.leg.push(l); else if (id === tray) lums.crateBody.push(l); else if (id === 0) { lums.floor.push(l); if (x % 3 === 0 && y % 3 === 0 && near(x, y, i => legs.has(i), 24)) lums.floorByLeg.push(l); } else if (wall.has(id) && x % 3 === 0 && y % 3 === 0 && near(x, y, i => i === cover || back.includes(i), 32)) lums.wallBehind.push(l);
+        // where two sleeves of the row meet: the pixel is the gap's token (`rule`)
+        if (back.includes(id) || id === cover) for (const [dx, dy] of [[0, -1]]) { const up = idAt(x, y + dy); if (up !== id && (back.includes(up) || up === cover)) { backEdges++; if (v === tok('rule') || pxOf(f, x, y - 1) === tok('rule')) gapPx++; } }
+      }
+      const med = a => a.length ? [...a].sort((p, q) => p - q)[a.length >> 1] : null, m = Object.fromEntries(Object.entries(lums).map(([k, a]) => [k, med(a)])), ratio = (a, b) => a === null || b === null ? null : Math.round((Math.max(a, b) + .05) / (Math.min(a, b) + .05) * 1000) / 1000;
+      const total = w * (f.h - 131), big = [...count].filter(([, n]) => n / total > .01).sort((a, b) => lumOf(b[0]) - lumOf(a[0])), [hex, n] = big[0];
+      for (const k of ['picture', 'slab', 'slab-lit']) fs.writeFileSync(path.join(dir, `L2-${k}-${theme}.png`), Buffer.from(shots[k].split(',')[1], 'base64'));
+      const lamp = await require('../capture-v4/lamp.cjs').measure(path.join(dir, `L2-picture-${theme}.png`), path.join(dir, `L2-mask-${theme}.png`), theme, { masks: { slab: path.join(dir, `L2-slab-${theme}.png`), 'slab-lit': path.join(dir, `L2-slab-lit-${theme}.png`) } });
+      const c = { coverToLeg: ratio(m.cover, m.leg), coverToWallBehind: ratio(m.cover, m.wallBehind), legToFloor: ratio(m.leg, m.floor), crateBodyToFloor: ratio(m.crateBody, m.floor), legToFloorBesideIt: ratio(m.leg, m.floorByLeg), legToBed: ratio(m.leg, lumOf(tok('bed'))), crateBodyToBed: ratio(m.crateBody, lumOf(tok('bed'))) };
+      // the disc as an area (the scene's own measure, `info().disc`: its share of the frame and its median luminance), against every flat token that holds over 1% of the canvas
+      const brightest = { discShare: Math.round(lit.share * 1e4) / 1e4, discMedianLuminance: Math.round(lit.lum * 1e4) / 1e4, brightestTokenOverOnePercent: names[hexOf(hex)] ?? hexOf(hex), itsShare: Math.round(n / total * 1e4) / 1e4, itsLuminance: Math.round(lumOf(hex) * 1e4) / 1e4, pass: lit.share > .01 && lit.lum > lumOf(hex) };
+      const target = theme === 'dark' ? 1.21 : .98;
+      out.push({ theme, contrasts: c, sleeveGaps: { pxWhereTwoSleevesMeet: backEdges, ofThemOnRule: gapPx, share: backEdges ? Math.round(gapPx / backEdges * 1000) / 1000 : 0 }, brightestOverOnePercent: brightest, lamp: { ratio: lamp.ratio, target, pass: Math.abs(lamp.ratio - target) <= .1 },
+        pass: theme === 'light' ? Math.abs(lamp.ratio - target) <= .1 : c.coverToLeg >= 1.35 && c.coverToWallBehind >= 1.35 && c.legToFloor >= 1.7 && c.crateBodyToFloor >= 1.7 && brightest.pass && gapPx / (backEdges || 1) >= .8 && Math.abs(lamp.ratio - target) <= .1 });
+      await sharp(Buffer.from(shots.picture.split(',')[1], 'base64')).resize({ width: 320 }).png().toFile(path.join(dir, `MAIN-320-canvas-${theme}.png`));
+      await crop(shots.picture, [340, 480, 420, 500], `crate-${theme}.png`);
+      await p.close();
+    }
+    test('item 3: the dark steps. By night: cover to leg and to the wall behind it 1.35 or more; leg and crate body to the floor (the median of all open floor) 1.7 or more; the disc (over 1% of the canvas) has a higher median luminance than any flat token that holds over 1% elsewhere; 80% of the pixels where two sleeves of the row meet are `rule`; the lamp ratio within 0.1 of 1.21 (night) and 0.98 (day)', out.length === 2 && out.every(o => o.pass), out);
+  } catch (e) { report.errors.push(e.stack); }
+  // item 4 (and item 5's "clear of the margin"): the quiet field, at V16, V21 and V32, both themes
+  if (!part || part === 'field') try {
+    const out = r6.field = [];
+    for (const theme of ['dark', 'light']) for (const [w, h] of [[1920, 1080], [3440, 1440], [3840, 1080]]) {
+      const p = await open(theme, w, h); await go(p, '/');
+      // one animation frame: the canvas with the leaves and without them, and the parts
+      const shots = await p.evaluate(() => { const s = window.__nd.scene, c = document.querySelector('.needle-canvas'), o = {}; s.mask(false); o.on = c.toDataURL(); s.leaves(false); o.off = c.toDataURL(); s.leaves(true); s.mask('parts'); o.parts = c.toDataURL(); s.mask(false); const i = s.info(); o.ids = i.partIds; o.boxes = i.boxes; return o; });
+      const a = await fromUrl(shots.on), b = await fromUrl(shots.off), parts = await fromUrl(shots.parts), W = a.w, H = a.h, u = Math.min(H / 1080, W / 1500), { tok } = palOf(theme);
+      const o = shots.ids.objects, idAt = (x, y) => { const i = (y * W + x) * 3; return parts.data[i] + 256 * parts.data[i + 1]; };
+      // region c on this frame: amendment 06 §2's box, in u about the frame's top centre
+      const c = [W / 2 + (640 - 960) * u, 150 * u, 260 * u, 180 * u], inC = (x, y) => x >= c[0] && x < c[0] + c[2] && y >= c[1] && y < c[1] + c[3];
+      // the player's silhouette: the disc (the ellipse its rim's box holds) and the Arm (its parts on the mask)
+      const d = shots.boxes.disc, [ex, ey, ea, eb] = [(d.left + d.right) / 2 * u, (d.top + d.bottom) / 2 * u, (d.right - d.left) / 2 * u, (d.bottom - d.top) / 2 * u];
+      const arm = new Set([...o.arm, ...o.counterweight]), rim = Array.from({ length: 360 }, (_, k) => [ex + ea * Math.cos(k * Math.PI / 180), ey + eb * Math.sin(k * Math.PI / 180)]);
+      const pb = { l: Math.floor(ex - ea), t: Math.floor(ey - eb), r: Math.ceil(ex + ea), b: Math.ceil(ey + eb) };
+      for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) if (arm.has(idAt(x, y))) { pb.l = Math.min(pb.l, x); pb.r = Math.max(pb.r, x); pb.t = Math.min(pb.t, y); pb.b = Math.max(pb.b, y); if (!arm.has(idAt(x - 1, y)) || !arm.has(idAt(x + 1, y)) || !arm.has(idAt(x, y - 1)) || !arm.has(idAt(x, y + 1))) rim.push([x, y]); }
+      const grow = 96 * u, inMargin = (x, y) => { if (((x - ex) / ea) ** 2 + ((y - ey) / eb) ** 2 <= 1) return true; for (const q of rim) if ((q[0] - x) ** 2 + (q[1] - y) ** 2 <= grow * grow) return true; return false; };
+      const allowed = id => id === 0 || id === shots.ids.reflection /* the wall's reflection, a wash on the floor */ || id === shots.ids.wall || id === shots.ids.panel || o.slab.includes(id) || (id >= shots.ids.deck[0] && id <= shots.ids.deck[1]);
+      const nameOf = id => Object.entries(o).find(([, list]) => list.map(Math.abs).includes(id))?.[0] ?? 'part ' + id;
+      let leaf = 0, outsideC = 0, leafInMargin = 0, marginPx = 0, near = 0, mid = 0, nearest = Infinity; const others = {}, lb = { l: W, t: H, r: 0, b: 0 };
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const isLeaf = pxOf(a, x, y) !== pxOf(b, x, y), margin = x >= pb.l - grow - 1 && x <= pb.r + grow + 1 && y >= pb.t - grow - 1 && y <= pb.b + grow + 1 && inMargin(x, y);
+        if (isLeaf) { leaf++; lb.l = Math.min(lb.l, x); lb.r = Math.max(lb.r, x + 1); lb.t = Math.min(lb.t, y); lb.b = Math.max(lb.b, y + 1); if (!inC(x, y)) { outsideC++; nearest = Math.min(nearest, Math.hypot(Math.max(pb.l - x, 0, x - pb.r), Math.max(pb.t - y, 0, y - pb.b))); } if (margin) leafInMargin++; if (pxOf(a, x, y) === tok('ink')) near++; if (pxOf(a, x, y) === tok(theme === 'dark' ? 'bed' : 'jadeDeep')) mid++; }
+        if (margin) { marginPx++; const id = idAt(x, y); if (!allowed(id)) others[nameOf(id)] = (others[nameOf(id)] ?? 0) + 1; }
+      }
+      const name = `field-${w}-${theme}`;
+      if (w === 1920) { await crop(shots.on, c, `MAIN-region-c-${theme}@2x.png`, 2); await crop(shots.on, [pb.l - grow, pb.t - grow, pb.r - pb.l + 2 * grow, pb.b - pb.t + 2 * grow], `margin-${theme}.png`); }
+      out.push({ file: name, width: w, theme, u, regionC: c.map(Math.round), leafPx: leaf, shareOfTheUpperHalf: Math.round(leaf / (W * H / 2) * 1e5) / 1e5, leafBoxU: leaf ? [(lb.l - W / 2) / u + 960, lb.t / u, (lb.r - W / 2) / u + 960, lb.b / u].map(Math.round) : null, leafPxOutsideC: outsideC, nearestLeafOutsideCToThePlayerU: outsideC ? Math.round(nearest / u) : null, nearStepPx: near, middleStepPx: mid, marginPx, leafPxInTheMargin: leafInMargin, otherObjectsInTheMargin: others,
+        leavesPass: leaf > 0 && leaf / (W * H / 2) <= .012 && outsideC === 0 && near >= 200 && mid >= 200, marginPass: leafInMargin === 0 && !Object.keys(others).length });
+      await p.close();
+    }
+    test('item 4: the leaves hold 1.2% of the frame\'s upper half at most, all of them in region c (x 640 to 900, y 150 to 330 at V16), in two steps of 200 px or more; no leaf anywhere else at any width (V16, V21, V32; both themes)', out.length === 6 && out.every(f => f.leavesPass), out.map(({ marginPx, otherObjectsInTheMargin, marginPass, ...f }) => f));
+    test('items 4 and 5: the disc and Arm\'s silhouette grown 96u holds only plinth, slab, wall wash and floor: no leaf, no single, no other object (V16, V21, V32; both themes)', out.length === 6 && out.every(f => f.marginPass), out.map(f => ({ file: f.file, marginPx: f.marginPx, leafPxInTheMargin: f.leafPxInTheMargin, otherObjectsInTheMargin: f.otherObjectsInTheMargin, pass: f.marginPass })));
+  } catch (e) { report.errors.push(e.stack); }
+  // item 5: the question single, lying on the slab; and the ASK road it opens
+  if (!part || part === 'single') try {
+    const out = r6.single = [];
+    for (const theme of ['dark', 'light']) {
+      const p = await open(theme); await go(p, '/');
+      const shots = await grab(p, ['parts']), f = await fromUrl(shots.picture), parts = await fromUrl(shots.parts), { tok } = palOf(theme), W = f.w;
+      const rest = await p.evaluate(() => { const s = window.__nd.scene, i = s.info(), a = s.anchors().objects; return { shape: i.singleShape, ids: i.partIds.objects.single, at: a.single, min: a.singleMin, max: a.singleMax, box: i.boxes.single, platter: a.platter, flight: i.ask.flight }; });
+      const own = new Set(rest.ids), idAt = (x, y) => { const i = (y * W + x) * 3; return parts.data[i] + 256 * parts.data[i + 1]; };
+      // 问: the ink inside the label (the single's own `sheet` pixels), as the frame shows it
+      const lab = { l: W, t: f.h, r: 0, b: 0 }, ink = { l: W, t: f.h, r: 0, b: 0, px: 0 }; let seen = 0;
+      for (let y = 131; y < f.h; y++) for (let x = 0; x < W; x++) if (own.has(idAt(x, y))) { seen++; if (pxOf(f, x, y) === tok('sheet')) { lab.l = Math.min(lab.l, x); lab.r = Math.max(lab.r, x); lab.t = Math.min(lab.t, y); lab.b = Math.max(lab.b, y); } }
+      for (let y = lab.t; y <= lab.b; y++) for (let x = lab.l; x <= lab.r; x++) if (own.has(idAt(x, y)) && pxOf(f, x, y) === tok('ink')) { ink.px++; ink.l = Math.min(ink.l, x); ink.r = Math.max(ink.r, x); ink.t = Math.min(ink.t, y); ink.b = Math.max(ink.b, y); }
+      await crop(shots.picture, [rest.min.x - 30, rest.min.y - 30, rest.max.x - rest.min.x + 60, rest.max.y - rest.min.y + 60], `single-${theme}@3x.png`, 3);
+      // the hover outline, by the pointer on its anchor
+      const jade = g => { let n = 0; for (let y = Math.floor(rest.min.y) - 6; y < rest.max.y + 6; y++) for (let x = Math.floor(rest.min.x) - 6; x < rest.max.x + 6; x++) if (pxOf(g, x, y) === tok('jade')) n++; return n; };
+      await p.mouse.move(rest.at.x, rest.at.y); await sleep(350);
+      const hot = await fromUrl(await p.locator('.needle-canvas').evaluate(c => c.toDataURL())), tag = (await p.locator('.needle-hover').textContent().catch(() => '')) ?? '', cursor = await p.locator('.needle-canvas').evaluate(c => getComputedStyle(c).cursor);
+      await p.screenshot({ path: path.join(dir, `single-hover-${theme}.png`), style: HIDE, clip: { x: rest.min.x - 60, y: rest.min.y - 60, width: rest.max.x - rest.min.x + 120, height: rest.max.y - rest.min.y + 120 } });
+      // a click on it opens ASK: it leaves its place and takes the platter
+      await p.mouse.click(rest.at.x, rest.at.y); await idle(p); await sleep(500);
+      const ask = await p.evaluate(() => { const s = window.__nd.scene, i = s.info(), a = s.anchors().objects; return { shot: document.querySelector('[data-nd-stage]').dataset.shot, url: location.pathname + location.search, flight: i.ask.flight, single: a.single, platter: a.platter, questions: document.querySelectorAll('.needle-questions > button').length, u: i.look.uPx }; });
+      await p.screenshot({ path: path.join(dir, `ASK-rest-${theme}.png`), style: HIDE });
+      await p.keyboard.press('Enter'); await idle(p); await sleep(500); await p.screenshot({ path: path.join(dir, `ASK-open-${theme}.png`), style: HIDE });
+      const answering = await p.evaluate(() => ({ url: location.pathname + location.search, question: window.__nd.scene.info().ask.question, factsShown: [...document.querySelectorAll('.needle-column [data-fact]')].filter(e => e.checkVisibility()).length }));
+      await p.keyboard.press('Escape'); await idle(p); await p.keyboard.press('Escape'); await idle(p); await sleep(500);
+      const back = await p.evaluate(() => { const s = window.__nd.scene, i = s.info(), a = s.anchors().objects; return { shot: document.querySelector('[data-nd-stage]').dataset.shot, flight: i.ask.flight, single: a.single }; });
+      // the direct road, and the flight in five real frames
+      await go(p, '/?ask=1'); const direct = await p.evaluate(() => ({ shot: document.querySelector('[data-nd-stage]').dataset.shot, flight: window.__nd.scene.info().ask.flight, questions: document.querySelectorAll('.needle-questions > button').length }));
+      let frames = null; if (theme === 'dark') { await go(p, '/'); frames = await captureSequence(p, dir, 'SEQ-ask-open', 'q', 600); await idle(p); }
+      const onPlatter = Math.hypot(ask.single.x - ask.platter.x, ask.single.y - ask.platter.y) / ask.u;
+      const r = { theme, atRest: { shareOfThePlatterDisc: Math.round(rest.shape.ofTheDisc * 1000) / 1000, tiltDeg: Math.round(rest.shape.tiltDeg * 10) / 10, boxPx: [rest.min.x, rest.min.y, rest.max.x, rest.max.y].map(Math.round), visiblePx: seen, labelBoxPx: [lab.l, lab.t, lab.r, lab.b], glyphBoxPx: [ink.l, ink.t, ink.r, ink.b], glyphHeightPx: ink.px ? ink.b - ink.t + 1 : 0, glyphInkPx: ink.px },
+        hover: { tag: tag.trim(), cursor, jadePxBefore: jade(f), jadePxHovered: jade(hot), targetPx: [Math.round(rest.max.x - rest.min.x), Math.round(rest.max.y - rest.min.y)] },
+        road: { clicked: ask, singleFromThePlatterCentreU: Math.round(onPlatter * 10) / 10, answering, backHome: back, homeAgainWithinPx: Math.round(Math.hypot(back.single.x - rest.at.x, back.single.y - rest.at.y) * 10) / 10, direct, sequence: frames && frames.map(fr => ({ file: fr.file, at: fr.at, shot: fr.state.shot })) } };
+      r.pass = r.atRest.shareOfThePlatterDisc <= .4 && r.atRest.tiltDeg <= 10.05 && r.atRest.glyphHeightPx >= 14 && r.hover.targetPx.every(v => v >= 44) && r.hover.jadePxHovered > r.hover.jadePxBefore + 100 && ask.shot === 'ASK' && ask.flight === 1 && ask.questions >= 3 && onPlatter < 40 && /[?&]q=[0-9]/.test(answering.url) && answering.factsShown > 0 && back.shot === 'MAIN' && back.flight === 0 && r.road.homeAgainWithinPx < 1 && direct.shot === 'ASK' && direct.flight === 1 && (!frames || frames.length === 5 && frames[4].state.shot === 'ASK');
+      out.push(r); await p.close();
+    }
+    test('item 5: the single lies on the slab, propped 10 degrees at most, at 40% of the platter disc\'s screen area at most; 问 on its label 14 px tall or more in MAIN at V16; a 44 px target whose hover prints the jade outline; a click on it opens ASK (it takes the platter, the questions stand), an answer opens, Escape twice brings it home; /?ask=1 opens the same; five frames of the flight (both themes)', out.length === 2 && out.every(o => o.pass), out);
+  } catch (e) { report.errors.push(e.stack); }
+  // held steady: token hexes, specks (region c over 24 sway steps), the tea's lid join, amendment 01 E-3 to E-5 on ASK, rain
+  if (!part || part === 'steady') try {
+    const st = r6.steady = { hexes: [], specks: [], join: [], ask: { deck: [] } };
+    for (const theme of ['dark', 'light']) {
+      const { names } = palOf(theme), p = await open(theme);
+      for (const [shot, url] of [['MAIN', '/'], ['DECK', '/?record=songofmaka'], ['ASK', '/?ask=1']]) {
+        await go(p, url); const f = await fromUrl(await p.locator('.needle-canvas').evaluate(c => c.toDataURL())), count = new Map();
+        for (let i = 0; i < f.w * f.h; i++) { const v = (f.data[i * 3] << 16) | (f.data[i * 3 + 1] << 8) | f.data[i * 3 + 2]; count.set(v, (count.get(v) ?? 0) + 1); }
+        const off = [...count].filter(([v]) => !names[hexOf(v)]).sort((a, b) => b[1] - a[1]), share = off.reduce((n, [, c]) => n + c, 0) / (f.w * f.h);
+        st.hexes.push({ shot, theme, distinctHexes: count.size, offTokenShare: Math.round(share * 1e5) / 1e5, commonestOffToken: off.slice(0, 3).map(([v, n]) => [hexOf(v), n]), pass: share < .015 });
+        if (shot !== 'MAIN') continue;
+        // the leaves sway through 24 steps at 4 a second: 26 frames 250 ms apart hold them all; the steam's shapes with them (region b)
+        const per = { a: [], b: [], c: [] }, where = {};
+        for (let k = 0; k < 26; k++) { const g = await fromUrl(await p.locator('.needle-canvas').evaluate(c => c.toDataURL())); for (const key of ['a', 'b', 'c']) { const t = flatness(g, REGIONS[key], names, true); per[key].push(t.specksInsideFills); if (t.specksInsideFills) Object.assign(where, Object.fromEntries(Object.entries(t.firstSpecks).slice(0, 3).map(([q, v]) => [key + ' ' + q, v]))); } await sleep(250); }
+        st.specks.push({ theme, frames: 26, specksByFrame: per, where, pass: Object.values(per).every(list => list.every(n => n === 0)) });
+        // the lid's join (round 5's kept fail): each column where the lid stands on the body, the hexes within 3 px of the join
+        const shots = await grab(p, ['parts', 'line']), pic = await fromUrl(shots.picture), parts = await fromUrl(shots.parts), line = await fromUrl(shots.line), pot = await p.evaluate(() => window.__nd.scene.info().partIds.objects.pot), [bodyId, lidId] = pot;
+        const idAt = (x, y) => { const i = (y * pic.w + x) * 3; return parts.data[i] + 256 * parts.data[i + 1]; }, sets = {}; let columns = 0, two = 0, lined = 0;
+        for (let y = 131; y < pic.h - 4; y++) for (let x = 0; x < pic.w; x++) if (idAt(x, y) === lidId && idAt(x, y + 1) === bodyId) { columns++; const seen = new Set(); let onLine = false; for (let d = -3; d <= 3; d++) { seen.add(names[hexOf(pxOf(pic, x, y + d))] ?? hexOf(pxOf(pic, x, y + d))); if (on(line, x, y + d)) onLine = true; } if (seen.size === 2) two++; else { const k = [...seen].sort().join(' + '); sets[k] = (sets[k] ?? 0) + 1; if (onLine) lined++; } }
+        st.join.push({ theme, columns, columnsOfTwoHexes: two, share: columns ? Math.round(two / columns * 1000) / 1000 : 0, theOthers: sets, ofThemOnTheBrushLine: lined, pass: columns > 0 && two >= .9 * columns });
+        const box = await p.evaluate(() => { const i = window.__nd.scene.info(), q = i.boxes.pot, u = i.look.uPx; return [q.left * u - 20, q.top * u - 20, (q.right - q.left) * u + 40, (q.bottom - q.top) * u + 40]; });
+        await crop(shots.picture, box, `tea-${theme}@3x.png`, 3);
+      }
+      await p.close();
+      for (const [w, h] of [[1920, 1080], [3440, 1440], [3840, 1080]]) { const q = await open(theme, w, h); await go(q, '/?ask=1'); const m = await q.evaluate(() => { const band = document.querySelector('.needle-page .notes-topline'); return { u: Math.min(innerHeight / 1080, innerWidth / 1500), size: [innerWidth, innerHeight], bandBottom: band.getBoundingClientRect().bottom + (parseFloat(getComputedStyle(band, '::after').height) || 0) }; }); await sceneDeck(q, `ASK-${w}-${theme}`, w, m, st.ask); await q.close(); }
+    }
+    const rain = await open('dark'); await go(rain, '/'); await rain.evaluate(() => window.__nd.scene.setWeather('rain', { instant: true })); await idle(rain); await sleep(1500);
+    await rain.screenshot({ path: path.join(dir, 'EX-rain-1920-dark.png'), style: HIDE });
+    st.rain = await rain.evaluate(() => ({ weather: document.querySelector('[data-nd-stage]').dataset.weather, awning: window.__nd.scene.info().weather?.awning, marks: window.__nd.scene.info().particles })); await rain.close();
+    test('steady: under 1.5% of the canvas on no token hex in MAIN, DECK and ASK, both themes', st.hexes.length === 6 && st.hexes.every(h => h.pass), st.hexes);
+    test('steady: no speck inside a fill in regions a, b and c of MAIN on 26 frames 250 ms apart (every step of the leaves\' sway, every shape of the steam), both themes', st.specks.length === 2 && st.specks.every(s => s.pass), st.specks);
+    test('steady (round 5\'s kept fail): two hexes within 3 px across 90% of the join of the kettle\'s lid and body', st.join.length === 2 && st.join.every(j => j.pass), st.join);
+    for (const k of ['E3', 'E4', 'E5']) test(`steady: A01 E-${k[1]} on ASK at the three widths, both themes`, st.ask.deck.length === 6 && st.ask.deck.every(d => d[k].pass), st.ask.deck.map(d => ({ file: d.file, ...d[k] })));
+    test('steady: rain still draws (EX-rain-1920-dark.png)', String(st.rain.weather).toLowerCase() === 'rain' && st.rain.awning > 0, st.rain);
+  } catch (e) { report.errors.push(e.stack); }
+  fs.writeFileSync(file, JSON.stringify(report, null, 2));
+  console.log(JSON.stringify({ r6: Object.fromEntries(Object.entries(report.tests).filter(([n]) => n.startsWith('r6 ')).map(([n, t]) => [n, t.pass])), errors: report.errors }, null, 2));
+  await browser.close(); if (report.errors.length) process.exitCode = 1;
+}
+if (require.main === module) (process.argv.includes('--r6') ? round6() : process.argv.includes('--r5') ? round5() : process.argv.includes('--r4s') ? round3Fix(true, true) : process.argv.includes('--r4') ? round3Fix(true) : process.argv.includes('--r3fix') ? round3Fix() : process.argv.includes('--d03f') ? secondTurn() : main()).catch(error => { console.error(error); process.exitCode = 1; });
