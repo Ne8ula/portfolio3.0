@@ -50,8 +50,8 @@ html[data-theme='light'] .player { --player-glyph: var(--nd-rain); }
 .player-legends [data-control-text='legend']::before { content: ''; position: absolute; z-index: -1; inset: calc(-8.75 * var(--pu) - .06em) calc(-8.75 * var(--pu)); background: var(--nd-top); }
 .player-hardware { transform: translate(calc(var(--margin) * var(--pu)), calc(var(--margin) * var(--pu))) scale(calc(var(--pu) / 1px)); }
 .player-legends { position: relative; min-width: 0; color: var(--nd-letter); }
-.player-legends h2 { width: fit-content; font: 450 calc(34 / .69 * var(--pu)) / 1.05 'autarchist-vf', sans-serif; white-space: nowrap; }
-.player-level-one h2 { font-size: calc(44 / .69 * var(--pu)); font-weight: 500; }
+.player-legends :is(h1, h2) { width: fit-content; font: 450 calc(34 / .69 * var(--pu)) / 1.05 'autarchist-vf', sans-serif; white-space: nowrap; }
+.player-level-one :is(h1, h2) { font-size: calc(44 / .69 * var(--pu)); font-weight: 500; }
 .player-title-rule { display: block; height: calc(4 * var(--pu)); background: var(--nd-jade); margin-top: calc(12 * var(--pu)); margin-left: var(--rule-left, 0); width: var(--rule-width, 100%); }
 .player-back { --pu: max(.875px, var(--u)); }
 .player-back .player-legends { min-width: calc(152 * var(--pu)); }
@@ -78,7 +78,7 @@ html[data-theme='light'] .player { --player-glyph: var(--nd-rain); }
   .player-back { padding: 16px 16px 16px 160px; min-height: 128px; }
   .player-back .player-legends { min-width: 0; }
   .player-head { padding: 136px 16px 24px; }
-  .player-legends h2, .player-level-one h2 { font-size: 40px; }
+  .player-legends :is(h1, h2), .player-level-one :is(h1, h2) { font-size: 40px; }
   .player-list .player-row { --row-cap: 20px; min-height: 64px; }
   .player-link-list .player-row { --row-cap: 16px; min-height: 48px; }
   .player .player-label-text { font-size: 30px; }

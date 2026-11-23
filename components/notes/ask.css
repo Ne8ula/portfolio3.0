@@ -1,10 +1,10 @@
 .notes-ask { display: none; width: min(var(--notes-column), calc(1000 * var(--u))); margin: 0 auto; padding: calc(var(--band-height) + 48 * var(--u)) 0 calc(96 * var(--u)); }
 .notes-ask:target, .notes[data-ask-open] .notes-ask { display: block; }
 .notes[data-ask-open] .notes-page > main, .notes[data-ask-open] .notes-page > .notes-renderer-failure, .notes[data-ask-open] .notes-page > .notes-plate { display: none; }
-.notes-ask > h1 { font-size: max(44px, calc(64 * var(--u))); font-weight: 500; }
-.notes-ask > h1 .notes-han { color: var(--notes-jade-glyph); }
-.notes-ask > h1 { width: fit-content; }
-.notes-ask > h1 > .notes-title-rule { width: var(--rule-width, 100%); margin-left: var(--rule-left, 0); }
+.notes-ask > h2 { font-size: max(44px, calc(64 * var(--u))); font-weight: 500; }
+.notes-ask > h2 .notes-han { color: var(--notes-jade-glyph); }
+.notes-ask > h2 { width: fit-content; }
+.notes-ask > h2 > .notes-title-rule { width: var(--rule-width, 100%); margin-left: var(--rule-left, 0); }
 .notes-ask > p { margin: calc(32 * var(--u)) 0 calc(48 * var(--u)); }
 .notes-ask .player-row-word { font-size: max(18px, calc(26 * var(--u))); }
 .notes-answer { margin-top: max(48px, calc(64 * var(--u))); scroll-margin-top: calc(var(--band-height) + 48 * var(--u)); }

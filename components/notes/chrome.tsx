@@ -34,19 +34,14 @@ export function BandRow({ number, title, fact, children, href, current = false, 
     {children}
   </div>
 }
-export function SilkText({ text, phone = false }: { text: string; phone?: boolean }) {
-  return <span className={`notes-han notes-silk ${phone ? 'notes-silk-phone' : ''}`} lang="zh-Hans" data-device="name-block">
-    {[...text].map((char, i) => <span className="notes-glyph" data-device="name-block" data-silk-glyph={char} data-silk-cells="1,3" key={i}>
-      <span className="notes-glyph-real" data-device="name-block">{char}</span>
-      <span className="notes-glyph-copy" data-device="name-block" aria-hidden="true">{char}</span>
-      <i className="notes-silk-edge" data-device="name-block" aria-hidden="true" />
-    </span>)}
-  </span>
+// Keep the export and sizing hook used by the stage; the Silk treatment is retired.
+export function SilkText({ text }: { text: string; phone?: boolean }) {
+  return <span className="notes-han notes-silk" lang="zh-Hans" data-device="name-block">{text}</span>
 }
 export function HeaderB({ compact = false }: { compact?: boolean }) {
   return <header className={`notes-header-b ${compact ? 'notes-header-compact' : ''}`} data-device="name-block">
     <div data-group="header-b" data-device="name-block" data-part="name">
-      <SilkText text="熊浩辰" phone={compact} />
+      <span data-fact="profile.chineseName"><SilkText text={PROFILE.chineseName} phone={compact} /></span>
       <h1 className="notes-name" data-fact="profile.name" data-device="name-block">{PROFILE.name}</h1>
     </div>
     <i className="notes-title-rule" data-device="name-block" aria-hidden="true" />

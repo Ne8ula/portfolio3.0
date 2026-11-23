@@ -14,7 +14,7 @@ export function SummarySheet({ rendererFailure = false }: { rendererFailure?: bo
         <SleeveList />
       </section>
       <section className="notes-capabilities" aria-label="Capabilities" data-device="track-list">
-        <ListPlayer han="熊浩辰" rows={PROFILE.capabilities.map((title, i) => ({ title, fact: `profile.capabilities.${i}` }))} />
+        <ListPlayer han={PROFILE.chineseName} labelFact="profile.chineseName" rows={PROFILE.capabilities.map((title, i) => ({ title, fact: `profile.capabilities.${i}` }))} />
       </section>
       <section className="notes-summary-links" aria-label="Contact and résumé" data-device="record-controls"><ContactLinks section /></section>
     </main>

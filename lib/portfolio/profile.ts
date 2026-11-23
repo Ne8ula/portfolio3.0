@@ -35,6 +35,7 @@ export type ProfileLink = {
 
 export type PublicProfile = {
   readonly name: string
+  readonly chineseName: string
   /** Target discipline/role, e.g. the role the portfolio is applying for. */
   readonly targetRole: string
   /** Concise professional summary — owner-approved wording only. */
@@ -54,7 +55,8 @@ export type PublicProfile = {
  *  Any public-field amendment requires the owner-controlled approval-hash
  *  workflow documented in docs/responsive-system.md §9. */
 export const PROFILE: PublicProfile = {
-  name: 'Alex Xiong',
+  name: 'Alex Xiong', 
+  chineseName: '熊浩辰',
   targetRole: 'Creative Technologist',
   summary:
     'Producer and designer whose journey spans product management, UX Research, ' +

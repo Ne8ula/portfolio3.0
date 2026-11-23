@@ -12,8 +12,8 @@ const { INK_DARK, INK_LIGHT } = require(path.join(root, 'components/feed/scene/i
 const { NOTES_LABELS, NUMERALS } = require(path.join(root, 'components/notes/labels.ts'))
 const { pressedQuestions } = require(path.join(root, 'components/notes/ask-data.ts'))
 // --r3fix: amendment 04 sections 1 and 2 on the DOM pages (see r3fix() below); writes captures/r3fix-pages.
-const r3fixMode = process.argv.includes('--r3fix')
-const out = path.join(root, 'docs/redesign-v4/captures', r3fixMode ? 'r3fix-pages' : 'd03g-pages')
+const r3fixMode = process.argv.includes('--r3fix'), r6Mode = process.argv.includes('--r6')
+const out = path.join(root, 'docs/redesign-v4/captures', r6Mode ? 'r6-pages' : r3fixMode ? 'r3fix-pages' : 'd03g-pages')
 fs.mkdirSync(out, { recursive: true })
 const facts = {}
 function flatten(value, prefix) {
@@ -23,7 +23,7 @@ function flatten(value, prefix) {
 flatten(PROFILE, 'profile'); PROJECTS.forEach(project => flatten(project, `projects.${project.slug}`))
 assert.equal(Object.keys(facts).filter(key => /^projects\.[^.]+\.title$/.test(key)).length, 6)
 const checks = { renderer: '', captures: [], routes: [], covers: [], summary: [], noScript: [], interactions: [], rowRelation: [], tests: {}, departures: [] }
-const prior = JSON.parse(fs.readFileSync(path.join(root, 'docs/redesign-v4/captures/d03e-pages/checks.json'), 'utf8')).routes.flatMap(route => route.snapshots)
+const prior = r6Mode ? [] : JSON.parse(fs.readFileSync(path.join(root, 'docs/redesign-v4/captures/d03e-pages/checks.json'), 'utf8')).routes.flatMap(route => route.snapshots)
 const failureCount = (snapshots, field) => ({ states: snapshots.filter(item => item[field]?.length).length, rects: snapshots.reduce((sum, item) => sum + (item[field]?.length ?? 0), 0) })
 checks.previous = { chromeClearance: failureCount(prior, 'chromeClearance'), coverOverlaps: failureCount(prior, 'coverOverlaps') }
 function clipRect(r, bottom, width, height) {
@@ -504,6 +504,139 @@ async function r3fix(browser, page) {
   fs.writeFileSync(path.join(out, 'checks.json'), JSON.stringify(report, null, 2))
   console.log(JSON.stringify({ renderer: report.renderer, captures: report.captures.length, tests: Object.fromEntries(Object.entries(report.tests).map(([key, value]) => [key, value.pass])) }, null, 2))
 }
+// ── --r6: amendment 06 §§5–6. --baseline records the unchanged first screens before work. ──
+function r6FirstScreen() {
+  const rect = node => { const r = node.getBoundingClientRect(); return [r.x, r.y, r.width, r.height] }
+  return [...document.querySelectorAll('.liner-head [data-fact], .liner-neighbours-first a')].map(node => ({ fact: node.dataset.fact, text: node.textContent, href: node.getAttribute('href'), rect: rect(node) }))
+}
+function r6Inspect({ facts, project }) {
+  const main = document.querySelector('main'), own = main.querySelector('[data-own]')
+  const factErrors = [...document.querySelectorAll('[data-fact]')].filter(node => node.textContent !== facts[node.dataset.fact]).map(node => ({ fact: node.dataset.fact, text: node.textContent, expected: facts[node.dataset.fact] }))
+  const rows = Object.fromEntries(['constraints', 'contributions', 'outcomes', 'tools', 'skills'].map(field => [field, JSON.stringify([...main.querySelectorAll(`.liner-body [data-fact^="projects.${project.slug}.${field}."]`)].map(node => node.textContent)) === JSON.stringify(project[field] ?? [])]))
+  const result = { factErrors, h1: document.querySelectorAll('h1').length, count: main.querySelectorAll('[data-own]').length, rows, own: null }
+  if (!own) return result
+  const r = own.getBoundingClientRect(), u = Math.min(innerWidth / 1500, innerHeight / 1080)
+  const band = document.querySelector('.notes-topline').getBoundingClientRect().bottom
+  const textErrors = [], turned = [], walker = document.createTreeWalker(own, NodeFilter.SHOW_TEXT)
+  for (let node; (node = walker.nextNode());) {
+    const text = node.textContent.trim(), parent = node.parentElement
+    if (!text || parent.closest('[aria-hidden="true"]')) continue
+    if (!parent.closest('[data-fact]') && !['壹', '贰', '叁', '肆', '伍'].includes(text)) textErrors.push(text)
+    for (let p = parent; p && p !== own.parentElement; p = p.parentElement) {
+      const s = getComputedStyle(p), m = p instanceof SVGGraphicsElement ? p.getScreenCTM() : s.transform !== 'none' ? new DOMMatrix(s.transform) : null
+      if (Math.abs(m?.b ?? 0) > 1e-6 || s.rotate && s.rotate !== 'none' || !s.writingMode.startsWith('horizontal') || p.tagName.toLowerCase() === 'textpath') { turned.push(text); break }
+    }
+  }
+  result.own = { kind: own.dataset.own, track: own.closest('[data-track]').dataset.track, whole: r.y >= band && r.bottom <= innerHeight && r.x >= 0 && r.right <= innerWidth, rect: [r.x, r.y, r.width, r.height], sides: own.querySelectorAll('[data-form="side"]').length, diameters: [...own.querySelectorAll('[data-form="side"] .player-vinyl')].map(node => (2 * Number(node.getAttribute('r')) + 1.5) * Math.abs(node.getScreenCTM().a) / u), covers: own.querySelectorAll('[data-cover-art]').length, display: own.querySelectorAll('[data-display]').length, displayLines: [...own.querySelectorAll('[data-display]')].reduce((sum, node) => { const range = document.createRange(); range.selectNodeContents(node.matches('[data-fact]') ? node : node.querySelector('[data-fact]')); return sum + range.getClientRects().length }, 0), textErrors, turned, fields: [...own.querySelectorAll('[data-fact]')].map(node => node.dataset.fact), parked: own.querySelectorAll('[data-pose="parked"]').length, bands: own.querySelectorAll('[data-band]').length }
+  return result
+}
+async function r6Name(page, name, theme, report) {
+  const leaf = page.locator('.notes-header-b .notes-silk').first()
+  const data = await leaf.evaluate(node => {
+    const r = node.getBoundingClientRect(), s = getComputedStyle(node), u = Math.min(innerWidth / 1500, innerHeight / 1080), tokens = getComputedStyle(document.documentElement)
+    return { text: node.textContent, fact: node.closest('[data-fact]')?.dataset.fact, color: s.color, letter: tokens.getPropertyValue('--nd-letter').trim(), ground: tokens.getPropertyValue(node.closest('.notes-summary-name') ? '--nd-top' : '--nd-bed').trim(), clip: { x: Math.floor(r.x - 16 * u), y: Math.floor(r.y - 16 * u), width: Math.ceil(r.width + 32 * u), height: Math.ceil(r.height + 32 * u) }, silkNodes: document.querySelectorAll('[data-silk-glyph], .notes-glyph-copy, .notes-silk-edge').length, filter: s.filter, mask: s.maskImage }
+  })
+  const file = path.join(out, `${name}-name-${theme}.png`), buffer = await page.screenshot({ path: file, clip: data.clip })
+  const { data: pixels, info } = await sharp(buffer).removeAlpha().raw().toBuffer({ resolveWithObject: true })
+  const ground = rgbOf(data.ground), letter = rgbOf(data.letter), axis = letter.map((v, i) => v - ground[i]), len2 = axis.reduce((s, v) => s + v * v, 0)
+  const coverage = [], foreign = [], soft = []
+  for (let p = 0; p < pixels.length; p += 3) {
+    const d = [0, 1, 2].map(i => pixels[p + i] - ground[i]), t = d.reduce((s, v, i) => s + v * axis[i], 0) / len2
+    coverage.push(t)
+    if (t < -.02 || t > 1.02 || Math.hypot(...d.map((v, i) => v - t * axis[i])) > 2) foreign.push(p / 3)
+  }
+  // Measure to the half-coverage contour, not to the far side of the antialias fringe.
+  for (let p = 0; p < coverage.length; p++) {
+    if (coverage[p] <= .01 || coverage[p] >= .99) continue
+    const x = p % info.width, y = Math.floor(p / info.width)
+    let distance = Infinity
+    for (let dy = -2; dy <= 1; dy++) for (let dx = -2; dx <= 1; dx++) for (const [sx, sy] of [[1, 0], [0, 1]]) {
+      const xx = x + dx, yy = y + dy
+      if (xx < 0 || yy < 0 || xx + sx >= info.width || yy + sy >= info.height) continue
+      const a = coverage[yy * info.width + xx], b = coverage[(yy + sy) * info.width + xx + sx]
+      if ((a < .5) === (b < .5)) continue
+      const t = (.5 - a) / (b - a)
+      distance = Math.min(distance, Math.hypot(dx + sx * t, dy + sy * t))
+    }
+    if (distance > 1.5) soft.push(p)
+  }
+  const zoom = path.join(out, `${name}-name-${theme}-200.png`)
+  await sharp(buffer).resize(info.width * 2, info.height * 2, { kernel: 'nearest' }).toFile(zoom)
+  report.captures.push(file, zoom)
+  report.names.push({ name, theme, ...data, foreignPixels: foreign.length, offContourPixels: soft.length, examples: { foreign: foreign.slice(0, 8), offContour: soft.slice(0, 8) }, pass: data.text === PROFILE.chineseName && data.fact === 'profile.chineseName' && !data.silkNodes && data.filter === 'none' && data.mask === 'none' && !foreign.length && !soft.length })
+}
+async function r6(browser, page) {
+  const report = { renderer: checks.renderer, captures: [], projects: [], names: [], listing: [], tests: {} }
+  const baselineFile = path.join(out, 'before-first.json'), baseline = fs.existsSync(baselineFile) ? JSON.parse(fs.readFileSync(baselineFile, 'utf8')) : {}
+  const frame = async (p, name) => { const file = path.join(out, `${name}.png`); await p.screenshot({ path: file }); report.captures.push(file) }
+  if (process.argv.includes('--baseline')) {
+    assert.equal(fs.existsSync(baselineFile), false, 'Never overwrite the before-work baseline')
+    for (const project of PROJECTS) for (const theme of ['dark', 'light']) {
+      await open(page, `/projects/${project.slug}`, theme, 1920, 1080)
+      baseline[`${project.slug}-${theme}`] = await page.evaluate(r6FirstScreen)
+      await frame(page, `before-${project.slug}-first-${theme}`)
+    }
+    fs.writeFileSync(baselineFile, JSON.stringify(baseline, null, 2)); return
+  }
+  for (const theme of ['dark', 'light']) {
+    for (const route of ['/summary', '/about']) {
+      await open(page, route, theme, 1920, 1080); await frame(page, `${route.slice(1)}-first-${theme}`)
+      await r6Name(page, route.slice(1), theme, report)
+    }
+    // E9 is the actual fallback, not a status label injected into /summary.
+    const context = await browser.newContext({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1, reducedMotion: 'reduce' })
+    await context.addInitScript(() => { const original = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (kind, ...args) { return /webgl/i.test(kind) ? null : original.call(this, kind, ...args) } })
+    const fallback = await context.newPage()
+    await open(fallback, '/', theme, 1920, 1080)
+    await fallback.locator('.notes-renderer-failure').waitFor({ state: 'visible' })
+    await frame(fallback, `E9-summary-failure-first-${theme}`); await r6Name(fallback, 'E9-summary-failure', theme, report)
+    await context.close()
+  }
+  if (!process.argv.includes('--names')) {
+    for (const project of PROJECTS) for (const theme of ['dark', 'light']) {
+      await open(page, `/projects/${project.slug}`, theme, 1920, 1080)
+      const first = await page.evaluate(r6FirstScreen), before = baseline[`${project.slug}-${theme}`]
+      await frame(page, `${project.slug}-first-${theme}`)
+      if (await page.locator('[data-own]').count()) {
+        await page.locator('[data-own]').evaluate(node => { const band = document.querySelector('.notes-topline').getBoundingClientRect().bottom, song = node.dataset.own === 'songofmaka', target = song ? node : node.closest('[data-track]'); scrollTo(0, scrollY + target.getBoundingClientRect().top - band - (song ? 32 : 40)) })
+        await page.waitForTimeout(100)
+      }
+      await frame(page, `${project.slug}-own-${theme}`)
+      const measured = await page.evaluate(r6Inspect, { facts, project })
+      report.projects.push({ slug: project.slug, theme, firstScreenUnchanged: before ? JSON.stringify(before) === JSON.stringify(first) : null, first, ...measured })
+      if (project.slug === 'procgendungeon') {
+        const leader = []
+        for (let i = 0; i < project.contributions.length; i++) {
+          await page.locator('[data-own] .notes-band').nth(i).evaluate(node => scrollTo(0, scrollY + node.getBoundingClientRect().top + node.getBoundingClientRect().height / 2 - innerHeight / 2))
+          await page.waitForTimeout(70)
+          leader.push(await page.evaluate(() => { const row = document.querySelector('[data-own] .notes-band[data-current="true"]'), tip = document.querySelector('.notes-scroll [data-stylus]')?.getBoundingClientRect(), line = document.querySelector('[data-own-leader]'); return { current: row?.closest('[data-own-row]')?.getAttribute('data-own-row'), line: line ? ['x1', 'y1', 'x2', 'y2'].map(key => Number(line.getAttribute(key))) : null, target: row && (() => { const r = row.getBoundingClientRect(); return [r.right + 8, r.y + r.height / 2] })(), tip: tip && [tip.x + tip.width / 2, tip.y + tip.height / 2] } }))
+        }
+        report.projects.at(-1).leader = leader
+      }
+    }
+    for (const theme of ['dark', 'light']) {
+      await open(page, '/projects', theme, 1920, 1080); await frame(page, `projects-first-${theme}`)
+      report.listing.push({ theme, headings: await page.locator('h1').allTextContents() })
+    }
+  }
+  const expected = { songofmaka: [0, 1, 1], chuyuhong: [1, 0, 1], tencentgames: [3, 0, 0], nyuwelcome: [2, 0, 0], shanghainoir: [1, 0, 1], procgendungeon: [0, 0, 5] }
+  report.tests = {
+    flatNames: report.names.length === 6 && report.names.every(item => item.pass),
+    oneOwn: report.projects.length === 12 && report.projects.every(item => item.count === 1),
+    silhouettes: report.projects.length === 12 && report.projects.every(item => item.own && JSON.stringify([item.own.sides, item.own.covers, item.own.display]) === JSON.stringify(expected[item.slug])),
+    sixDistinct: ['dark', 'light'].every(theme => new Set(report.projects.filter(item => item.theme === theme && item.own).map(item => JSON.stringify([item.own.sides, item.own.covers, item.own.displayLines]))).size === 6),
+    sizes: report.projects.length === 12 && report.projects.every(item => item.own && item.own.diameters.every(diameter => Math.abs(diameter - ({ chuyuhong: 200, tencentgames: 280, nyuwelcome: 320, shanghainoir: 400 })[item.slug]) < .1)),
+    wholeOwn: report.projects.length === 12 && report.projects.every(item => item.own?.whole),
+    facts: report.projects.length === 12 && report.projects.every(item => !item.factErrors.length && Object.values(item.rows).every(Boolean) && !item.own?.textErrors.length),
+    upright: report.projects.length === 12 && report.projects.every(item => item.own && !item.own.turned.length),
+    firstScreens: report.projects.length === 12 && report.projects.every(item => item.firstScreenUnchanged === true),
+    h1: report.projects.length === 12 && report.projects.every(item => item.h1 === 1) && report.listing.length === 2 && report.listing.every(item => JSON.stringify(item.headings) === '["RECORDS"]'),
+    leader: report.projects.filter(item => item.slug === 'procgendungeon').length === 2 && report.projects.filter(item => item.slug === 'procgendungeon').every(item => item.leader?.every((row, i) => Number(row.current) === i && row.line && row.tip && row.target && Math.hypot(row.line[0] - row.tip[0], row.line[1] - row.tip[1]) < 2 && Math.hypot(row.line[2] - row.target[0], row.line[3] - row.target[1]) < 2)),
+  }
+  fs.writeFileSync(path.join(out, process.argv.includes('--names') ? 'names-checks.json' : 'checks.json'), JSON.stringify(report, null, 2))
+  console.log(JSON.stringify({ renderer: report.renderer, tests: report.tests, names: report.names.map(({ name, theme, foreignPixels, offContourPixels }) => ({ name, theme, foreignPixels, offContourPixels })) }, null, 2))
+  assert.ok(process.argv.includes('--names') ? report.tests.flatNames : Object.values(report.tests).every(Boolean), 'R6 failures are retained in checks.json')
+}
 ;(async () => {
   const browser = await chromium.launch({ channel: 'chromium', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] })
   try {
@@ -512,6 +645,7 @@ async function r3fix(browser, page) {
     const page = await context.newPage()
     await open(page, '/projects/songofmaka', 'dark', 1920, 1080)
     checks.renderer = await page.evaluate(() => { const gl = document.createElement('canvas').getContext('webgl'); if (!gl) return 'No WebGL context'; const ext = gl.getExtension('WEBGL_debug_renderer_info'); return gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER) })
+    if (r6Mode) { await r6(browser, page); return }
     if (r3fixMode) { await r3fix(browser, page); return }
     if (coversOnly) { await covers(page); fs.writeFileSync(path.join(out, 'cover-checks.json'), JSON.stringify(checks, null, 2)); return }
     if (quick) {

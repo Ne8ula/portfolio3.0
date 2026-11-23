@@ -29,12 +29,42 @@
 .liner-track p + p { margin-top: calc(36 * var(--u)); }
 /* Facts are text: body 24u on 36u, 36u apart, measure 880u at most, no mark. */
 .liner-rows { list-style: none; padding: 0; margin: calc(36 * var(--u)) 0; display: grid; gap: calc(36 * var(--u)); max-width: calc(880 * var(--u)); }
-/* One gatefold per record, 992 x 480u: the aperture left, the first outcome 48u off. */
+/* Song of Maka's gatefold, 992 x 480u: the aperture left, the first outcome 48u off. */
 .liner-gatefold { display: grid; grid-template-columns: calc(480 * var(--u)) minmax(0, 1fr); column-gap: calc(48 * var(--u)); align-items: center; max-width: calc(992 * var(--u)); min-height: calc(480 * var(--u)); margin: 0 0 calc(48 * var(--u)); scroll-margin-top: calc(var(--band-height) + 48 * var(--u)); }
 .liner-gatefold .notes-cover { --cover-side: calc(480 * var(--u)); }
 .liner-gatefold .notes-cover canvas, .liner-gatefold .notes-cover-art img { border: 0; }
 .notes .liner-gatefold-string { font-size: calc(34 / .69 * var(--u)); font-weight: 450; line-height: 1.1; }
 .notes .liner-gatefold-string[data-long] { font-size: max(20px, calc(26 / .69 * var(--u))); line-height: 1.15; }
+/* Amendment 06: six compositions, using only the existing player forms. */
+.liner [data-own] { margin-bottom: calc(48 * var(--u)); scroll-margin-top: calc(var(--band-height) + 48 * var(--u)); }
+.notes .liner-own-display { font-size: max(24px, calc(34 / .69 * var(--u))); font-weight: 450; line-height: 1.15; }
+.liner-own-context .player { width: 100%; min-height: calc(360 * var(--u)); }
+.liner-own-public > .notes-mono { font: 500 max(11px, calc(13 * var(--u))) / 1.4 var(--font-mono), monospace; margin-bottom: calc(48 * var(--u)); }
+.liner-own-trio, .liner-own-pair { display: flex; justify-content: center; align-items: start; gap: calc(48 * var(--u)); }
+.liner-own-trio .player-loose { --loose-size: 280; --pu: var(--u); }
+.liner-own-pair { gap: calc(96 * var(--u)); }
+.liner-own-pair .player-loose { --loose-size: 320; --pu: var(--u); }
+.liner-own-trio figcaption, .liner-own-pair figcaption, .liner-own-noir figcaption { margin-top: calc(20 * var(--u)); text-align: center; }
+.liner-own-noir { --loose-size: 520; --pu: var(--u); max-width: 100%; margin-left: auto; align-items: start; }
+.liner-own-noir > svg { width: 100%; height: auto; }
+.liner-own-noir figcaption { width: calc(400 / 520 * 100%); margin-top: 0; }
+.liner-own-noir [data-form='side'] circle { fill: none; stroke: none; }
+.liner-own-noir [data-form='side'] .player-vinyl { stroke: var(--notes-quiet); stroke-width: 1.5; }
+.liner-bands { display: grid; gap: calc(32 * var(--u)); }
+.liner-bands .notes-band, .liner-bands .notes-band[data-current='true'] { --band-cap: calc(34 * var(--u)); }
+.liner-bands .notes-band[data-numeral='end'] .notes-band-word { width: auto; flex: 1; }
+.liner-own-leader { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 3; stroke: var(--nd-jade); stroke-width: max(1.5px, calc(1.5 * var(--u))); }
+@media (max-width: 1499px) {
+  .liner-own-trio, .liner-own-pair { flex-wrap: wrap; }
+  .liner-own-context .player { padding: calc(264 * var(--u)) calc(32 * var(--u)) calc(32 * var(--u)); }
+}
+@media (max-width: 767px) {
+  .liner-own-trio .player-loose, .liner-own-pair .player-loose { --pu: 1px; max-width: 100%; }
+  .liner-own-trio .player-loose-picture, .liner-own-pair .player-loose-picture { max-width: 100%; height: auto; }
+  .liner-own-context .player { padding: 136px 16px 24px; }
+  .liner-bands .notes-band, .liner-bands .notes-band[data-current='true'] { --band-cap: 20px; }
+  .liner-own-leader { display: none; }
+}
 .liner-foot { grid-column: 1 / -1; margin-top: calc(96 * var(--u)); }
 .liner-neighbours { display: flex; justify-content: center; gap: calc(48 * var(--u)); }
 .liner-neighbours > div { width: calc(200 * var(--u)); display: flex; justify-content: center; }

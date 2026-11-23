@@ -27,7 +27,7 @@ export function ArmDrawing({ length, small = false, clearance = false }: { lengt
   </g>
 }
 
-export function Side({ size, han = '', hanSize = 22, word = '', pressing, bands = 0, band = -1, onPlinth = false, present = false }: { size: number; han?: string; hanSize?: number; word?: string; pressing?: 'dark' | 'light'; bands?: number; band?: number; onPlinth?: boolean; present?: boolean }) {
+export function Side({ size, han = '', hanSize = 22, labelFact, word = '', pressing, bands = 0, band = -1, onPlinth = false, present = false }: { size: number; han?: string; hanSize?: number; labelFact?: string; word?: string; pressing?: 'dark' | 'light'; bands?: number; band?: number; onPlinth?: boolean; present?: boolean }) {
   const c = size / 2
   return <g data-form="side" data-device="label-side" data-pressing={pressing} data-present={present} data-on-plinth={onPlinth}>
     {onPlinth && <circle cx={c} cy={c} r={c * 1.06} fill={ink('ink')} />}
@@ -37,7 +37,7 @@ export function Side({ size, han = '', hanSize = 22, word = '', pressing, bands 
     {(bands ? Array.from({ length: bands - 1 }, (_, i) => .96 - .32 * (i + 1) / bands) : [.94, .86, .80, .68]).map(r => <circle className="player-groove" key={r} cx={c} cy={c} r={c * r} fill="none" strokeWidth={bands ? 2 : 1.5} />)}
     <circle cx={c} cy={c} r={c * .62} fill="none" stroke={ink('ink')} strokeWidth={size * .02} />
     <circle data-label-circle className="player-label" cx={c} cy={c} r={c * .56} />
-    {(han || word) && <text data-control-text="label" className={word ? 'player-mono player-label-text' : 'player-han player-label-text'} lang={han ? 'zh-Hans' : undefined} x={c} y={c} fontSize={word ? 13 : hanSize} dominantBaseline="central" textAnchor="middle">{han || word}</text>}
+    {(han || word) && <text data-control-text="label" data-fact={labelFact} className={word ? 'player-mono player-label-text' : 'player-han player-label-text'} lang={han ? 'zh-Hans' : undefined} x={c} y={c} fontSize={word ? 13 : hanSize} dominantBaseline="central" textAnchor="middle">{han || word}</text>}
   </g>
 }
 
@@ -62,28 +62,28 @@ export function Arm({ size, radius, lowered = false, loose = false, scroll = fal
 export function ChoiceArm({ index }: { index: number }) {
   return <svg className="player-choice-arm" width="64" height="64" viewBox="0 0 96 96" style={{ '--choice': index, '--choice-column': index % 2, '--choice-row': Math.floor(index / 2) } as CSSProperties} data-device="choosing-arm"><Arm size={96} radius={38.4} lowered loose /></svg>
 }
-export function LooseSide({ han, hanSize = 22, word, caption, captionFact, current = false, href, onClick, pressing, state = 'rest', arm = true, size = 96 }: { han?: string; hanSize?: number; word?: string; caption?: string; captionFact?: string; current?: boolean; href?: string; onClick?: () => void; pressing?: 'dark' | 'light'; state?: PlayerState; arm?: boolean; size?: number }) {
+export function LooseSide({ han, hanSize = 22, labelFact, word, caption, captionFact, current = false, href, onClick, pressing, state = 'rest', arm = true, size = 96 }: { han?: string; hanSize?: number; labelFact?: string; word?: string; caption?: string; captionFact?: string; current?: boolean; href?: string; onClick?: () => void; pressing?: 'dark' | 'light'; state?: PlayerState; arm?: boolean; size?: number }) {
   const present = current || state === 'present'
-  const content = <><svg className="player-loose-picture" width={size} height={size} viewBox="0 0 96 96" data-device="loose-side"><Side size={96} han={han} hanSize={hanSize} word={word} pressing={pressing} present={present} />{present && arm && <Arm size={96} radius={48 * .80} lowered loose />}</svg>{caption && <span className="player-caption" data-control-text="caption" data-fact={captionFact}>{caption}</span>}{state === 'unavailable' && <span className="player-not-yet player-mono" data-control-text="caption">NOT YET PRESSED</span>}</>
+  const content = <><svg className="player-loose-picture" width={size} height={size} viewBox="0 0 96 96" data-device="loose-side"><Side size={96} han={han} hanSize={hanSize} labelFact={labelFact} word={word} pressing={pressing} present={present} />{present && arm && <Arm size={96} radius={48 * .80} lowered loose />}</svg>{caption && <span className="player-caption" data-control-text="caption" data-fact={captionFact}>{caption}</span>}{state === 'unavailable' && <span className="player-not-yet player-mono" data-control-text="caption">NOT YET PRESSED</span>}</>
   const props = { className: 'player-loose', style: { '--loose-size': size } as CSSProperties, 'data-device': 'side-control', 'data-state': present ? 'present' : state, 'data-pressing': pressing, onClick }
   return href && state !== 'unavailable' ? <a {...props} href={href} aria-current={present ? 'page' : undefined}>{content}</a> : <button {...props} type="button" disabled={state === 'unavailable'} aria-pressed={present}>{content}</button>
 }
 
 /** A plinth carries its Side's lead-in grooves across its whole face (amendment 04 §1), server-rendered. */
-export function Plinth({ size, margin, han, hanSize, word, bands, band, lowered }: { size: number; margin: number; han?: string; hanSize?: number; word?: string; bands?: number; band?: number; lowered: boolean }) {
+export function Plinth({ size, margin, han, hanSize, labelFact, word, bands, band, lowered }: { size: number; margin: number; han?: string; hanSize?: number; labelFact?: string; word?: string; bands?: number; band?: number; lowered: boolean }) {
   const radius = size / 2 * (lowered ? bands && band !== undefined && band >= 0 ? bandRadius(band, bands) : .97 : 1.12)
   return <svg className="player-plinth" width="100%" height="100%" data-form="plinth" data-device="player-body">
     <rect className="player-body" x=".75" y=".75" width="calc(100% - 1.5px)" height="calc(100% - 1.5px)" />
     <g className="player-hardware" style={{ '--side': size, '--margin': margin } as CSSProperties}>
       <g data-lead-in>{leadInRadii(size, LEAD_IN_REACH).map(r => <circle key={r} cx={size / 2} cy={size / 2} r={r} />)}</g>
       <Arm size={size} lowered={lowered} radius={radius} clearance />
-      <Side size={size} han={han} hanSize={hanSize} word={word} bands={bands} band={band} onPlinth present={lowered} />
+      <Side size={size} han={han} hanSize={hanSize} labelFact={labelFact} word={word} bands={bands} band={band} onPlinth present={lowered} />
       <Arm size={size} lowered={lowered} radius={radius} />
     </g>
     <rect className="player-outline" x=".75" y=".75" width="calc(100% - 1.5px)" height="calc(100% - 1.5px)" />
   </svg>
 }
-export function Player({ children, size = 132, margin = 20, han, hanSize = 30, word, bands = 0, band = -1, current = false, state = 'rest', className = '', section }: { children: ReactNode; size?: number; margin?: number; han?: string; hanSize?: number; word?: string; bands?: number; band?: number; current?: boolean; state?: PlayerState; className?: string; section?: string }) {
+export function Player({ children, size = 132, margin = 20, han, hanSize = 30, labelFact, word, bands = 0, band = -1, current = false, state = 'rest', className = '', section }: { children: ReactNode; size?: number; margin?: number; han?: string; hanSize?: number; labelFact?: string; word?: string; bands?: number; band?: number; current?: boolean; state?: PlayerState; className?: string; section?: string }) {
   const [hover, setHover] = useState(false)
   const [present, setPresent] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
@@ -99,18 +99,18 @@ export function Player({ children, size = 132, margin = 20, han, hanSize = 30, w
   }, [section])
   const lowered = state !== 'unavailable' && (current || present || hover || ['hover', 'focus', 'present'].includes(state))
   return <div ref={ref} className={`player ${className}`} data-device="player" data-state={state} data-lowered={lowered} data-section-player={section} data-section-han={han} style={{ '--side': size, '--margin': margin } as CSSProperties} onPointerEnter={() => setHover(true)} onPointerLeave={() => setHover(false)} onFocus={() => setHover(true)} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setHover(false) }}>
-    <Plinth size={size} margin={margin} han={han} hanSize={hanSize} word={word} bands={bands} band={band} lowered={lowered || band >= 0} />
+    <Plinth size={size} margin={margin} han={han} hanSize={hanSize} labelFact={labelFact} word={word} bands={bands} band={band} lowered={lowered || band >= 0} />
     <div className="player-legends" data-device="plinth-legends">{children}</div>
   </div>
 }
-export function SectionHead({ word, han = '', levelOne = false, id, section = true }: { word: string; han?: string; levelOne?: boolean; id?: string; section?: boolean }) {
-  return <Player han={han} className={`player-head ${levelOne ? 'player-level-one' : ''}`} section={section ? word : undefined}><h2 id={id} data-control-text="legend">{word}</h2>{levelOne && <i className="player-title-rule" aria-hidden="true" />}</Player>
+export function SectionHead({ word, han = '', levelOne = false, heading: Heading = 'h2', id, section = true }: { word: string; han?: string; levelOne?: boolean; heading?: 'h1' | 'h2'; id?: string; section?: boolean }) {
+  return <Player han={han} className={`player-head ${levelOne ? 'player-level-one' : ''}`} section={section ? word : undefined}><Heading id={id} data-control-text="legend">{word}</Heading>{levelOne && <i className="player-title-rule" aria-hidden="true" />}</Player>
 }
 export type PlayerRow = { title: string; fact?: string; href?: string }
-export function ListPlayer({ rows, title, han = '', hanSize = 30, activeBand = -1, section = true, compact = false, tight = false }: { rows: readonly PlayerRow[]; title?: string; han?: string; hanSize?: number; activeBand?: number; section?: boolean; compact?: boolean; tight?: boolean }) {
+export function ListPlayer({ rows, title, han = '', hanSize = 30, labelFact, activeBand = -1, section = true, compact = false, tight = false }: { rows: readonly PlayerRow[]; title?: string; han?: string; hanSize?: number; labelFact?: string; activeBand?: number; section?: boolean; compact?: boolean; tight?: boolean }) {
   const [hoveredBand, setBand] = useState(-1)
   const band = hoveredBand < 0 ? activeBand : hoveredBand
-  return <Player size={200} margin={tight ? 16 : 28} han={han} hanSize={hanSize} bands={rows.length} band={band} current={activeBand >= 0} className={`player-list ${compact ? 'player-link-list' : ''} ${tight ? 'player-tight' : ''}`} section={section ? title ?? 'CAPABILITIES' : undefined}>
+  return <Player size={200} margin={tight ? 16 : 28} han={han} hanSize={hanSize} labelFact={labelFact} bands={rows.length} band={band} current={activeBand >= 0} className={`player-list ${compact ? 'player-link-list' : ''} ${tight ? 'player-tight' : ''}`} section={section ? title ?? 'CAPABILITIES' : undefined}>
     {title && <h2 data-control-text="legend">{title}</h2>}
     <div className="player-rows">{rows.map((row, i) => {
       const content = <><span className="player-number" data-part="numeral" data-control-text="legend" lang="zh-Hans">{['壹', '贰', '叁', '肆', '伍', '陆', '柒', '捌', '玖'][i]}</span><span className="player-row-word" data-control-text="legend" data-fact={row.fact}>{row.title}</span></>

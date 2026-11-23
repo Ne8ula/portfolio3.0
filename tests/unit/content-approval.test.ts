@@ -66,6 +66,7 @@ const PROJECT_FIXTURE_REORDERED: Project = {
 
 const PROFILE_FIXTURE: PublicProfile = {
   name: 'Alex Example',
+  chineseName: '示例',
   targetRole: 'Technical Designer',
   summary: 'Builds interactive systems with owner-approved content.',
   capabilities: ['Systems design'],

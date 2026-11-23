@@ -39,18 +39,16 @@ html[data-theme='light'] .notes { --notes-quiet: var(--nd-rule); --notes-jade-gl
 html[data-theme='dark'] .notes [data-plate-theme='light'], html[data-theme='light'] .notes [data-plate-theme='dark'] { display: none; }
 .notes-header-b { width: calc(624 * var(--u)); }
 .notes-header-b > [data-group] { position: relative; width: fit-content; }
-.notes-silk { display: flex; width: fit-content; font-size: calc(168 * var(--u)); }
-.notes-glyph { display: inline-block; position: relative; width: 1em; height: 1em; }
-/* Feathered patches stay within cells 1 and 3, clear of 熊's four dots. */
-.notes-glyph-real { display: block; mask-image: url('./silk-front.svg'); mask-size: 100% 100%; }
-.notes-glyph-copy { position: absolute; inset: 0; user-select: none; pointer-events: none; color: color-mix(in srgb, var(--notes-text) 55%, var(--notes-ground)); filter: blur(.06em); mask-image: url('./silk-soft.svg'); mask-size: 100% 100%; }
-.notes-silk-edge { position: absolute; left: 46%; top: 10%; width: 8%; height: max(1px, var(--u)); background: var(--nd-jade); }
+.notes-silk { display: block; width: fit-content; font-size: calc(168 * var(--u)); color: var(--nd-letter); }
+/* The static room plate must not texture the name's ground. */
+.notes-summary-name .notes-silk { background: var(--nd-top); outline: calc(16 * var(--u)) solid var(--nd-top); transform: translateZ(0); }
 .notes-name { position: relative; display: block; margin-top: calc(-20 * var(--u)); font: 500 calc(64 / .69 * var(--u)) / 1 'autarchist-vf', sans-serif; white-space: nowrap; }
 .notes-title-rule { display: block; height: calc(4 * var(--u)); width: calc(504 * var(--u)); margin-top: calc(16 * var(--u)); background: var(--nd-jade); }
 .notes-role { margin-top: calc(44 * var(--u)); }
 /* Amendment 04 §1: the rule is as long as its line, the name, on the pages and on the stage. */
 .notes-header-b > .notes-title-rule { display: none; }
 .notes-name { width: fit-content; }
+.notes-document-frame .notes-name { margin-top: calc(16 * var(--u)); }
 .notes-name::after { content: ''; display: block; height: calc(4 * var(--u)); width: var(--rule-width, 100%); margin: calc(16 * var(--u)) 0 0 var(--rule-left, 0); background: var(--nd-jade); }
 .notes-summary-copy { position: absolute; top: calc(750 * var(--u)); left: 0; width: calc(800 * var(--u)); }
 .notes-band { --band-cap: calc(26 * var(--u)); min-width: 0; }
@@ -110,7 +108,7 @@ html[data-theme='light'] .notes-tab { border: calc(1.5 * var(--u)) solid var(--n
 html:has(.notes) { scrollbar-width: none; background: var(--nd-bed); scroll-padding-top: calc(128 * max(.875px, var(--u)) + 24 * var(--u)); }
 html:has(.notes)::-webkit-scrollbar { display: none; }
 .notes[data-contact-open] .notes-scroll { visibility: hidden; }
-.notes-renderer-failure { top: calc(var(--band-height) + 24 * var(--u)); }
+.notes-renderer-failure { top: calc(var(--band-height) + 24 * var(--u)); left: calc(var(--notes-x0) + 680 * var(--u)); }
 @media (min-width: 1280px) and (max-width: 1499px) {
   .notes { --notes-column: calc(100vw - 216px); }
   .notes-summary { min-height: 0; padding-top: calc(var(--band-height) + 620 * var(--u)); }

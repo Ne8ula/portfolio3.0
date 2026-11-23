@@ -62,6 +62,7 @@ const PROJECTS_FIXTURE: readonly Project[] = [PROJECT_A, PROJECT_B]
 
 const PROFILE_FIXTURE: PublicProfile = {
   name: 'Alex Example',
+  chineseName: '示例',
   targetRole: 'Technical Designer',
   summary: 'Builds interactive systems with owner-approved content.',
   about: ['First approved paragraph.', 'Second approved paragraph.'],

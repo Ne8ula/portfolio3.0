@@ -25,6 +25,7 @@ describe('SITE_NAV', () => {
   it('derives contact from the supplied profile instead of hard-coding it', () => {
     const fixture: PublicProfile = {
       name: 'Example',
+      chineseName: '示例',
       targetRole: 'Designer',
       summary: 'A concise summary.',
       capabilities: ['Design'],
@@ -46,6 +47,7 @@ describe('SITE_NAV', () => {
   it('fails loudly when the canonical profile has no usable contact action', () => {
     const fixture: PublicProfile = {
       name: 'Example',
+      chineseName: '示例',
       targetRole: 'Designer',
       summary: 'A concise summary.',
       capabilities: ['Design'],

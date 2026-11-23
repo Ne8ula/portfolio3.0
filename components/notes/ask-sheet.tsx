@@ -13,7 +13,7 @@ export function AskSheet({ slug, open = false }: { slug?: string; open?: boolean
   const [active, setActive] = useState(0), [enhanced, setEnhanced] = useState(false)
   useEffect(() => { setEnhanced(true) }, [])
   return <section id="ask" className="notes-ask" data-enhanced={enhanced} aria-labelledby="notes-ask-title">
-    <h1 id="notes-ask-title"><span className="notes-han" lang="zh-Hans">问</span> ASK<i className="notes-title-rule" aria-hidden="true" /></h1>
+    <h2 id="notes-ask-title"><span className="notes-han" lang="zh-Hans">问</span> ASK<i className="notes-title-rule" aria-hidden="true" /></h2>
     <p className="notes-mono">ON <span data-fact={project ? `projects.${project.slug}.title` : 'profile.name'}>{project?.title ?? PROFILE.name}</span></p>
     <div data-section-player={open ? 'ASK' : undefined} data-section-han="问" onClick={event => {
       const link = (event.target as Element).closest<HTMLAnchorElement>('a[href^="#ask-answer-"]')

@@ -4,6 +4,8 @@ import { Credit, LegendPlayer, NotesFrame, Seal } from './chrome'
 import { NUMERALS, TRACKS } from './labels'
 import { RecordCover } from './record-cover'
 import { ProjectIndex, RecordNeighbours } from './project-navigation'
+import { Arm, Player, Side } from './player'
+import { ContributionBands } from './project-bands'
 import './pages.css'
 
 /** Plain upright rows in catalogue order (amendment 04 §2); from skips what the gatefold already prints. */
@@ -15,14 +17,42 @@ function ProjectLinks({ project }: { project: Project }) {
   return <div className="liner-links">{project.links.map((link, i) => <LegendPlayer key={link.href} href={link.href} label={link.label} fact={`projects.${project.slug}.links.${i}.label`} />)}</div>
 }
 
-/** One gatefold per record, heading OUTCOMES: the cover's motif cut as an aperture beside the first outcome, whole. */
+/** Song of Maka keeps round 4's gatefold; the other records have their own silhouettes. */
 function Gatefold({ project }: { project: Project }) {
   const text = project.outcomes[0]
   // shortcut: "past four lines" is judged by length (the 464u column holds about 17 characters a line at cap 34u); measure the lines if the face or the measure changes.
-  return <figure className="liner-gatefold" id="element" data-gatefold-figure={project.slug}>
+  return <figure className="liner-gatefold" id="element" data-own="songofmaka" data-gatefold-figure={project.slug}>
     <RecordCover slug={project.slug} gatefold />
-    <p className="liner-gatefold-string" data-long={text.length > 68 ? '' : undefined} data-fact={`projects.${project.slug}.outcomes.0`}>{text}</p>
+    <p className="liner-gatefold-string" data-display data-long={text.length > 68 ? '' : undefined} data-fact={`projects.${project.slug}.outcomes.0`}>{text}</p>
   </figure>
+}
+
+function RecordElement({ project }: { project: Project }) {
+  const fact = (field: string) => `projects.${project.slug}.${field}`
+  switch (project.slug) {
+    case 'songofmaka': return <Gatefold project={project} />
+    case 'chuyuhong': return <div className="liner-own-context" data-own={project.slug} id="element"><Player size={200} margin={32} han="贰">
+      <p className="liner-own-display" data-display data-control-text="legend" data-fact={fact('constraints.0')}>{project.constraints?.[0]}</p>
+      <p data-control-text="legend" data-fact={fact('team')}>{project.team}</p>
+    </Player></div>
+    case 'tencentgames': return <div className="liner-own-public" data-own={project.slug} id="element">
+      <p className="notes-mono" data-fact={fact('constraints.0')}>{project.constraints?.[0]}</p>
+      <div className="liner-own-trio">{project.contributions.slice(0, 3).map((text, i) => <figure className="player-loose" key={text}>
+        <svg className="player-loose-picture" viewBox="0 0 280 280" aria-hidden="true"><Side size={280} han={NUMERALS[i]} hanSize={64} /></svg>
+        <figcaption data-fact={fact(`contributions.${i}`)}>{text}</figcaption>
+      </figure>)}</div>
+    </div>
+    case 'nyuwelcome': return <div className="liner-own-pair" data-own={project.slug} id="element">{project.outcomes.slice(0, 2).map((text, i) => <figure className="player-loose" key={text}>
+      <svg className="player-loose-picture" viewBox="0 0 320 320" aria-hidden="true"><Side size={320} /></svg>
+      <figcaption data-fact={fact(`outcomes.${i}`)}>{text}</figcaption>
+    </figure>)}</div>
+    case 'shanghainoir': return <figure className="player-loose liner-own-noir" data-own={project.slug} id="element">
+      <svg viewBox="0 0 520 420" aria-hidden="true"><Side size={400} /><Arm size={400} radius={224} /></svg>
+      <figcaption className="liner-own-display" data-display data-fact={fact('outcomes.0')}>{project.outcomes[0]}</figcaption>
+    </figure>
+    case 'procgendungeon': return <ContributionBands slug={project.slug} rows={project.contributions} />
+    default: return null
+  }
 }
 
 export function ProjectSheet({ project, askSheet }: { project: Project; askSheet?: boolean }) {
@@ -49,9 +79,9 @@ export function ProjectSheet({ project, askSheet }: { project: Project; askSheet
         {TRACKS.map((title, i) => <section className="liner-track" id={`track-${i + 1}`} key={title} data-track={i} data-section-han={NUMERALS[i]}>
           <h2 className="liner-track-head"><span className="notes-han" lang="zh-Hans">{NUMERALS[i]}</span><span>{title}</span></h2>
           {i === 0 && <p data-fact={fact('summary')}>{project.summary}</p>}
-          {i === 1 && <><p data-fact={fact('problem')}>{project.problem}</p>{project.constraints && <FactRows project={project} field="constraints" />}{project.team && <p data-fact={fact('team')}>{project.team}</p>}</>}
-          {i === 2 && <FactRows project={project} field="contributions" />}
-          {i === 3 && <><Gatefold project={project} /><FactRows project={project} field="outcomes" from={1} /></>}
+          {i === 1 && <>{project.slug === 'chuyuhong' && <RecordElement project={project} />}<p data-fact={fact('problem')}>{project.problem}</p>{!['chuyuhong', 'tencentgames'].includes(project.slug) && <><FactRows project={project} field="constraints" />{project.team && <p data-fact={fact('team')}>{project.team}</p>}</>}</>}
+          {i === 2 && <>{['tencentgames', 'procgendungeon'].includes(project.slug) && <RecordElement project={project} />}<FactRows project={project} field="contributions" from={project.slug === 'tencentgames' ? 3 : project.slug === 'procgendungeon' ? project.contributions.length : 0} /></>}
+          {i === 3 && <>{['songofmaka', 'nyuwelcome', 'shanghainoir'].includes(project.slug) && <RecordElement project={project} />}<FactRows project={project} field="outcomes" from={project.slug === 'songofmaka' || project.slug === 'shanghainoir' ? 1 : project.slug === 'nyuwelcome' ? 2 : 0} /></>}
           {i === 4 && <><FactRows project={project} field="tools" /><FactRows project={project} field="skills" /><ProjectLinks project={project} /></>}
         </section>)}
       </div>

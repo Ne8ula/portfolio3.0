@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: `Projects — ${PROFILE.name}`, alter
 
 export default function ProjectsPage() {
   return <NotesFrame current="PROJECTS"><main className="notes-document notes-listing">
-    <SectionHead word="RECORDS" han="唱片" levelOne />
+    <SectionHead word="RECORDS" han="唱片" levelOne heading="h1" />
     <SleeveList />
     <div className="notes-unpressed" aria-label="Not yet pressed">{NUMERALS.slice(6).map(number => <div key={number}><span className="notes-han" lang="zh-Hans">{number}</span><span className="notes-mono">NOT YET PRESSED</span></div>)}</div>
   </main></NotesFrame>

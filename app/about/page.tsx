@@ -9,11 +9,11 @@ export const metadata: Metadata = { title: `About — ${PROFILE.name}`, descript
 export default function AboutPage() {
   const about = PROFILE.about ?? [PROFILE.summary]
   return <NotesFrame current="ABOUT"><main className="notes-document notes-about">
-    <aside className="notes-about-record"><LooseSide han="熊浩辰" hanSize={16} caption={PROFILE.name} captionFact="profile.name" href="/summary" current /></aside>
+    <aside className="notes-about-record"><LooseSide han={PROFILE.chineseName} labelFact="profile.chineseName" hanSize={16} caption={PROFILE.name} captionFact="profile.name" href="/summary" current /></aside>
     <div className="notes-about-body">
       <HeaderB />
       {about.map((paragraph, i) => <p key={paragraph} data-fact={PROFILE.about ? `profile.about.${i}` : 'profile.summary'}>{paragraph}</p>)}
-      <ListPlayer han="熊浩辰" rows={PROFILE.capabilities.map((title, i) => ({ title, fact: `profile.capabilities.${i}` }))} />
+      <ListPlayer han={PROFILE.chineseName} labelFact="profile.chineseName" rows={PROFILE.capabilities.map((title, i) => ({ title, fact: `profile.capabilities.${i}` }))} />
       <ContactLinks section />
     </div>
   </main></NotesFrame>

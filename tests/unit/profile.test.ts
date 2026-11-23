@@ -10,6 +10,7 @@ import type { ProfileLinkKind, PublicProfile } from '@/lib/portfolio/profile'
 function makeProfile(overrides: Partial<PublicProfile> = {}): PublicProfile {
   return {
     name: 'Alex Example',
+    chineseName: '示例',
     targetRole: 'Technical Designer',
     summary: 'Builds interactive systems and ships owner-approved portfolio content.',
     capabilities: ['Game production', 'Interaction design'],
