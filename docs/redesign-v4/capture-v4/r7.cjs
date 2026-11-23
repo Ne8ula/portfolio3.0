@@ -3,6 +3,7 @@ const path = require('node:path');
 const { root, launch, open, load, calm, sharp, SOFTWARE } = require('./lib.cjs');
 const { settled, inspectBand } = require('./r6-band.cjs');
 const { readFacts } = require('./facts.cjs');
+const { chromeDetails, plateDetails, continuity, held } = require('./r7-measures.cjs');
 const out = path.join(root, 'docs/redesign-v4/captures/r7-stage');
 const rects = ['.notes-sides','.notes-theme','.notes-record-index','.needle-weather','.needle-name','.notes-silk','.notes-name','.notes-role','.needle-cue','.needle-column','.notes-summary-name','.liner-artwork','.liner-head'];
 function layout(selectors) {
@@ -61,11 +62,13 @@ async function notesSteps(page, slug, report) {
     const step=await page.evaluate(()=>Number(document.querySelector('.needle-landing')?.dataset.step));
     if(!step||seen.has(step))continue;
     seen.add(step);
+    await page.locator('.needle-landing-cover canvas[data-painted="true"]').waitFor({timeout:5000});
     const data=await page.evaluate(()=>{
       const cover=document.querySelector('.needle-landing-cover').getBoundingClientRect(),disc=document.querySelector('.needle-landing-record').getBoundingClientRect(),sheet=document.querySelector('.needle-landing-sheet path').getBoundingClientRect();
-      return {cover:cover.toJSON(),disc:disc.toJSON(),sheet:sheet.toJSON(),pageText:[...document.querySelectorAll('.needle-liner h1,.needle-liner p')].some(n=>n.checkVisibility())};
+      return {cover:cover.toJSON(),disc:disc.toJSON(),sheet:sheet.toJSON(),thumb:document.querySelector('.needle-landing-sheet path').getAttribute('d'),handoff:window.__nd.handoff,pageText:[...document.querySelectorAll('.needle-liner h1,.needle-liner p')].some(n=>n.checkVisibility({visibilityProperty:true}))};
     });
-    report.notes.push({slug,step,...data,pass:step>=11||Math.abs(data.sheet.height-data.cover.height)<2&&!data.pageText});
+    const discOut=(data.disc.right-data.cover.right)/data.disc.width, sheetTravel=(data.sheet.right-data.cover.right)/(1920-data.cover.right);
+    report.notes.push({slug,step,...data,discOut,sheetTravel,pass:Math.abs(data.cover.width-data.cover.height)<2&&(step>=11||Math.abs(data.sheet.height-data.cover.height)<2&&!data.pageText)&&(step!==6||discOut>=.4&&discOut<=.6&&sheetTravel>=.35&&sheetTravel<=.65&&data.thumb.includes('a52.8'))});
     await snap(page,`notes-${slug}-step-${String(step).padStart(2,'0')}`);
     if(step===12)break;
   }
@@ -74,7 +77,7 @@ async function notesSteps(page, slug, report) {
 }
 async function run(legacy) {
   await fs.mkdir(out,{recursive:true});
-  const report={renderer:'',errors:[],layout:[],bands:[],focus:[],focusKinds:new Set(),notes:[],notesTravel:{pass:false,reason:'Steps 1–3 stay at the existing page-slot handoff; separate cover travel is not implemented.'},returns:[],scroll:[],facts:[],firstPaint:[],summary:[],unverified:['Object masks and scene ink belong to the scene engineer.','Notes steps 1–3 retain the existing scene-to-page-slot handoff; no second cover travel is implemented.']};
+  const report={renderer:'',errors:[],layout:[],bands:[],focus:[],focusKinds:new Set(),notes:[],notesTravel:[],returns:[],exactReturns:[],crateInputs:[],placeContinuity:[],failedBack:[],scroll:[],facts:[],firstPaint:[],summary:[],C1:[],bandInteractions:[],unverified:['Object-mask height ratios require scene masks; not inferred from boxes.','Crop attribution is the independent reviewer’s test.','The scene sleeve includes a larger backing than its cover anchor; takeover removes it with the existing instant API.']};
   const env=report.env={base:'http://localhost:3000',errors:report.errors,unthemed:new Set()},browser=await launch();
   const facts=readFacts();
   try {
@@ -82,24 +85,30 @@ async function run(legacy) {
       const page=await open(env,browser,'V16',theme);
       try {
         for(const route of ['/','/?record=songofmaka','/projects/songofmaka','/summary']) {
-          let base;
+          let base, baseDetail;
           for(const [size,width,height] of [['V16',1920,1080],['V21',3440,1440],['V32',3840,1080]]) {
             await page.setViewportSize({width,height});await settled(env,page,route);
+            if(route==='/')await page.waitForTimeout(10000);
             const rows=await page.evaluate(layout,rects);base??=rows;
+            const detail=await page.evaluate(chromeDetails);baseDetail??=detail;
+            const pinErrors=Object.entries(detail.pins).flatMap(([s,r])=>['edge','top'].map(k=>Math.abs(r[k]-baseDetail.pins[s][k])));
             const deltas=Object.entries(rows).flatMap(([s,r])=>base[s]?['width','height','font'].map(k=>({selector:s,dimension:k,error:Math.abs(r[k]-base[s][k])})):[]);
             const pinned=await page.evaluate(()=>({band:document.querySelector('.notes-topline').getBoundingClientRect().height,name:document.querySelector('.needle-name')?.getBoundingClientRect().left}));
-            report.layout.push({route,theme,size,rects:rows,deltas,pinned,pass:deltas.every(x=>x.error<=.5)&&pinned.band===128&&(pinned.name===undefined||pinned.name===48)});
+            report.layout.push({route,theme,size,rects:rows,deltas,pinned,detail,pinErrors,pass:deltas.every(x=>x.error<=.5)&&pinErrors.every(x=>x<=1)&&pinned.band===128&&(pinned.name===undefined||pinned.name===48)&&(!detail.leader||detail.leader.anchor<=2&&detail.leader.row<=2)});
             await snap(page,`${route==='/'?'E3':route.startsWith('/?')?'E5c':route.startsWith('/projects/')?'E6':'E9'}-${size}-${theme}`);
+            if(route==='/summary'){await page.evaluate(()=>scrollTo(0,innerHeight));const units=await page.locator('.notes-record-row').evaluateAll(ns=>ns.map(n=>n.getBoundingClientRect().toJSON()));report.C1.push({size,theme,units,pass:units.length===6&&units.every(r=>r.left>=0&&r.right<=width&&r.top>=128&&r.bottom<=height)});await snap(page,`E9-second-${size}-${theme}`);}
+            if(route==='/')for(const selector of ['.notes-sides a','.notes-theme button','.needle-weather button']){await page.locator(selector).first().hover();await page.waitForTimeout(50);const hover=await page.evaluate(chromeDetails);await page.mouse.move(1,1);await page.keyboard.press('Tab');await page.locator(selector).first().focus();await page.waitForTimeout(50);const focus=await page.evaluate(chromeDetails);report.bandInteractions.push({size,theme,selector,hover:hover.arms,focus:focus.arms,pass:hover.arms.length===1&&focus.arms.length===1&&[...hover.arms,...focus.arms].every(a=>a.pose==='lowered')});await page.evaluate(()=>document.activeElement.blur());}
           }
         }
         await page.setViewportSize({width:1920,height:1080});
         for(const [place,route] of [['DESK','/'],['CRATE','/?view=crate'],['DECK','/?record=songofmaka'],['NOTES','/projects/songofmaka'],['SUMMARY','/summary'],['ASK','/?ask=1'],['PROJECTS','/projects'],['ABOUT','/about'],['CONTACT','/']]) {
           await settled(env,page,route); if(place==='CONTACT'){await page.locator('.notes-sides a[href="#contact"]').click();await calm(page);await page.evaluate(()=>document.activeElement.blur());}
-          await page.mouse.move(1,1);const band=await page.evaluate(inspectBand), paint=await page.evaluate(()=>{const b=document.querySelector('.notes-topline');return {arms:b.querySelectorAll('[data-form="arm"]').length,plinths:b.querySelectorAll('[data-form="plinth"]').length,sides:b.querySelectorAll('[data-form="side"]').length};});
-          report.bands.push({theme,expected:place,...band,...paint,pass:band.place===place&&band.count===1&&band.targetPass&&(place!=='DESK'||paint.arms===0&&paint.plinths===0)});await snap(page,`band-${place}-${theme}`);
+          await page.mouse.move(1,1);const band=await page.evaluate(inspectBand), paint=await page.evaluate(()=>{const b=document.querySelector('.needle-chrome')??document.querySelector('.notes-topline');return {arms:b.querySelectorAll('[data-form="arm"]').length,plinths:b.querySelectorAll('[data-form="plinth"]').length,sides:b.querySelectorAll('[data-form="side"]').length};});
+          const detail=await page.evaluate(chromeDetails),destination=['ASK','PROJECTS','ABOUT','CONTACT'].includes(place)?place:null;
+          report.bands.push({theme,expected:place,...band,...paint,detail,pass:band.place===place&&band.count===1&&band.targetPass&&band.destination===destination&&(place==='DESK'?paint.arms===0&&paint.plinths===0&&paint.sides===8:paint.plinths===1&&detail.arms.filter(a=>a.pose==='parked').length===1)});await snap(page,`band-${place}-${theme}`);
         }
         for(const route of ['/','/projects/songofmaka','/projects','/summary','/#contact']) await focusChecks(page,route,theme,report);
-        for(const [width,height] of [[1920,1080],[1280,900],[1024,768],[768,1024]]){await page.setViewportSize({width,height});await settled(env,page,'/summary');report.scroll.push({width,height,theme,samples:await legacy.scrollChecks(page)});await snap(page,`summary-${width}-${theme}`);}
+        for(const [width,height] of [[1920,1080],[1280,900],[1024,768],[768,1024]]){await page.setViewportSize({width,height});await settled(env,page,'/summary');report.scroll.push({width,height,theme,samples:await legacy.scrollChecks(page)});await page.evaluate(()=>scrollTo(0,0));await snap(page,`summary-${width}-${theme}`);}
         await page.setViewportSize({width:390,height:844});await settled(env,page,'/summary');await snap(page,`phone-${theme}`);
         await page.setViewportSize({width:1920,height:1080});
         for(const slug of facts.slugs){await settled(env,page,`/projects/${slug}`);const data=await page.evaluate(()=>({own:document.querySelectorAll('[data-own]').length,facts:[...document.querySelectorAll('[data-fact]')].map(n=>n.textContent)}));report.facts.push({slug,theme,own:data.own,bad:data.facts.filter(t=>!facts.strings.has(t)),pass:data.own===1&&data.facts.every(t=>facts.strings.has(t))});}
@@ -113,12 +122,15 @@ async function run(legacy) {
       try {await first.route('**/*',route=>{if(route.request().resourceType()!=='script')route.continue();});await load(env,first,'/','commit');await first.locator('[data-place]').waitFor();await first.evaluate(()=>document.fonts.ready);report.firstPaint.push({theme,...await first.locator('[data-place]').evaluate(n=>({place:n.dataset.place,rect:n.getBoundingClientRect().toJSON(),pass:n.dataset.place==='DESK'}))});await snap(first,`E1-DESK-${theme}`);}finally{await first.unrouteAll({behavior:'ignoreErrors'});await first.context().close();}
       for(const size of ['V16','V32']) {
         const p=await open(env,browser,size,theme,{noWebgl:true});
-        try {await load(env,p,'/');await p.locator('.notes-renderer-failure').waitFor();await calm(p);await snap(p,`E9-failure-${size}-${theme}`);report.summary.push({size,theme,...await p.evaluate(()=>({place:document.querySelector('[data-place]').dataset.place,name:document.querySelector('.notes-summary-name').getBoundingClientRect().toJSON(),note:document.querySelector('.notes-renderer-failure').getBoundingClientRect().toJSON(),sizes:[...document.querySelectorAll('.notes-header-main .notes-silk,.notes-header-main .notes-name,.notes-header-main .notes-role')].map(n=>getComputedStyle(n).fontSize)}))});}finally{await p.context().close();}
+        try {await load(env,p,'/');await p.locator('.notes-renderer-failure').waitFor();await calm(p);await snap(p,`E9-failure-${size}-${theme}`);report.summary.push({size,theme,...await p.evaluate(plateDetails)});}finally{await p.context().close();}
       }
+      await continuity(env,browser,theme,snap,report);
+      await held(env,browser,theme,facts,report,snap);
     }
+    for(const slug of ['songofmaka','tencentgames']){const frames=report.notes.filter(n=>n.slug===slug),centres=frames.slice(0,3).map(n=>(n.cover.left+n.cover.right)/2);report.notesTravel.push({slug,steps:frames.length,positions:frames.slice(0,3).map(n=>n.cover),centres,pass:frames.length===12&&centres[0]>centres[1]&&centres[1]>centres[2]});}
     report.legacyF2Failures=report.scroll.reduce((n,r)=>n+r.samples.filter(s=>!s.F2).length,0);
   } catch(error) {report.executionFailure=error.stack;throw error;} finally {
     delete report.env;delete report.focusKinds;await browser.close();await fs.writeFile(path.join(out,'checks.json'),JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify({out,renderer:report.renderer,executionFailure:report.executionFailure,failures:Object.fromEntries(['layout','bands','focus','notes','returns','facts','firstPaint'].map(k=>[k,report[k].filter(r=>!r.pass).length])),legacyF2Failures:report.legacyF2Failures,errors:report.errors},null,2));
   }
 }
-module.exports={run};
+module.exports={run,notesSteps,snap};

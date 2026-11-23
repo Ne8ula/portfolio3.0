@@ -10,7 +10,7 @@ export function FocusRing() {
   const [mark, setMark] = useState<Mark | null>(null)
   useEffect(() => {
     const frame = host.current?.closest('.notes')
-    let request = 0, previous = ''
+    let request = 0, previous = '', focused: Element | null = null
     const tick = () => {
       const target = document.activeElement
       let next: Mark | null = null
@@ -22,6 +22,11 @@ export function FocusRing() {
           const r = cover.getBoundingClientRect(), radius = r.height * .46
           next = { kind: 'sleeve', x: r.right - radius + 20 * c, y: r.top + r.height / 2, radius, weight: 4 * c, clip: r.right }
         } else if (side) {
+          // Native focus reveals the row, but can leave its Player's ring off-screen.
+          if (target !== focused && !target.closest('.notes-topline')) {
+            const r = side.getBoundingClientRect(), band = frame?.querySelector('.notes-topline')?.getBoundingClientRect().bottom ?? 0
+            if (r.bottom + 10 * c > innerHeight || r.top - 10 * c < band) side.scrollIntoView({ block: 'center', behavior: 'instant' })
+          }
           const r = side.getBoundingClientRect()
           next = { kind: 'side', x: r.x + r.width / 2, y: r.y + r.height / 2, radius: r.width / 2 + 6.5 * c, weight: 5 * c }
           const numeral = target.querySelector('.player-number'), tip = target.closest('.player')?.querySelector<SVGGraphicsElement>('[data-stylus]')
@@ -36,6 +41,7 @@ export function FocusRing() {
           next = { kind: 'plain', x: numeral ? r.x + r.width / 2 : r.x - 12 * c - radius, y: r.y + r.height / 2, radius, weight: 3 * c }
         }
       }
+      focused = target
       const key = JSON.stringify(next)
       if (key !== previous) { previous = key; setMark(next) }
       request = requestAnimationFrame(tick)

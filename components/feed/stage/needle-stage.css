@@ -5,6 +5,7 @@
 .needle-liner[data-phase='preparing'] * { visibility: hidden !important; }
 /* The inner sleeve is blank until it unfolds; page text never leaks through a partial reveal. */
 .needle-liner[data-phase='landing'] { position: fixed; inset: 0; z-index: 10; overflow: hidden; pointer-events: none; visibility: hidden; }
+.needle-stage[data-notes='landing'] :is(.needle-column, .needle-leader, .needle-now) { visibility: hidden; }
 .needle-liner[data-phase='landing'][data-text='true'] { visibility: visible; }
 .needle-landing { position: fixed; inset: 0; z-index: 9; pointer-events: none; }
 .needle-landing-sheet { position: absolute; inset: 0; fill: var(--nd-bed); stroke: var(--nd-rule); stroke-width: calc(1.5 * var(--c)); }

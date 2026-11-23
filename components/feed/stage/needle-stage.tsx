@@ -22,7 +22,7 @@ type SceneHandle = FeedScene & { info(): Record<string, unknown>; turn?: () => {
 declare global { interface Window { __nd?: { scene: SceneHandle; handoff?: { target: AnchorBox; actual: AnchorBox | null; error: number | null } } } }
 const fact = (record: number, field: string) => `projects.${PROJECTS[record].slug}.${field}`
 const isTrack = (s: NeedleState) => /^T[1-5]$/.test(s.shot)
-import { LANDING, landingParts, type Landing } from './notes-landing'
+import { LANDING, landingParts, sleeveHandoff, type Landing } from './notes-landing'
 
 function Fact({ row }: { row: FactRow }) {
   return row.href ? <Control href={row.href}><span data-fact={row.fact}>{row.text}</span></Control> : <p data-fact={row.fact}>{row.text}</p>
@@ -68,7 +68,7 @@ export function NeedleStage() {
         if (disposed) return
         const k = from + Math.sign(to - from) * Math.min(Math.abs(to - from), Math.floor((performance.now() - at) / LANDING.ms) + 1)
         if (performance.now() - at >= (Math.abs(to - from) + 1) * LANDING.ms) { end(); return }
-        if (k !== landK) { landK = k; flushSync(() => { setNotesPhase('landing'); setLanding({ k, box, record }) }) }
+        if (k !== landK) { landK = k; flushSync(() => { setNotesPhase('landing'); setLanding({ k, box, handoff: sleeveHandoff(box), record }) }) }
         landFrame = requestAnimationFrame(step)
       }
       step()
@@ -126,8 +126,8 @@ export function NeedleStage() {
       const cover = root.current?.querySelector('.needle-liner .notes-cover canvas')?.getBoundingClientRect()
       const origin = canvas.current?.getBoundingClientRect()
       if (!cover || !origin) { notesIndex = null; setNotes(null); return }
-      const target = { left: cover.left - origin.left, top: cover.top - origin.top, right: cover.right - origin.left, bottom: cover.bottom - origin.top }
-      // shortcut: the scene hands off at the page slot; separate cover travel needs a hidden scene handoff pose.
+      const handoff = sleeveHandoff(cover)
+      const target = { left: handoff.left - origin.left, top: handoff.top - origin.top, right: handoff.right - origin.left, bottom: handoff.bottom - origin.top }
       scene.turnSleeve?.(index, { cover: target, instant: rm })
       const finish = () => {
         if (disposed || notesIndex === null) return
@@ -135,6 +135,8 @@ export function NeedleStage() {
         const actual = scene?.anchors().cover ?? null
         if (window.__nd) window.__nd.handoff = { target, actual, error: actual ? Math.max(...(['left', 'top', 'right', 'bottom'] as const).map(k => Math.abs(actual[k] - target[k]))) : null }
         if (push) history.pushState({ ...history.state, nd: { state: stateRef.current, from: needleHref(stateRef.current) } }, '',           '/projects/' + PROJECTS[index].slug)
+        // The DOM owns the sleeve now; remove the scene's larger backing, not the held deck.
+        scene?.turnSleeve?.(null, { instant: true })
         land(LANDING.steps, () => { setNotesPhase('open'); setBusy(false); scrollTo(0, 0) })
       }
       handoffFrame = requestAnimationFrame(finish)
@@ -207,13 +209,18 @@ export function NeedleStage() {
     const pop = () => {
       const index = PROJECTS.findIndex(p => location.pathname === '/projects/' + p.slug)
       if (index >= 0) { openNotes(index, false); return }
-      const returning = notesIndex !== null
+      const returning = notesIndex
       notesIndex = null; cancelAnimationFrame(handoffFrame); scrollTo(0, 0)
       const next = readNeedle(location.search, entry()?.state, stateRef.current.raised)
       publish(next); apply(next)
-      // Back reverses the landing: the rect closes on the handoff box, then the sleeve turns back to the crate as before.
-      shutting = returning
-      land(0, () => { shutting = false; setNotes(null); if (returning) scene?.turnSleeve?.(null, { instant: rm }) })
+      shutting = returning !== null
+      land(0, () => {
+        shutting = false; setNotes(null)
+        if (returning !== null) {
+          scene?.turnSleeve?.(returning, { instant: true })
+          scene?.turnSleeve?.(null, { instant: rm })
+        }
+      })
     }
     const key = (event: KeyboardEvent) => {
       if (event.altKey || event.ctrlKey || event.metaKey || document.querySelector('.notes[data-contact-open]')) return
@@ -390,7 +397,7 @@ export function NeedleStage() {
     {notes !== null && landing && parts && <div className="needle-landing" aria-hidden="true" data-step={landing.k}>
       <svg className="needle-landing-sheet" width="100%" height="100%"><path d={`M${parts.sheet.left} ${parts.sheet.top}H${parts.sheet.right}V${(parts.sheet.top + parts.sheet.bottom) / 2 - parts.thumb}a${parts.thumb} ${parts.thumb} 0 0 0 0 ${2 * parts.thumb}V${parts.sheet.bottom}H${parts.sheet.left}Z`} /></svg>
       <svg className="needle-landing-record" viewBox="0 0 200 200" style={{ left: parts.disc.left, top: parts.disc.top, width: parts.disc.size, height: parts.disc.size }}><Side size={200} han={NUMERALS[notes]} hanSize={34} present /></svg>
-      <div className="needle-landing-cover" style={{ left: landing.box.left, top: landing.box.top, width: landing.box.right - landing.box.left }}><RecordCover slug={PROJECTS[notes].slug} number={notes + 1} /></div>
+      <div className="needle-landing-cover" style={{ left: parts.cover.left, top: parts.cover.top, width: parts.cover.right - parts.cover.left }}><RecordCover slug={PROJECTS[notes].slug} number={notes + 1} /></div>
     </div>}
     {notes !== null && <div className="needle-liner" data-phase={notesPhase} data-text={parts?.text} onClickCapture={event => {
       if ((event.target as Element).closest('[data-contact-close]')) return

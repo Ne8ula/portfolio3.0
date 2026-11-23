@@ -448,7 +448,10 @@ async function sequences(run, browser) {
             let step = null;
             for (let elapsed = 0; elapsed < 5000 && step !== '6'; elapsed += 8) { await page.clock.runFor(8); step = await page.locator('.needle-landing').getAttribute('data-step', { timeout: 100 }).catch(() => null); }
             if (step !== '6') throw new Error(`${row} did not expose step 6 of 12`);
-            await shot(run, page, id(label), `${input}; held at observed sleeve step 6 of 12 (24/s)`, { timed: true });
+            // The virtual clock stays at six while the remounted cover's async painter completes.
+            await page.locator('.needle-landing-cover canvas[data-painted="true"]').waitFor({ timeout: 5000 });
+            if (await page.locator('.needle-landing').getAttribute('data-step') !== '6') throw new Error(`${row} moved while its capture clock was held`);
+            await shot(run, page, id(label), `${input}; held at observed sleeve step 6 of 12 (24/s); cover painter ready`, { timed: true });
           } else {
             await sleep(Math.max(0, t0 + at - Date.now()));
             await shot(run, page, id(label), `Requested ${Date.now() - t0} ms after the input (${input}); nominal ${at} ms of the row's ${ms} ms`, { timed: true });
