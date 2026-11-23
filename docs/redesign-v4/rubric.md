@@ -1,7 +1,13 @@
 # Redesign v4 — scoring rubric
 
-Revision 2.3, fixed on 2026-11-19 at the owner's direction
-(`owner-direction-02.md`); it does not change afterwards. Revision 1
+**Revision 3**, written on 2026-11-23 at the owner's direction
+(`owner-direction-06.md`, `owner-direction-07.md`: "a fresh new round of
+rubrics"; asked whether he would approve a draft, "Yes, approval not
+necessary"). It replaces revision 2.3, kept as `rubric-2.3.md`, which
+scored rounds 3 to 9; those scores are not comparable with scores under
+this revision. What changed is listed at the end. It does not change
+afterwards except by his word. Revision 2.3 was fixed on 2026-11-19
+(`owner-direction-02.md`). Revision 1
 (2026-11-18, commit `6ba81f1`) scored the baseline and rounds 1 and 2;
 those scores are not comparable with scores under this revision.
 Revisions 2.1 and 2.2 reword H6 for the owner's later decisions that the
@@ -9,24 +15,47 @@ model object writes freely and draws on his resumes; revision 2.3 adds
 his placeholder records to the sources; nothing else differs from
 revision 2. Finish
 line (owner): every axis at 9 or above. References are the captures in
-`docs/redesign-v4/refs/`, cited below by file name without `.jpg`.
+`docs/redesign-v4/refs/`, cited below by file name without `.jpg`. The
+owner's own pictures in `refs/owner/` are cited the same way where a
+clause names them; the reviewer opens them.
 
-## Owner's sources (revision 2)
+## Owner's sources (revision 3)
 
-Set by the owner on 2026-11-19. They are what "this site's own" means
+Set by the owner on 2026-11-19 and made exact on 2026-11-23 (direction 07). They are what "this site's own" means
 wherever an anchor or a cap says so.
 
 - **Subject:** vinyl records and the record player are the main emphasis.
-  The desk, crate, record and deck keep their present style.
-- **Place:** Chongqing: bamboo, tea, and a city fused with technology.
+  The record boxes do not sit on the ground, and neither they nor the
+  player are oversized; the objects have space between them.
+- **Place:** Chongqing: bamboo (a bamboo screen behind the desk, not a
+  few leaves), tea, and a city fused with technology.
 - **Music and tech:** jazz on the records; technology, language models
   above all, in the look and as a working object on the desk that answers
-  questions about the projects.
-- **Rendering:** the present shader pushed toward ink, after Chinese
-  traditional painting.
+  questions about the projects: a 问 gourd (d07-6-gourd) from which, when
+  clicked, a figure rises as a genie leaves a lamp, made of glowing
+  fragments that form and shift (d07-2 to d07-5), with its own camera
+  move and its own interface.
+- **Rendering:** the ink shader, kept, and made minimal and modern: ink
+  line "with ink strokes at the important stuff", "just some of them
+  placed strategically"; the reference is chiefly
+  owner-6-glass-pagoda-silhouette. "Too busy" is the fault to avoid.
+- **Light:** dark by default, lit in real time, not "baked in": the jazz
+  bar of owner-8-red-lantern-interior, "with the objects" glowing as
+  owner-1-glass-turntable does. The floor is not "weirdly colored and
+  shadowed".
+- **Interface:** minimal, with the glass detail of owner-6. The top bar
+  is a record seen at an angle, turning, with one big pointer that moves
+  between the choices; Night/Day is its own display, apart from them.
+  The tonearm is not repeated on every control. No idle cue. The same
+  information is not repeated where it is already in view. Ordinary
+  components may be used where they serve, made of this site's material:
+  an overlay's scrim is mist, as in Chinese traditional painting, not a
+  shade.
 - **Removed:** the printing idea. No print bridge, hanging sheet, pin-feed
-  paper, sprocket holes, perforations or punch-card furniture.
-- **Themes:** light and dark, both required.
+  paper, sprocket holes, perforations or punch-card furniture. Also removed (direction 07):
+  wavering or squiggly edges on the chrome, and `PICK A RECORD`.
+- **Themes:** light and dark, both required; dark is the default and the
+  light theme is tuned second.
 - **Sound:** a record on the deck shows a title and author that loop; audio
   itself may come later and is not scored.
 - **Audience:** people who look at inventive portfolio design, and
@@ -65,8 +94,9 @@ view that exists but was not captured gives no score.
 | E8 | Every other destination in the navigation (about, contact, …) | V16 | one |
 | E9 | Recruiter version, renderer failure forced: first and one scrolled screen | V16 V32 | all |
 | E10 | The frame after going back from E5d/E6 to the main view | V16 | one |
-| E11 | The model object: at rest on the desk, opened, and one question answered (three ordered frames) | V16 | all |
+| E11 | The model object: the gourd at rest on the desk, the figure part-risen, the figure risen with its interface, and one question answered (four ordered frames) | V16 | all |
 | E12 | A record on the deck: two frames about 2 s apart showing its title and author looping | V16 | one |
+| E13 | Light in real time: two frames of the main view between which a light has moved or changed (the lantern swung, lit or dimmed), nothing else changed | V16 | dark |
 | L1 | Input log E3 → E5d → E10: each input and what visibly changed | — | — |
 | L2 | Lamp measurement on E3 V16, each theme (method under H3) | — | — |
 | L3 | `git diff main -- lib/projects/catalog.ts lib/portfolio/profile.ts` | — | — |
@@ -90,6 +120,10 @@ frame (E3) — one idea, one subject, a name. Not craft across all views
   in blue" (robin-a), "a signpost is the menu" (hirotos-a), "a glowing
   handheld on black" (contra-a), "a name in ASCII on a desktop" (garnier-a).
   One subject on an uncluttered field, silhouette identifiable at 320 px;
+  beside owner-6-glass-pagoda-silhouette the frame is as spare: nothing in
+  it a viewer would call busy, the objects with space between them, the
+  record boxes off the ground, neither they nor the player out of scale
+  with the tea set;
   name and role readable in the same frame (hirotos-a and robin-a top left,
   garnier-a `me.md`). E1–E2 set up the same idea. For the candidate the
   subject is the record player and its records: nothing in E3 outweighs
@@ -111,15 +145,16 @@ bar can score 9 here; whether the mechanism is original is axis 4.
 - **3** — A dead end or trap: a state with no visible way back, an entry
   that cannot be skipped and exceeds 10 s, or projects reachable only by
   finding an unlabelled hotspot.
-- **5** — Everything reachable, but by guessing: no cue in E3, no sign of
+- **5** — Everything reachable, but by guessing: no sign in E3 of what can be done, no sign of
   current place, return only by browser back, or more than five inputs from
   E3 to project content.
 - **7** — Cue and return exist, but L1 has an ambiguous step (an input with
   no visible change, or no signal of the next action), or projects and
   contact have no direct route that skips the 3D path.
-- **9** — E3 carries one short cue (robin-a "Scroll or interact with
-  objects"; contra-a "SCROLL TO DISCOVER"). Interactive things signal on
-  hover (E4). The vinyl path reaches project content in at most four
+- **9** — E3 needs no caption to start: the owner removed the idle cue,
+  so the first action is evident from the picture and the bar alone
+  (hirotos-a: the signs are the menu), and interactive things signal on
+  hover with the action named (E4). The vinyl path reaches project content in at most four
   inputs, each with a visible change (L1). Current place is always shown
   (contra-c "STEP 01 — 04"; hirotos-a HOME highlighted). Every non-home
   state has a labelled return (robin-c "Back to desk"). Contact and the
@@ -154,11 +189,20 @@ only**. What happens in use is axis 4; how well it is made is axis 6.
   the device screen; bracketed [ON] [OFF] [DIAL] [SPEAKER] legends on the
   body); robin-c (taskbar and "Back to desk" inside the CRT); collectui-a
   (monospace labels as solid chips). For the candidate the idiom comes from the
-  owner's sources (records and the player, ink painting, Chongqing, the
-  language model), each chrome device traceable to one of them. Crop
+  owner's sources (records and the player, minimal ink and glass after
+  owner-6, Chongqing, the language model), each chrome device traceable
+  to one of them. The top bar is one record at an angle, turning, with
+  one pointer that moves between the choices; Night/Day stands apart as
+  its own display; chrome edges are clean. An ordinary component (an
+  overlay, a list, a tooltip) may be used where it serves, made of this
+  site's material: an overlay's scrim is mist, not a shade. Crop
   test: any 400×300 crop containing interface furniture (a control,
   label, header, index, frame or divider) from E3, E5c, E6, E9 and E11 is
-  attributable to this site and to no reference. A crop of running text
+  attributable to this site and to no reference. One standard for every
+  reviewer: the crop is judged with E3 and E6 in view; it passes when its
+  forms, type roles and palette are this site's and no reference's. A
+  crop that holds only words, rules or dividers of the bar is judged as
+  running text is. A crop of running text
   alone is judged on type roles and palette only; the test never requires
   hardware or ornament inside a paragraph, row or cell.
 - **10** — As 9, and the idiom reaches states usually left default
@@ -191,9 +235,11 @@ chrome looks in a still (axis 3).
   work is), garnier-c/d (the pointer disturbs the ASCII wordmark in green).
   For the candidate: crate → record → deck → project is the main road to a
   project and E5a–d each show a different physical response; E1–E2 belong
-  to the same fiction; the model object is operated as an object in the
-  same fiction and answers in kind (E11), not as a chat widget laid over
-  the scene; a record on the deck shows its title and author looping
+  to the same fiction; the model object is the 问 gourd: clicking it lets a
+  figure of glowing fragments rise out of it with its own camera move
+  (the manner of d07-2 to d07-5, not their content), and that figure
+  answers (E11), not a chat widget laid over the scene; an overlay
+  arrives on mist, not on a shade; a record on the deck shows its title and author looping
   (E12); at least one further response beyond these is specific to this
   site.
 - **10** — As 9, and the core mechanic is statable in one sentence that
@@ -256,18 +302,28 @@ is axis 1; whether frames match each other is axis 7.
   purple family on black; hirotos-a: yellow, blue, red on white and chrome;
   collectui-a: indigo, periwinkle, grey). A nameable rendering treatment
   (robin-a ink line and grain; contra-a gloss with a soft screen glow); for
-  the candidate, an ink treatment a viewer would place with Chinese ink
-  painting, not with halftone or line-screen print.
+  the candidate, ink line with a few ink strokes placed where they
+  matter, minimal and modern: a viewer shown E3 beside
+  owner-6-glass-pagoda-silhouette places them together and calls nothing
+  in E3 busy, wobbly or overworked; no halftone or line screen; the
+  bamboo screen stands behind the desk as a screen; the floor is one
+  clean ground.
   Light has one readable direction and nothing clips (robin-a: the cone is
   drawn in the air and the desk under it is not hot; contra-a: the screen
-  glows without blowing out). Type at two clearly separated scales
+  glows without blowing out). Dark is the default and its light is the
+  jazz bar's: warm light from the red lantern falling off across the
+  scene as in owner-8-red-lantern-interior, glass and records glowing as
+  in owner-1-glass-turntable, computed in real time (E13: when the light
+  moves, the lit surfaces answer). Type at two clearly separated scales
   (contra-a headline against its small-caps cue; hirotos-a name against
   metadata). Subject in deliberate empty field. No finish defect at 100% in
-  the cited regions. True in light and in dark.
+  the cited regions. True in dark; the light theme, tuned second, shows
+  no defect and is the same design re-toned.
 - **10** — As 9, and E3 or E5c with the chrome ignored holds as a poster
   beside collectui-a–d, and edges and materials hold at 200% on E3 V21.
 
-Evidence: E3 (all viewports and themes), E5c, E6, E9 at 100% zoom; L2.
+Evidence: E3 (all viewports and themes), E5c, E6, E9 at 100% zoom; E13;
+L2; owner-6, owner-8 and owner-1.
 
 ## 7. Visual consistency
 
@@ -306,15 +362,16 @@ Applied after the anchors, whatever they say. Record raw and capped scores.
 | # | Condition and test | Caps |
 |---|--------------------|------|
 | H1 | **Vinyl broken.** In E5a–d and L1 from a browser run of this round, any of crate → record → deck → project is missing, does not respond, or does not end on that record's project. | Axes 4, 5 at 4; axis 2 at 5 |
-| H2 | **Desk or ultrawide unfinished.** At V21 or V32 (E3, E5c, E9): no desk, or a desk without modelled sides, back, supports and ground contact (robin-3440x1440 shows drawers, legs, chair, cast shadow); an open or missing face; a floor or backdrop edge ending inside the frame; a clipped object or chrome; stretched content; or a blank unlit region the V16 frame does not have. A deliberate field around a grounded subject (robin-3840x1080) is not a void. | Axes 1, 6, 7 at 6 |
-| H3 | **Hot light pool.** L2, on linear luminance: A = mean of the brightest patch covering about 5% of the visible desk top; B = median of the desk top excluding objects and their shadows. A:B above 2:1 in any theme (the old pool was about 8:1), or any desk-top region clipped with surface detail lost; or the lamp object is the baseline model. | Axis 6 at 6; axis 1 at 7 |
+| H2 | **Desk or ultrawide unfinished.** At V21 or V32 (E3, E5c, E9): no desk, or a desk without modelled sides, back, supports and ground contact (robin-3440x1440 shows drawers, legs, chair, cast shadow); an open or missing face; a floor or backdrop edge ending inside the frame; a clipped object or chrome; stretched content; or a blank unlit region the V16 frame does not have. A deliberate field around a grounded subject (robin-3840x1080) is not a void. A form drawn to run off the frame's edge in the same way at V16, V21 and V32 is a bleed, not a clip; a form whole at V16 and cut at V21 or V32 is clipped. | Axes 1, 6, 7 at 6 |
+| H3 | **Hot light pool.** L2, on linear luminance: A = mean of the brightest patch covering about 5% of the visible desk top; B = median of the desk top excluding objects and their shadows. A:B above 3:1 in any theme (the old pool was about 8:1; revision 2.3 allowed 2:1, raised here for the owner's real-time jazz-bar light), or any desk-top region clipped with surface detail lost; or the lamp object is the baseline model. | Axis 6 at 6; axis 1 at 7 |
 | H4 | **Restyle, not redesign.** In L4, three or more of these five are unchanged from the baseline: camera position and framing; object set and arrangement; entry sequence structure; chrome and HUD layout; material and type look. Not applied when scoring the baseline itself. | Axes 1, 3, 4 at 6 |
-| H5 | **Recruiter version plain.** E9 is an unstyled or default document: it fails axis 3's crop test or lacks the system's palette, type roles and label style. If E9 is blank, an error, or absent, axis 2 is also capped at 5. | Axis 7 at 6; axes 3, 5 at 7 |
+| H5 | **Recruiter version plain.** E9 is an unstyled or default document: it fails axis 3's crop test, by the one standard written there, or lacks the system's palette, type roles and label style. If E9 is blank, an error, or absent, axis 2 is also capped at 5. | Axis 7 at 6; axes 3, 5 at 7 |
 | H6 | **Facts altered or invented.** L3 shows a changed public string, or any capture shows a project or profile fact (title, role, date, client, metric, outcome, link, description wording) that differs from or is not in `catalog.ts` / `profile.ts`. An answer from the model object (E11, L5) is free prose in its own wording by the owner's decision, so its wording is not tested; any title, role, date, client, metric, outcome or link it states must still be in the two files or in the resume text the owner supplied as the model's source. In-world decoration that cannot be read as a claim about the owner or a project is not a fact. | Axis 5 at 3 |
 | H7 | **Jade absent.** No green of the jade family (one the reviewer would name jade or green, hue roughly 110°–170°) doing a job in E3, E6 and E9 in every theme. | Axes 6, 7 at 6 |
 | H8 | **Unrelated idiom.** The reviewer states the site's idiom in one sentence and names the owner's source behind each chrome device in E3, E6 and E9. Trips when a governing device has no such source (printer paper, punch cards, an OS desktop), or when a print bridge, hanging sheet, pin-feed paper, sprocket holes or perforations appear in any capture. | Axes 1, 3 at 6 |
-| H9 | **One theme.** Light or dark is missing, is not reachable by a visible control, or is a second design rather than a re-toning of the first. | Axes 6, 7 at 7 |
-| H10 | **Model object absent or dead.** E11 is missing; or the object is a generic chat panel outside the scene's fiction; or a question in L5 gets neither an answer nor a designed unavailable state. | Axes 3, 4 at 7 |
+| H9 | **One theme.** Light or dark is missing, is not reachable by a visible control, or is a second design rather than a re-toning of the first. Dark is the default; the light theme may be the plainer of the two. | Axes 6, 7 at 7 |
+| H10 | **Model object absent or dead.** E11 is missing; or the model object is not the gourd and the figure that rises from it; or it is a generic chat panel outside the scene's fiction; or a question in L5 gets neither an answer nor a designed unavailable state. | Axes 3, 4 at 7 |
+| H11 | **Too busy** (owner, directions 06 and 07). Any of: an idle cue caption in E3; more than one tonearm or pointer in the chrome of one view; a wavering or squiggly edge on any chrome; ink strokes or washes on every face of the table or the player, or a wobble on every edge, in E3; the record boxes on the ground. | Axes 1, 6 at 7 |
 
 ## Reviewer rules
 
@@ -333,6 +390,9 @@ Applied after the anchors, whatever they say. Record raw and capped scores.
 7. The overall result is the minimum capped axis, not the mean.
 8. For any 9 or 10, name the weakest point found on that axis and why it
    does not leave the candidate looking weaker than the references.
+9. Where a clause names one of the owner's pictures, open it and place
+   the capture beside it. His pictures fix a look (how spare, what light,
+   what manner of motion), never a layout or a subject to copy.
 
 ## Limits of the reference set
 
@@ -343,3 +403,21 @@ those parts are absolute criteria written here; do not infer what a
 reference "probably" does outside its captures. No reference shows a model
 object, a now-playing line or a second theme either; E11, E12 and the theme
 clauses are absolute criteria too.
+
+## What revision 3 changed from 2.3
+
+- Owner's sources: the scale and spacing of the objects; the bamboo
+  screen; the gourd and its figure in place of the question single; the
+  rendering, light and interface paragraphs; two more things removed.
+- Evidence: E11 is four frames of the gourd and its figure; E13 is new.
+- Axis 1: "as spare" as owner-6, spacing and scale. Axis 2: no idle cue.
+  Axis 3: the bar's form, clean edges, ordinary components in the site's
+  material, and one standard for the crop test. Axis 4: the gourd and
+  mist. Axis 6: the ink clause (was "an ink treatment a viewer would
+  place with Chinese ink painting"), the bamboo screen, the floor, the
+  jazz-bar light in real time, dark first.
+- Caps: H2 tells a bleed from a clip; H3 allows 3:1 (was 2:1); H5 uses
+  the one crop standard; H9 names dark the default; H10 names the gourd;
+  H11 is new.
+- Reviewer rule 9 is new. Everything else is revision 2.3's, word for
+  word. The finish line is unchanged: every axis at 9 or above.
