@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const { THEMES, wanted, withPage, load, calm, shot, missing } = require('./lib.cjs');
 const cases = [
-  ['EX-focus-band', '/', '.notes-sides a'],
+  ['EX-focus-band', '/', '.notes-desk-row[href="/projects"]'],
   ['EX-focus-crate', '/?view=crate', '.needle-proof'],
   ['EX-focus-summary-row', '/summary', '.notes-summary .player-row'],
   ['EX-focus-project-link', '/projects/songofmaka', '.liner-links .notes-back-link'],

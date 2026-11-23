@@ -17,14 +17,26 @@
 .notes[data-contact-open] .needle-chrome { z-index: 20; }
 .needle-stage .needle-page { position: relative; height: 100svh; overflow: hidden; background: var(--nd-bed); }
 .needle-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.needle-arrive-plate { position: absolute; inset: 0; overflow: hidden; background: var(--nd-bed); pointer-events: none; }
+.needle-arrive-plate img { position: absolute; left: calc(50% - 1920 * var(--u)); top: 0; width: calc(3840 * var(--u)); height: calc(1080 * var(--u)); max-width: none; }
+html[data-theme='dark'] [data-arrive-theme='light'], html[data-theme='light'] [data-arrive-theme='dark'] { display: none; }
+.needle-start-summary { display: none; }
+@media (max-aspect-ratio: 25/18) {
+  .needle-start-summary { display: block; }
+  .needle-stage[data-initial], .needle-arrive-plate { display: none; }
+}
 .needle-chrome { position: absolute; z-index: 4; inset: 0 0 auto; height: var(--band-height); pointer-events: none; }
 .needle-chrome a, .needle-chrome button { pointer-events: auto; }
 /* Amendment 04 §3: the name block, L+48, 40u under the band, within 360 x 240u; names cap 56u, role 24u, cue mono 13u. */
 .needle-name { position: absolute; left: calc(48 * var(--c)); top: calc(var(--band-height) + 40 * var(--c)); width: calc(360 * var(--c)); }
 /* Amendment 04 §1: the cue is a caption under a loose Side, at the block's right foot beside the role line (mono 13u). */
-.needle-cue { position: absolute; right: 0; top: calc(166 * var(--c)); }
+.needle-cue { position: absolute; right: 0; top: calc(166 * var(--c)); width: max(97.24px, calc(114.92 * var(--c))); }
+.needle-stage[data-restored-focus] .needle-cue .player-loose[data-state='rest']:not(:hover) [data-form='arm'] { display: none; }
+.needle-stage[data-restored-focus] .needle-cue .player-loose[data-state='rest']:not(:hover) .player-vinyl { fill: var(--nd-top); }
+.needle-stage[data-restored-focus] .needle-cue .player-loose[data-state='rest']:not(:hover) .player-rim { stroke: var(--nd-top); }
+.needle-stage[data-restored-focus] .needle-cue .player-loose[data-state='rest']:not(:hover) .player-groove { stroke: var(--nd-topShade); }
 /* Amendment 05 §1 test 2 (amendment 03): a caption is centred under its loose Side. */
-.needle-cue .player-loose { width: max-content; align-items: center; }
+.needle-cue .player-loose { width: 100%; align-items: center; }
 .needle-cue .player-caption { margin-top: calc(12 * var(--pu)); font: 500 max(11px, calc(13 * var(--pu))) / 1 var(--font-mono), monospace; letter-spacing: .08em; }
 .needle-column { --pu: var(--c); position: absolute; left: calc(48 * var(--c)); top: calc(var(--band-height) + 40 * var(--c)); width: calc(590 * var(--c)); max-height: calc(720 * var(--c)); }
 .needle-title { font-size: max(28px, calc(60 * var(--c))); font-weight: 500; line-height: 1.08; margin: 0; overflow-wrap: anywhere; }
@@ -61,7 +73,7 @@
 .needle-now { position: absolute; left: calc(48 * var(--c)); bottom: calc(40 * var(--c)); display: flex; align-items: center; gap: calc(12 * var(--c)); }
 .needle-weather { position: absolute; z-index: 6; top: calc(18 * var(--chrome-u)); right: calc(704 * var(--chrome-u)); }
 .needle-weather .player-caption { margin-top: calc(12 * var(--pu)); font-size: calc(14 / .69 * var(--pu)); }
-.needle-hover { position: absolute; right: calc(48 * var(--c)); bottom: calc(108 * var(--c)); pointer-events: none; }
+.needle-shot-cue { margin-top: calc(24 * var(--c)); width: fit-content; }
 .needle-loading { position: absolute; top: 40%; left: 44%; width: calc(430 * var(--c)); text-align: center; }
 .needle-loading svg { width: 100%; fill: var(--nd-ink); stroke: var(--nd-jade); stroke-width: 4px; }
 .needle-ready { position: absolute; right: calc(48 * var(--c)); top: calc(180 * var(--c)); }
@@ -89,6 +101,18 @@
   .needle-bands .notes-band { --band-cap: calc(22 * var(--c)); }
   .needle-bands .notes-band[data-current='true'] { --band-cap: calc(28 * var(--c)); }
 }
+/* MAIN's corner has no ground; the ordinary band's boxes are untouched. */
+.needle-chrome .notes-main-chrome { inset: calc(40 * var(--c)) calc(48 * var(--c)) auto auto; width: max-content; height: auto; padding: 0; gap: calc(28 * var(--c)); background: none; }
+.needle-chrome .notes-main-chrome :is(.notes-theme, .needle-weather) { position: relative; inset: auto; }
+.notes-main-chrome .notes-theme { gap: calc(28 * var(--c)); }
+.notes-main-chrome .player-loose { --pu: var(--c); width: max(44px, calc(48 * var(--c))); }
+.notes-main-chrome .player-loose-picture { width: calc(48 * var(--c)); height: calc(48 * var(--c)); }
+.notes-main-chrome .player-caption { font-size: max(14px, calc(14 / .69 * var(--c))); }
+.notes-desk-list { --desk-pitch: max(44px, calc(44 * var(--c))); position: relative; width: max-content; margin-top: calc(17 * var(--c)); }
+.notes-desk-row { display: flex; align-items: center; gap: calc(10 * var(--c)); height: var(--desk-pitch); padding-left: calc(56 * var(--c)); font: 400 max(14px, calc(14 / .69 * var(--c))) / 1 'autarchist-vf', sans-serif; }
+.notes-desk-row .notes-han { font-size: calc(28 * var(--c)); }
+.notes-desk-side { position: absolute; left: 0; top: calc(var(--desk-row) * var(--desk-pitch) + (var(--desk-pitch) - 40 * var(--c)) / 2); width: calc(40 * var(--c)); height: calc(40 * var(--c)); fill: none; stroke: var(--nd-ink); stroke-width: 1.5; pointer-events: none; }
+.notes[data-contact-open] .notes-desk-list { visibility: hidden; }
 @media (max-width: 767px) {
   .needle-stage .needle-page { height: auto; min-height: 100svh; overflow: visible; }
   .needle-canvas, .needle-loading, .needle-name { display: none; }

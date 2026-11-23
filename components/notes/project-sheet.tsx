@@ -36,11 +36,14 @@ function RecordElement({ project }: { project: Project }) {
       <p data-control-text="legend" data-fact={fact('team')}>{project.team}</p>
     </Player></div>
     case 'tencentgames': return <div className="liner-own-public" data-own={project.slug} id="element">
-      <p className="notes-mono" data-fact={fact('constraints.0')}>{project.constraints?.[0]}</p>
-      <div className="liner-own-trio">{project.contributions.slice(0, 3).map((text, i) => <figure className="player-loose" key={text}>
-        <svg className="player-loose-picture" viewBox="0 0 280 280" aria-hidden="true"><Side size={280} han={NUMERALS[i]} hanSize={64} /></svg>
-        <figcaption data-fact={fact(`contributions.${i}`)}>{text}</figcaption>
-      </figure>)}</div>
+      <div className="liner-sealed-display">
+        <svg viewBox="0 0 872 320" aria-hidden="true">
+          <path data-sealed-sleeve d="M.75 .75H319.25V136a24 24 0 0 0 0 48V319.25H.75Z" />
+          {[2, 1, 0].map(i => <g key={i} transform={`translate(${312 + 168 * i} 48)`}><Side size={224} han={NUMERALS[i]} hanSize={52} /></g>)}
+        </svg>
+        <p className="notes-mono" data-fact={fact('constraints.0')}>{project.constraints?.[0]}</p>
+      </div>
+      <ol className="liner-public-rows">{project.contributions.slice(0, 3).map((text, i) => <li key={text}><span className="notes-han" lang="zh-Hans" aria-hidden="true">{NUMERALS[i]}</span><span data-fact={fact(`contributions.${i}`)}>{text}</span></li>)}</ol>
     </div>
     case 'nyuwelcome': return <div className="liner-own-pair" data-own={project.slug} id="element">{project.outcomes.slice(0, 2).map((text, i) => <figure className="player-loose" key={text}>
       <svg className="player-loose-picture" viewBox="0 0 320 320" aria-hidden="true"><Side size={320} /></svg>

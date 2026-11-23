@@ -98,6 +98,8 @@ async function hover(run, browser) {
     const crate = await point(page, ['crate']);
     await page.mouse.move(crate.x, crate.y, { steps: 12 });
     await sleep(500);
+    await page.locator('.needle-cue .player-caption').filter({ hasText: 'CRATE · OPEN' }).waitFor();
+    if (await page.locator('[data-device="pointer-tag"]').count()) throw new Error('E4 still has a floating pointer tag');
     await shot(run, page, 'E4-hover-crate-V16-dark', `MAIN at rest, then the real mouse moved onto the crate at (${Math.round(crate.x)}, ${Math.round(crate.y)}), anchors().objects.crate, and held there`);
   });
 }
@@ -212,6 +214,8 @@ async function road(run, browser, size, theme, slug, ids, log) {
     await step('return-1', 'key Escape (notes to DECK)', true, () => page.keyboard.press('Escape'), (d) => (d.shot === 'DECK' && d.url.includes(`record=${slug}`)) || `data-shot ${d.shot}, url ${d.url}; expected DECK at ?record=${slug}`);
     await step('return-2', 'key Escape (DECK to CRATE)', true, () => page.keyboard.press('Escape'), expectShot('CRATE'));
     await step('return-3', 'key Escape (CRATE to MAIN)', true, () => page.keyboard.press('Escape'), (d) => (d.shot === 'MAIN' && /^\/(\?.*)?$/.test(d.url) && !/record=|view=/.test(d.url)) || `data-shot ${d.shot}, url ${d.url}; expected MAIN at /`);
+    await page.locator('.notes-desk-list').waitFor();
+    await page.locator('.needle-cue .player-caption').filter({ hasText: 'PICK A RECORD' }).waitFor();
     await shot(run, page, ids.back, `After the road to ${slug}'s notes, the in-app return (Escape) three times: the frame after the last one`);
   });
 }

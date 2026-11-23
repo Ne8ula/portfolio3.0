@@ -1,12 +1,12 @@
 'use client'
 
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { PROFILE } from '@/lib/portfolio/profile'
 import { PROJECTS } from '@/lib/projects/catalog'
 import { SITE_NAV } from '@/lib/site/navigation'
 import { ThemeControl } from './theme'
 import { AskSheet } from './ask-sheet'
-import { ListPlayer, LooseSide, Player, ScrollSide } from './player'
+import { Arm, ListPlayer, LooseSide, Player, ScrollSide, Side } from './player'
 import { fitTitleRules } from './title-rule'
 import { FocusRing } from './focus-ring'
 import './notes.css'
@@ -54,7 +54,17 @@ export function Seal() { return <span className="notes-seal notes-han" lang="zh-
 export function Destinations({ current = 'PROJECTS', askHref }: { current?: Place; askHref?: string }) {
   return <nav className="notes-sides" data-device="destinations" data-subject="1" aria-label="Main navigation">{SITE_NAV.map((item, i) => <LooseSide key={item.label} size={64} caption={item.label.toUpperCase()} han={['唱片', '', '联系', '问'][i]} hanSize={[24, 24, 24, 33][i]} href={item.kind === 'contact' ? '#contact' : item.label === 'Ask' && askHref ? askHref : item.href} current={current === item.label.toUpperCase()} />)}</nav>
 }
-export function TopLine({ current, record, noWebGL = false, onRecord, documentPage = false, backHref, backLabel }: { current: Place; record?: string; noWebGL?: boolean; onRecord?: (slug: string) => void; documentPage?: boolean; backHref?: string; backLabel?: string }) {
+export function DeskList() {
+  const [hovered, setHovered] = useState<number | null>(null), [focused, setFocused] = useState<number | null>(null)
+  const active = hovered ?? focused ?? 0
+  const rows = [{ label: 'Desk', href: '/', han: '' }, ...SITE_NAV.map((item, i) => ({ label: item.label, href: item.kind === 'contact' ? '#contact' : item.href, han: ['唱片', '', '联系', '问'][i] }))]
+  return <nav className="notes-desk-list" data-device="desk-list" aria-label="Main navigation" style={{ '--desk-row': active } as CSSProperties} onPointerLeave={() => setHovered(null)} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(null) }}>
+    <svg className="notes-desk-side player-loose-picture" viewBox="0 0 96 96" aria-hidden="true"><Side size={96} present />{(hovered !== null || focused !== null) && <Arm size={96} radius={48 * .8} lowered loose />}</svg>
+    {rows.map((row, i) => <a key={row.label} className="notes-desk-row" href={row.href} data-place={i === 0 ? 'DESK' : undefined} aria-current={i === 0 ? 'page' : undefined} onPointerEnter={() => setHovered(i)} onFocus={() => setFocused(i)}><span>{row.label.toUpperCase()}</span>{row.han && <span className="notes-han" lang="zh-Hans">{row.han}</span>}</a>)}
+  </nav>
+}
+
+export function TopLine({ current, record, noWebGL = false, onRecord, documentPage = false, backHref, backLabel, mainRest = false, weather }: { current: Place; record?: string; noWebGL?: boolean; onRecord?: (slug: string) => void; documentPage?: boolean; backHref?: string; backLabel?: string; mainRest?: boolean; weather?: ReactNode }) {
   const band = useRef<HTMLElement>(null)
   const [contact, setContact] = useState(false)
   useEffect(() => {
@@ -73,10 +83,11 @@ export function TopLine({ current, record, noWebGL = false, onRecord, documentPa
     change(); query.addEventListener('change', change)
     return () => query.removeEventListener('change', change)
   }, [])
-  return <header ref={band} className="notes-topline" data-device="top-line" data-chrome="band">
-    <Destinations current={contact ? 'CONTACT' : current} askHref={documentPage ? '?ask=1#ask' : undefined} />
-    <WayBack current={contact ? 'CONTACT' : current} href={contact ? '#' : backHref} label={contact ? `BACK TO THE ${current === 'TRACK' ? 'DECK' : current}` : backLabel} />
-    {!documentPage && !['SUMMARY', 'ABOUT', 'PROJECTS'].includes(current) && <nav className="notes-record-index" data-device="records-index" aria-label="Records">
+  const rest = mainRest && !contact
+  return <header ref={band} className={`notes-topline${rest ? ' notes-main-chrome' : ''}`} data-device="top-line" data-chrome={rest ? 'corner' : 'band'}>
+    {!rest && <><Destinations current={contact ? 'CONTACT' : current} askHref={documentPage ? '?ask=1#ask' : undefined} />
+    <WayBack current={contact ? 'CONTACT' : current} href={contact ? '#' : backHref} label={contact ? `BACK TO THE ${current === 'TRACK' ? 'DECK' : current}` : backLabel} /></>}
+    {!rest && !documentPage && !['SUMMARY', 'ABOUT', 'PROJECTS'].includes(current) && <nav className="notes-record-index" data-device="records-index" aria-label="Records">
       <span className="notes-index-label notes-mono" data-device="records-index">RECORDS</span>
       {NUMERALS.map((numeral, i) => {
         const project = PROJECTS[i], active = project && (hovered ?? record) === project.slug
@@ -85,7 +96,7 @@ export function TopLine({ current, record, noWebGL = false, onRecord, documentPa
           : <button type="button" key={numeral} data-device="records-index" aria-label={`${numeral} · NOT YET PRESSED`} aria-disabled="true" tabIndex={-1}>{content}</button>
       })}
     </nav>}
-    <ThemeControl /><FocusRing />
+    {weather}<ThemeControl /><FocusRing />
   </header>
 }
 
@@ -116,7 +127,7 @@ export function DeskPlate() {
     {(['dark', 'light'] as const).map(theme => <picture key={theme} data-plate-theme={theme} data-device="desk-plate">
       <source data-device="desk-plate" media="(max-width: 767px)" srcSet={`/v4/plate-phone-${theme}.png`} width="1560" height="1170" />
       {/* Native picture preserves the exact plate crop and intrinsic dimensions. */}
-      <img src={`/v4/plate-summary-${theme}.png`} srcSet={`/v4/plate-summary-${theme}.png 3840w, /v4/plate-summary-${theme}@2x.png 7680w`} sizes="max(100vw, calc(3840 * min(100vh / 1080, 100vw / 1500, 1px)))" width="3840" height="560" alt="" data-device="desk-plate" fetchPriority="high" onError={event => { event.currentTarget.style.visibility = 'hidden' }} onLoad={event => { event.currentTarget.style.visibility = 'visible' }} />
+      <img src={`/v4/plate-summary-${theme}.png`} srcSet={`/v4/plate-summary-${theme}.png 3840w, /v4/plate-summary-${theme}@2x.png 7680w`} sizes="max(100vw, calc(3840 * min(100vh / 1080, 100vw / 1500)))" width="3840" height="560" alt="" data-device="desk-plate" fetchPriority="high" onError={event => { event.currentTarget.style.visibility = 'hidden' }} onLoad={event => { event.currentTarget.style.visibility = 'visible' }} />
     </picture>)}
   </div>
 }
@@ -131,7 +142,10 @@ export function ContactCard() {
   useEffect(() => {
     const card = section.current!, frame = card.closest<HTMLElement>('.notes')!, page = frame.querySelector<HTMLElement>('.notes-page')!
     // Keep the place Player usable while the document behind the contact slip is inert.
-    const background = [...[...page.children].filter((node): node is HTMLElement => node instanceof HTMLElement && !node.matches('.notes-topline,.needle-chrome')), ...page.querySelectorAll<HTMLElement>('.notes-sides,.notes-theme,.notes-record-index,.needle-weather')]
+    const background = () => [...[...page.children].filter((node): node is HTMLElement => node instanceof HTMLElement && !node.matches('.notes-topline,.needle-chrome')), ...page.querySelectorAll<HTMLElement>('.notes-sides,.notes-theme,.notes-record-index,.needle-weather')]
+    // MAIN mounts the full band after the contact slip opens.
+    const observer = new MutationObserver(() => { if (frame.hasAttribute('data-contact-open')) background().forEach(node => { node.inert = true }) })
+    observer.observe(page, { childList: true, subtree: true })
     let priorFocus: HTMLElement | null = null, scroll = 0, openedHere = false
     const close = () => {
       if (openedHere) history.back()
@@ -141,7 +155,7 @@ export function ContactCard() {
       const open = location.hash === '#contact'
       if (open === frame.hasAttribute('data-contact-open')) return
       frame.toggleAttribute('data-contact-open', open)
-      background.forEach(node => { node.inert = open })
+      background().forEach(node => { node.inert = open })
       if (open) {
         priorFocus = document.activeElement as HTMLElement; scroll = scrollY
         card.setAttribute('role', 'dialog'); card.setAttribute('aria-modal', 'true')
@@ -175,7 +189,7 @@ export function ContactCard() {
     frame.dataset.enhanced = 'true'; sync()
     frame.addEventListener('click', click); window.addEventListener('keydown', key)
     window.addEventListener('popstate', sync); window.addEventListener('hashchange', sync); window.addEventListener('scroll', holdScroll, { passive: true })
-    return () => { frame.removeEventListener('click', click); window.removeEventListener('keydown', key); window.removeEventListener('popstate', sync); window.removeEventListener('hashchange', sync); window.removeEventListener('scroll', holdScroll); frame.removeAttribute('data-contact-open'); frame.removeAttribute('data-enhanced'); card.removeAttribute('role'); card.removeAttribute('aria-modal'); background.forEach(node => { node.inert = false }); document.body.style.overflow = '' }
+    return () => { observer.disconnect(); frame.removeEventListener('click', click); window.removeEventListener('keydown', key); window.removeEventListener('popstate', sync); window.removeEventListener('hashchange', sync); window.removeEventListener('scroll', holdScroll); frame.removeAttribute('data-contact-open'); frame.removeAttribute('data-enhanced'); card.removeAttribute('role'); card.removeAttribute('aria-modal'); background().forEach(node => { node.inert = false }); document.body.style.overflow = '' }
   }, [])
   return <section id="contact" ref={section} className="notes-contact" aria-label="Contact" data-device="insert-card">
     <ContactLinks />

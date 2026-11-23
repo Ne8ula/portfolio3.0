@@ -14,10 +14,10 @@ export function FocusRing() {
     const tick = () => {
       const target = document.activeElement
       let next: Mark | null = null
-      if (target instanceof HTMLElement && target.closest('.notes') === frame && target.matches(':focus-visible') && target.checkVisibility()) {
+      if (target instanceof HTMLElement && target.closest('.notes') === frame && target.matches(':focus-visible') && target.checkVisibility() && !(target.closest('.needle-cue') && frame?.hasAttribute('data-restored-focus'))) {
         const c = Math.min(1, innerHeight / 1080, innerWidth / 1500)
         const cover = target.matches('.notes-record-row,.needle-proof,summary') && target.querySelector('.notes-cover-art')
-        const side = target.querySelector('.player-vinyl') ?? target.closest('.player')?.querySelector('.player-vinyl')
+        const side = target.querySelector('.player-vinyl') ?? target.closest('.player,.notes-desk-list')?.querySelector('.player-vinyl')
         if (cover) {
           const r = cover.getBoundingClientRect(), radius = r.height * .46
           next = { kind: 'sleeve', x: r.right - radius + 20 * c, y: r.top + r.height / 2, radius, weight: 4 * c, clip: r.right }

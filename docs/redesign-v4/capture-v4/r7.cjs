@@ -17,9 +17,9 @@ async function snap(page, id) {
   try { const image = await session.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false }); const buffer = Buffer.from(image.data, 'base64'); await fs.writeFile(path.join(out, `${id}.png`), buffer); return buffer; }
   finally { await session.detach(); }
 }
-async function focusChecks(page, route, theme, report) {
+async function focusChecks(page, route, theme, report, output = out) {
   await settled(report.env, page, route === '/#contact' ? '/' : route);
-  if (route === '/#contact') { await page.locator('.notes-sides a[href="#contact"]').click(); await calm(page); }
+  if (route === '/#contact') { await page.locator('.notes-sides a[href="#contact"],.notes-desk-row[href="#contact"]').click(); await calm(page); }
   await page.mouse.move(1, 1);
   const seen = new Set();
   for (let i = 0; i < 90; i++) {
@@ -48,7 +48,7 @@ async function focusChecks(page, route, theme, report) {
     check.addedJade = added; check.backingContrast = contrast; check.pass = check.outline === 'none' && check.focusVisible && check.whole && added >= check.required && contrast >= 3;
     report.focus.push({route,theme,...check});
     const id = `focus-${route.replace(/\W/g,'-')}-${i}-${theme}`;
-    if (!report.focusKinds.has(`${theme}-${check.kind}`) || !check.pass) { await fs.writeFile(path.join(out, `${id}.png`), focused); report.focusKinds.add(`${theme}-${check.kind}`); }
+    if (!report.focusKinds.has(`${theme}-${check.kind}`) || !check.pass) { await fs.writeFile(path.join(output, `${id}.png`), focused); report.focusKinds.add(`${theme}-${check.kind}`); }
     await page.evaluate(() => window.__r7Focus.focus({preventScroll:true}));
   }
 }
@@ -133,4 +133,4 @@ async function run(legacy) {
     delete report.env;delete report.focusKinds;await browser.close();await fs.writeFile(path.join(out,'checks.json'),JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify({out,renderer:report.renderer,executionFailure:report.executionFailure,failures:Object.fromEntries(['layout','bands','focus','notes','returns','facts','firstPaint'].map(k=>[k,report[k].filter(r=>!r.pass).length])),legacyF2Failures:report.legacyF2Failures,errors:report.errors},null,2));
   }
 }
-module.exports={run,notesSteps,snap};
+module.exports={run,notesSteps,snap,focusChecks};

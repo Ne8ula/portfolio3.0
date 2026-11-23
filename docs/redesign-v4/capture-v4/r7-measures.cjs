@@ -62,11 +62,11 @@ async function held(env,browser,theme,facts,report,snap) {
     }
     for(const reduced of [false,true])for(const action of ['Escape','browser-back','BACK TO THE DECK']){
       await p.emulateMedia({reducedMotion:reduced?'reduce':'no-preference'});await settled(env,p,'/?record=songofmaka');await p.keyboard.press('3');await calm(p);
-      const read=()=>p.evaluate(()=>({url:location.pathname+location.search,state:history.state.nd.state,shot:document.querySelector('[data-nd-stage]').dataset.shot,weather:document.querySelector('[data-nd-stage]').dataset.weather,scrollY,anchors:window.__nd.scene.anchors().objects}));
+      const read=()=>p.evaluate(()=>({url:location.pathname+location.search,state:history.state?.nd?.state??null,shot:document.querySelector('[data-nd-stage]')?.dataset.shot??null,weather:document.querySelector('[data-nd-stage]')?.dataset.weather??null,scrollY,anchors:window.__nd?.scene.anchors().objects??{}}));
       const before=await read();await p.evaluate(()=>{window.__r7Steps=[];new MutationObserver(()=>{const n=document.querySelector('.needle-landing');if(n)window.__r7Steps.push(+n.dataset.step)}).observe(document.querySelector('[data-nd-stage]'),{subtree:true,childList:true,attributes:true,attributeFilter:['data-step']})});
       await p.keyboard.press('f');await calm(p);await p.locator('.needle-liner[data-phase="open"]').waitFor();
       if(action==='Escape')await p.keyboard.press('Escape');else if(action==='browser-back')await p.goBack();else await p.locator('.needle-liner .notes-way-back a').click();
-      await calm(p);const after=await read(),steps=await p.evaluate(()=>[...new Set(window.__r7Steps)]),anchorError=Math.max(...Object.entries(before.anchors).flatMap(([k,v])=>after.anchors[k]?['x','y'].map(d=>Math.abs(v[d]-after.anchors[k][d])):[]));
+      await calm(p);const after=await read(),steps=await p.evaluate(()=>[...new Set(window.__r7Steps??[])]),anchorError=Math.max(...Object.entries(before.anchors).flatMap(([k,v])=>after.anchors[k]?['x','y'].map(d=>Math.abs(v[d]-after.anchors[k][d])):[Infinity]));
       report.exactReturns.push({theme,reduced,action,before,after,steps,anchorError,pass:before.url===after.url&&JSON.stringify(before.state)===JSON.stringify(after.state)&&before.shot===after.shot&&before.weather===after.weather&&after.scrollY===0&&anchorError<=.01&&(!reduced||steps.length===0)});
     }
   }finally{await p.context().close();}
