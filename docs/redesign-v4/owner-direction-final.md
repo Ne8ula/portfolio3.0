@@ -2,7 +2,7 @@
 
 One list of what the owner has settled, so nobody has to re-read the four
 direction files to know it. His own words are in `owner-direction-02.md`,
-`owner-direction-03.md` and `owner-direction-04.md`; where this list and his
+`owner-direction-03.md`, `owner-direction-04.md` and `owner-direction-05.md`; where this list and his
 words differ, his words win. This file settles what is built. It is not the
 build spec: `portfolio-design` writes that from it (see `RESUME.md`,
 "Automated run").
@@ -72,6 +72,10 @@ build spec: `portfolio-design` writes that from it (see `RESUME.md`,
 - **English and Chinese fused,** with more interface elements and a
   livelier top line than a plain row of links (his references
   `refs/owner/d03-4` and `d03-6`).
+- **The top navigation bar stays, in the main shot too** (2026-11-23,
+  `owner-direction-05.md`): the rule above "mainly means that the top
+  navigation bar should be aesthetic as well a unique view of a top
+  menu/navigation bar that usual websites have not seen before."
 - **Chinese on screen** only from the confirmed set: 壹 贰 叁 肆 伍 陆 柒 捌
   玖, 问, 答, 渝, 熊浩辰, 晴, 雨, 唱片, 联系. Approved but placed nowhere:
   雾, 山城. 渝 carries no `CHONGQING` label.
