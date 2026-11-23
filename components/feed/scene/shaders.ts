@@ -148,6 +148,8 @@ uniform float uRow;`
  */
 export const COVER_BODY = /* glsl */ `
   col = texture(tMap, vUv).rgb;
+  // direction 04 §6: uP.w + 0.25 where the cover is in view: the strip's title (left of its numeral) is its own ground
+  if (fract(uP.w + 1.0) > 0.1 && vUv.y > 0.9 && vUv.x < 0.72) col = texture(tMap, vec2(vUv.x, 0.994)).rgb;
   if (uRow > 0.5 && uP.w < 0.5 && distance(col, C_JADE) < 0.02) col = C_JADE_DEEP;
   if (uP.w > 0.5 && vUv.y > 0.86) col = mix(C_INK, C_JADE, clamp((col.r - C_INK.r) / (C_SHEET.r - C_INK.r), 0.0, 1.0));
   if (uP.w < -0.5 && vUv.y > 0.9) col = C_SHEET;

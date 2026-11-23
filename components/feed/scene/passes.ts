@@ -128,6 +128,7 @@ export function createPasses(
         uMm: { value: new THREE.Vector2(1, 1) },
         uKD0: { value: 0 },
         uL: { value: new THREE.Vector3().copy(key.position) },
+        uAxis: { value: new THREE.Vector3(0, -1, 0) },
         uLk: { value: new THREE.Vector4(dark ? 1 : 0, 0, 0, 1) },
         uDisc: { value: new THREE.Vector4() },
         uFig: { value: new THREE.Vector4() },
@@ -233,11 +234,11 @@ export function createPasses(
    * `level` 0..1; `clock` s (the bamboo's sway); `disc`: the record's top centre and radius (0: none); `fig`: the figure's light and level;
    * `keep`: the name block on the frame, device px from the bottom-left (null: none).
    */
-  const setLight = (v: { at: [number, number, number]; level: number; clock: number; disc: [number, number, number, number]; fig: [number, number, number, number]; keep: [number, number, number, number] | null }) => {
+  const setLight = (v: { at: [number, number, number]; axis?: [number, number, number]; screen?: number; level: number; clock: number; disc: [number, number, number, number]; fig: [number, number, number, number]; keep: [number, number, number, number] | null }) => {
     const u = printMat.uniforms
     if (!u.uL) return
-    if (dark) { key.position.set(...v.at); u.uL.value.set(...v.at) }
-    u.uLk.value.set(dark ? v.level : 0, v.clock, v.keep ? 1 : 0, 1)
+    if (dark) { key.position.set(...v.at); u.uL.value.set(...v.at); if (v.axis) u.uAxis.value.set(...v.axis) }
+    u.uLk.value.set(dark ? v.level : 0, v.clock, v.keep ? 1 : 0, v.screen ?? 1)
     u.uDisc.value.set(...v.disc)
     u.uFig.value.set(...v.fig)
     if (v.keep) u.uKeep.value.set(...v.keep)

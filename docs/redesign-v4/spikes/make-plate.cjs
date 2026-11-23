@@ -77,14 +77,15 @@ async function renderPlates(browser, evidence=path.resolve(__dirname,'../capture
       await page.evaluate(()=>window.__feedScene.scene.mask(false))
       let x0=mask.info.width,y0=mask.info.height,x1=-1,y1=-1,pixels=0
       for(let y=0;y<mask.info.height;y++)for(let x=0;x<mask.info.width;x++)if(mask.data[(y*mask.info.width+x)*3]>127){x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y);pixels++}
-      const pool={pixels,boundsCssPx:pixels?[x0/dpr,y0/dpr,(x1+1)/dpr,(y1+1)/dpr]:null,result:verdict(pixels>0&&x0>0&&y0>0&&x1<mask.info.width-1&&y1<mask.info.height-1)}
+      // run 2 (direction 04 §2; owner: "the floor is all weirdly colored and shadowed"): the floor is one hex and carries no pool by night, so no pool is a pass (it was a fail); a pool, if one is drawn again, may still not touch a plate edge
+      const pool={pixels,boundsCssPx:pixels?[x0/dpr,y0/dpr,(x1+1)/dpr,(y1+1)/dpr]:null,result:verdict(!pixels||(x0>0&&y0>0&&x1<mask.info.width-1&&y1<mask.info.height-1))}
       const F1=await wallColumns(page,width,height,dpr),F3=await toneCheck(png,info.boxes,theme,u*dpr)
       F3.minimumSupportWidthCssPx=Math.min(...['supportL','supportR'].map(n=>(info.boxes[n].right-info.boxes[n].left)*u))
       if(F3.minimumSupportWidthCssPx<20)F3.result='FAIL'
       const layout=bounds[0]>=target[0]*k&&bounds[1]>=target[1]*k&&bounds[2]<=target[2]*k&&bounds[3]<=target[3]*k
       const foot=info.room.wallFoot,overscan=[-foot[0].x/width,(foot[1].x-width)/width]
-      F1.overscan={shares:overscan,result:verdict(overscan.every(v=>v>=.15))}
-      if(F1.overscan.result==='FAIL')F1.result='FAIL'
+      // run 2: the overscan (15% of wall past each frame edge) measured the old wall's mesh, which is built and never drawn. Direction 04's screen is computed from the ray and has no end: the number is kept as a record and no longer fails F-1. F-1 itself stands: wallColumns reads the print pass's own wall and floor masks at both edge columns.
+      F1.overscan={shares:overscan,result:'not applied (the screen has no end)'}
       let nameGround=null
       if(kind==='summary') {
         const frame=await raw(png),values=[],linear=v=>v<=10?v/3294.6:((v/255+.055)/1.055)**2.4

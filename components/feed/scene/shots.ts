@@ -88,9 +88,31 @@ export const SHOTS: Record<ShotName, Shot> = {
   T5: shot([1375, 950, 720], [785, 680, 140], 34, [48, 110, 700, 930]),
   // direction 04 §8: its own low pose at the gourd; feed-scene.ts sets it from the gourd's mouth (this seed is never drawn)
   ASK: shot([243, 890, 1670], [243, 974, 70], 30, [48, 110, 640, 970]),
-  // D03a F: nearly square to the wall; PLATE's fit also holds the panel under the name's full 380px height.
-  PLATE: shot([30.2, 899, 989.8], [80, 590, 40], 30, [0, 0, 0, 0]),
-  'PLATE-P': shot([32, 997, 952], [80, 590, 40], 30, [0, 0, 0, 0]),
+  // D03a F: square to the wall; PLATE's fit also holds the panel under the name's full 380px height.
+  // run 2: direction 04's screen stands at MAIN's yaw (15 degrees to the table): the plates turn with it (same height
+  // and distance), so the floor line is level in them as it is in MAIN.
+  PLATE: shot([-166.2, 899, 958.6], [80, 590, 40], 30, [0, 0, 0, 0]),
+  'PLATE-P': shot([-156.4, 997, 922.4], [80, 590, 40], 30, [0, 0, 0, 0]),
+}
+
+/**
+ * Direction 04 §8: the ASK pose, solved from the gourd's mouth (mm). Lower and nearer than MAIN, `pitch` degrees upward,
+ * at MAIN's own yaw (the screen stands square to it, so the floor line stays level and the lantern hangs beside its post,
+ * not before it). The mouth stands at 60% of the frame's width (`w`, u; the offset stops growing at 2,400u) and 72% of
+ * its height; the figure (`figureH` mm over the mouth) ends `top` u under the frame's top: 225, not 150, so the player
+ * (nearer the lens at this yaw) stands whole over the frame's foot.
+ */
+export const ASK_VIEW = { yaw: 15, pitch: 3, x: 0.6, y: 0.72, top: 225 }
+export function askPose(seed: Shot, mouth: V3, figureH: number, w: number): Shot {
+  const [yaw, pitch] = [(ASK_VIEW.yaw * Math.PI) / 180, (ASK_VIEW.pitch * Math.PI) / 180]
+  const fwd: V3 = [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)]
+  const right = unit(cross(fwd, [0, 1, 0]))
+  const up = cross(right, fwd)
+  // u a mm at the mouth's depth, and that depth
+  const scale = (ASK_VIEW.y * BLOCK.h - ASK_VIEW.top) / figureH
+  const dist = 540 / Math.tan((seed.fov * Math.PI) / 360) / scale
+  const c = add(add(add(mouth, fwd, -dist), right, -((ASK_VIEW.x - 0.5) * Math.min(w, 2400)) / scale), up, ((ASK_VIEW.y - 0.5) * BLOCK.h) / scale)
+  return { ...seed, c, t: add(c, fwd, dist) }
 }
 
 /** Direction 03 §5: the rain poses (MAIN-R, CRATE-R) where the shot's own, drawn back, cannot hold §5's tests; the scene holds either to the frame and the lettering. */

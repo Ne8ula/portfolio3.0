@@ -18,8 +18,8 @@ export const PANES = [
   [-560, -700, -220, 1330],
   [-880, -400, 400, 1040],
 ] as const
-/** §4: the lantern's reach, mm: where its light on a face is half (`half`), and where the floor's pool ends (`pool`). */
-export const REACH = { half: 380, pool: 1150 }
+/** §4: the lantern's reach, mm: where the light its mouth throws under it is half (`half`), and the glow of its paper all round (`far`). */
+export const REACH = { half: 380, far: 700 }
 /** §2: the bamboo behind the back pane: its culms' feet along the wall, mm (dense at the left, thinning to the right). */
 const CULMS = [-1420, -1210, -1040, -850, -640, -400, -90, 380]
 const LEAVES = 11
@@ -47,8 +47,9 @@ uniform vec3 uRayX;
 uniform vec3 uRayY;
 uniform vec4 uHalo;   // the lantern's shade on the frame: centre and radii, device px from the bottom-left
 uniform float uFocal;
+uniform vec3 uAxis;   // the way the lantern's mouth points (down its cord, unit): it throws most of its light under itself, so the pool swings with it
 uniform vec3 uL;      // the light, world mm: by night the lantern's body where it hangs now, by day a point far toward the wall's light
-uniform vec4 uLk;     // the lantern's level (0..1), the clock (s), the bamboo's keep-out on (1), the screen's level
+uniform vec4 uLk;     // the lantern's level (0..1), the clock (s), the bamboo's keep-out on (1), the screen's level (0 under DECK's overhead lens)
 uniform vec4 uDisc;   // the record on the platter: its top's centre (world mm) and its radius (0: none)
 uniform vec4 uFig;    // the figure's light: its place (world mm) and its level
 uniform vec4 uKeep;   // the name block on the frame, device px from the bottom-left: x0, y0, x1, y1
@@ -114,6 +115,28 @@ float bamboo(vec2 w) {
   return b;
 }
 
+// §4 the lantern's light at a place (before the face's turn and the shadow). x: its paper glows all round, far and even;
+// y: its mouth throws a soft cone under it, the pool, which swings with it
+vec2 lamp(vec3 P) {
+  vec3 L = P - uL;
+  float dist = length(L);
+  float cone = smoothstep(0.45, 0.95, dot(L / dist, uAxis)) / (1.0 + pow(dist / ${f1(REACH.half)}, 2.0));
+  return uLk.x * vec2(1.0 / (1.0 + pow(dist / ${f1(REACH.far)}, 2.0)), cone);
+}
+
+// how many free panes a ray (in the wall's axes) passes before it meets the ground at tHit
+float panes(vec3 ew, vec3 dw, float tHit) {
+  float n = 0.0;
+  if (dw.z < -1e-5) {
+    for (int i = 0; i < 2; i++) {
+      float t = (PANE[i].x - ew.z) / dw.z;
+      vec3 P = ew + t * dw;
+      if (t > 0.0 && t < tHit && P.x > PANE[i].y && P.x < PANE[i].z && P.y > FLOOR_Y && P.y < PANE[i].w) n += 1.0;
+    }
+  }
+  return n;
+}
+
 // the ground a ray meets: the one floor, or the screen behind it; and the free panes it passes on the way. sh: the floor's cast shadow there
 vec3 ground(vec3 d, float bam, float sh) {
   vec3 e = eye();
@@ -126,11 +149,9 @@ vec3 ground(vec3 d, float bam, float sh) {
   if (tF < tW) {
     vec3 P = e + tF * d;
     if (uDark > 0.5) {
-      // the pool: bed moved toward glow where the lantern reaches, and nothing else
-      vec3 L = uL - P;
-      float dist = length(L);
-      float k = uLk.x * (L.y / dist) / (1.0 + pow(dist / ${f1(REACH.half)}, 2.0)) * (1.0 - smoothstep(${f1(REACH.pool * 0.3)}, ${f1(REACH.pool)}, length(L.xz))) * (1.0 - sh);
-      c = mix(BED, GLOW, 0.85 * max(k, 0.0));
+      // run 2 (owner: "the floor is all weirdly colored and shadowed"): one hex by night. The lantern hangs over the table,
+      // which hides the floor under it; what light passed the table's edges lay as a brown patch far from the lantern.
+      c = BED;
       vec3 F = uFig.xyz - P;
       c = mix(c, RAIN, 0.22 * uFig.w * max(F.y, 0.0) / length(F) / (1.0 + dot(F, F) / 160000.0));
     } else c = mix(BED, ROW, 0.9 * sh);
@@ -143,16 +164,12 @@ vec3 ground(vec3 d, float bam, float sh) {
       c = mix(BED, GLASS, clamp(0.92 * g * (1.0 - 0.82 * bam), 0.0, 1.0));
     } else {
       float g = 0.35 + 0.65 * exp(-pow((P.x - 60.0) / 2600.0, 2.0)) * exp(-pow(h / 1500.0, 2.0));
-      c = mix(mix(BED, GLASS, g), SHADE, 0.42 * bam);
+      c = mix(BED, mix(mix(BED, GLASS, g), SHADE, 0.42 * bam), uLk.w);
     }
   }
-  if (dw.z < -1e-5) {
-    for (int i = 0; i < 2; i++) {
-      float t = (PANE[i].x - ew.z) / dw.z;
-      vec3 P = ew + t * dw;
-      if (t > 0.0 && t < tHit && P.x > PANE[i].y && P.x < PANE[i].z && P.y > FLOOR_Y && P.y < PANE[i].w) c = uDark > 0.5 ? mix(c, GLASS, 0.2) : mix(c, TOP, 0.3);
-    }
-  }
+  float through = panes(ew, dw, tHit);
+  if (through > 0.5) c = uDark > 0.5 ? mix(c, GLASS, 0.2 * uLk.w) : mix(c, TOP, 0.3 * uLk.w);
+  if (through > 1.5) c = uDark > 0.5 ? mix(c, GLASS, 0.2 * uLk.w) : mix(c, TOP, 0.3 * uLk.w);
   return c;
 }
 
@@ -161,12 +178,11 @@ vec3 lit(vec3 tok, vec3 P, vec3 N, float sh, float fam) {
   if (fam > 4.5) return tok; // a lit face (the stylus head, the lit band, the shards): its token flat
   vec3 c;
   if (uDark > 0.5) {
-    vec3 L = uL - P;
-    float dist = length(L);
-    float ndl = clamp((dot(N, L / dist) + 0.15) / 1.15, 0.0, 1.0);
-    float k = uLk.x * ndl / (1.0 + pow(dist / ${f1(REACH.half)}, 2.0)) * (1.0 - sh);
-    c = mix(mix(BED, tok, 0.42), tok, clamp(0.36 + 0.12 * uLk.w + 1.7 * k, 0.0, 1.0));
-    c = mix(c, GLOW, 0.24 * k);
+    float ndl = clamp((dot(N, normalize(uL - P)) + 0.15) / 1.15, 0.0, 1.0);
+    vec2 k = lamp(P) * ndl * (1.0 - sh);
+    // unlit (a cast shadow, a face turned away, far from the lantern): well toward bed, so the light and its shadows read
+    c = mix(mix(BED, tok, 0.3), tok, clamp(0.1 * uLk.w + 1.9 * k.x + k.y, 0.0, 1.0));
+    c = mix(c, GLOW, min(0.85 * k.y + 0.04 * k.x, 0.5));
     vec3 F = uFig.xyz - P;
     float fd = length(F);
     c = mix(c, RAIN, 0.3 * uFig.w * clamp((dot(N, F / fd) + 0.3) / 1.3, 0.0, 1.0) / (1.0 + fd * fd / 160000.0));
@@ -237,16 +253,33 @@ vec3 sampleAt(vec2 uv, float bam, out float isLine) {
   // the lantern's body: lit from inside, warm at its rim to glow at its core
   if (fam > 4.5 && distance(tok, WARM) < 0.02 && uLk.x > 0.0) {
     vec2 o = (uv * uRes - uHalo.xy) / max(uHalo.zw, vec2(1.0));
-    if (dot(o, o) < 2.2) return mix(WARM, GLOW, uLk.x * (1.0 - smoothstep(0.1, 1.25, length(o))));
+    // dimmed (§8 beat 1: 40%) it falls toward a dark red, plainly
+    if (dot(o, o) < 2.2) return mix(mix(BED, WARM, 0.45), mix(WARM, GLOW, uLk.x * (1.0 - smoothstep(0.1, 1.25, length(o)))), uLk.x);
   }
   return lit(tok, P, N, sh, fam);
 }
 
 void main() {
   vec2 p = gl_FragCoord.xy;
+  if (uOnly > 1.5 && uOnly < 3.5) {
+    // measurement: the screen (2) or the floor (3) where the ground shows, white (make-plate.cjs F-1: the screen meets both frame edges)
+    float m = 0.0;
+    if (kindOf(textureLod(tND, p / uRes, 0.0), famOf(textureLod(tCol, p / uRes, 0.0))) == 0) {
+      vec3 d = rayOf(p);
+      vec3 dw = toWall(d);
+      float tF = d.y < -1e-5 ? -uCam.y / d.y : 1e9;
+      float tW = dw.z < -1e-5 ? (WALL_Z - toWall(eye()).z) / dw.z : 1e9;
+      m = (tW < tF) == (uOnly < 2.5) ? 1.0 : 0.0;
+      // the floor seen through a free pane is the pane, not bare floor
+      if (uOnly > 2.5 && panes(toWall(eye()), dw, min(tF, tW)) > 0.5) m = 0.0;
+    }
+    gl_FragColor = vec4(vec3(m), 1.0);
+    return;
+  }
   if (uOnly > 0.5) {
-    // measurement: the part named by uMeasureId alone, white (the desk top's mask)
+    // measurement: the part named by uMeasureId alone, white (the desk top mask); slab-lit (5): outside the lantern's cast shadows
     float hit = abs(textureLod(tND, p / uRes, 0.0).w - uMeasureId) < 0.5 ? 1.0 : 0.0;
+    if (uOnly > 4.5) hit *= step(textureLod(tLit, p / uRes, 0.0).a, 0.5);
     gl_FragColor = vec4(vec3(uOnly > 3.5 && uOnly < 5.5 ? hit : 0.0), 1.0);
     return;
   }
@@ -275,7 +308,7 @@ void main() {
   // the lantern's halo: soft, 1.2 of its height at most
   if (uDark > 0.5 && uHalo.w > 0.0) {
     float r = length((p - uHalo.xy) / (2.4 * uHalo.w));
-    c = mix(c, GLOW, 0.34 * uLk.x * pow(1.0 - smoothstep(0.3, 1.0, r), 2.0) * (1.0 - line / float(SS * SS)));
+    c = mix(c, GLOW, 0.34 * uLk.x * uLk.x * pow(1.0 - smoothstep(0.3, 1.0, r), 2.0) * (1.0 - line / float(SS * SS)));
   }
   // the four brushed strokes: ink, over everything, answering to no light
   float ln = textureLod(tLine, p / uRes, 0.0).r;

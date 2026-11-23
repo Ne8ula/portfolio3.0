@@ -87,13 +87,7 @@ export function buildCrate(kit: Kit, anisotropy: number, dx = 0, dy = 0, dz = 0)
     ctx.fillStyle = hex.ink
     ctx.font = `900 ${px * 0.1}px ${han}`
     ctx.fillText(NUMERALS[i], px * 0.8, px * 0.072)
-    // on the cover: a tab under the spine's right end, in the cover's own two tones
-    const [tab, mark] = GROUNDS[i] === hex.ink ? [hex.sheet, hex.ink] : [hex.ink, hex.sheet]
-    ctx.fillStyle = tab
-    ctx.fillRect(px * 0.8, px * 0.14, px * 0.2, px * 0.2)
-    ctx.fillStyle = mark
-    ctx.font = `900 ${px * 0.15}px ${han}`
-    ctx.fillText(NUMERALS[i], px * 0.9, px * 0.245)
+    // (direction 04 §6 "Any sleeve": the cover's numeral square is gone; the strip's numeral is the sleeve's one number)
     ctx.restore()
   }
   const object = 'crate'
@@ -173,7 +167,9 @@ export function buildCrate(kit: Kit, anisotropy: number, dx = 0, dy = 0, dz = 0)
     let jade = false
     // Shut in the row behind another sleeve, 7 mm of a cover's head shows: the tops of its spine label's caps,
     // which print as a broken line. The band stays blank until the sleeve stands out of the row or is fanned.
-    const band = (p: SleevePose) => (cut.w = jade ? 1 : slot > 0 && p.x === 0 && p.lift < SHUT ? -1 : 0)
+    // direction 04 §6: where the cover itself is in view (the row's front sleeve; one lifted clear of the sleeve before it)
+    // the strip's title is not printed a second time (+0.25: shaders.ts COVER_BODY); the strip's numeral stays
+    const band = (p: SleevePose) => (cut.w = (jade ? 1 : slot > 0 && p.x === 0 && p.lift < SHUT ? -1 : 0) + (slot === 0 || p.lift >= SLEEVE.size ? 0.25 : 0))
     band(REST)
     const front = texture
       ? mat(ground, partId, THREE.FrontSide, COVER_BODY, cut, COVER_HEAD, { tMap: { value: texture }, uRow: { value: kit.look ? 1 : 0 } })

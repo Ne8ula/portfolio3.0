@@ -16,7 +16,8 @@ import { easeIn, easeInOut, easeOut } from './motion'
  */
 export const FAN = { rise: 30, floor: 16, slide: 30, draw: 36 }
 /** Sleeve moves: 120 ms in three steps, 30 ms apart back to front. `max`/`min`: the highlight's lift while the fan is down (§A2). */
-export const LIFT = { max: 150, min: 110, ms: 120, steps: 3, stagger: 30 }
+// `whole` (direction 04 §3): in the open crate the highlighted sleeve lifts until its cover is whole: this far over the sleeve before it (a sleeve's height and the line)
+export const LIFT = { max: 150, min: 110, ms: 120, steps: 3, stagger: 30, whole: SLEEVE.size + 8 }
 /** §A3 timings, ms. The return is the same path backwards in 250 ms after the arm's 150. */
 export const PLAY = { out: 200, over: 300, drop: 100, arm: 300, armOut: 150, back: 250, swapAt: 300 }
 /** Platter periods, ms per turn. */
@@ -212,7 +213,9 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
   const target = (k: number): SleevePose => {
     const s = seat(k)
     if (highlight !== k) return s
-    return fan && !needle ? { lift: s.lift, x: s.x + FAN.draw } : { lift: Math.max(s.lift, caps[k]), x: s.x }
+    if (fan && !needle) return { lift: s.lift, x: s.x + FAN.draw }
+    // direction 04 §3: in the open crate it rises clear of the sleeve before it; the front one's cover is whole as it stands
+    return { lift: Math.max(s.lift, fan && sleeves[k].slot > 0 ? rise * (sleeves[k].slot - 1) + LIFT.whole : caps[k]), x: s.x }
   }
 
   /** Send every sleeve to where the fan, the highlight and the record that is out want it. */

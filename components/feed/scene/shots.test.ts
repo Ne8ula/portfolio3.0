@@ -8,11 +8,11 @@ import { SHOTS, cutFor, fitPose } from './shots'
 // amendment 01 §A3: every forward row has its own device and its Time; Back is the same device, backward
 const forward = [cutFor('MAIN', 'CRATE'), cutFor('CRATE', 'DECK'), cutFor('DECK', 'T1'), cutFor('T1', 'T2'), cutFor('DECK', 'ASK')]
 assert.deepEqual(forward.map((c) => c.kind), ['riffle', 'flight', 'drop', 'slip', 'leaf'])
-assert.deepEqual(forward.map((c) => c.ms), [400, 700, 400, 400, 600])
+assert.deepEqual(forward.map((c) => c.ms), [400, 700, 400, 400, 1350]) // direction 04 §8: the one camera move to ASK ends at 1,350 ms
 assert.ok(forward.every((c) => !c.back))
 assert.equal(cutFor('DECK', 'T1').pre, 100)
 const back = [cutFor('CRATE', 'MAIN'), cutFor('DECK', 'CRATE'), cutFor('T1', 'DECK'), cutFor('ASK', 'DECK')]
-assert.deepEqual(back.map((c) => [c.kind, c.back, c.ms]), [['riffle', true, 300], ['flight', true, 500], ['drop', true, 300], ['leaf', true, 400]])
+assert.deepEqual(back.map((c) => [c.kind, c.back, c.ms]), [['riffle', true, 300], ['flight', true, 500], ['drop', true, 300], ['leaf', true, 600]])
 // a change that is no row of the table is the lens alone
 assert.equal(cutFor('MAIN', 'DECK').kind, 'travel')
 

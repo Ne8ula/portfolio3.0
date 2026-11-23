@@ -6,7 +6,7 @@ import type { AnchorBox, Anchors, FeedScene, FeedSceneOptions, FeedState, SceneT
 import { inkSwitch } from './bakeoff'
 import { FOV_DEG, FRAME_U, PITCH_DEG, SHEET_U, YAW_DEG, add } from './camera'
 import type { V3 } from './camera'
-import { buildCrate, SLEEVE, face } from './crate'
+import { buildCrate, SLEEVE, UP, face } from './crate'
 import type { SleevePose } from './crate'
 import { BANDS, armYaw, buildDeck, PLATTER, RECORD } from './deck'
 import { buildDesk, FLOOR_Y, TOP_Y } from './desk'
@@ -24,7 +24,7 @@ import type { Clip } from './motion'
 import { createPasses, FLOOR_WASH, KEY_WALL } from './passes'
 import { pickSleeve } from './pick'
 import { BLUR, PANEL, SPRIG_AT, WALL, buildScreen } from './screen'
-import { BLOCK, NAME_CLEAR, PLATES, RAIN_POSES, ZONES, cutFor, fitPose, isShot, shotPose, zoneOf } from './shots'
+import { BLOCK, NAME_CLEAR, PLATES, RAIN_POSES, ZONES, askPose, cutFor, fitPose, isShot, shotPose, zoneOf } from './shots'
 import type { Shot, ShotName, Zone } from './shots'
 import { SINGLE } from './single'
 import type { buildSingle } from './single'
@@ -258,14 +258,18 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
   // direction 04 §3: MAIN and the plates hold the whole table; CRATE closes on its left end (crate and player); DECK holds
   // the player with gourd and tea whole (the crate is out); a track shot its own subject and the player
   const things = (name: ShotName = shot): { min: V3; max: V3 }[] => {
-    const whole = name === 'MAIN' || name === 'PLATE' || name === 'PLATE-P' || name === 'ASK'
-    const right = whole || name === 'DECK' || name === 'T5'
+    // run 2: CRATE and DECK hold the whole table too. A frame that closes on one end cuts a neighbour at some width (the
+    // gaps are 57 to 110 mm), and DECK's table end stood in frame with no crate on it. DECK's overhead lens draws no lantern.
+    const whole = name === 'MAIN' || name === 'PLATE' || name === 'PLATE-P' || name === 'ASK' || name === 'CRATE' || name === 'DECK'
+    const right = whole || name === 'T5'
+    // CRATE: the room the highlighted sleeve takes when it lifts until its cover is whole (vinyl.ts `LIFT.whole`), from the row's back
+    const lift = name === 'CRATE' ? FAN.rise * (SLEEVE.count - 2) + LIFT.whole : 0
     return [
       ...(whole ? Object.values(desk.boxes ?? {}) : []),
-      ...(whole || name === 'CRATE' ? [{ min: crate.box.min, max: [crate.box.max[0], crate.box.max[1] + (name === 'CRATE' ? LIFT.max : 0), crate.box.max[2]] }] : []),
+      ...(whole ? [{ min: [crate.box.min[0], crate.box.min[1], crate.box.min[2] + lift * UP[2]], max: [crate.box.max[0] + (lift ? 28 * (SLEEVE.count - 1) : 0), crate.box.max[1] + lift * UP[1], crate.box.max[2]] }] : []),
       { min: [deck.box.min[0] - 12, deck.box.min[1], deck.box.min[2]], max: deck.box.max },
       ...(tea && right ? [tea.tray, tea.all, tea.cup, tea.steamBox] : []),
-      ...(lantern && (whole || name === 'T4') ? [lantern.all] : []),
+      ...(lantern && ((whole && name !== 'DECK') || name === 'T4' || name === 'T5') ? [lantern.all] : []),
       ...(right ? [singleHome] : []),
     ] as { min: V3; max: V3 }[]
   }
@@ -285,15 +289,8 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     const a = shotPose(name)
     if (!look || !size.u) return a
     const [w, foot] = [frameW(), footRows()]
-    if (name === 'ASK') return memo(`ASK|${w}`, () => {
-      // direction 04 §8: lower and nearer, 3 degrees upward; the gourd's mouth at 60% of the frame's width and 72% of its
-      // height; the figure (2.4 gourd heights) ends under the bar. Solved from the mouth: `mm` a u at the gourd.
-      const [m, f] = [gourd.mouth, 540 / Math.tan((a.fov * Math.PI) / 360)]
-      const mm = (0.72 * 1080 - 150) / FIGURE.h
-      const dist = f / mm
-      const t: V3 = [m[0] - (0.1 * Math.min(w, 2400)) / mm, m[1] + (0.22 * 1080) / mm, m[2]]
-      return { ...a, t, c: [t[0], t[1] - dist * Math.tan((3 * Math.PI) / 180), t[2] + dist] }
-    })
+    // direction 04 §8: solved from the gourd's mouth (shots.ts `askPose`)
+    if (name === 'ASK') return memo(`ASK|${w}`, () => askPose(a, gourd.mouth, FIGURE.h, w))
     // CRATE must hold the tea side and mast too, not just the raised sleeve and player.
     const all = things(name).flatMap(corners)
     if (name === 'PLATE' || name === 'PLATE-P') {
@@ -705,9 +702,10 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld(true)
     if (look) {
-      // amendment 05 §5 (changes amendment 01 E.3): DECK and ASK draw no crate at any width: the rows' leaders fan across the
-      // floor between the column and the deck, and nothing is drawn over a cover
-      const show = !deckShot(shot)
+      // direction 04 §3 (changes amendment 05 §5): the crate stands on the table, so DECK draws it (the table's end is in
+      // frame). A neighbour is whole or wholly out: T1 to T3 close on the disc and would cut it under their lettering, and
+      // ASK's frame, once the lens has landed, cuts it at its left edge under the interface: there it is not drawn.
+      const show = !(shot === 'T1' || shot === 'T2' || shot === 'T3') && !(shot === 'ASK' && !whip && !trial && corners(crate.box).some((p) => { const q = toCss(...p); return q.x < 0 || q.x > w || q.y < 0 || q.y > h }))
       for (const m of pickable) if (m.userData.object === 'crate' || String(m.userData.object).startsWith('sleeve-')) m.visible = show
       if (crate.caster) crate.caster.visible = show
       // DECK and ASK (amendment 01 E's pose): the wall's foot crosses over the lettering's top edge; the ribbed panel's
@@ -832,6 +830,10 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     const disc = deck.records.some((r) => r.group.visible)
     passes.setLight({
       at: lantern.centre(),
+      axis: lantern.axis(),
+      // run 2: a lens that looks steeply down (DECK) would cut the screen's foot and the free panes with its top edge as
+      // slabs: the screen's light falls to nothing as the lens rises from 45 to 58 degrees, and the field round the table is the floor's one hex
+      screen: 1 - Math.min(1, Math.max(0, (-camera.getWorldDirection(v).y - 0.707) / 0.141)),
       level: lantern.shown ? lampLevel : 0.6 * lampLevel,
       clock: reduced ? 0 : performance.now() / 1000,
       disc: [deck.platter.position.x, PLATTER.top + RECORD.h, deck.platter.position.z, disc ? RECORD.r : 0],
@@ -2043,7 +2045,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       if (layout()) print() // synchronous: resizing the buffer clears it
     },
     anchors,
-    info: () => ({ ...info(), figure: { count: gourd.count, at: gourd.at, formed: askFormed }, lantern: { level: lampLevel, at: lantern.centre() } }),
+    info: () => ({ ...info(), figure: { count: gourd.count, at: gourd.at, formed: askFormed }, lantern: { level: lampLevel, at: lantern.centre() }, crateDrawn: crate.caster?.visible ?? true }),
     holdLantern(deg) {
       swayHeld = deg === null ? null : (deg * Math.PI) / 180
       pushed.t0 = -1e9

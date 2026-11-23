@@ -2043,7 +2043,13 @@ async function b2() {
           for (let i = 0, n = f.info.width * f.info.height; i < n; i++) { if (m.data[i * 3] > 127) v.push(lum(f.data, i * 3)); if (Math.max(f.data[i * 3], f.data[i * 3 + 1], f.data[i * 3 + 2]) >= 250) clip++; }
           v.sort((a, b) => a - b);
           const top = v.slice(Math.floor(v.length * 0.95)), A = top.reduce((a, b) => a + b, 0) / Math.max(1, top.length), B = v[Math.floor(v.length / 2)];
-          say('L2 (dark, MAIN)', A / B <= 2.6, `A:B ${(A / B).toFixed(2)} (A ${A.toFixed(4)}, B ${B.toFixed(4)}, ${v.length} px of desk top; 2.6 asked)`);
+          // run 2: L2 by the rubric's own method (capture-v4/lamp.cjs: A = the brightest square patch of about 5% of the desk top, B = the median of the top outside objects and their shadows), on the scene's `slab` and `slab-lit` masks.
+          // The line above is run 1's shortcut (brightest 5% of single pixels, the 1.5u line among them, over the median of all, shadows included): kept as INFO.
+          say('L2 shortcut of run 1 (dark, MAIN)', null, `A:B ${(A / B).toFixed(2)} (A ${A.toFixed(4)}, B ${B.toFixed(4)}, ${v.length} px of desk top; brightest 5% of pixels, the line among them : median of all, shadows among them)`);
+          const lit = await p.evaluate(() => { const s = window.__feedScene.scene; s.mask('slab-lit'); const d = document.querySelector('canvas').toDataURL(); s.mask(false); return d; });
+          fs.writeFileSync(path.join(dir, 'L2-slab-dark.png'), Buffer.from(mask.split(',')[1], 'base64')); fs.writeFileSync(path.join(dir, 'L2-slab-lit-dark.png'), Buffer.from(lit.split(',')[1], 'base64'));
+          const lamp = await require('../capture-v4/lamp.cjs').measure(file, path.join(dir, 'L2-mask-dark.png'), 'dark', { masks: { slab: path.join(dir, 'L2-slab-dark.png'), 'slab-lit': path.join(dir, 'L2-slab-lit-dark.png') } });
+          say('L2 (dark, MAIN)', lamp.ratio <= 2.6, `A:B ${lamp.ratio.toFixed(2)} by capture-v4/lamp.cjs on the scene's slab and slab-lit masks (2.6 asked; cap 3:1)`);
           say('clipping (dark, MAIN)', clip / (f.info.width * f.info.height) <= 0.001, `${clip} px within 5/255 of clipping (0.1% of the frame is ${Math.round(f.info.width * f.info.height / 1000)})`);
         }
         await p.close();
@@ -2118,6 +2124,86 @@ async function b2() {
       await sc(p, s => { s.setShot('ASK'); s.setAsk(true, { over: null }); }); await sleep(300);
       const cutNow = await sc(p, s => { s.setAsk(true, { over: null, instant: true }); return s.askReady(); });
       say('ASK cut to ready', cutNow === true, `askReady() ${cutNow} in the same task as the instant call, 300 ms into the rise`);
+      await p.close();
+    }
+    if (want('measure')) {
+      // Run 2: the tests run 1 left unmeasured, as far as a script can read them.
+      const NAMES = ['crate', 'deck', 'gourd', 'tea', 'lantern'];
+      const cutOf = p => p.evaluate(names => { const s = window.__feedScene.scene, o = s.anchors().objects, drawn = s.info().crateDrawn !== false; return names.map(n => { const a = o[n + 'Min'], b = o[n + 'Max']; if (n === 'crate' && !drawn) return n + ':not drawn'; const inX = b.x > 0 && a.x < innerWidth, inY = b.y > 0 && a.y < innerHeight; return !(inX && inY) ? n + ':out' : a.x < 0 || b.x > innerWidth || a.y < 0 || b.y > innerHeight ? n + ':CUT' : n + ':whole'; }).join(' '); }, NAMES);
+      const maskOf = async (p, k) => { const u = await p.evaluate(k => { const s = window.__feedScene.scene; s.mask(k); const d = document.querySelector('canvas').toDataURL(); s.mask(false); return d; }, k); return sharp(Buffer.from(u.split(',')[1], 'base64')).removeAlpha().raw().toBuffer({ resolveWithObject: true }); };
+      for (const [vp, w] of [['V16', 1920], ['V21', 2520], ['V32', 3840]]) for (const shot of ['MAIN', 'CRATE', 'DECK', 'ASK']) {
+        const p = await open('dark', `&rm=1&shot=${shot}${shot === 'DECK' ? '&record=0' : ''}`, w, 1080);
+        if (shot === 'CRATE') await sc(p, s => { s.setFan(true); s.setHighlight(5); });
+        if (shot === 'ASK') await sc(p, s => s.setAsk(true, { over: null, instant: true }));
+        await sleep(600);
+        const c = await cutOf(p), wall = await maskOf(p, 'wall'), W = wall.info.width, H = wall.info.height;
+        // §2: the screen meets the left and right frame edges (a lens that looks steeply down sees no screen: DECK)
+        const rows = [0, W - 1].map(x => { let n = 0; for (let y = 0; y < H; y++) if (wall.data[(y * W + x) * 3] > 127) n++; return n; });
+        say(`${vp} ${shot}: nothing cut`, !c.includes('CUT'), c);
+        say(`${vp} ${shot}: the screen at both frame edges`, shot === 'DECK' ? null : rows.every(n => n > 0), `${rows[0]} and ${rows[1]} px of screen in the left and right edge columns`);
+        if (vp !== 'V16') await grabTo(p, `${shot}-${vp}.png`);
+        if (vp === 'V16' && shot === 'MAIN') {
+          // §2: floor pixels outside pool and shadows are one hex within 2/255 (the floor's mask, 5 px inside its own edge: the line lies on that edge; a pixel darker than bed in every channel is the brushed stroke's ink under the table's near edge, counted apart)
+          const f = await rawOf(await grabTo(p, 'tmp-floor.png')), fl = await maskOf(p, 'field'), bed = [0x0A, 0x13, 0x10]; let n = 0, off = 0, ink = 0;
+          const isF = (x, y) => x >= 0 && y >= 0 && x < W && y < H && fl.data[(y * W + x) * 3] > 127;
+          for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { if (!isF(x, y) || !isF(x - 5, y) || !isF(x + 5, y) || !isF(x, y - 5) || !isF(x, y + 5)) continue; n++; const i = (y * W + x) * 3; if (f.data[i] < bed[0] - 2 && f.data[i + 1] < bed[1] - 2 && f.data[i + 2] < bed[2] - 2) ink++; else if (Math.max(Math.abs(f.data[i] - bed[0]), Math.abs(f.data[i + 1] - bed[1]), Math.abs(f.data[i + 2] - bed[2])) > 2) off++; }
+          fs.unlinkSync(path.join(dir, 'tmp-floor.png'));
+          say('floor one hex (dark, MAIN)', n > 0 && off === 0, `${off} of ${n} floor px over 2/255 from bed #0A1310 (and ${ink} px of stroke ink lying over the floor)`);
+        }
+        await p.close();
+      }
+      // E13's second half: line pixels do not move between -7 and +7 degrees (pixels of the line's own hex, `row`, outside the lantern's swept box)
+      { const [a, b] = [await rawOf(path.join(dir, 'MAIN-push-left.png')), await rawOf(path.join(dir, 'MAIN-push-right.png'))], row = [0x43, 0x5A, 0x4D], is = (d, i) => Math.abs(d[i] - row[0]) <= 1 && Math.abs(d[i + 1] - row[1]) <= 1 && Math.abs(d[i + 2] - row[2]) <= 1;
+        const p = await open('dark', '&rm=1'), o = await sc(p, s => s.anchors().objects); await p.close(); let n = 0, moved = 0;
+        for (let y = 0; y < a.info.height; y++) for (let x = 0; x < a.info.width; x++) { if (x > o.lanternMin.x - 70 && x < o.lanternMax.x + 70 && y > o.lanternMin.y - 200 && y < o.lanternMax.y + 40) continue; const i = (y * a.info.width + x) * 3; if (is(a.data, i)) { n++; if (!is(b.data, i)) moved++; } }
+        say('E13 line pixels', n > 0 && moved / n <= 0.01, `${moved} of ${n} line px (hex row, outside the lantern's swept box) are not line px in the other push frame`); }
+    }
+    if (want('road')) {
+      // Run 2: the vinyl road on the site's own `/`, real inputs (keys and a click on the canvas), frames into road/.
+      const rd = path.join(dir, 'road'); fs.mkdirSync(rd, { recursive: true });
+      // the site takes its theme from the system when nothing is stored (app/layout.tsx): the road is run by night
+      const p = await browser.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1, colorScheme: 'dark' });
+      p.on('pageerror', e => errors.push(String(e))); p.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      const st = () => p.evaluate(() => { const r = document.querySelector('[data-nd-stage]'); return { shot: r.dataset.shot, busy: r.dataset.busy, url: location.pathname + location.search, notes: r.dataset.notes ?? '' }; });
+      const rest = async (ms = 250) => { await p.waitForFunction(() => document.querySelector('[data-nd-stage]').dataset.busy !== 'true', null, { timeout: 15000 }).catch(() => {}); await sleep(ms); };
+      const shotTo = async name => { await p.screenshot({ path: path.join(rd, name) }); return path.join(rd, name); };
+      const NAMES = ['crate', 'deck', 'gourd', 'tea', 'lantern'];
+      const cutOf = () => p.evaluate(names => { const o = window.__nd.scene.anchors().objects, drawn = window.__nd.scene.info?.().crateDrawn !== false; return names.map(n => { const a = o[n + 'Min'], b = o[n + 'Max']; if (!a || !b) return n + ':?'; if (n === 'crate' && !drawn) return n + ':not drawn'; const inX = b.x > 0 && a.x < innerWidth, inY = b.y > 0 && a.y < innerHeight; return !(inX && inY) ? n + ':out' : a.x < 0 || b.x > innerWidth || a.y < 0 || b.y > innerHeight ? n + ':CUT' : n + ':whole'; }).join(' '); }, NAMES);
+      const step = async (name, wantShot, wantUrl, file) => { await rest(); const s = await st(), c = await cutOf(); if (file) await shotTo(file); say(`road ${name}`, s.shot === wantShot && (!wantUrl || wantUrl.test(s.url)) && !c.includes('CUT'), `shot ${s.shot}, url ${s.url}, busy ${s.busy}; ${c}`); return s; };
+      await p.goto('http://localhost:3000/');
+      await p.waitForFunction(() => window.__nd?.scene, null, { timeout: 90000 });
+      await sleep(350); await shotTo('01-arrive-350ms.png');
+      await sleep(3200); await step('MAIN after Arrive', 'MAIN', /^\/$/, '02-MAIN.png');
+      const crate = await p.evaluate(() => window.__nd.scene.anchors().objects.crate);
+      await p.mouse.move(crate.x, crate.y); await sleep(200); await p.mouse.click(crate.x, crate.y);
+      await step('click on the crate', 'CRATE', /view=crate/, '03-CRATE.png');
+      await p.keyboard.press('ArrowDown'); await sleep(500); await p.keyboard.press('ArrowDown');
+      await step('two arrows down', 'CRATE', /view=crate/, '04-CRATE-raised.png');
+      await p.keyboard.press('ArrowUp'); await sleep(300); await p.keyboard.press('ArrowUp'); await rest(400);
+      await p.keyboard.press('Enter'); await sleep(280); await shotTo('05-flight-280ms.png');
+      const deck = await step('Enter: the flight to the platter', 'DECK', /record=/, '06-DECK.png');
+      const loaded = await p.evaluate(() => window.__nd.scene.info?.().loaded ?? window.__nd.scene.info?.().record ?? null);
+      say('road disc on the platter', null, `info().loaded ${JSON.stringify(loaded)}`);
+      await p.keyboard.press('ArrowDown'); await sleep(400); await p.keyboard.press('ArrowUp'); await rest(300);
+      await p.keyboard.press('Enter');
+      for (let n = 1; n <= 5; n++) { await step(`T${n}`, `T${n}`, new RegExp(`track=${n}`), `07-T${n}.png`); if (n < 5) await p.keyboard.press('ArrowRight'); }
+      await p.keyboard.press('Escape'); await step('Escape: back to the deck', 'DECK', /record=/, null);
+      const before = await shotTo('08-DECK-before-notes.png');
+      await p.keyboard.press('f'); await sleep(450); await shotTo('09-notes-opening-450ms.png');
+      await p.waitForFunction(() => document.querySelector('[data-nd-stage]').dataset.notes === 'open', null, { timeout: 15000 }).catch(() => {}); await sleep(500);
+      const ns = await st(); await shotTo('10-NOTES.png');
+      say('road F: the notes', ns.shot === 'NOTES' && /^\/projects\//.test(ns.url), `shot ${ns.shot}, url ${ns.url}, notes ${ns.notes}; handoff error ${await p.evaluate(() => window.__nd.handoff?.error ?? 'none')} px`);
+      await p.keyboard.press('Escape'); await sleep(1800); await step('Escape: the deck restored', 'DECK', /record=/, null);
+      const after = await shotTo('11-DECK-after-notes.png');
+      { const [a, b] = [await rawOf(before), await rawOf(after)]; let n = 0; for (let i = 0; i < a.data.length; i += 3) if (Math.abs(a.data[i] - b.data[i]) + Math.abs(a.data[i + 1] - b.data[i + 1]) + Math.abs(a.data[i + 2] - b.data[i + 2]) > 24) n++; say('road deck before and after the notes', null, `${n} px differ (the disc, the steam and the lantern's light move; no test is ruled on this number: the handoff error above is the measure)`); }
+      await p.keyboard.press('Escape'); await step('Escape: the crate', 'CRATE', /view=crate/, null);
+      await p.keyboard.press('Escape'); await step('Escape: MAIN', 'MAIN', /^\/$/, '12-MAIN-return.png');
+      await p.goto('http://localhost:3000/?ask=1'); await p.waitForFunction(() => window.__nd?.scene, null, { timeout: 90000 }); await sleep(2500);
+      await step('/?ask=1 loaded', 'ASK', /ask=1/, '13-ASK-direct.png');
+      await p.keyboard.press('Escape'); await sleep(1500); await step('Escape from ASK', 'MAIN', /^\/$/, '14-MAIN-after-ask.png');
+      const g = await p.evaluate(() => window.__nd.scene.anchors().objects.gourd);
+      await p.mouse.move(g.x, g.y); await sleep(200); await p.mouse.click(g.x, g.y); await sleep(2800);
+      await step('click on the gourd', 'ASK', /ask=1/, '15-ASK-click.png');
       await p.close();
     }
   } finally { await browser.close(); }

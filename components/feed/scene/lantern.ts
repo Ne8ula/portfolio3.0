@@ -16,7 +16,9 @@ import { SHADE_BODY } from './shaders'
  * over the gap between player and gourd; the disc lies in the inner half of its pool. It is the scene's one light that
  * casts: where its body hangs now is where the light stands (centre).
  */
-export const LANTERN = { x: 325, y: 850, z: 30, r: 58, h: 100, rodY: 1040 }
+// run 2: it hangs 200 mm higher (455 mm over the table top, not 255). From 255 the gourd, the kettle and the crate threw
+// their shadows the table's whole length, so half the top was unlit and L2 (peak : median) left the pool no room to read.
+export const LANTERN = { x: 325, y: 1050, z: 30, r: 58, h: 100, rodY: 1240 }
 const HANG = { cord: 134, cap: 6, ring: 8, tassel: 60, block: 44 }
 /** §4: it sways this far on its hook (rad) with this period (ms); a push takes it to push and is damped over damp ms. */
 export const SWAY = { rest: (1.5 * Math.PI) / 180, period: 7000, push: (7 * Math.PI) / 180, damp: 5000, swing: 1900 }
@@ -87,6 +89,8 @@ export function buildLantern(kit: Kit) {
     swing(angle: number) { hang.rotation.z = angle; hang.updateMatrixWorld(true) },
     /** where its body hangs now: the light */
     centre,
+    /** the way its mouth points now (down its cord): the axis of the light it throws under itself */
+    axis: (): V3 => { const c = centre(); const hook = hang.getWorldPosition(new THREE.Vector3()); const d = Math.hypot(c[0] - hook.x, c[1] - hook.y, c[2] - hook.z); return [(c[0] - hook.x) / d, (c[1] - hook.y) / d, (c[2] - hook.z) / d] },
     /** the post and arm as one bent path, floor to hook (stroke 1) */
     path: [[x, FLOOR_Y, mastZ], [x, rodY + 6, mastZ], [x, rodY + 6, z]] as V3[],
     /** Direction 03 §3 DECK ("the lantern's view: lantern and mast are not drawn; their glow stays"): an overhead lens draws neither. */
