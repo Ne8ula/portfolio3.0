@@ -2,8 +2,8 @@
 
 One list of what the owner has settled, so nobody has to re-read the four
 direction files to know it. His own words are in `owner-direction-02.md`,
-`owner-direction-03.md`, `owner-direction-04.md`, `owner-direction-05.md` and
-`owner-direction-06.md`; where this list and his
+`owner-direction-03.md`, `owner-direction-04.md`, `owner-direction-05.md`,
+`owner-direction-06.md` and `owner-direction-07.md`; where this list and his
 words differ, his words win. This file settles what is built. It is not the
 build spec: `portfolio-design` writes that from it (see `RESUME.md`,
 "Automated run").
@@ -22,6 +22,15 @@ build spec: `portfolio-design` writes that from it (see `RESUME.md`,
   I do like the ink shaders, just make it more minimal and modern like the
   modern chinese reference images ive attached as well as remember to
   retain that jazz bar lighting, its straying further away from it."
+- **Direction 07 (2026-11-23) settles the look and the interface anew** and wins
+  over anything below that differs: `owner-direction-07.md`. In short: the
+  line picture with a few ink strokes; the glass pagoda poster as the
+  minimal reference; the bamboo screen back; a clean floor; objects spaced
+  out, the record boxes off the ground and smaller; dark by default with
+  real-time jazz-bar light (the red lantern, objects glowing as glass); a
+  simple glass top bar with one big pointer and a spinning record, Night/Day
+  apart; no idle cue; overlays on mist, not shade; the question single
+  becomes a 问 gourd from which a figure of glowing fragments rises.
 - **Not this:** the printing desk, hanging sheet, print bridge, pin-feed
   paper or perforations of the old FEED TABLE site. None may appear.
 
