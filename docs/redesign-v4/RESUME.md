@@ -80,7 +80,7 @@ commits named below are shared with `redesign/v4`):**
   exactly that into the file". That is the ONE exception to "no agent
   edits the fact files": `PROFILE.about` in `lib/portfolio/profile.ts`,
   the three strings in `briefs/r26-stage-about-text-and-speed-astra.md`,
-  nothing else. NOT TYPED YET. After it is typed the approvals no longer
+  nothing else. TYPED (step C1). The approvals no longer
   match: those unit tests stay failing until HE re-records (no agent
   touches `content/portfolio-approvals.json` or
   `scripts/record-approvals.ts`); tell him the command.
@@ -146,13 +146,21 @@ commits named below are shared with `redesign/v4`):**
     (`capture-v4/speed.cjs`) and the two stale checks (chrome suite 25
     of 25). **Draft B NOT typed by it:** it declined because its stored
     profile says never to edit the fact files (not a permission
-    denial). Given on 2026-11-24 to a fresh `portfolio-engineer`
-    (two files: `profile.ts`'s `about`, the about snapshot), told
-    plainly of the refusal and to stop if it judges the same.
-    ASSUMPTION: the owner's "an agent may type exactly that" names no
-    one agent, so a second engineer may be asked once; if it declines
-    too, the step stops and he is told. `/summary` reads
-    `PROFILE.summary`, not `about`: draft B will not show there.
+    denial). ASSUMPTION taken: the owner's "an agent may type exactly
+    that" names no one agent, so a second engineer was asked once,
+    told plainly of the refusal.
+  - **Draft B TYPED** (the commit after 9ae144f; a fresh
+    `portfolio-engineer`, `claude-fable-5-2` confirmed; the
+    orchestrator's own runtime compare: exact; only the `about` array
+    changed). `/about` now fits (type 20, fit pass). Unit 156 of 159,
+    three kept fails: `content-approval.test.ts` "hash matching the
+    CURRENT content" (HIS to clear: `npx tsx
+    scripts/record-approvals.ts`); `profile.test.ts` "the four
+    owner-approved about paragraphs" (hard-codes the old text) and
+    `about-tea.test.ts` "keeps the present over-budget text as a
+    failing fit" (its premise is gone): both the stage lane's, to be
+    put in its next relaunch. `/summary` reads `PROFILE.summary`, not
+    `about`: draft B will not show there.
   - **SPEED, the first numbers** (1920x1080, night, RTX 5080, the scene
     engineer mid-run): ready fresh 3,676 ms, warm 900 ms. 95th
     percentile of frame intervals: MAIN idle 33.3, MAIN rain 33.3,
