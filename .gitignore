@@ -29,3 +29,8 @@ next-env.d.ts
 /test-results/
 /playwright-report/
 /.agent-runs/
+
+# local tool output
+/.playwright-mcp/
+debug.log
+.DS_Store
