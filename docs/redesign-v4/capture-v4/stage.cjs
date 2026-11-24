@@ -222,32 +222,20 @@ async function road(run, browser, size, theme, slug, ids, log) {
     if (ids.main) await shot(run, page, ids.main, 'MAIN at rest after Arrive, before any input');
     const crate = await point(page, ['crate']);
     await step('crate-open', `mouse click on the crate at (${Math.round(crate.x)}, ${Math.round(crate.y)})`, true, () => page.mouse.click(crate.x, crate.y), expectShot('CRATE'));
-    let sleeve = await sleevePoint(page, n);
-    await step('browse', `key ${n + 1}: bring sleeve ${n + 1} (${slug}) to the front`, true, () => page.keyboard.press(String(n + 1)), expectShot('CRATE'));
-    const front = await page.locator('.needle-page h1').textContent();
-    if (front !== run.titles[slug]) throw new Error(`front sleeve ${n + 1} titled ${front}; expected ${run.titles[slug]}`);
-    if (ids.a) {
-      await shot(run, page, ids.a, `The crate opened by a real click, then key ${n + 1} brought ${slug} to the front`);
-      const anchors = await page.evaluate(() => ({ objects: window.__nd.scene.anchors().objects, u: Math.min(innerHeight / 1080, innerWidth / 1500) }));
-      run.items.get(ids.a).square = require('./square.cjs')(anchors.objects, anchors.u);
-    }
-    sleeve = await sleevePoint(page, n);
-    await step('choose', 'mouse click on that sleeve', true, () => page.mouse.click(sleeve.x, sleeve.y), (d) => (d.shot === 'DECK' && d.url.includes(`record=${slug}`)) || `data-shot ${d.shot}, url ${d.url}; expected DECK at ?record=${slug}`, ids.b && (async () => {
-      await sleep(350);
-      await shot(run, page, ids.b, 'Requested 350 ms after the click on the sleeve: half of Choose (0.7 s), the disc in flight', { timed: true });
+    if (ids.a) await shot(run, page, ids.a, 'CRATE after the first input');
+    await step('choose', `key ${n + 1}: choose ${slug}`, true, () => page.keyboard.press(String(n + 1)), (d) => (d.shot === 'SLEEVE' && d.url.includes(`record=${slug}`)) || `expected SLEEVE; got ${d.shot}`, ids.b && (async () => {
+      await sleep(1200); await shot(run, page, ids.b, '1,200 ms after choosing the sleeve', { timed: true });
     }));
-    const title = run.titles[slug];
-    const onScreen = await page.evaluate((t) => document.body.innerText.includes(t), title);
-    if (log) log.push(`- project facts at DECK: the title "${title}" ${onScreen ? 'is' : 'IS NOT'} in the page's text`);
-    if (ids.c) await shot(run, page, ids.c, `By the road: a real click on the crate, then on sleeve ${n + 1} (${slug}); the record on the deck with its column`);
+    await page.waitForSelector('[data-sleeve-insert][data-home="true"]');
+    if (ids.c) await shot(run, page, ids.c, 'Two inputs: crate, then record; sleeve at rest on part 1');
+    if (log) log.push('', `**Inputs from MAIN to project content: ${inputs}**`);
     if (!ids.d) return;
-    await step('open-notes', 'key F', true, () => page.keyboard.press('f'), (d) => d.url.startsWith(`/projects/${slug}`) || `url ${d.url}; expected /projects/${slug}`);
-    await shot(run, page, ids.d, `From the deck by key F: ${slug}'s liner notes, the scene still mounted`);
-    if (log) log.push('', `**Inputs from MAIN to project content: ${inputs}** (facts are on screen at DECK after input 3; the notes open on input 4). Then the in-app return, three times:`);
-    await step('return-1', 'key Escape (notes to DECK)', true, () => page.keyboard.press('Escape'), (d) => (d.shot === 'DECK' && d.url.includes(`record=${slug}`)) || `data-shot ${d.shot}, url ${d.url}; expected DECK at ?record=${slug}`);
-    await step('return-2', 'key Escape (DECK to CRATE)', true, () => page.keyboard.press('Escape'), expectShot('CRATE'));
-    await step('return-3', 'key Escape (CRATE to MAIN)', true, () => page.keyboard.press('Escape'), (d) => (d.shot === 'MAIN' && /^\/(\?.*)?$/.test(d.url) && !/record=|view=/.test(d.url)) || `data-shot ${d.shot}, url ${d.url}; expected MAIN at /`);
-    await shot(run, page, ids.back, `After the road to ${slug}'s notes, the in-app return (Escape) three times: the frame after the last one`);
+    await step('part-2', 'ArrowDown', true, () => page.keyboard.press('ArrowDown'), expectShot('SLEEVE'));
+    await step('part-3', 'ArrowDown', true, () => page.keyboard.press('ArrowDown'), expectShot('SLEEVE'));
+    await shot(run, page, ids.d, 'Same sleeve, part 3, needle on band 3');
+    await step('return-1', 'Escape (sleeve to CRATE)', true, () => page.keyboard.press('Escape'), expectShot('CRATE'));
+    await step('return-2', 'Escape (CRATE to MAIN)', true, () => page.keyboard.press('Escape'), expectShot('MAIN'));
+    if (ids.back) await shot(run, page, ids.back, 'Two Escapes restore MAIN with the last record in front');
     if (ids.back === 'E10-back-main-V16-dark') await labelCrop(run, page, ids.back, 'E10-label-V16-dark');
   });
 }
@@ -493,10 +481,10 @@ async function pageSequences(run, browser) {
         const selector = returning ? '[data-bar] .record-bar-desk' : '[data-bar] a[href="' + target + '"]';
         await shot(run, page, id('start'), 'Before real bar click to ' + target);
         const t0 = Date.now();
-        const commit = page.waitForURL(url => url.pathname === target, { waitUntil: 'domcontentloaded', timeout: 60000 });
+        const commit = page.waitForURL(url => url.pathname === target, { waitUntil: 'domcontentloaded', timeout: 60000 }).then(() => null, error => error);
         await page.locator(selector).click({ noWaitAfter: true });
         await sleep(Math.max(0, t0 + 150 - Date.now()));
-        await commit;
+        const navigationError = await commit; if (navigationError) throw navigationError;
         await shot(run, page, id('half'), 'Real bar click to ' + target + '; requested +150ms, first committed document at +' + (Date.now() - t0) + 'ms; no page-transition animation', { timed: true });
         if (returning) await page.waitForFunction(() => document.querySelector('[data-nd-stage]')?.dataset.ready === 'true', null, { timeout: 60000 });
         await calm(page);

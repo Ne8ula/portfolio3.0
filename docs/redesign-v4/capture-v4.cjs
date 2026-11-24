@@ -68,6 +68,8 @@ async function main() {
   need(run, ...e3.flatMap((id) => [id, `${id}-320`]), ...THEMES.flatMap(t => [`E3-idle-a-V16-${t}`, `E3-idle-b-V16-${t}`]));
   need(run, 'E4-hover-crate-V16-dark', 'E5a-crate-V16-dark', 'E5b-chosen-V16-dark', ...e5c, 'E5d-notes-V16-dark');
   need(run, ...e6.map(([slug, size, theme]) => `E6-${slug}-first-${size}-${theme}`), ...PAGES.map((slug) => `E6-${slug}-scrolled-V16-dark`));
+  need(run, ...PAGES.flatMap(slug => [`E6p-${slug}-first-V16-dark`, `E6p-${slug}-scrolled-V16-dark`]), 'E8p-about-V16-dark');
+  for (const id of ['E8-slot-hover', 'E8-gourd-hover', 'E11-hold-a', 'E11-hold-b', 'E11-hold-c', 'E11-hold-d', 'E11-hold-move', 'SEQ-sleeve-open', 'SEQ-contact', 'SEQ-tea-open', 'EX-disc-200', 'EX-gourd-200', 'EX-crate-320', 'EX-sleeve-320', 'EX-tea-320']) { need(run, id); missing(run, id, 'Run 5: expanded amendment evidence capture not implemented yet'); }
   need(run, 'E7-projects-V16-dark', 'E7-covers-V16-dark', 'E8-about-V16-dark', 'E8-contact-V16-dark', 'E8-mid-V16-dark');
   need(run, ...e9.flatMap(([size, theme, scrolled]) => [`E9-summary-first-${size}-${theme}`, ...(scrolled ? [`E9-summary-scrolled-${size}-${theme}`] : [])]));
   need(run, 'E10-back-main-V16-dark', 'E3-label-V16-dark', 'E10-label-V16-dark');
@@ -113,10 +115,12 @@ async function main() {
 
     for (const [slug, size, theme] of e6) {
       const scrolled = size === 'V16' && theme === 'dark' ? `E6-${slug}-scrolled-V16-dark` : null;
-      await section(run, `E6 ${slug} ${size} ${theme}`, [`E6-${slug}-first-${size}-${theme}`, ...(scrolled ? [scrolled] : [])], () => docs.pageFrames(run, browser, size, theme, `/projects/${slug}`, { first: `E6-${slug}-first-${size}-${theme}`, scrolled, anchor: '#element', how: `Direct load of /projects/${slug}` }));
+      await section(run, `E6 ${slug} ${size} ${theme}`, [`E6-${slug}-first-${size}-${theme}`, ...(scrolled ? [scrolled] : [])], () => docs.pageFrames(run, browser, size, theme, `/?record=${slug}${slug === 'tencentgames' ? '&track=3' : ''}`, { first: `E6-${slug}-first-${size}-${theme}`, scrolled, anchor: '[role="tabpanel"]:not([hidden])', how: `Sleeve view of ${slug}` }));
     }
     await section(run, 'E7 listing and covers', ['E7-projects-V16-dark', 'E7-covers-V16-dark'], () => docs.listing(run, browser));
-    await section(run, 'E8 about', ['E8-about-V16-dark'], () => docs.pageFrames(run, browser, 'V16', 'dark', '/about', { first: 'E8-about-V16-dark', how: 'Direct load of /about' }));
+    for (const slug of PAGES) await section(run, `E6p ${slug}`, [`E6p-${slug}-first-V16-dark`, `E6p-${slug}-scrolled-V16-dark`], () => docs.pageFrames(run, browser, 'V16', 'dark', `/projects/${slug}`, { first: `E6p-${slug}-first-V16-dark`, scrolled: `E6p-${slug}-scrolled-V16-dark`, anchor: '#element', how: 'Plain project page' }));
+    await section(run, 'E8p about', ['E8p-about-V16-dark'], () => docs.pageFrames(run, browser, 'V16', 'dark', '/about', { first: 'E8p-about-V16-dark', how: 'Plain about round' }));
+    await section(run, 'E8 about', ['E8-about-V16-dark'], () => docs.pageFrames(run, browser, 'V16', 'dark', '/?about=1', { first: 'E8-about-V16-dark', how: 'Overhead tea view' }));
     await section(run, 'E8 insert card', ['E8-contact-V16-dark', 'E8-mid-V16-dark'], () => docs.contact(run, browser));
     for (const [size, theme, scrolled] of e9) {
       const ids = [`E9-summary-first-${size}-${theme}`, ...(scrolled ? [`E9-summary-scrolled-${size}-${theme}`] : [])];

@@ -40,10 +40,10 @@ export function RecordBar({ current, contact = false, backHref = '/', backLabel 
     <a className="record-bar-desk" href="/" aria-label="DESK" data-bar-band="desk" onPointerEnter={() => enter('desk')} onFocus={() => enter('desk')}>
       <svg data-bar-record viewBox="0 0 128 51" aria-hidden="true">
         <ellipse cx="64" cy="27" rx="64" ry="24" fill="var(--nd-jadeDeep)" />
-        <ellipse cx="64" cy="24" rx="63.25" ry="23.25" fill="var(--nd-jadeDeep)" stroke="var(--nd-jade)" strokeWidth="1.5" />
-        {[.88, .72, .49].map(radius => <ellipse key={radius} cx="64" cy="24" rx={64 * radius} ry={24 * radius} fill="none" stroke="var(--nd-rule)" strokeWidth="1" />)}
+        <ellipse cx="64" cy="24" rx="63.25" ry="23.25" fill="var(--nd-jade)" stroke="var(--nd-jadeDeep)" strokeWidth="1.5" />
+        {[.88, .72, .49].map(radius => <ellipse key={radius} cx="64" cy="24" rx={64 * radius} ry={24 * radius} fill="none" stroke="var(--nd-jadeDeep)" strokeWidth="1" />)}
         <g transform="translate(64 24) scale(1 .375)"><g data-bar-label className="record-bar-label"><circle r="21" fill="var(--nd-sheet)" /><path d="M9-13v9" stroke="var(--nd-ink)" strokeWidth="3" /></g></g>
-        <path d="M16 13Q64-1 108 14L103 16Q64 5 24 16Z" fill="var(--nd-glass)" />
+        <path d="M64 24 18 8Q36 0 59 1Z" fill="var(--nd-glass)" />
       </svg>
     </a>
     <div className="record-bar-row">

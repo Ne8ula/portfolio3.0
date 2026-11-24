@@ -4,10 +4,11 @@ const path = require('node:path')
 const vm = require('node:vm')
 const { chromium } = require('playwright')
 const root = path.resolve(__dirname, '../../..')
-const out = path.join(root, 'docs/redesign-v4/captures/b5-stage-run2')
+const out = path.join(root, 'docs/redesign-v4/captures/b5-stage-run5')
 const base = 'http://localhost:3000'
 
 exports.run = async ({ source }) => {
+  if (process.argv.includes('--only=chrome')) return require('./b5-chrome.cjs').run()
   if (process.argv.includes('--only=contact')) return require('./b5-contact.cjs').run()
   if (process.argv.includes('--only=tea')) return require('./b5-tea.cjs').run({ source })
   await fs.mkdir(out, { recursive: true })
@@ -136,7 +137,7 @@ exports.run = async ({ source }) => {
       assert(plain.url().includes('/projects/')); assert.equal(await plain.locator('canvas').count(), 0)
     })
     await check('browser-exceptions', () => assert.deepEqual(errors, []))
-    lines.push('PARTIAL item-4 cartridge (contact checks follow); ABSENT item-5 bar ground and summary tones; item-6 full manifest and corrected panda frames')
+    lines.push('PARTIAL item-6 full manifest and corrected panda frames; DOM checks follow')
   } catch (error) {
     lines.push(`FAIL capture-run ${error.message.split('\n')[0]}`)
     throw error
@@ -145,5 +146,6 @@ exports.run = async ({ source }) => {
   }
   await require('./b5-tea.cjs').run({ source })
   await require('./b5-contact.cjs').run()
+  await require('./b5-chrome.cjs').run()
   if (lines.some(line => line.startsWith('FAIL'))) process.exitCode = 1
 }

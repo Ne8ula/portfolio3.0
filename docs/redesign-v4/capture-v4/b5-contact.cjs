@@ -2,7 +2,7 @@ const fs = require('node:fs/promises')
 const path = require('node:path')
 const { chromium } = require('playwright')
 const root = path.resolve(__dirname, '../../..')
-const out = path.join(root, 'docs/redesign-v4/captures/b5-stage-run4')
+const out = path.join(root, 'docs/redesign-v4/captures/b5-stage-run5')
 const base = 'http://localhost:3000'
 
 exports.run = async () => {

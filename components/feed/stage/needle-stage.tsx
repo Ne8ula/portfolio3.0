@@ -340,7 +340,9 @@ export function NeedleStage() {
       if (notesIndex !== null || document.querySelector('.notes[data-contact-open]') || event.target instanceof Element && event.target.closest('input,textarea')) return
       const s = stateRef.current
       if (s.shot === 'SLEEVE' && event.target instanceof Element && event.target.closest('[data-sleeve-insert]')) {
-        if (!event.target.closest('[role="tabpanel"]')) { event.preventDefault(); root.current?.querySelector<HTMLElement>('[role="tabpanel"]:not([hidden])')?.scrollBy({ top: event.deltaY, behavior: 'instant' }) }
+        event.preventDefault()
+        const panel = root.current?.querySelector<HTMLElement>('[role="tabpanel"]:not([hidden])')
+        if (panel) { const line = parseFloat(getComputedStyle(panel).lineHeight); panel.scrollBy({ top: Math.sign(event.deltaY) * Math.max(1, Math.round(Math.abs(event.deltaY) / line)) * line, behavior: 'instant' }) }
         return
       }
       if (s.shot === 'MAIN' || s.shot === 'ASK' || s.shot === 'TEA' || Math.abs(event.deltaY) < 2) return
@@ -366,7 +368,7 @@ export function NeedleStage() {
         if (teaReady !== teaWasHome) { teaWasHome = teaReady; setTeaHome(teaReady); teaWritingUntil = teaReady && !teaCut && !rm ? performance.now() + 400 : 0 }
         const tea = root.current.querySelector<HTMLElement>('[data-tea-view]')
         if (tea && roundCentre && roundRadius) {
-          const width = Math.min(560 * c, roundRadius.x * 1.4), height = Math.min(500 * c, roundRadius.x * 1.25)
+          const width = 480 * c, height = 470 * c
           Object.assign(tea.style, { left: roundCentre.x - width / 2 + 'px', top: roundCentre.y - height / 2 + 'px', width: width + 'px', height: height + 'px' })
         }
         const teaHit = root.current.querySelector<HTMLElement>('[data-tea-hit]')

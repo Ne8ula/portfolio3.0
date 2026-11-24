@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { AboutText } from '@/components/notes/about-sheet'
 import { PROFILE } from '@/lib/portfolio/profile'
 import AboutPage from '@/app/about/page'
+import { packAbout, ABOUT_OVER_BUDGET } from '@/components/notes/about-fit'
 
 /** Frozen before run 3: nested labels and duplicate labels count once. */
 function facts(html: string) {
@@ -35,5 +36,18 @@ describe('b5 tea: the pre-build about page fact set', () => {
     expect(facts(html)).toMatchSnapshot()
     expect(facts(html).length).toBeGreaterThan(12)
     expect(html).not.toContain('<canvas')
+  })
+})
+
+describe('no-scroll tea pages', () => {
+  it('packs whole paragraphs in order without losing any', () => {
+    expect(packAbout([80, 180, 160, 100], 294)).toEqual([[0, 1], [2, 3]])
+    expect(packAbout([100, 194, 1], 294)).toEqual([[0, 1], [2]])
+  })
+  it('keeps the present over-budget text as a failing fit, not a new snapshot', () => {
+    expect(ABOUT_OVER_BUDGET).toBe(true)
+    const html = renderToStaticMarkup(createElement(AboutPage))
+    expect(html).toContain('data-fit="fail"')
+    expect(html).toContain('about-continuation')
   })
 })

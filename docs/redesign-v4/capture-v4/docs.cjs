@@ -18,10 +18,19 @@ async function pageFrames(run, browser, size, theme, url, { first, scrolled, anc
   await withPage(run, browser, size, theme, { noWebgl }, async (page) => {
     await load(run, page, url);
     await settle(page);
+    const sceneView = url.startsWith('/?record=') || url === '/?about=1';
+    if (sceneView) {
+      await calm(page);
+      await page.waitForSelector(url === '/?about=1' ? '[data-tea-text][data-home="true"]' : '[data-sleeve-insert][data-home="true"]');
+      if (url === '/?about=1' && !(await page.evaluate(() => Number.isFinite(window.__nd?.scene.info().tea?.pitch)))) throw new Absent('Amendment 06 overhead tea scene has not landed: info().tea.pitch absent');
+    }
     await shot(run, page, first, `${how}; first screen`);
     if (!scrolled) return;
-    if (run.items.get(first).status === 'captured' && !(await page.locator(anchor).count())) throw new Absent(`${url} lacks the ${anchor} scrolled-view hook`);
+    if (!sceneView && !url.startsWith('/projects/') && run.items.get(first).status === 'captured' && !(await page.locator(anchor).count())) throw new Absent(`${url} lacks the ${anchor} scrolled-view hook`);
     const moved = await page.evaluate((sel) => {
+      const panel = document.querySelector('[role="tabpanel"]:not([hidden])');
+      if (panel) { panel.scrollTop = 300 * Math.min(1, innerHeight / 1080, innerWidth / 1500); return `insert scrolled ${panel.scrollTop}px`; }
+      if (location.pathname.startsWith('/projects/')) { scrollTo(0, 900); return `plain page scrollTop ${scrollY}`; }
       const el = document.querySelector(sel);
       if (el) {
         el.scrollIntoView({ block: 'start', behavior: 'instant' });

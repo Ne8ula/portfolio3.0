@@ -23,12 +23,18 @@ export function SleeveInsert({ project, part, home, reduced, onPart }: { project
     const arriving = !previous.current.home
     const panel = box.current.querySelector<HTMLElement>('[role="tabpanel"]:not([hidden])')!
     panel.scrollTop = 0
-    const fit = () => { panel.tabIndex = panel.scrollHeight > panel.clientHeight + 1 ? 0 : -1 }
-    fit(); const observer = new ResizeObserver(fit); observer.observe(panel)
+    const line = () => parseFloat(getComputedStyle(panel).lineHeight)
+    const fit = () => {
+      panel.style.height = Math.floor(panel.parentElement!.clientHeight / line()) * line() + 'px'
+      panel.tabIndex = panel.scrollHeight > panel.clientHeight + 1 ? 0 : -1
+    }
+    const snap = () => { const top = Math.round(panel.scrollTop / line()) * line(); if (Math.abs(panel.scrollTop - top) > .5) panel.scrollTop = top }
+    panel.addEventListener('scroll', snap)
+    fit(); const observer = new ResizeObserver(fit); observer.observe(panel.parentElement!)
     if (arriving || document.activeElement?.closest('[role="tablist"]') === box.current.querySelector('[role="tablist"]')) box.current.querySelector<HTMLButtonElement>('[aria-selected="true"]')?.focus({ preventScroll: true })
     const restore = reduced ? undefined : writeWords(arriving ? box.current : panel, arriving ? 0 : 120, arriving ? 380 : 240)
     previous.current = { home, part: shown }
-    return () => { observer.disconnect(); restore?.() }
+    return () => { observer.disconnect(); panel.removeEventListener('scroll', snap); restore?.() }
   }, [home, shown, reduced])
   return <article ref={box} className="project-insert sleeve-insert" data-sleeve-insert data-insert={project.slug} data-home={home} aria-label={project.title} inert={!home || undefined}>
     <InsertHead project={project} />

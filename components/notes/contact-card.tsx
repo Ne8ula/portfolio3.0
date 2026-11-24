@@ -25,6 +25,7 @@ export function ContactCard({ onOpenChange }: { onOpenChange?: (open: boolean) =
     const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches
     let open = false, ready = false, openedHere = false, waitingAsk = false, priorFocus: HTMLElement | null = null
     let raf = 0, animation: Animation | undefined, previousOverflow = '', scroll = 0
+    let ejectTimer: ReturnType<typeof setTimeout> | undefined
     const inerted = new Map<HTMLElement, boolean>()
     let box: AnchorBox = { left: 0, top: 0, right: 0, bottom: 0 }
     const fit = () => {
@@ -36,6 +37,7 @@ export function ContactCard({ onOpenChange }: { onOpenChange?: (open: boolean) =
       card.style.left = Math.round(stack || !scene() ? (innerWidth - width) / 2 : 80 * c) + 'px'
       card.style.top = Math.round(top) + 'px'; card.style.width = Math.round(width) + 'px'
       card.style.setProperty('--card-room', Math.max(160, innerHeight - top - 16) + 'px')
+      if (stack) card.style.top = Math.max(16, Math.min(top, innerHeight - card.getBoundingClientRect().height - 16)) + 'px'
       const rect = card.getBoundingClientRect(), origin = frame.querySelector('canvas')?.getBoundingClientRect()
       box = { left: rect.left - (origin?.left ?? 0), top: rect.top - (origin?.top ?? 0), right: rect.right - (origin?.left ?? 0), bottom: rect.bottom - (origin?.top ?? 0) }
       frame.style.setProperty('--mist-x', rect.left + rect.width / 2 + 'px'); frame.style.setProperty('--mist-y', rect.top + rect.height / 2 + 'px')
@@ -74,7 +76,14 @@ export function ContactCard({ onOpenChange }: { onOpenChange?: (open: boolean) =
     const hide = (instant = false) => {
       if (!open) return
       open = false; ready = false; waitingAsk = false; animation?.cancel(); cancelAnimationFrame(raf)
-      card.dataset.ready = 'false'; card.inert = true; card.removeAttribute('data-writing')
+      clearTimeout(ejectTimer); delete card.dataset.ejecting
+      const retract = !scene() && !instant && card.dataset.ready === 'true'
+      card.inert = true; card.removeAttribute('data-writing')
+      if (retract) {
+        const bar = frame.querySelector('.notes-topline')?.getBoundingClientRect()
+        animation = card.animate([{ transform: 'translateY(0)', clipPath: 'inset(-100px -24px 0)' }, { transform: `translateY(${(bar?.bottom ?? 0) - card.getBoundingClientRect().bottom}px)`, clipPath: 'inset(100% -24px 0)' }], { duration: 240, easing: 'ease-in' })
+        animation.onfinish = () => { card.dataset.ready = 'false' }
+      } else card.dataset.ready = 'false'
       // The DOM and mesh trade ownership in this task, including on Back.
       scene()?.setContact?.(false, { card: box, instant })
       frame.removeAttribute('data-contact-open'); frame.removeAttribute('data-contact-scene')
@@ -88,6 +97,7 @@ export function ContactCard({ onOpenChange }: { onOpenChange?: (open: boolean) =
       const next = new URLSearchParams(location.search).get('contact') === '1'
       if (next === open) return
       if (!next) { hide(instant); return }
+      animation?.cancel(); delete card.dataset.ejecting
       open = true; ready = false; priorFocus = document.activeElement as HTMLElement
       previousOverflow = document.body.style.overflow; scroll = scrollY; document.body.style.overflow = 'hidden'
       frame.setAttribute('data-contact-open', ''); frame.toggleAttribute('data-contact-scene', !!scene())
@@ -115,6 +125,7 @@ export function ContactCard({ onOpenChange }: { onOpenChange?: (open: boolean) =
       if (open && !ready) { event.preventDefault(); event.stopImmediatePropagation(); cut(); return }
       if (target?.closest('a[href="#contact"], [data-contact-open-trigger]')) { event.preventDefault(); show(); return }
       if (!open) return
+      if (target?.closest('[data-eject]') && !reduced()) { event.preventDefault(); event.stopImmediatePropagation(); if (!card.dataset.ejecting) { card.dataset.ejecting = 'true'; ejectTimer = setTimeout(close, 120) } return }
       if (target?.closest('[data-contact-close], [data-mist]')) { event.preventDefault(); event.stopImmediatePropagation(); close(); return }
       if (target?.closest('.notes-topline a[href]:not([href="#contact"])')) {
         const url = new URL(location.href); url.searchParams.delete('contact'); history.replaceState(history.state, '', url); hide(true)
@@ -144,7 +155,7 @@ export function ContactCard({ onOpenChange }: { onOpenChange?: (open: boolean) =
     addEventListener('resize', resize); addEventListener('needle-drop:scene', sceneEvent); sync(true)
     return () => {
       removeEventListener('click', click, true); removeEventListener('keydown', key, true); removeEventListener('popstate', pop)
-      removeEventListener('resize', resize); removeEventListener('needle-drop:scene', sceneEvent); hide(true)
+      removeEventListener('resize', resize); removeEventListener('needle-drop:scene', sceneEvent); clearTimeout(ejectTimer); animation?.cancel(); hide(true)
     }
   }, [onOpenChange])
   return <section ref={node} className="contact-cartridge" data-contact-card data-ready="false" role="dialog" aria-modal="true" aria-label="Contact" tabIndex={-1}>
@@ -154,7 +165,7 @@ export function ContactCard({ onOpenChange }: { onOpenChange?: (open: boolean) =
       <svg viewBox="0 0 160 200" aria-hidden="true"><path d="M68 10h24v14c0 13 22 19 22 41 0 16-10 23-10 32 0 10 38 24 38 57 0 30-27 36-62 36s-62-6-62-36c0-33 38-47 38-57 0-9-10-16-10-32 0-22 22-28 22-41ZM65 10V4h30v6M57 92c16 6 30 6 46 0M53 100c18 8 37 8 54 0M108 98c8 13 4 25 15 35M48 188v8h64v-8" /><path className="cartridge-slot-mark" d="M57 155h46" /></svg>
     </header>
     <a className="cartridge-tab" data-control="1" data-form="side-tab" href={PROFILE.links[0].href} target="_blank" rel="noreferrer"><span className="notes-han" aria-hidden="true">{NUMERALS[0]}</span><svg viewBox="0 0 60 70" aria-hidden="true"><rect x="12" y="4" width="28" height="40" rx="14" /><rect x="22" y="26" width="28" height="40" rx="14" /></svg><span data-fact="profile.links.0.label">{PROFILE.links[0].label}</span></a>
-    <a className="cartridge-shutter" data-control="2" data-form="shutter" href={PROFILE.links[1].href} target="_blank" rel="noreferrer"><span className="notes-han" aria-hidden="true">{NUMERALS[1]}</span><svg viewBox="0 0 232 232" aria-hidden="true"><path className="shutter-plate" fillRule="evenodd" d="M0 0H232V232H0ZM50 50V182H182V50Z" /><path className="bamboo-mark" d="M90 170q13-66 52-109M113 120q-40-14-30-39 28 6 30 39Zm13-22q4-39 33-33-6 27-33 33Zm-21 42q32-25 46-2-24 17-46 2Z" /></svg><span data-fact="profile.links.1.label">{PROFILE.links[1].label}</span></a>
+    <a className="cartridge-shutter" data-control="2" data-form="shutter" href={PROFILE.links[1].href} target="_blank" rel="noreferrer"><span className="notes-han" aria-hidden="true">{NUMERALS[1]}</span><svg viewBox="0 0 232 232" aria-hidden="true"><path className="shutter-plate" fillRule="evenodd" d="M0 0H232V232H0ZM50 50V182H182V50Z" /></svg><span data-fact="profile.links.1.label">{PROFILE.links[1].label}</span></a>
     <a className="cartridge-letter" data-control="3" data-form="letter-sleeve" href={PROFILE.links[2].href}><span className="notes-han" aria-hidden="true">{NUMERALS[2]}</span><i className="letter-flap" /><i className="letter-window" /><span data-fact="profile.links.2.label">{PROFILE.links[2].label}</span></a>
     <button className="cartridge-strip" data-control="4" data-form="address-strip" onClick={() => void copy()}><span className="notes-han" aria-hidden="true">{NUMERALS[3]}</span><span data-address data-fact="profile.email" tabIndex={-1}>{PROFILE.email}</span><span className="copy-tag notes-mono" aria-live="polite">{copied ? 'COPIED' : 'COPY'}</span></button>
     <a className="cartridge-sheet" data-control="5" data-form="resume-sheet" href={PROFILE.resumeUrl} target="_blank" rel="noreferrer"><span className="notes-han" aria-hidden="true">{NUMERALS[4]}</span><span>RÉSUMÉ · PDF</span><i /><i /><i /></a>

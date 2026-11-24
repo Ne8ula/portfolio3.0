@@ -1,0 +1,63 @@
+const assert = require('node:assert/strict')
+const fs = require('node:fs/promises')
+const path = require('node:path')
+const { chromium } = require('playwright')
+const out = path.resolve(__dirname, '../captures/b5-stage-run5')
+exports.run = async () => {
+  await fs.mkdir(out, { recursive: true })
+  const lines = []
+  const check = async (id, fn) => { try { await fn(); lines.push(`PASS ${id}`) } catch (e) { lines.push(`FAIL ${id} ${e.message.split('\n')[0]}`) } console.log(lines.at(-1)) }
+  const browser = await chromium.launch({ channel: 'chromium', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] })
+  try {
+    const page = await browser.newPage({ viewport: { width: 1920, height: 1080 }, reducedMotion: 'reduce', colorScheme: 'dark' })
+    page.setDefaultTimeout(120000)
+    const go = async route => { await page.goto('http://localhost:3000' + route, { timeout: 120000 }); await page.evaluate(() => document.fonts.ready); await page.waitForTimeout(500) }
+    for (const route of ['/projects/songofmaka', '/projects', '/about', '/summary']) {
+      await go(route)
+      for (const theme of ['dark', 'light']) {
+        await page.evaluate(theme => { document.documentElement.dataset.theme = theme; scrollTo(0, 900) }, theme)
+        await page.waitForTimeout(100)
+        await check(`02.1 bar-ground ${route} ${theme}`, async () => {
+          const m = await page.locator('.notes-topline').evaluate(el => ({ alpha: getComputedStyle(el, '::before').opacity, ground: getComputedStyle(el, '::before').backgroundColor, page: getComputedStyle(el.closest('.notes')).backgroundColor, top: el.getBoundingClientRect().top, scroll: scrollY }))
+          assert.equal(m.alpha, '1'); assert.equal(m.top, 0); assert(m.scroll > 24)
+          assert.notEqual(m.ground, 'rgba(0, 0, 0, 0)')
+        })
+        await check(`D whole theme words ${route} ${theme}`, async () => {
+          const ok = await page.evaluate(() => {
+            const front = document.querySelector('.record-bar-pane[data-front="true"]').getBoundingClientRect()
+            return [...document.querySelectorAll('.record-bar-pane-word')].every(el => {
+              const b = el.getBoundingClientRect()
+              return b.left >= 0 && b.top >= 0 && b.right <= innerWidth && b.bottom <= innerHeight && (el.closest('[data-front="true"]') || b.bottom <= front.top || b.right <= front.left)
+            })
+          }); assert(ok)
+        })
+        if (route === '/summary') await check(`03.6 summary-sheet ${theme}`, async () => assert(await page.evaluate(() => [...document.querySelectorAll('.notes-summary > *')].every(el => getComputedStyle(el).backgroundColor === getComputedStyle(document.querySelector('.cartridge-sheet')).backgroundColor))))
+        await page.screenshot({ path: path.join(out, `chrome-${route.split('/').at(-1)}-${theme}-scrolled.png`) })
+      }
+    }
+    await go('/?record=tencentgames&track=3')
+    await page.waitForSelector('[data-sleeve-insert][data-home="true"]')
+    await check('D sleeve rows and whole-line box', async () => {
+      const m = await page.evaluate(() => {
+        const panel = document.querySelector('[role="tabpanel"]:not([hidden])'), tabs = [...document.querySelectorAll('[role="tab"]')]
+        return { lines: panel.getBoundingClientRect().height / parseFloat(getComputedStyle(panel).lineHeight), rows: tabs.every((tab, i) => !i || tab.getBoundingClientRect().top - tabs[i - 1].getBoundingClientRect().bottom >= 7) }
+      }); assert(Math.abs(m.lines - Math.round(m.lines)) < .02); assert(m.rows)
+      await page.locator('[role="tabpanel"]:visible').hover(); await page.mouse.wheel(0, 137); await page.waitForTimeout(100)
+      const lines = await page.locator('[role="tabpanel"]:visible').evaluate(el => el.scrollTop / parseFloat(getComputedStyle(el).lineHeight)); assert(Math.abs(lines - Math.round(lines)) < .05)
+    })
+    await page.screenshot({ path: path.join(out, 'E5d-insert-part3-dark-V16.png') })
+    await go('/about?contact=1'); await page.waitForSelector('[data-contact-card][data-ready="true"]')
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await check('04.5 plain close 240ms and EJECT 120ms', async () => {
+      await page.locator('[data-eject]').click(); await page.waitForTimeout(60)
+      assert.equal(await page.locator('[data-contact-card]').getAttribute('data-ejecting'), 'true')
+      await page.waitForTimeout(100)
+      assert(await page.locator('[data-contact-card]').evaluate(el => el.getAnimations().some(a => a.effect.getTiming().duration === 240)))
+      await page.waitForTimeout(250); assert.equal(await page.locator('[data-contact-card]').getAttribute('data-ready'), 'false')
+    })
+    await page.setViewportSize({ width: 390, height: 844 }); await go('/about?contact=1')
+    await page.screenshot({ path: path.join(out, 'E8-stack-about-390.png') })
+    await check('04.5 portrait whole shell and six reachable controls', async () => assert(await page.locator('[data-contact-card]').evaluate(el => { const b = el.getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight && el.scrollHeight === el.clientHeight && [...el.querySelectorAll('[data-control], [data-eject]')].every(control => { const r = control.getBoundingClientRect(); return r.top >= b.top && r.bottom <= b.bottom && r.width >= 44 && r.height >= 44 }) })))
+  } finally { await browser.close(); await fs.writeFile(path.join(out, 'chrome-checks.txt'), lines.join('\n') + '\n'); console.log('CLOSED chrome browser; connected=' + browser.isConnected()) }
+  if (lines.some(line => line.startsWith('FAIL'))) process.exitCode = 1
+}

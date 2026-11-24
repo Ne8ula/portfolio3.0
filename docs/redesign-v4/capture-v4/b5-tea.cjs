@@ -3,7 +3,7 @@ const fs = require('node:fs/promises')
 const path = require('node:path')
 const sharp = require('sharp')
 const { chromium } = require('playwright')
-const out = path.resolve(__dirname, '../captures/b5-stage-run3')
+const out = path.resolve(__dirname, '../captures/b5-stage-run5')
 const base = 'http://localhost:3000'
 
 exports.run = async ({ source }) => {
@@ -19,14 +19,14 @@ exports.run = async ({ source }) => {
     const go = async route => { await page.goto(base + route, { timeout: 120000 }); await page.evaluate(() => document.fonts.ready); await page.waitForTimeout(450) }
     const home = () => page.waitForFunction(() => document.querySelector('[data-tea-text][data-home="true"]') && window.__nd?.scene.roundHome?.())
     const shot = async name => { const file = path.join(out, `${name}.png`); await page.screenshot({ path: file }); return file }
-    const textFacts = () => page.locator('[data-tea-text] [data-fact]').evaluateAll(nodes => nodes.map(node => `${node.dataset.fact}=${node.textContent}`).sort())
+    const textFacts = () => page.locator('[data-tea-text] [data-fact], .about-continuation [data-fact]').evaluateAll(nodes => nodes.map(node => `${node.dataset.fact}=${node.textContent}`).sort())
     await go('/?about=1'); await home()
     const renderer = await page.evaluate(() => { const gl = document.querySelector('canvas').getContext('webgl2'), e = gl.getExtension('WEBGL_debug_renderer_info'); return gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER) })
     console.log('RENDERER ' + renderer); await fs.writeFile(path.join(out, 'renderer.txt'), renderer + '\n')
     const teaFacts = await textFacts()
     await check('tea-facts-exact-and-name-once', async () => {
       for (const [i, text] of profile.about.entries()) assert(teaFacts.includes(`profile.about.${i}=${text}`))
-      for (const key of ['name', 'chineseName', 'targetRole']) assert.equal(await page.locator(`[data-fact="profile.${key}"]`).count(), 1)
+      for (const key of ['name', 'chineseName', 'targetRole']) { assert.equal(await page.locator(`[data-tea-text] [data-fact="profile.${key}"]`).count(), 1); assert.equal(await page.locator(`[data-fact="profile.${key}"]:visible`).count(), 1) }
       assert.equal(await page.locator('[data-bar-word="place"]').innerText(), 'ABOUT')
       assert.equal(await page.locator('[data-pointer]').getAttribute('data-band'), 'about')
     })
@@ -36,6 +36,22 @@ exports.run = async ({ source }) => {
         await page.evaluate(theme => document.documentElement.dataset.theme = theme, theme); await page.waitForTimeout(250)
         const file = await shot(`E8-about-${theme}-${name}`)
         if (width === 1920) await sharp(file).resize({ width: 320 }).toFile(path.join(out, `E8-about-${theme}-320.png`))
+        await check(`06.T3-T4 all pages ${theme}-${name}`, async () => {
+          const buttons = await page.locator('[data-tea-page]').all()
+          for (const button of buttons) {
+            await button.click()
+            const m = await page.locator('[data-tea-text]').evaluate(box => {
+              const b = box.getBoundingClientRect(), ancestors = []; let node = box
+              while (node) { const s = getComputedStyle(node); ancestors.push(Math.abs(node.scrollHeight - node.clientHeight) <= 1 && Math.abs(node.scrollWidth - node.clientWidth) <= 1 && !/(auto|scroll)/.test(s.overflow)); if (node.matches('[data-nd-stage]')) break; node = node.parentElement }
+              const text = [...box.querySelectorAll('[data-fact], [data-tea-page]')].filter(n => n.getClientRects().length)
+              const lum = color => { const c = color.match(/[\d.]+/g).slice(0, 3).map(Number).map(v => v / 255).map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return c[0] * .2126 + c[1] * .7152 + c[2] * .0722 }
+              const bg = lum(getComputedStyle(box).backgroundColor)
+              return { ancestors: ancestors.every(Boolean), rects: text.every(n => { const r = n.getBoundingClientRect(); return r.left >= b.left - 1 && r.right <= b.right + 1 && r.top >= b.top - 1 && r.bottom <= b.bottom + 1 }), contrast: text.every(n => { const fg = lum(getComputedStyle(n).color); return (Math.max(bg, fg) + .05) / (Math.min(bg, fg) + .05) >= (n.hasAttribute('data-tea-page') ? 4.5 : 7) }) }
+            })
+            assert(m.ancestors, 'scroll dimensions/overflow on box ancestors'); assert(m.rects, 'text outside box'); assert(m.contrast, 'body 7:1 / numerals 4.5:1')
+          }
+          await buttons[0].click()
+        })
         await check(`tea-round-text-ground-${theme}-${name}`, async () => {
           const b = await page.evaluate(() => {
             const o = window.__nd.scene.anchors().objects, node = document.querySelector('[data-tea-text]'), r = node.getBoundingClientRect(), style = getComputedStyle(node)
@@ -50,12 +66,18 @@ exports.run = async ({ source }) => {
       }
     }
     await page.setViewportSize({ width: 1920, height: 1080 }); await page.evaluate(() => document.documentElement.dataset.theme = 'dark')
-    await check('tea-native-scroll-stays-inside-box', async () => {
+    await check('06.T4 tea-pages-and-unbound-wheel', async () => {
       const box = page.locator('[data-tea-text]'), before = await box.boundingBox()
       await box.focus(); await page.keyboard.press('PageDown'); await page.waitForTimeout(300)
-      assert(await box.evaluate(node => node.scrollTop > 0)); assert.deepEqual(await box.boundingBox(), before)
+      assert.equal(await box.getAttribute('data-page'), '2'); assert(await box.evaluate(node => node.scrollTop === 0)); assert.deepEqual(await box.boundingBox(), before)
+      await box.hover(); await page.mouse.wheel(0, 300); assert.equal(await box.getAttribute('data-page'), '2')
+      for (const button of await page.locator('[data-tea-page]').all()) {
+        await button.click(); assert(await box.evaluate(node => node.scrollHeight === node.clientHeight && node.scrollWidth === node.clientWidth))
+      }
+      await page.locator('[data-tea-page]').first().click()
       assert.equal(await page.evaluate(() => scrollY), 0); await shot('E8-about-scroll-dark-V16')
     })
+    await check('06.T-fit one page at 19c', async () => { assert.equal(await page.locator('[data-tea-text]').getAttribute('data-fit'), 'pass') })
     await check('tea-escape-main-and-two-input-vinyl-road', async () => {
       await page.keyboard.press('Escape'); await page.waitForFunction(() => document.querySelector('[data-nd-stage]')?.dataset.shot === 'MAIN')
       await page.keyboard.press('Enter'); await page.keyboard.press('3')

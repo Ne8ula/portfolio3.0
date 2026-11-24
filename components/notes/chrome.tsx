@@ -69,6 +69,16 @@ export function TopLine({ current, record, noWebGL = false, onRecord, documentPa
     update()
     return () => observer.disconnect()
   }, [])
+  useEffect(() => {
+    if (!documentPage) return
+    const header = band.current!, frame = header.closest<HTMLElement>('.notes')!
+    const update = () => {
+      const c = Math.min(1, innerHeight / 1080, innerWidth / 1500)
+      frame.style.setProperty('--bar-ground-alpha', String(Math.min(1, scrollY / (24 * c))))
+    }
+    update(); addEventListener('scroll', update, { passive: true })
+    return () => removeEventListener('scroll', update)
+  }, [documentPage])
   const [hovered, setHovered] = useState<string | undefined>()
   const [phone, setPhone] = useState(false), [webGL, setWebGL] = useState(false)
   useEffect(() => setWebGL(canPlayRecords()), [])

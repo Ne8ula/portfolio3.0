@@ -26,9 +26,9 @@ html[data-theme='light'] .record-bar-rail { background: var(--nd-rule); }
 .record-bar-pane { position: absolute; top: 0; left: 0; width: calc(56 * var(--bc)); height: calc(72 * var(--bc)); display: grid; place-items: center; border: max(1px, var(--bc)) solid var(--nd-rule); transition: translate 280ms ease; }
 .record-bar-night { background: var(--nd-topShade); color: var(--nd-letter); }
 .record-bar-day { background: var(--nd-glass); color: var(--nd-ink); }
-.record-bar-pane[data-front='true'] { z-index: 1; translate: calc(34 * var(--bc)) calc(12 * var(--bc)); }
-.record-bar-pane[data-front='false'] { translate: 0 0; justify-items: start; padding-left: 1px; font-size: 11px; }
-.record-bar-pane[data-front='false'] .record-bar-pane-word { align-self: start; line-height: 1; }
+.record-bar-pane[data-front='true'] { z-index: 1; translate: calc(34 * var(--bc)) max(14px, calc(12 * var(--bc))); }
+.record-bar-pane[data-front='false'] { translate: 0 0; justify-items: start; padding-left: 1px; font-size: max(9px, calc(11 * var(--bc))); }
+.record-bar-pane[data-front='false'] .record-bar-pane-word { align-self: start; line-height: 1; position: relative; top: 0; }
 html[data-theme='dark'] .record-bar-day .record-bar-pane-word { background: var(--nd-ink); color: var(--nd-letter); }
 .record-bar-weather { display: block; min-width: 44px; min-height: 44px; margin: 0 auto; }
 .notes .record-bar :focus-visible { outline: 1.5px solid var(--nd-jade); outline-offset: 4px; }
@@ -56,3 +56,12 @@ html[data-theme='dark'] .record-bar-day .record-bar-pane-word { background: var(
 
 .record-bar-pane[data-front='true']::before { content: ''; position: absolute; z-index: -1; left: 0; top: 0; width: 40%; height: calc(100% - 12 * var(--bc)); background: var(--nd-bed); }
 .record-bar-day[data-front='true']::before { background: var(--nd-top); }
+
+@media (min-width: 768px) {
+  .notes-document-frame .notes-topline::before, .notes-document-frame .notes-topline::after { content: ''; position: absolute; z-index: -1; left: 0; right: 0; pointer-events: none; opacity: var(--bar-ground-alpha, 0); }
+  .notes-document-frame .notes-topline::before { top: 0; bottom: calc(-12 * var(--c)); background: var(--nd-bed); }
+  .notes-document-frame .notes-topline::after { top: calc(100% + 12 * var(--c)); height: calc(24 * var(--c)); background: linear-gradient(var(--nd-bed), transparent); }
+  html:has(.notes-document-frame) { scroll-padding-top: calc(204 * var(--c)); }
+  .notes-document-frame :is(.liner-cover, .liner-contents) { top: calc(var(--band-height) + 60 * var(--c)); }
+}
+.notes-summary :is(.notes-summary-name, .notes-summary-copy, .notes-records, .notes-capabilities, .notes-summary-links) { background: var(--nd-sheet); color: var(--nd-ink); }
