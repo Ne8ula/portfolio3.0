@@ -1,0 +1,20 @@
+.project-insert { --insert-shade: var(--nd-bed); }
+html[data-theme='light'] .project-insert { --insert-shade: var(--nd-bed); }
+.insert-turning { isolation: isolate; }
+.insert-leaf, .insert-leaf-base { position: absolute; inset: 0; background: var(--insert-sheet); pointer-events: none; }
+.insert-leaf { transform-origin: left center; backface-visibility: hidden; border-right: var(--c) solid var(--nd-rule); }
+.insert-leaf-base { z-index: 3; }
+.insert-leaf-shadow { position: absolute; top: 0; bottom: 0; z-index: 1; background: var(--insert-shade); pointer-events: none; }
+.insert-turning > .insert-copy { position: relative; z-index: 2; }
+.insert-turning :is(p, li, figcaption, .insert-links) { background: var(--insert-sheet); }
+.insert-leaf-band { display: grid; gap: calc(16 * var(--c)); padding: calc(16 * var(--c)); font-size: calc(64 * var(--c)); line-height: 1.15; }
+.printed-parts[data-part] { height: max(360px, calc(480 * var(--c))); }
+.printed-parts[data-part] > .insert-part { display: none; position: relative; height: 100%; margin: 0; }
+.printed-parts[data-part='0'] > [data-track='0'], .printed-parts[data-part='1'] > [data-track='1'], .printed-parts[data-part='2'] > [data-track='2'], .printed-parts[data-part='3'] > [data-track='3'], .printed-parts[data-part='4'] > [data-track='4'] { display: block; }
+.printed-parts[data-part] .insert-part-title { display: none; }
+.printed-parts[data-part] .insert-copy { height: 100%; max-width: none; overflow-y: auto; overscroll-behavior: contain; margin: 0; padding-right: calc(12 * var(--c)); scrollbar-width: none; }
+.printed-parts[data-part] .insert-copy::-webkit-scrollbar { display: none; }
+.printed-parts [data-overflow='true']::before { content: ''; position: absolute; right: 0; top: 0; width: var(--c); height: var(--scroll-height); background: var(--nd-rule); pointer-events: none; }
+.printed-parts [data-overflow='true']::after { content: ''; position: absolute; right: 0; top: var(--thumb-top); width: calc(2 * var(--c)); height: var(--thumb-height); background: var(--nd-jade); pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .insert-leaf, .insert-leaf-base, .insert-leaf-shadow { display: none; } }
+@media print { .printed-parts[data-part], .printed-parts[data-part] > .insert-part, .printed-parts[data-part] .insert-copy { display: block; height: auto !important; overflow: visible; } .printed-parts[data-part] .insert-part-title { display: flex; } }

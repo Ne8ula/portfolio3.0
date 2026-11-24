@@ -7,6 +7,7 @@ import { Player, Side } from './player'
 import { ContributionBands } from './project-bands'
 import { INSERT_BANDS, InsertEmblem } from './insert-emblems'
 import { MaterialState } from './material-state'
+import { PrintedParts } from './printed-parts'
 import './project-insert.css'
 
 function FactRows({ project, field, from = 0 }: { project: Project; field: 'contributions' | 'outcomes' | 'tools' | 'skills' | 'constraints'; from?: number }) {
@@ -81,10 +82,10 @@ export function ProjectInsert({ project }: { project: Project }) {
   return <article className="project-insert" data-insert={project.slug}>
     <InsertHead project={project} />
     <nav className="insert-index" aria-label="Project parts">{INSERT_BANDS.map((title, i) => <a key={title} href={`#track-${i + 1}`}><InsertEmblem part={i} /><span className="notes-han" lang="zh-Hans">{NUMERALS[i]}</span><span className="insert-band-name">{title}</span></a>)}</nav>
-    <div className="insert-parts">{INSERT_BANDS.map((title, i) => <section className="insert-part" id={`track-${i + 1}`} key={title} data-track={i} data-section-han={NUMERALS[i]}>
+    <PrintedParts>{INSERT_BANDS.map((title, i) => <section className="insert-part" id={`track-${i + 1}`} key={title} data-track={i} data-section-han={NUMERALS[i]}>
       <h2 className="insert-part-title"><InsertEmblem part={i} /><span className="notes-han" lang="zh-Hans">{NUMERALS[i]}</span><span>{title}</span></h2>
       <div className="insert-copy"><InsertPart project={project} part={i} /></div>
-    </section>)}</div>
+    </section>)}</PrintedParts>
     <footer className="insert-foot"><RecordNeighbours slug={project.slug} insert /></footer>
   </article>
 }

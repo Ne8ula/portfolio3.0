@@ -17,7 +17,8 @@
 /* Native overlay scrollbars can disappear at rest; this thumb belongs to the sheet. */
 .notes .sleeve-parts .insert-copy { scrollbar-width: none; }
 .sleeve-parts .insert-copy::-webkit-scrollbar { display: none; }
-.sleeve-parts[data-overflow='true']::after { content: ''; position: absolute; right: 0; top: var(--thumb-top); width: calc(2 * var(--c)); height: var(--thumb-height); background: var(--nd-jade); pointer-events: none; }
+.sleeve-parts[data-overflow='true']::before { content: ''; position: absolute; z-index: 4; right: 0; top: 0; width: var(--c); height: var(--scroll-height); background: var(--nd-rule); pointer-events: none; }
+.sleeve-parts[data-overflow='true']::after { content: ''; position: absolute; z-index: 4; right: 0; top: var(--thumb-top); width: calc(2 * var(--c)); height: var(--thumb-height); background: var(--nd-jade); pointer-events: none; }
 .sleeve-parts .insert-copy[hidden] { display: none; }
 .sleeve-insert .insert-foot { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) calc(184 * var(--c)); gap: calc(18 * var(--c)); align-items: center; margin: 0; padding: calc(8 * var(--c)) 0 0; border: 0; }
 .sleeve-insert .insert-foot > span { text-align: center; font-size: calc(12 * var(--c)); }

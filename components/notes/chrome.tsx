@@ -264,6 +264,7 @@ export function NotesFrame({ children, current, plate = false, noWebGL = false, 
     if (current === 'PROJECTS') return
     const live = !noWebGL && canPlayRecords()
     frame.current?.querySelectorAll<HTMLAnchorElement>('a[href]').forEach(link => {
+      if (link.getAttribute('href')?.startsWith('#')) return
       const url = new URL(link.href, location.href)
       if (url.origin !== location.origin) return
       const project = PROJECTS.find(p => url.pathname === `/projects/${p.slug}` || url.pathname === '/' && url.searchParams.get('record') === p.slug && !url.searchParams.has('ask'))
