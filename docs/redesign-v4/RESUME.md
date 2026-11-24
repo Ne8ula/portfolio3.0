@@ -295,15 +295,25 @@ commits named below are shared with `redesign/v4`):**
     the shell's lower third is empty (the orchestrator's eye); items 5,
     6, 7 not started; the old tea probes stale; item 8's sequences not
     built.
-  - **Stage r27 run 4 LAUNCHED 2026-11-24:** (A) item 5, the projects
-    list into the scene, bound to the scene's `coverBox`/`startSleeve`
-    when they answer; (B) item 6, the `inert` event and the sub line;
-    (C) item 7, ASK's flat plate; (D) the cartridge's depth by night;
-    (E) the stale probes and item 8's frames. Told not to run SPEED.
-  - **For scene run 4 (not yet told):** `card.ts`'s mesh to the new DOM
-    face (label [64,44,936,292]; five caps at y 316, height 160, widths
-    148/148/148/268/148, gaps 3; night paper `topShade`); the lantern's
-    tassel showing as a sliver at the top of the contact view.
+  - **Stage r27 run 4 DONE IN PART (e22c26c; `claude-gpt-6-astra`
+    confirmed; lint, tsc clean; unit 168 of 169; cap gate a to e PASS
+    at 90 views):** amendment 09 section 8's flight from `/projects`
+    into the scene (bound to `coverBoxAt`, `discBoxAt`, `startSleeve`);
+    section 7's inert objects and the sub line; section 11's ASK
+    without mist; the cartridge's cap sides and ridges. **Kept:** the
+    way back as 07 section 7's deal not built (no scene operation
+    yet); the handoff not proved frame by frame; by night the keys
+    still read nearly flat; ASK's plate reads as a soft dark cloud
+    (the orchestrator's eye); the old tea probes stale; item 8's
+    sequences not built.
+  - **Stage r27 run 5 LAUNCHED 2026-11-24:** (A) every module of the
+    round's capture brought to direction 13 (void checks removed and
+    named, the new sequences and sheets written by the round); (B) the
+    handoff proved with `SEQ-projects-record`; (C) the keys' depth by
+    night, measured; (D) the inert and ASK-plate matrices.
+  - **For scene run 5 (not yet told):** an operation for amendment 07
+    section 7's deal (six sleeves from the crate onto the six cover
+    boxes of `/projects`), then the stage binds it.
   - ASSUMPTION (B): his "a frame within 16.7 ms" is read as "no frame
     misses a 60 Hz refresh": the check passes at a 95th percentile of
     17.0 ms or less with no interval over 33 ms after ready, raw
