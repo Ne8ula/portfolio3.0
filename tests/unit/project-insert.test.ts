@@ -5,6 +5,8 @@ import { ProjectSheet } from '@/components/notes/project-sheet'
 import { InsertHead, InsertPart, ProjectInsert } from '@/components/notes/project-insert'
 import { INSERT_BANDS, InsertEmblem } from '@/components/notes/insert-emblems'
 import { PROJECTS } from '@/lib/projects/catalog'
+import { SleeveInsert } from '@/components/feed/stage/sleeve-insert'
+import { ContactCard, TopLine } from '@/components/notes/chrome'
 
 /** Frozen before the b5 insert build: duplicate labels count once, their text stays exact. */
 function facts(html: string) {
@@ -16,6 +18,12 @@ describe('b5 insert: the pre-build project page fact set', () => {
     it(`${project.slug} retains every fact key and its unmodified text`, () => {
       const html = renderToStaticMarkup(createElement(ProjectSheet, { project, askSheet: false }))
       expect(facts(html)).toMatchSnapshot()
+      const sleeve = renderToStaticMarkup(createElement(SleeveInsert, { project, part: 2, home: true, reduced: true, onPart: () => {} }))
+      const chrome = renderToStaticMarkup(createElement(TopLine, { current: 'DECK', record: project.slug })) + renderToStaticMarkup(createElement(ContactCard))
+      expect(facts(sleeve + chrome)).toEqual(facts(html))
+      expect(sleeve.match(/role="tabpanel"/g)).toHaveLength(5)
+      expect(sleeve.match(/ hidden=""/g)).toHaveLength(4)
+      expect(sleeve).toContain('BAR 3/5')
       expect(facts(html).length).toBeGreaterThan(20)
       const allKeys = [...new Set([...html.matchAll(/data-fact="([^"]+)"/g)].map(([, key]) => key))].sort()
       expect(facts(html).map(fact => fact.split('=')[0])).toEqual(allKeys)

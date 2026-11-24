@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { PROJECTS } from '@/lib/projects/catalog'
 import { NUMERALS, TRACKS } from './labels'
 import { ListPlayer, LooseSide } from './player'
+import { projectHref } from './project-route'
 
 export function ProjectIndex({ number }: { number: number }) {
   const [active, setActive] = useState(0)
@@ -27,7 +28,7 @@ export function RecordNeighbours({ slug, first = false, insert = false }: { slug
     const key = (event: KeyboardEvent) => {
       if (event.altKey || event.ctrlKey || event.metaKey || document.querySelector('.notes[data-contact-open]') || event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]')) return
       const next = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0
-      if (next) { event.preventDefault(); location.assign(`/projects/${PROJECTS[(index + next + PROJECTS.length) % PROJECTS.length]!.slug}`) }
+      if (next) { event.preventDefault(); location.assign(projectHref(PROJECTS[(index + next + PROJECTS.length) % PROJECTS.length]!.slug)) }
     }
     addEventListener('keydown', key); return () => removeEventListener('keydown', key)
   }, [index, first])

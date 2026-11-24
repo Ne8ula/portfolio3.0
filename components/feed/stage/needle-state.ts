@@ -13,10 +13,9 @@ export function readNeedle(search: string, saved?: Partial<NeedleState> | null, 
   const state = { ...MAIN, raised: index(saved?.raised, PROJECTS.length, index(last, PROJECTS.length)), band: index(saved?.band, 5), bar: index(saved?.bar, 1000) }
   const record = PROJECTS.findIndex(p => p.slug === q.get('record'))
   if (q.has('record') && record < 0) return { ...state, shot: 'CRATE' }
-  if (record >= 0) { state.record = record; state.raised = record; state.shot = 'DECK' }
+  if (record >= 0) { state.record = record; state.raised = record; state.shot = 'SLEEVE'; state.band = 0 }
   else if (q.get('view') === 'crate') state.shot = 'CRATE'
   if (record >= 0 && q.has('track') && /^[1-5]$/.test(q.get('track') ?? '')) {
-    state.shot = `T${q.get('track')}` as ShotName
     state.band = Number(q.get('track')) - 1
   }
   if (q.has('ask')) {
@@ -31,18 +30,17 @@ export function needleHref(s: NeedleState): string {
   if (s.shot === 'ASK') q.set('ask', '1')
   if (s.record !== null) q.set('record', PROJECTS[s.record].slug)
   if (s.shot === 'CRATE') q.set('view', 'crate')
-  if (/^T[1-5]$/.test(s.shot)) q.set('track', s.shot[1])
+  if (s.shot === 'SLEEVE' && s.band > 0) q.set('track', String(s.band + 1))
   if (s.shot === 'ASK' && s.question !== null) q.set('q', String(s.question))
   return q.size ? `/?${q}` : '/'
 }
 export function returnLabel(s: NeedleState): string {
-  return s.shot === 'CRATE' ? 'BACK TO THE CRATE' : s.shot === 'DECK' ? 'BACK TO THE DECK' : s.shot === 'ASK' ? 'BACK TO THE QUESTIONS' : /^T[1-5]$/.test(s.shot) ? 'BACK TO THE TRACK' : 'BACK TO THE DESK'
+  return s.shot === 'CRATE' ? 'BACK TO THE CRATE' : s.shot === 'SLEEVE' ? 'BACK TO THE DECK' : s.shot === 'ASK' ? 'BACK TO THE QUESTIONS' : /^T[1-5]$/.test(s.shot) ? 'BACK TO THE TRACK' : 'BACK TO THE DESK'
 }
 export function parentNeedle(s: NeedleState, askFrom?: string): NeedleState {
   if (s.shot === 'ASK' && s.question !== null) return { ...s, question: null, bar: 0 }
   if (s.shot === 'ASK' && askFrom) return readNeedle(askFrom.split('?')[1] ?? '', undefined, s.raised)
-  if (s.shot === 'ASK') return { ...s, shot: s.record === null ? 'MAIN' : 'DECK', question: null, bar: 0 }
-  if (/^T[1-5]$/.test(s.shot)) return { ...s, shot: 'DECK', bar: 0 }
-  if (s.shot === 'DECK') return { ...s, shot: 'CRATE', raised: s.record ?? s.raised, record: null, bar: 0 }
+  if (s.shot === 'ASK') return { ...s, shot: s.record === null ? 'MAIN' : 'SLEEVE', question: null, bar: 0 }
+  if (s.shot === 'SLEEVE') return { ...s, shot: 'CRATE', raised: s.record ?? s.raised, record: null, band: 0, bar: 0 }
   return { ...MAIN, raised: s.raised }
 }

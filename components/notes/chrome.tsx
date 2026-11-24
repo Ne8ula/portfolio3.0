@@ -10,6 +10,7 @@ import { RecordBar, type BarWeather } from './record-bar'
 import { AskSheet } from './ask-sheet'
 import { ListPlayer, LooseSide, Player } from './player'
 import { fitTitleRules } from './title-rule'
+import { canPlayRecords } from './project-route'
 import './notes.css'
 
 import { NUMERALS } from './labels'
@@ -67,7 +68,8 @@ export function TopLine({ current, record, noWebGL = false, onRecord, documentPa
     return () => observer.disconnect()
   }, [])
   const [hovered, setHovered] = useState<string | undefined>()
-  const [phone, setPhone] = useState(false)
+  const [phone, setPhone] = useState(false), [webGL, setWebGL] = useState(false)
+  useEffect(() => setWebGL(canPlayRecords()), [])
   useEffect(() => {
     const query = matchMedia('(max-width: 767px)')
     const change = () => setPhone(query.matches)
@@ -79,7 +81,7 @@ export function TopLine({ current, record, noWebGL = false, onRecord, documentPa
       {NUMERALS.map((numeral, i) => {
         const project = PROJECTS[i], active = project && (hovered ?? record) === project.slug
         const content = <><span className="notes-han" lang="zh-Hans" data-device="records-index" data-part="numeral">{numeral}</span><span className="notes-index-tag notes-mono" data-device="records-index" data-fact={project ? `projects.${project.slug}.title` : undefined}>{project?.title ?? 'NOT YET PRESSED'}</span></>
-        return project ? <a key={numeral} data-device="records-index" data-current={active} href={phone || noWebGL ? `/projects/${project.slug}` : `/?record=${project.slug}`} aria-label={project.title} onPointerEnter={() => setHovered(project.slug)} onPointerLeave={() => setHovered(undefined)} onFocus={() => setHovered(project.slug)} onBlur={() => setHovered(undefined)} onClick={onRecord ? event => { event.preventDefault(); onRecord(project.slug) } : undefined}>{content}</a>
+        return project ? <a key={numeral} data-device="records-index" data-current={active} href={phone || noWebGL || !webGL ? `/projects/${project.slug}` : `/?record=${project.slug}`} aria-label={project.title} onPointerEnter={() => setHovered(project.slug)} onPointerLeave={() => setHovered(undefined)} onFocus={() => setHovered(project.slug)} onBlur={() => setHovered(undefined)} onClick={onRecord ? event => { event.preventDefault(); onRecord(project.slug) } : undefined}>{content}</a>
           : <button type="button" key={numeral} data-device="records-index" aria-label={`${numeral} · NOT YET PRESSED`} aria-disabled="true">{content}</button>
       })}
     </nav> : null
@@ -211,14 +213,15 @@ export function ScrollThumb() { return null }
 
 /** askSheet={false}: mounted over the stage, which has its own Ask (and its own h1). */
 export function NotesFrame({ children, current, plate = false, noWebGL = false, backHref, backLabel, askSheet = true }: { children: ReactNode; current: Place; plate?: boolean; noWebGL?: boolean; backHref?: string; backLabel?: string; askSheet?: boolean }) {
-  const [ask, setAsk] = useState(false), [phone, setPhone] = useState(false)
+  const [ask, setAsk] = useState(false), [phone, setPhone] = useState(false), [webGL, setWebGL] = useState(false)
+  useEffect(() => setWebGL(canPlayRecords()), [])
   useEffect(() => {
     const query = matchMedia('(max-width: 767px)'), change = () => setPhone(query.matches)
     change(); query.addEventListener('change', change)
     return () => query.removeEventListener('change', change)
   }, [])
   // Direction 03 §7: a return is named for the level it leads to; with no deck (a phone) the notes return to the records.
-  const noDeck = current === 'NOTES' && phone
+  const noDeck = current === 'NOTES' && (phone || noWebGL || !webGL)
   const returnHref = ask ? '/' : noDeck ? '/projects' : backHref, returnLabel = ask ? 'BACK TO THE DESK' : backLabel ?? (noDeck ? 'BACK TO THE RECORDS' : current === 'NOTES' ? 'BACK TO THE DECK' : undefined)
   useEffect(() => {
     const sync = () => setAsk(new URLSearchParams(location.search).get('ask') === '1')
@@ -243,6 +246,15 @@ export function NotesFrame({ children, current, plate = false, noWebGL = false, 
     fit(); void document.fonts.ready.then(fit); addEventListener('resize', fit)
     return () => removeEventListener('resize', fit)
   }, [ask])
+  useEffect(() => {
+    const live = !noWebGL && canPlayRecords()
+    frame.current?.querySelectorAll<HTMLAnchorElement>('a[href]').forEach(link => {
+      const url = new URL(link.href, location.href)
+      if (url.origin !== location.origin) return
+      const project = PROJECTS.find(p => url.pathname === `/projects/${p.slug}` || url.pathname === '/' && url.searchParams.get('record') === p.slug && !url.searchParams.has('ask'))
+      if (project) link.href = live ? `/?record=${project.slug}` : `/projects/${project.slug}`
+    })
+  }, [ask, noWebGL])
   return <div ref={frame} className="notes notes-document-frame" data-device="liner-notes" data-ask-open={ask ? '' : undefined}>
     <div className="notes-page" data-device="liner-notes">
       {plate ? <DeskPlate /> : <div className="notes-phone-plate"><DeskPlate /></div>}<TopLine current={ask ? 'ASK' : current} noWebGL={noWebGL} documentPage backHref={returnHref} backLabel={returnLabel} />
