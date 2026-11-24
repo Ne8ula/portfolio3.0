@@ -47,14 +47,14 @@ export function AboutText({ home = true, instant = true, onLayer, onReturn }: Te
       if (next > 3) { callbacks.current.onReturn?.(); return }
       next = Math.max(0, next)
       if (next === current) return
-      const down = next > current
+      const down = next > current, jump = Math.abs(next - current) !== 1
       current = next; lockedUntil = performance.now() + 600
-      const cut = matchMedia('(prefers-reduced-motion: reduce)').matches
+      const cut = jump || matchMedia('(prefers-reduced-motion: reduce)').matches
       callbacks.current.onLayer?.(current + 1, cut)
       if (cut) { show(); return }
       moving = true; root.dataset.sipping = 'true'
       layers.forEach(node => { node.style.visibility = 'hidden'; node.inert = true })
-      reveal = setTimeout(() => show(true), down ? 950 : 400)
+      reveal = setTimeout(() => show(true), down ? 950 : 450)
       finish = setTimeout(settle, down ? 1150 : 600)
     }
     const key = (event: KeyboardEvent) => {

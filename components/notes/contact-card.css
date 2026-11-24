@@ -1,112 +1,70 @@
-.contact-cartridge { --cc: var(--c); --card-paper: var(--nd-topShade); position: fixed; z-index: 12; width: calc(1000 * var(--cc)); height: calc(680 * var(--cc)); color: var(--nd-letter); visibility: hidden; pointer-events: none; transform: none; }
-html[data-theme='light'] .contact-cartridge { --card-paper: var(--nd-sheet); color: var(--nd-ink); }
+/* topShade keeps the night lettering above 7:1; top is only 6.5:1. */
+.contact-cartridge { --cc: var(--c); --card-paper: var(--nd-topShade); --key-side: var(--nd-ink); --key-down: var(--nd-bed); position: fixed; z-index: 12; width: calc(1000 * var(--cc)); height: calc(680 * var(--cc)); color: var(--nd-letter); visibility: hidden; pointer-events: none; transform: none; }
+html[data-theme='light'] .contact-cartridge { --card-paper: var(--nd-sheet); --key-side: var(--nd-rule); --key-down: var(--nd-top); color: var(--nd-ink); }
 .contact-cartridge[data-ready='true'] { visibility: visible; pointer-events: auto; }
-.contact-cartridge:focus { outline: none; }
-.cartridge-shell { position: absolute; inset: 0; width: 100%; height: 100%; fill: var(--nd-ink); stroke: var(--nd-rule); stroke-width: 2; }
+.notes [data-contact-card].contact-cartridge:focus-visible, .contact-cartridge:focus { outline: none; }
+.cartridge-shell { position: absolute; inset: 0; width: 100%; height: 100%; fill: var(--nd-ink); stroke: var(--nd-row); stroke-width: 2; filter: drop-shadow(0 calc(24 * var(--cc)) calc(60 * var(--cc)) color-mix(in srgb, var(--nd-bed) 50%, transparent)); }
+.cartridge-shell > path:first-child { stroke: var(--nd-bed); }
+.cartridge-shell .cartridge-edge { fill: none; stroke: var(--nd-glass); }
 .cartridge-shell .cartridge-grip { fill: var(--nd-jade); stroke: none; }
 .cartridge-shell .cartridge-ridges { fill: none; stroke: var(--nd-rule); stroke-width: 3; }
 .cartridge-shell .cartridge-triangle { fill: var(--nd-rule); stroke: none; }
-.cartridge-label { position: absolute; left: 6.4%; top: 6.47%; width: 89.2%; height: 77.65%; border-radius: calc(12 * var(--cc)); background: var(--card-paper); }
-.cartridge-name { position: absolute; left: 9.2%; top: 11.2%; width: 26%; display: flex; flex-direction: column; gap: calc(10 * var(--cc)); background: var(--card-paper); }
-.cartridge-name > .notes-han { font-size: calc(52 * var(--cc)); }
-.cartridge-name > [data-fact='profile.name'] { font-family: 'autarchist-vf', sans-serif; font-size: calc(60 * var(--cc)); line-height: 1.05; }
-.cartridge-name > i { width: calc(240 * var(--cc)); height: calc(4 * var(--cc)); margin-block: calc(14 * var(--cc)); background: var(--nd-jade); }
-.cartridge-name > svg { height: calc(170 * var(--cc)); width: calc(150 * var(--cc)); align-self: center; fill: none; stroke: currentColor; stroke-width: 1.5; }
+.cartridge-label { position: absolute; left: 6.4%; top: 6.47%; width: 87.2%; height: 36.47%; background: var(--card-paper); box-shadow: inset calc(3 * var(--cc)) calc(3 * var(--cc)) var(--key-side); }
+.cartridge-name { position: absolute; left: 9.2%; top: 11.18%; width: 81.6%; display: flex; flex-direction: column; gap: calc(10 * var(--cc)); background: var(--card-paper); }
+.cartridge-name > .notes-han { font-size: calc(44 * var(--cc)); line-height: 1.1; }
+.cartridge-name > [data-fact='profile.name'] { font-family: 'autarchist-vf', sans-serif; font-size: calc(64 * var(--cc)); line-height: 1.05; }
+.cartridge-name > i { width: calc(240 * var(--cc)); height: calc(4 * var(--cc)); margin-top: calc(14 * var(--cc)); background: var(--nd-jade); }
+.cartridge-name > svg { position: absolute; right: calc(28 * var(--cc)); top: calc(8 * var(--cc)); height: calc(150 * var(--cc)); width: calc(120 * var(--cc)); fill: none; stroke: currentColor; stroke-width: 1.5; }
 .cartridge-slot-mark { stroke: var(--nd-jade); stroke-width: 4; }
-.contact-cartridge [data-control], .cartridge-eject { position: absolute; min-width: 44px; min-height: 44px; text-decoration: none; border: 0; cursor: pointer; }
-.contact-cartridge [data-control] > .notes-han { font-size: calc(30 * var(--cc)); line-height: 1; }
 .contact-cartridge svg { pointer-events: none; }
-.cartridge-tab { left: 86.8%; top: 6.47%; width: 8.8%; height: 77.65%; background: var(--nd-jade); color: var(--nd-bed); display: flex; align-items: center; flex-direction: column; padding-top: calc(24 * var(--cc)); transition: translate 140ms ease; border-radius: 0 calc(12 * var(--cc)) calc(12 * var(--cc)) 0; }
-.cartridge-tab svg { fill: none; stroke: currentColor; stroke-width: 2; width: calc(48 * var(--cc)); height: calc(64 * var(--cc)); margin-top: calc(36 * var(--cc)); }
-.cartridge-tab [data-fact] { writing-mode: vertical-rl; font-family: 'autarchist-vf', sans-serif; font-size: calc(40 * var(--cc)); margin-top: calc(42 * var(--cc)); }
-.cartridge-tab:is(:hover, :focus-visible) { translate: calc(12 * var(--cc)) 0; }
-.cartridge-shutter { left: 38%; top: 11.18%; width: 23.2%; height: 43.53%; background: var(--card-paper); color: inherit; display: flex; align-items: center; flex-direction: column; gap: calc(20 * var(--cc)); font-size: calc(26 * var(--cc)); }
-.cartridge-shutter > .notes-han { position: absolute; z-index: 1; top: calc(8 * var(--cc)); left: calc(8 * var(--cc)); background: var(--nd-glass); color: var(--nd-letter); }
-.cartridge-shutter svg { flex: 0 0 auto; width: 100%; height: calc(232 * var(--cc)); fill: none; }
-.shutter-plate { fill: var(--nd-glass); transition: translate 140ms; }
-.bamboo-mark { stroke: currentColor; stroke-width: 1.5; }
-.cartridge-shutter:is(:hover, :focus-visible) .shutter-plate { translate: calc(16 * var(--cc)) 0; }
-.cartridge-letter { left: 66.8%; top: 11.18%; width: 15%; height: 40.59%; border: max(1px, calc(1.5 * var(--cc))) solid currentColor !important; background: var(--card-paper); color: inherit; display: flex; align-items: center; flex-direction: column; padding-top: calc(8 * var(--cc)); font-size: calc(26 * var(--cc)); }
-.letter-flap { position: absolute; top: calc(36 * var(--cc)); width: 100%; border-top: 1px solid; transition: translate 140ms; }
-.letter-window { width: calc(44 * var(--cc)); height: calc(150 * var(--cc)); margin: calc(18 * var(--cc)) 0 calc(14 * var(--cc)); border: 1px solid; }
-.cartridge-letter:is(:hover, :focus-visible) .letter-flap { translate: 0 calc(-10 * var(--cc)); }
-.cartridge-strip { left: 6.4%; top: 72.94%; width: 80.4%; height: 11.18%; display: flex; align-items: center; gap: calc(18 * var(--cc)); background: var(--nd-ink); color: var(--nd-letter); padding: 0 calc(16 * var(--cc)); }
-.cartridge-strip [data-address] { font-family: var(--font-mono), monospace; font-size: calc(28 * var(--cc)); white-space: nowrap; }
-.copy-tag { margin-left: auto; min-width: calc(96 * var(--cc)); padding: calc(14 * var(--cc)) calc(12 * var(--cc)); background: var(--nd-letter); color: var(--nd-ink); clip-path: polygon(0 0, 88% 0, 100% 25%, 100% 100%, 0 100%); font-size: calc(18 * var(--cc)); transition: translate 140ms; }
-.cartridge-strip:is(:hover, :focus-visible) .copy-tag { translate: calc(6 * var(--cc)) 0; }
-.cartridge-sheet { left: 60%; top: calc(-64 * var(--cc)); width: 22%; height: calc(96 * var(--cc)); padding: calc(10 * var(--cc)) calc(16 * var(--cc)); background: var(--nd-sheet); color: var(--nd-ink); display: grid; grid-template-columns: auto 1fr; align-items: center; gap: calc(3 * var(--cc)) calc(12 * var(--cc)); font-family: var(--font-mono), monospace; font-size: calc(17 * var(--cc)); transition: top 140ms; }
-.cartridge-sheet::after { content: ''; position: absolute; right: 0; top: 0; border: calc(9 * var(--cc)) solid var(--nd-ink); border-left-color: var(--nd-rule); border-bottom-color: var(--nd-rule); }
-.cartridge-sheet i { grid-column: 1 / -1; height: max(1px, calc(1.5 * var(--cc))); background: currentColor; }
-.cartridge-sheet:is(:hover, :focus-visible) { top: calc(-92 * var(--cc)); }
-.cartridge-eject { left: .4%; top: 19.41%; width: 5.6%; height: calc(216 * var(--cc)); background: var(--nd-ink); color: var(--nd-letter); padding: 0; font: calc(18 * var(--cc))/1.4 var(--font-mono), monospace; }
+.cartridge-keys { position: absolute; top: 46.47%; left: 6.4%; width: 87.2%; display: grid; grid-template-columns: 148fr 148fr 148fr 268fr 148fr; gap: calc(3 * var(--cc)); }
+.notes .cartridge-key { --key-face: var(--card-paper); position: relative; min-width: 44px; min-height: 44px; height: calc(160 * var(--cc)); padding: 0; border: 0; background: var(--key-face); color: inherit; text-decoration: none; cursor: pointer; }
+.cartridge-key > i { position: absolute; inset: 0; background: var(--key-face); box-shadow: 0 calc(8 * var(--cc)) var(--key-side), 0 calc(8 * var(--cc)) calc(14 * var(--cc)) color-mix(in srgb, var(--nd-bed) 40%, transparent); border-top: max(1px, calc(1.5 * var(--cc))) solid var(--nd-row); }
+.cartridge-key > .notes-han { position: absolute; top: calc(12 * var(--cc)); left: calc(12 * var(--cc)); font-size: calc(30 * var(--cc)); line-height: 1; }
+.cartridge-key > svg { position: absolute; width: calc(56 * var(--cc)); height: calc(56 * var(--cc)); top: calc(46 * var(--cc)); left: calc(50% - 28 * var(--cc)); fill: none; stroke: currentColor; stroke-width: 2; }
+.cartridge-key > :is([data-fact], [data-word]) { position: absolute; bottom: calc(16 * var(--cc)); left: 0; width: 100%; text-align: center; font-size: calc(22 * var(--cc)); line-height: 1.2; white-space: nowrap; }
+.cartridge-key > [data-address] { font-family: var(--font-mono), monospace; font-size: calc(18 * var(--cc)); }
+.cartridge-key .copy-tag { position: absolute; top: calc(16 * var(--cc)); right: calc(12 * var(--cc)); font-size: calc(13 * var(--cc)); line-height: 1; }
+.cartridge-key:is(:hover, :focus-visible) > :is(.notes-han, svg) { color: var(--nd-jade); }
+html[data-theme='light'] .cartridge-key:is(:hover, :focus-visible) > .notes-han { color: var(--nd-rain); }
+html[data-theme='light'] .cartridge-key:is(:active, [data-pressed='true']) > .notes-han { color: inherit; }
+.cartridge-key:is(:hover, :focus-visible) > i { border-top-color: var(--nd-rain); }
+.notes .cartridge-key:is(:active, [data-pressed='true']) { --key-face: var(--key-down); translate: 0 calc(6 * var(--cc)); }
+.cartridge-key:is(:active, [data-pressed='true']) > i { box-shadow: 0 calc(2 * var(--cc)) var(--key-side), 0 calc(4 * var(--cc)) calc(4 * var(--cc)) color-mix(in srgb, var(--nd-bed) 40%, transparent); }
+.notes .cartridge-eject { position: absolute; left: 0; top: 19.41%; min-width: 44px; min-height: 44px; width: 5.6%; height: calc(216 * var(--cc)); border: 0; background: var(--nd-ink); color: var(--nd-sheet); padding: 0; font: calc(18 * var(--cc))/1.4 var(--font-mono), monospace; cursor: pointer; }
 .cartridge-eject::before { content: ''; position: absolute; left: 0; top: 0; width: 100%; height: calc(136 * var(--cc)); background: var(--nd-bed); border: 1px solid var(--nd-rule); }
 .cartridge-eject > i { position: absolute; left: calc(4 * var(--cc)); top: 0; width: calc(48 * var(--cc)); height: max(44px, calc(64 * var(--cc))); background: var(--nd-warm); transition: top 120ms; }
 .cartridge-eject:is(:hover, :focus-visible) > i { top: calc(8 * var(--cc)); }
-.cartridge-eject > span { display: block; margin-top: calc(144 * var(--cc)); }
+.cartridge-eject > span { display: block; margin-top: calc(144 * var(--cc)); background: var(--nd-ink); }
 .cartridge-eject > small { font: inherit; }
 .notes[data-contact-scene] .cartridge-eject > small { display: none; }
 .notes[data-contact-open] :is(.needle-name, .needle-column, .needle-tea, [data-sleeve-insert], .needle-crate-hit, .needle-tea-hit, .needle-slot-hit) { visibility: hidden; }
-.notes[data-contact-open] .needle-chrome { z-index: 14; }
-.notes[data-contact-open] .notes-topline { z-index: 14; }
-.notes[data-contact-open] .notes-mist { mask-image: linear-gradient(to right, #000 calc(var(--contact-clear, 120vw) - 80 * var(--c)), transparent var(--contact-clear, 120vw)); }
-.notes[data-contact-open] .notes-mist i:first-child { left: calc(var(--mist-x) - var(--mist-width) / 2 - 80 * var(--c)); top: calc(var(--mist-y) - var(--mist-height) / 2 - 80 * var(--c)); width: calc(var(--mist-width) + 160 * var(--c)); height: calc(var(--mist-height) + 160 * var(--c)); mask-image: linear-gradient(to right, transparent, #000 calc(80 * var(--c)), #000 calc(100% - 80 * var(--c)), transparent), linear-gradient(to bottom, transparent, #000 calc(80 * var(--c)), #000 calc(100% - 80 * var(--c)), transparent); }
+.notes[data-contact-open] :is(.needle-chrome, .notes-topline) { z-index: 14; }
+.notes[data-contact-open] .notes-mist { display: none; }
+.notes[data-contact-open]:not([data-contact-scene]) .notes-page > :not(.notes-topline, .needle-chrome) { filter: blur(calc(10 * var(--c))); }
 .contact-cartridge[data-writing] > :not(.cartridge-shell, .cartridge-label) { visibility: hidden; }
-.contact-cartridge[data-stack='true'] { --cc: 1px; z-index: 15; height: auto; overflow: visible; padding: 12px 18px 24px; display: grid; grid-template-columns: 1fr; gap: 4px; background: none; border: 0; border-radius: 0; }
+.contact-cartridge[data-stack='true'] { --cc: 1px; z-index: 15; height: auto; padding: 12px 18px 24px; display: grid; grid-template-columns: 1fr; gap: 12px; }
 .contact-cartridge[data-stack='true'] .cartridge-label { display: none; }
-.contact-cartridge[data-stack='true'] .cartridge-shell { display: block; }
-.contact-cartridge[data-stack='true'] .cartridge-name { position: relative; left: auto; top: auto; width: 100%; padding: 6px 12px; gap: 2px; }
+.contact-cartridge[data-stack='true'] .cartridge-name { position: relative; inset: auto; width: 100%; padding: 10px 12px; gap: 2px; }
 .contact-cartridge[data-stack='true'] .cartridge-name .notes-han { font-size: 26px; line-height: 28px; }
 .contact-cartridge[data-stack='true'] .cartridge-name [data-fact='profile.name'] { font-size: 28px; }
-.contact-cartridge[data-stack='true'] .cartridge-name svg, .contact-cartridge[data-stack='true'] .cartridge-name i { display: none; }
-.contact-cartridge[data-stack='true'] [data-control], .contact-cartridge[data-stack='true'] .cartridge-eject { position: relative; inset: auto; width: 100%; height: auto; min-height: 56px; padding: 12px; }
-.contact-cartridge[data-stack='true'] .cartridge-tab { flex-direction: row; gap: 18px; border-radius: 0 10px 10px 0; }
-.contact-cartridge[data-stack='true'] .cartridge-tab svg { width: 30px; height: 40px; margin: 0; }
-.contact-cartridge[data-stack='true'] .cartridge-tab [data-fact] { writing-mode: horizontal-tb; font-size: 28px; margin: 0; }
-.contact-cartridge[data-stack='true'] .cartridge-shutter { min-height: 96px; flex-direction: row; gap: 12px; font-size: 22px; }
-.contact-cartridge[data-stack='true'] .cartridge-shutter > .notes-han { position: static; background: var(--card-paper); color: inherit; }
-.contact-cartridge[data-stack='true'] .cartridge-shutter svg { width: 72px; height: 72px; }
-.contact-cartridge[data-stack='true'] .cartridge-letter { min-height: 96px; flex-direction: row; gap: 22px; font-size: 22px; }
-.contact-cartridge[data-stack='true'] .letter-flap { left: 0; top: 24px; width: 30%; }
-.contact-cartridge[data-stack='true'] .letter-window { width: 28px; height: 60px; margin: 0; }
-.contact-cartridge[data-stack='true'] .cartridge-strip { flex-wrap: wrap; gap: 4px; padding-inline: 0; }
-.contact-cartridge[data-stack='true'] .cartridge-strip [data-address] { font-size: clamp(11px, 3.2vw, 16px); }
-.contact-cartridge[data-stack='true'] .copy-tag { margin-left: auto; font-size: 14px; min-width: 76px; padding: 10px; }
-.contact-cartridge[data-stack='true'] .cartridge-sheet { width: calc(100% + 12px); min-height: 56px; font-size: 18px; }
-.contact-cartridge[data-stack='true'] .cartridge-eject { grid-row: 1; width: 160px; display: flex; align-items: center; gap: 12px; padding-left: 64px; font-size: 16px; }
+.contact-cartridge[data-stack='true'] .cartridge-name :is(svg, i) { display: none; }
+.contact-cartridge[data-stack='true'] .cartridge-keys { position: relative; inset: auto; width: 100%; grid-template-columns: 1fr; gap: 11px; }
+.contact-cartridge[data-stack='true'] .cartridge-key { height: 56px; }
+.contact-cartridge[data-stack='true'] .cartridge-key > .notes-han { top: 16px; font-size: 24px; }
+.contact-cartridge[data-stack='true'] .cartridge-key > svg { width: 30px; height: 36px; top: 10px; left: 48px; }
+.contact-cartridge[data-stack='true'] .cartridge-key > :is([data-fact], [data-word]) { left: 92px; width: calc(100% - 100px); bottom: 16px; text-align: left; font-size: 20px; }
+.contact-cartridge[data-stack='true'] .cartridge-key > [data-address] { font-size: clamp(11px, 3.2vw, 16px); bottom: 10px; }
+.contact-cartridge[data-stack='true'] .copy-tag { top: 8px; font-size: 11px; }
+.notes .contact-cartridge[data-stack='true'] .cartridge-eject { position: relative; inset: auto; grid-row: 1; width: 160px; height: 56px; display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 64px; font-size: 16px; }
 .contact-cartridge[data-stack='true'] .cartridge-eject::before { width: 56px; height: 100%; }
 .contact-cartridge[data-stack='true'] .cartridge-eject > i { height: 44px; top: 6px; }
 .contact-cartridge[data-stack='true'] .cartridge-eject > span { margin: 0; }
-@media (prefers-reduced-motion: reduce) { .contact-cartridge * { transition: none !important; } .contact-cartridge [data-control], .contact-cartridge .shutter-plate, .contact-cartridge .letter-flap, .contact-cartridge .copy-tag { translate: none !important; } .cartridge-sheet:is(:hover, :focus-visible) { top: calc(-64 * var(--cc)); } .cartridge-eject:is(:hover, :focus-visible) > i { top: 0; } }
-
-/* These object grounds must beat the shared link and button reset. */
-.notes [data-contact-card].contact-cartridge:focus-visible { outline: none; }
-.notes .cartridge-tab { color: var(--nd-bed); }
-html[data-theme='light'] .notes .cartridge-tab { background: var(--nd-rain); color: var(--nd-sheet); }
-.notes .cartridge-sheet { color: var(--nd-ink); }
-.notes .cartridge-strip { background: var(--nd-ink); color: var(--nd-sheet); padding: 0 calc(16 * var(--cc)); }
-.notes .cartridge-eject { background: var(--nd-ink); color: var(--nd-sheet); }
-.notes .cartridge-eject > span { background: var(--nd-ink); }
-.copy-tag { background: var(--nd-sheet); }
-.cartridge-shutter > .notes-han { top: calc(256 * var(--cc)); left: calc(8 * var(--cc)); background: var(--card-paper); color: inherit; }
-.notes .contact-cartridge[data-stack='true'] .cartridge-eject { padding: 12px 12px 12px 64px; }
-.notes .contact-cartridge[data-stack='true'] .cartridge-strip { padding-inline: 0; }
-
-@keyframes cartridge-word { from { visibility: hidden; } to { visibility: visible; } }
-@keyframes cartridge-sheet { from { top: 0; } to { top: calc(-64 * var(--cc)); } }
-.contact-cartridge[data-ready='true'][data-instant='false'] [data-control] > [data-fact], .contact-cartridge[data-ready='true'][data-instant='false'] .cartridge-sheet > span { animation: cartridge-word 60ms step-end backwards; }
-.contact-cartridge [data-control='2'] > [data-fact] { animation-delay: 60ms !important; }
-.contact-cartridge [data-control='3'] > [data-fact] { animation-delay: 120ms !important; }
-.contact-cartridge [data-control='4'] > [data-fact] { animation-delay: 180ms !important; }
-.contact-cartridge .cartridge-sheet > span { animation-delay: 240ms !important; }
-.contact-cartridge[data-ready='true'][data-instant='false']:not([data-stack='true']) .cartridge-sheet { animation: cartridge-sheet 300ms ease-out backwards; }
-@media (prefers-reduced-motion: reduce) { .contact-cartridge * { animation: none !important; } }
-
+.contact-cartridge[data-stack='true'] .cartridge-grip { transform: translateY(20px); }
 .contact-cartridge[data-ejecting='true'] .cartridge-eject > i { top: calc(72 * var(--cc)); }
 .contact-cartridge[data-stack='true'][data-ejecting='true'] .cartridge-eject > i { top: 6px; left: 16px; transition: left 120ms; }
-.notes[data-contact-open] .notes-mist { mix-blend-mode: normal; }
-.notes[data-contact-open] .notes-mist i:first-child { background: var(--mist-tone); mask-composite: intersect; }
-
-.contact-cartridge[data-stack='true'] :is(.cartridge-tab, .cartridge-sheet, .cartridge-strip) { padding-block: 8px; }
-
-.contact-cartridge[data-stack='true'] .cartridge-grip { transform: translateY(20px); }
-html[data-theme='dark'] .cartridge-shell { stroke: var(--nd-glass); }
+@media (prefers-reduced-motion: reduce) {
+  .contact-cartridge * { transition: none !important; }
+  .notes .cartridge-key:is(:active, [data-pressed='true']) { translate: none; }
+  .cartridge-eject:is(:hover, :focus-visible) > i { top: 0; }
+}

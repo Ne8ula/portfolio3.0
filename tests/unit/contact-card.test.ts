@@ -13,12 +13,12 @@ describe('b5 contact cartridge', () => {
   it('retains the pre-cartridge contact row strings', () => {
     expect(facts(renderToStaticMarkup(createElement(ContactLinks, { insert: true })))).toMatchSnapshot()
   })
-  it('uses the same frozen facts in five distinct controls and a separate eject switch', () => {
+  it('uses the same frozen facts in five matching keys and a separate eject switch', () => {
     const old = renderToStaticMarkup(createElement(ContactLinks, { insert: true }))
     const html = renderToStaticMarkup(createElement(ContactCard))
     expect(facts(html).filter(value => !/^profile\.(name|chineseName)=/.test(value))).toEqual(facts(old))
     expect([...html.matchAll(/data-control="(\d)"/g)].map(match => match[1])).toEqual(['1', '2', '3', '4', '5'])
-    expect(new Set([...html.matchAll(/data-form="([^"]+)"/g)].map(match => match[1])).size).toBe(6)
+    expect([...html.matchAll(/data-form="([^"]+)"/g)].map(match => match[1])).toEqual(['key', 'key', 'key', 'key', 'key', 'eject-switch'])
     expect(html).toContain('data-eject="true"')
     expect(html).toContain('role="dialog"')
     expect(html).toContain('RÉSUMÉ · PDF')

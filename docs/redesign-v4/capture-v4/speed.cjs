@@ -3,6 +3,8 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
 const { execFileSync } = require('node:child_process')
+const { tmpdir } = require('node:os')
+const { chromium } = require('playwright')
 const { open, SOFTWARE } = require('./lib.cjs')
 
 function noOtherCapture() {
@@ -83,10 +85,11 @@ async function sample(page, duration, action = null) {
     const probe = window.__ndSpeed, intervals = [], tasks = []
     const observer = new PerformanceObserver(list => tasks.push(...list.getEntries()))
     observer.observe({ type: 'longtask', buffered: false })
-    let start, previous, draws = 0, renderedIntervals = 0, moveReady = null
+    let start, previous, draws = 0, renderedIntervals = 0, moveReady = null, firstFrame = null
     const tick = now => {
       if (start === undefined) {
         start = previous = now; probe.draws = 0; probe.active = true
+        firstFrame = window.__nd?.scene.frames?.() ?? null
         if (action?.key) window.dispatchEvent(new KeyboardEvent('keydown', { key: action.key, bubbles: true }))
         if (action?.selector) {
           const node = document.querySelector(action.selector)
@@ -101,7 +104,8 @@ async function sample(page, duration, action = null) {
       }
       if (now - start < duration) return requestAnimationFrame(tick)
       probe.active = false; tasks.push(...observer.takeRecords()); observer.disconnect()
-      resolve({ intervals, elapsed: now - start, draws, renderedIntervals, moveReady, longTasks: tasks.filter(t => t.startTime >= start && t.startTime < now && t.duration > 50).length })
+      const lastFrame = window.__nd?.scene.frames?.() ?? null
+      resolve({ intervals, elapsed: now - start, draws, renderedIntervals, moveReady, frames: firstFrame === null || lastFrame === null ? null : lastFrame - firstFrame, longTasks: tasks.filter(t => t.startTime >= start && t.startTime < now && t.duration > 50).length })
     }
     requestAnimationFrame(tick)
   }), { duration, action })
@@ -121,9 +125,9 @@ async function capture(run, browser) {
   selfCheck()
   const lines = [
     `SPEED ${new Date().toISOString()} | ${run.base} | 1920x1080 DPR1 night | dev server`,
-    'ready=first data-ready from navigation start; three empty browser contexts, worst kept. Browser/driver shader caches and dev-server compilation are NOT cleared: uncompiled-first-visit remains unverified.',
+    'ready=first data-ready from navigation start; three NEW browser processes, each with a NEW empty user-data directory removed in finally; worst kept against 3000ms. Warm reload separate. OS/driver cache and dev-server compilation are not cleared.',
     '10000ms rAF intervals (not GPU duration); moves include their transition, views settle 4500ms. 60 Hz refresh rule: p95 <=17.0ms AND no interval >33ms; raw median/p95/count printed. Every miss retained.',
-    'rest/reduced probes count GL draw submissions, NOT scene frames. Frame-counter contract and shader slot/character measurements are pending scene integration.',
+    'rest probes count both GL submissions and scene.frames() over 5s, without readback. Reduced probes count GL submissions.',
     'Contention: abort if another node capture/make-plate is present before navigation or before/after a sample. Other GPU application load is not measured.',
   ]
   const file = path.join(run.out, 'SPEED.txt'), write = () => fs.writeFileSync(file, lines.join('\n') + '\n')
@@ -132,18 +136,29 @@ async function capture(run, browser) {
   let page
   try {
     for (let take = 1; take <= 3; take++) {
-      page = await open(run, browser, 'V16', 'dark'); await instrument(page)
-      const ready = await enter(page, run.base, VIEWS[0]); readyTakes.push(ready)
-      record(`${ready <= 3000 ? 'PASS' : 'FAIL'} fresh-ready-${take}=${ready.toFixed(1)}ms | renderer=${await renderer(page, run)}`)
-      if (take < 3) { await page.context().close(); page = null }
+      noOtherCapture()
+      const profile = fs.mkdtempSync(path.join(tmpdir(), 'nd-speed-cold-'))
+      let cold
+      try {
+        assert.equal(fs.readdirSync(profile).length, 0, 'cold profile must be empty')
+        cold = await chromium.launchPersistentContext(profile, { channel: 'chromium', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] })
+        page = await open(run, cold.browser(), 'V16', 'dark'); await instrument(page)
+        const ready = await enter(page, run.base, VIEWS[0]); readyTakes.push(ready)
+        record(`${ready <= 3000 ? 'PASS' : 'FAIL'} cold-ready-${take}=${ready.toFixed(1)}ms | renderer=${await renderer(page, run)}`)
+        if (take === 3) record(`WARM ready=${(await enter(page, run.base, VIEWS[0])).toFixed(1)}ms (reload in take 3's process; not a cold take)`)
+      } finally {
+        try { if (cold) await cold.close() }
+        finally { page = null; fs.rmSync(profile, { recursive: true, force: true }) }
+      }
     }
     const worst = Math.max(...readyTakes)
-    record(`${worst <= 3000 ? 'PASS' : 'FAIL'} fresh-ready-worst=${worst.toFixed(1)}ms (3 takes)`)
+    record(`${worst <= 3000 ? 'PASS' : 'FAIL'} cold-ready-worst=${worst.toFixed(1)}ms (3 takes)`)
+    page = await open(run, browser, 'V16', 'dark'); await instrument(page)
     for (const view of VIEWS) {
       const ready = await enter(page, run.base, view), result = await sample(page, 10000), stats = summarize(result.intervals)
       const still = ['TEA', 'CONTACT'].includes(view[0]) ? await sample(page, 5000) : null
       record(`${withinBudget(stats) ? 'PASS' : 'FAIL'} view ${view[0]} | ready=${ready.toFixed(1)}ms median=${stats.median.toFixed(2)}ms p95=${stats.p95.toFixed(2)}ms >33ms=${stats.over33} longtasks>50ms=${result.longTasks} | draws=${result.draws} rendered-intervals=${result.renderedIntervals} | rest-draws=${still ? `${still.draws}/5000ms ${still.draws === 0 ? 'PASS' : 'FAIL'}` : 'motion allowed'} | renderer=${run.renderer}`)
-      if (still) record(`${still.draws === 0 ? 'PASS' : 'FAIL'} rest ${view[0]} draws=${still.draws}/5000ms | renderer=${run.renderer}`)
+      if (still) record(`${still.draws === 0 && still.frames === 0 ? 'PASS' : 'FAIL'} rest ${view[0]} draws=${still.draws}/5000ms frames=${still.frames ?? 'MISSING'}/5000ms | renderer=${run.renderer}`)
     }
     for (const [name, from, action] of MOVES) {
       const ready = await enter(page, run.base, VIEWS[from]), result = await sample(page, 10000, action), stats = summarize(result.intervals)
@@ -155,7 +170,7 @@ async function capture(run, browser) {
       const still = await sample(page, 5000)
       record(`${still.draws === 0 ? 'PASS' : 'FAIL'} reduced ${view[0]} draws=${still.draws}/5000ms | renderer=${run.renderer}`)
     }
-    record('UNVERIFIED scene frame-counter at rest/hidden; shader slots/chars against 2686/1430/53501; tea-sip/pour-back and projects-record/deal moves await those implementations.')
+    record('UNVERIFIED hidden-tab scene frame-counter; shader slots/chars against 2686/1430/53501; tea-sip/pour-back and projects-record/deal moves await those implementations.')
     assert.equal(run.errors.length, 0, 'console, page or HTTP errors: see SPEED.txt')
   } catch (error) {
     record(`FAIL SPEED aborted: ${error.message}`)

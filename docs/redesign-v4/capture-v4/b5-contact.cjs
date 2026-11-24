@@ -27,7 +27,7 @@ exports.run = async () => {
       return { count: controls.length, forms: new Set(controls.map(n => n.dataset.form)).size, transform: getComputedStyle(card).transform, raster: !!card.querySelector('img, canvas'), boxes, shot: document.querySelector('[data-nd-stage]')?.dataset.shot, focused: document.activeElement === card }
     })
     check('04.2 direct contact query ready', shape.shot === 'CONTACT' && shape.focused)
-    check('04.3 six distinct forms; full-resolution DOM', shape.count === 6 && shape.forms === 6 && shape.transform === 'none' && !shape.raster)
+    check('09.6 five keys and eject; full-resolution DOM', shape.count === 6 && shape.forms === 2 && shape.boxes.slice(0, 5).every(b => Math.abs(b.top - shape.boxes[0].top) < 1 && Math.abs(b.height - shape.boxes[0].height) < 1) && shape.transform === 'none' && !shape.raster)
     check('04.3 targets 44px; no overlapping controls', shape.boxes.every((a, i) => a.width >= 44 && a.height >= 44 && shape.boxes.every((b, j) => i === j || a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top)))
     await page.keyboard.press('Shift+Tab')
     check('04.3 reverse Tab from the dialog reaches EJECT', await page.evaluate(() => document.activeElement.hasAttribute('data-eject')))
@@ -39,7 +39,7 @@ exports.run = async () => {
       window.__contactKeys = []
       document.querySelector('[data-contact-card]').addEventListener('click', event => { const control = event.target.closest('[data-control]'); if (control) { event.preventDefault(); event.stopImmediatePropagation(); window.__contactKeys.push(control.dataset.control) } }, true)
     })
-    for (const key of ['1', '2', '3', '4', '5']) await page.keyboard.press(key)
+    for (const key of ['1', '2', '3', '4', '5']) { await page.keyboard.press(key); await page.waitForTimeout(130) }
     check('04.3 keys 1 to 5 activate distinct controls', await page.evaluate(() => window.__contactKeys.join(',') === '1,2,3,4,5'))
     await page.keyboard.press('Escape'); await page.waitForTimeout(1000)
     check('04.2 direct-load Escape restores MAIN and clears query', await page.evaluate(() => !location.search.includes('contact') && document.querySelector('[data-nd-stage]').dataset.shot === 'MAIN'))
@@ -73,7 +73,7 @@ exports.run = async () => {
       await page.evaluate(theme => document.documentElement.dataset.theme = theme, theme)
       const contrast = await page.evaluate(() => {
         const luminance = color => { const rgb = color.match(/[\d.]+/g).slice(0, 3).map(n => { const s = Number(n) / 255; return s <= .04045 ? s / 12.92 : ((s + .055) / 1.055) ** 2.4 }); return rgb[0] * .2126 + rgb[1] * .7152 + rgb[2] * .0722 }
-        return [...document.querySelectorAll('[data-contact-card] [data-fact], .cartridge-sheet > span:not(.notes-han), .cartridge-eject > span')].map(node => {
+        return [...document.querySelectorAll('[data-contact-card] [data-fact], [data-contact-card] [data-word], .cartridge-eject > span')].map(node => {
           let ground = node, bg = getComputedStyle(ground).backgroundColor
           while (bg === 'rgba(0, 0, 0, 0)' && ground.parentElement) { ground = ground.parentElement; bg = getComputedStyle(ground).backgroundColor }
           if (bg === 'rgba(0, 0, 0, 0)') bg = getComputedStyle(document.querySelector('.cartridge-label')).backgroundColor

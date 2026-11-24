@@ -73,8 +73,8 @@ html[data-theme='dark'] [data-arrive-theme='light'], html[data-theme='light'] [d
 .needle-leader line { stroke: var(--nd-jade); stroke-width: calc(1.5 * var(--c)); }
 .needle-now { position: absolute; left: calc(48 * var(--c)); bottom: calc(40 * var(--c)); display: flex; align-items: center; gap: calc(12 * var(--c)); }
 .needle-shot-cue { margin-top: calc(24 * var(--c)); width: fit-content; }
-.needle-loading { position: absolute; top: 40%; left: 44%; width: calc(430 * var(--c)); text-align: center; }
-.needle-loading svg { width: 100%; fill: var(--nd-ink); stroke: var(--nd-jade); stroke-width: 4px; }
+.needle-loading { position: absolute; top: calc(180 * var(--c)); right: calc(48 * var(--c)); padding: calc(6 * var(--c)) calc(10 * var(--c)); background: var(--nd-bed); pointer-events: none; }
+.needle-loading svg { display: none; }
 .needle-ready { position: absolute; right: calc(48 * var(--c)); top: calc(180 * var(--c)); }
 .needle-bars { display: flex; flex-wrap: wrap; align-items: center; gap: calc(28 * var(--c)); margin-top: calc(24 * var(--c)); }
 .needle-bars .player-loose { width: max-content; align-items: center; }

@@ -140,6 +140,8 @@ export function NeedleStage() {
     const skip = () => {
       if (!scene || root.current?.hasAttribute('data-contact-open')) return false
       if (!started) { started = true; clearTimeout(readyTimer); setReady(true) }
+      // After arrival, AboutText owns sip/cut input; setShot would refill the cup.
+      if (stateRef.current.shot === 'TEA' && teaWasHome) return false
       const opening = stateRef.current.shot === 'SLEEVE' && (!!scene.busy?.() || performance.now() < insertWritingUntil)
       const pouring = stateRef.current.shot === 'TEA' && (!!scene.busy?.() || performance.now() < teaWritingUntil)
       const rising = stateRef.current.shot === 'ASK' && (scene.askReady?.() === false || askTimer !== undefined)
@@ -361,7 +363,12 @@ export function NeedleStage() {
       wheelAt = performance.now()
       key(new KeyboardEvent('keydown', { key: event.deltaY > 0 ? 'ArrowDown' : 'ArrowUp' }))
     }
-    const theme = () => scene?.setTheme?.(document.documentElement.dataset.theme === 'light' ? 'light' : 'dark', { instant: rm })
+    const theme = () => {
+      scene?.setTheme?.(document.documentElement.dataset.theme === 'light' ? 'light' : 'dark', { instant: rm })
+      const layer = ([0, 1, 2, 3] as const)[Number(root.current?.querySelector<HTMLElement>('[data-tea-text]')?.dataset.layer) - 1]
+      if (layer !== undefined) scene?.setTeaLayer?.(layer, { instant: true })
+      wakeLayout()
+    }
     const observer = new MutationObserver(theme)
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
     const preference = () => { rm = motion.matches; setReduced(rm); scene?.setReducedMotion?.(rm); if (rm) { apply(stateRef.current, true); scene?.setWeather?.('clear', { instant: true }) } }
@@ -375,9 +382,11 @@ export function NeedleStage() {
       if (scene && root.current) {
         const anchors = scene.anchors(), u = Math.min(innerHeight / 1080, innerWidth / 1500), c = Math.min(u, 1)
         const { gourdMin, gourdMax, gourdMouth, figureMin, figureMax, lanternMin, slotMin, slotMax, insertMin, insertMax, crateMin, crateMax, roundCentre, roundRadius, teaMin, teaMax } = anchors.objects
-        const teaReady = stateRef.current.shot === 'TEA' && root.current.dataset.ready === 'true' && !!scene.roundHome?.() && !scene.busy?.()
+        const teaReady = stateRef.current.shot === 'TEA' && root.current.dataset.ready === 'true' && (teaWasHome || !!scene.roundHome?.())
         if (teaReady !== teaWasHome) { teaWasHome = teaReady; setTeaHome(teaReady); teaWritingUntil = teaReady && !teaCut && !rm ? performance.now() + 400 : 0 }
         const tea = root.current.querySelector<HTMLElement>('[data-tea-view]')
+        const teaText = tea?.querySelector<HTMLElement>('[data-tea-text]'), fieldHex = scene.tea?.().fieldHex
+        if (teaText && fieldHex && teaText.style.getPropertyValue('--tea-ground') !== fieldHex) teaText.style.setProperty('--tea-ground', fieldHex)
         if (tea && roundCentre && roundRadius) {
           const width = 568 * c, height = 568 * c
           Object.assign(tea.style, { left: roundCentre.x - width / 2 + 'px', top: roundCentre.y - height / 2 + 'px', width: width + 'px', height: height + 'px' })
@@ -531,7 +540,13 @@ export function NeedleStage() {
         {rows.length > 1 && <div className="needle-bars" data-device="bar-controls"><LooseSide size={64} word="↑" caption="PREVIOUS BAR" onClick={() => send('bar', -1)} /><span className="notes-mono" data-device="bar-counter">BAR {state.bar + 1}/{rows.length}</span><LooseSide size={64} word="↓" caption="NEXT BAR" onClick={() => send('bar', 1)} /></div>}
       </main>}
       {state.shot === 'DECK' && <svg className="needle-leader" aria-hidden="true" data-device="stylus-leader"><defs><mask id={leaderMask} maskUnits="userSpaceOnUse"><rect width="100%" height="100%" fill="white" stroke="none" /><rect data-leader-occlusion fill="black" stroke="none" /></mask></defs><line data-stylus-leader mask={`url(#${leaderMask})`} /></svg>}
-      {state.shot === 'TEA' && <main className="needle-tea" data-tea-view><AboutText home={teaHome} instant={reduced || teaInstant} onReturn={() => send('back')} /></main>}
+      {state.shot === 'TEA' && <main className="needle-tea" data-tea-view><AboutText home={teaHome} instant={reduced || teaInstant} onLayer={(pane, instant) => {
+        const scene = sceneRef.current, layer = ([0, 1, 2, 3] as const)[pane - 1]
+        if (layer === undefined || !scene?.setTeaLayer) return
+        // The setter ignores its current layer; cut the in-flight view before restoring that layer.
+        if (instant && scene.busy?.()) scene.setShot?.('TEA', { instant: true })
+        scene.setTeaLayer(layer, { instant })
+      }} onReturn={() => send('back')} /></main>}
       {state.shot === 'SLEEVE' && project && <><SleeveInsert key={project.slug} project={project} part={state.band} home={insertHome} reduced={reduced || insertInstant} onPart={n => send('band', n)} /><button type="button" className="needle-crate-hit" data-crate-hit aria-label="All records · BACK TO THE CRATE" onClick={() => send('back')} onPointerEnter={() => sceneRef.current?.setHover('crate')} onPointerLeave={() => sceneRef.current?.setHover(null)} onFocus={() => sceneRef.current?.setHover('crate')} onBlur={() => sceneRef.current?.setHover(null)}><span className="notes-mono">CRATE · ALL RECORDS</span></button></>}
       {!ready && !fallback && <div className="needle-loading" data-device="lead-in"><svg viewBox="0 0 400 180" aria-hidden="true"><ellipse cx="200" cy="90" rx="190" ry="76" /><ellipse cx="200" cy="90" rx="52" ry="22" /></svg><span className="notes-mono">{leadReady ? 'READY' : 'LEAD-IN'}</span></div>}
     </div>

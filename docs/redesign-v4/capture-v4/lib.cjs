@@ -100,13 +100,13 @@ async function open(run, browser, size, theme, { noWebgl = false, emptyStorage =
   });
   const page = await ctx.newPage();
   page.nd = { size, theme, tag: theme, noWebgl, errors: [] };
-  const seen = (type, text) => {
-    const entry = { where: `${size} ${theme}${noWebgl ? ' no-webgl' : ''}`, type, text: text.replace(/\s+/g, ' ').slice(0, 300) };
+  const seen = (type, text, url = page.url()) => {
+    const entry = { where: `${size} ${theme}${noWebgl ? ' no-webgl' : ''}`, type, url, text: `${url} | ${text.replace(/\s+/g, ' ').slice(0, 300)}` };
     if (!run.errors.some((e) => e.type === entry.type && e.text === entry.text)) run.errors.push(entry);
   };
   page.on('pageerror', (e) => { page.nd.errors.push(e.message); seen('pageerror', e.message); });
-  page.on('console', (m) => { if (m.type() === 'error') seen('console.error', m.text()); });
-  page.on('response', (r) => { if (r.status() >= 400 && r.url().startsWith(run.base)) seen(`http ${r.status()}`, r.url().replace(run.base, '')); });
+  page.on('console', (m) => { if (m.type() === 'error') seen('console.error', m.text(), m.location().url || page.url()); });
+  page.on('response', (r) => { if (r.status() >= 400) seen(`http ${r.status()}`, r.statusText(), r.url()); });
   return page;
 }
 
