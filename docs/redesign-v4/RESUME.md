@@ -361,11 +361,18 @@ commits named below are shared with `redesign/v4`):**
   other objects as well." Reading taken: the contact cartridge becomes
   a scene object lit in the print pass, the DOM keeps only its words
   and hit targets; amendment 09 section 6's DOM card is overtaken.
-  `portfolio-design` LAUNCHED on `briefs/r28-design-amendment-10.md`
-  (writes `direction-04-amendment-10.md`). When it is in: commit it,
-  and give it to BOTH lanes in their next runs (the scene builds the
-  object, its anchors and a plate for the plain routes; the stage
-  moves the words onto the anchors). The scene's run 5 item A1
+  **Amendment 10 IN** (`direction-04-amendment-10.md`, 63 lines,
+  `claude-fable-5-2` confirmed; nothing rendered): a 72k-thick shell,
+  a sunk paper label, five keys 36k proud with metal skirts and paper
+  legends, jade pips, the red slider, on materials the pass has; one
+  mesh from slot to rest, no DOM card; words as DOM over anchors; the
+  key travels in the scene; plates for the plain routes. Most at
+  risk: pale paper under `ink` words by night (its ladder gives the
+  dark faces back). **Briefs written:** `briefs/r28-scene-cartridge.md`
+  (launch when scene r27 run 5 returns; the scene goes first) and
+  `briefs/r28-stage-cartridge-astra.md` (launch when the scene's
+  anchors answer). Its section 6 timing tests are NOT run (direction
+  16). The scene's run 5 item A1
   (`card.ts`'s face) and the stage's run 5 item C (CSS depth) were
   launched before he spoke and are groundwork, not the end state.
   **No scored round before this is built.**
