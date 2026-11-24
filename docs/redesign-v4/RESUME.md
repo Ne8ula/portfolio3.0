@@ -349,9 +349,16 @@ commits named below are shared with `redesign/v4`):**
     edges; a dark hatched patch by day under the table's left end;
     rain's drop rings still drawn; W a little over at the foot; jade
     `b` not made the build.
-  - **WATER PROBE LAUNCHED (a fresh `portfolio-reviewer`):** the water
-    cold, then beside his `d13-6`, `d13-7` and his sentence; its answer
-    goes to `reviews/28d-probe-water.md`.
+  - **WATER PROBE DONE (`reviews/28d-probe-water.md`;
+    `claude-gpt-6.1-sol` confirmed; not a scored round): owner
+    direction 17 NOT met.** Cold: "drawn water rather than realistic
+    water"; beside his pictures: "Somewhat". Still drawn: "the orange
+    ladder below the lantern", "the broadly combed, dark table
+    silhouette", "the thin outline rain rings". **Owed by the scene
+    (its run 20):** the lantern's trail as one irregular connected
+    reflection; distortion varied in scale and direction with smooth
+    patches between; rain's rings as deformations; black scraps right
+    of the trail and the day residue removed; then a third reading.
   - **Scene run 19 LAUNCHED 2026-11-24, ordered by value because Fable
     usage is short:** (A) jade `b` as the build with its two cures and
     the patch behind the gourd's glyph; (B) the crate clickable again
