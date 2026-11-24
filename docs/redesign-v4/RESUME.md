@@ -169,14 +169,38 @@ commits named below are shared with `redesign/v4`):**
     33 ms in 10 s in the four missing views. Nothing drawn while still
     under reduced motion. Budget: 16.7 ms and 3,000 ms.
   - Scene r26: RUNNING.
-- **C2. BRIEFS WRITTEN (a90ba69); STAGE r27 RUN 1 LAUNCHED 2026-11-24 (told to leave the about text alone until draft B is committed); SCENE r27 waits for scene r26:**
-  `briefs/r27-scene-direction-13.md` and
-  `briefs/r27-stage-direction-13-astra.md`, from amendment 09's "Order"
-  with his sentences quoted. Each launches when its lane's r26 run has
-  returned and is committed (one writer per set of files); relaunch
-  each from its PROGRESS.md (`captures/b5-scene/PROGRESS.md`;
-  `captures/r27-stage/PROGRESS.md`) until done. SPEED before and after
-  each scene run, numbers kept here.
+- **C2. RUNNING.** Briefs (a90ba69): `briefs/r27-scene-direction-13.md`
+  and `briefs/r27-stage-direction-13-astra.md`, from amendment 09's
+  "Order" with his sentences quoted. One writer per set of files;
+  relaunch each until its items are done. SPEED before and after each
+  scene run, numbers kept here.
+  - **Scene r27:** NOT LAUNCHED; waits for scene r26 (step C1) to
+    return. Its progress file is `captures/b5-scene/PROGRESS.md`.
+  - **Stage r27 run 1 DONE IN PART (398e1ae; `claude-gpt-6-astra`
+    confirmed; lint, tsc clean; unit 158 of 161):** amendment 09 §9's
+    name block with line A on MAIN, the first paint, `/summary` and
+    no-WebGL (`components/notes/name-block.tsx`); the stage's layout
+    loop still at rest; SPEED widened (three fresh takes, seven views,
+    nine moves, draws at rest) and wired into GATE. Kept fails: the
+    block's clearance to the crate 12.9c at V16 (24u asked); its frames
+    predate its last fixes; draws at rest in TEA and CONTACT (the
+    scene's); items 3 to 7 not started. **The Astra engineer's standing
+    instructions do not let it write a PROGRESS.md: its continuation
+    state comes in its report and is kept HERE.**
+  - **Stage r27 run 2 LAUNCHED 2026-11-24** with, first: (A) the gate's
+    cap checks a to e alone decide its PASS and exit code, speed lines
+    printed after as kept fails; (B) the 16.7 ms line; (C) the two unit
+    tests draft B made stale; (D) the block's clearance solved in the
+    stage; then items 3 to 7 and 8.
+  - ASSUMPTION (B): his "a frame within 16.7 ms" is read as "no frame
+    misses a 60 Hz refresh": the check passes at a 95th percentile of
+    17.0 ms or less with no interval over 33 ms after ready, raw
+    numbers always printed. (A display at 60 Hz gives 16.67 ms
+    intervals with a tenth of jitter, so a strict 16.7 on the 95th
+    percentile cannot pass even at a perfect 60.)
+  - ASSUMPTION (A): speed is his requirement but not a rubric cap, so a
+    speed miss is a kept fail printed by the gate and does not stop a
+    round's capture; the cap checks do.
 - **C3. NOT STARTED. The jade bake-off** (amendment 08 section 1): brief
   the scene engineer to fill candidates a (Film), b (Stone), c (Frost)
   and run `--b7 --only=jade`; copy the four sets to
