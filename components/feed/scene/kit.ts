@@ -86,13 +86,18 @@ export function createKit(look?: { theme: InkTheme; pal: Palette; han?: string; 
   const uD0 = { value: 0 }
   /** direction 04 amendment 01 §3: 1 while passes.ts draws the scene a second time, mirrored about the water */
   const uMir = { value: 0 }
+  /** amendment 03 §5b (4): the water's surface (desk.ts FLOOR_Y, which reads this file): a thing's part under it is not drawn */
+  const uSea = { value: d04 ? 270 : -1e9 }
   /**
    * Amendment 03 §4: what each tagged object is made of, for the site's print pass (light.ts `lit`): 1 frosted glass (the
    * table top, the plinth, the crate), 2 satin lacquer (the table's body), 3 blackened steel (the post), 4 satin
-   * aluminium (the arm), 5 cast iron (the kettle), 6 glazed celadon (the cup), 7 honed slate (the tray); 0 printed card,
+   * aluminium (the arm; run 4: the sleds are steel too), 5 cast iron (the kettle), 6 glazed celadon (the cup), 7 honed slate (the tray); 0 printed card,
    * paper and everything else. It rides the flag buffer's stroke byte (32 a step), which direction 04 leaves empty.
    */
-  const MATTER: Record<string, number> = { slab: 1, plinth: 1, crate: 1, base: 2, mast: 3, arm: 4, kettle: 5, cup: 6, tray: 7 }
+  const MATTER: Record<string, number> = { slab: 1, plinth: 1, crate: 1, base: 2, mast: 3, legL: 3, legR: 3, arm: 4, kettle: 5, cup: 6, tray: 7 }
+  /** amendment 06 §3 (run 4): the round the tea view's cup covers on the aux target (centre and radius, px; 0: none), and the two runs of part ids that go under it */
+  const uWipe = { value: new THREE.Vector4() }
+  const uWipeIds = { value: new THREE.Vector4(-1, -1, -1, -1) }
   const cache = new Map<string, THREE.ShaderMaterial>()
   let nextId = 1
 
@@ -133,6 +138,9 @@ export function createKit(look?: { theme: InkTheme; pal: Palette; han?: string; 
         uP: { value: params ?? new THREE.Vector4() },
         uD0,
         uMir,
+        uSea,
+        uWipe,
+        uWipeIds,
         ...extra,
       },
     })
@@ -217,5 +225,5 @@ export function createKit(look?: { theme: InkTheme; pal: Palette; han?: string; 
     return mesh(geo, faces.map((face) => face.ink), [0, 0, 0], opts)
   }
 
-  return { scene, uD0, uMir, d04, newId, peekId, mat, mesh, box, span, decal, quads, ink, rim, wash, brush, faces, look }
+  return { scene, uD0, uMir, uWipe, uWipeIds, d04, newId, peekId, mat, mesh, box, span, decal, quads, ink, rim, wash, brush, faces, look }
 }

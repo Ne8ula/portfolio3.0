@@ -50,12 +50,13 @@ export function buildLantern(kit: Kit) {
   mesh(new THREE.CylinderGeometry(0.36 * r, 0.36 * r, HANG.cap, 32), INK, [0, cy + h / 2 + HANG.cap / 2, 0], { object, parent }) // cap
   mesh(new THREE.CylinderGeometry(0.36 * r + 5, 0.36 * r + 5, HANG.ring, 32), INK, [0, cy - h / 2 - HANG.ring / 2, 0], { object, parent }) // foot ring
 
-  // shade: nine profile points, widest at mid height
-  const profile = [[0.36, -0.5], [0.65, -0.41], [0.86, -0.27], [0.97, -0.13], [1, 0], [0.97, 0.13], [0.86, 0.27], [0.65, 0.41], [0.36, 0.5]]
+  // shade: widest at mid height. Run 4 (amendment 02 §3 (1)): one smooth curve of 41 points (nine read as a polygon at 200%),
+  // through the nine it was drawn by; its ink caps are the first and the last 9% of its height (shaders.ts SHADE_BODY)
+  const profile = Array.from({ length: 41 }, (_, i) => { const t = i / 40 - 0.5; return [0.36 + 0.64 * (1 - (2 * t) ** 2) ** 0.62, t] })
   const bodyHex = kit.look?.lantern === 'lit' ? LANTERN_LIT : kit.look!.pal.warm
   const BODY = { ...WARM, col: rgb(bodyHex) }
   const shade = mesh(new THREE.LatheGeometry(profile.map(([pr, py]) => new THREE.Vector2(pr * r, py * h)), 64), BODY, [0, cy, 0], { object, parent, side: THREE.DoubleSide })
-  const shadeMat = kit.mat(BODY, shade.userData.id as number, THREE.DoubleSide, SHADE_BODY, new THREE.Vector4(0, 0.84))
+  const shadeMat = kit.mat(BODY, shade.userData.id as number, THREE.DoubleSide, SHADE_BODY, new THREE.Vector4(0, 0.84, 0.053))
   shade.material = shadeMat
 
   // tassel (the pull chain: it switches the theme)

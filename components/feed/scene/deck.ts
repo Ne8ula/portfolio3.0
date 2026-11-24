@@ -145,7 +145,7 @@ export function buildDeck(kit: Kit, dx = 0, dz = 0) {
     const STONE = { fam: FAM_JADE, weight: 0, col: kit.ink.JADE_DEEP.col }
     if (kit.look) disc.material = [mat(STONE, id), mat(INK, id, THREE.FrontSide, RECORD_BODY, band), mat(STONE, id)]
     // amendment 05 §3: in its sleeve the disc is as wide as the pocket: where its rim touches a card's edge the card wins the pixel
-    if (kit.look) for (const m of disc.material as THREE.ShaderMaterial[]) { m.polygonOffset = true; m.polygonOffsetFactor = 2; m.polygonOffsetUnits = 8 }
+    if (kit.look) for (const m of disc.material as THREE.ShaderMaterial[]) { m.polygonOffset = true; m.polygonOffsetFactor = 0; m.polygonOffsetUnits = 8 } // (run 4: the factor was 2: by the slope, so the rim's steep facets were pushed behind what stood behind them and a thin crescent at a sleeve's mouth was cut in two, at some turns of the disc and not at others: amendment 05 §4(2))
     mesh(new THREE.CircleGeometry(RECORD.label, 48).rotateX(-Math.PI / 2), kit.look ? STONE : kit.ink.JADE, [0, RECORD.h + 0.3, 0], { parent: group, object, id, cast: false })
     const label = mesh(new THREE.CircleGeometry(RECORD.label - 7, 48).rotateX(-Math.PI / 2), SHEET, [0, RECORD.h + 0.6, 0], {
       parent: group,

@@ -32,6 +32,7 @@ import { SINGLE } from './single'
 import { buildStems } from './stems'
 import type { buildSingle } from './single'
 import { buildSleeveTurn } from './sleeve-turn'
+import { SS } from './shaders'
 import { SLEEVE_VIEW, buildSleeveView } from './sleeve-view'
 import { buildTea } from './tea'
 import { TEA_VIEW, buildTeaView } from './tea-view'
@@ -48,7 +49,7 @@ export type FeedSceneWithInfo = FeedScene & {
   /** Direction 04 amendment 04 §6, captures only: hold the figure's lazy clock at `sec` seconds into the hold (null: it runs again). */
   holdFigure?(sec: number | null): void
   /** capture tooling (amendment 05 §4): one byte a pixel, 1 where the part drawn there is one of `ids` */
-  idMask?(ids: number[]): { w: number; h: number; data: Uint8Array }
+  idMask?(ids: number[], any?: boolean): { w: number; h: number; data: Uint8Array }
   mirror?(on: boolean): void
   mask?(on: boolean | 'wall' | 'field' | 'slab' | 'slab-lit' | 'pool' | 'shadow' | 'room' | 'parts' | 'runout' | 'line' | 'strokes' | 'bone' | 'wash' | 'fibre' | 'bamboo' | 'mirror' | 'marks' | 'awning-out'): void
   tryPose?(c: V3, t: V3, fov?: number, up?: V3): void
@@ -233,7 +234,9 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
   const teaView = buildTeaView(kit, camera, { r: tea?.built.cupR ?? 46.5, h: tea?.built.cupH ?? 56.2 }, shotPose('MAIN').fov)
   const tv = { grow: 0 }
   /** amendment 06 §3: from this much of its lift on, the cup covers what stands under it */
-  const CUP_COVERS = 0.78
+  /** run 4: from this share of the lift a round opens from the cup's lip over the player and the crate (to WIPE_TO lip radii as it lands): they go under the cup, not in one frame */
+  const WIPE_FROM = 0.55
+  const WIPE_TO = 2.7
   let teaTick = -1
   /** the leader's DOM end, CSS px of the canvas (`setLeader`) */
   let leaderFrom: { x: number; y: number } | null = null
@@ -247,7 +250,8 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       pilot: lamps.pilot,
       spec: [[(tea.pot.min[0] + tea.pot.max[0]) / 2, tea.pot.min[1] + 0.55 * (tea.pot.max[1] - tea.pot.min[1]), (tea.pot.min[2] + tea.pot.max[2]) / 2, (tea.pot.max[0] - tea.pot.min[0]) / 2 + 6], [GOURD.x, TOP_Y + 155 * K, GOURD.z, 40 * K]],
       // amendment 03 §5b (5): two fallen leaves afloat: 300 mm left of the near left sled, and off the table's right end (250 mm from the real stems): x, z, bearing
-      leaves: [[desk.boxes!.supportL.min[0] - 300, desk.boxes!.supportL.max[2] + 60, 0.5], [desk.boxes!.slab.max[0] + 330, 40, 2.3]],
+      // (run 4, §5b's Fallback: a third, before the table between the lantern's path and the right sled, with its still ring)
+      leaves: [[desk.boxes!.supportL.min[0] - 300, desk.boxes!.supportL.max[2] + 60, 0.5], [desk.boxes!.slab.max[0] + 330, 40, 2.3], [desk.boxes!.supportR.min[0] - 130, desk.boxes!.slab.max[2] + 250, 1.1]],
     })
   }
   passes.setOnly(false, desk.slabId)
@@ -497,8 +501,16 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
   const setGrow = (k: number) => {
     const was = tv.grow
     tv.grow = k
-    if ((was > CUP_COVERS) !== (k > CUP_COVERS)) layout(true)
+    if ((was >= 1) !== (k >= 1)) layout(true)
     layTea()
+    // the round that covers the player and the crate as the cup arrives (and uncovers them as it leaves), on the aux target:
+    // only what will not be drawn once the cup has landed (a frame wide enough to hold one whole beside the cup keeps it)
+    const ids = (on: boolean, ms: THREE.Mesh[]): [number, number] => { const n = on ? ms.map((m) => Math.abs(m.userData.id as number)).filter((v) => v > 0) : []; return n.length ? [Math.min(...n), Math.max(...n)] : [-1, -1] }
+    const under = (b: { min: V3; max: V3 }) => boxCss(b.min, b.max).left < (TEA_VIEW.at[0] + TEA_VIEW.r + 16) * size.u
+    const open = k < 1 ? Math.min(1, Math.max(0, (k - WIPE_FROM) / (1 - WIPE_FROM))) : 0
+    const px = size.u * size.dpr * SS
+    if (open > 0) kit.uWipeIds.value.set(...ids(under(deck.box), neighbours.deck), ...ids(under(crate.box), pickable.filter((m) => m.userData.object === 'crate' || String(m.userData.object).startsWith('sleeve-'))))
+    kit.uWipe.value.set(teaView.boxU.at[0] * px, (size.h / size.u - teaView.boxU.at[1]) * px, open > 0 ? teaView.boxU.r * px * (1 + (WIPE_TO - 1) * open * open) : 0, 0)
   }
   /** the sleeve that is out of the row (null: none): its own place is not drawn, and the ring stands the next one in front */
   const setOut = (k: number | null, instant = false) => {
@@ -643,8 +655,9 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       // (6) the kettle's handle: one arc from lug to lug, landing at the near lug
       const [s, p, c] = [desk.boxes.slab, deck.box, crate.box]
       const run = (x0: number, x1: number, y: number, z: number, share: number): V3[] => [[x0, y, z], [x0 + (x1 - x0) * share, y, z]]
+      // (run 4: the plinth's stroke goes with the plinth: in the tea view at rest it lay on the bare top as a black line)
       const six: Bone[] = [
-        { name: 'plinth', group: 0, pts: run(p.min[0], p.max[0], TOP_Y + 4, p.max[2] + 1, 0.78), wide: 15, peak: 0.3, tail: 4, seed: 2.9 },
+        ...(neighboursOut.deck ? [] : [{ name: 'plinth', group: 0, pts: run(p.min[0], p.max[0], TOP_Y + 4, p.max[2] + 1, 0.78), wide: 15, peak: 0.3, tail: 4, seed: 2.9 } as Bone]),
         { name: 'slab', group: 0, pts: run(s.min[0] + TABLE.r, s.max[0], s.min[1] - 4, s.max[2] - TABLE.chamfer, 0.7), wide: 17, peak: 0.25, tail: 4, seed: 1.3 },
       ]
       if (lantern?.shown) six.push({ name: 'post', group: 0, pts: lantern.path, wide: 14, peak: 0.3, tail: 4, seed: 6.1, knuckle: 1 })
@@ -933,9 +946,12 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       // amendment 06 §3 (the Fallback): what the cup at the lens would leave as a sliver beside it (the player, the crate:
       // each stands partly under it in a frame narrower than 32:9) is not drawn once the cup has all but landed; the three
       // real stems, which a high lens turns to bars at the frame's edge, are not drawn in the tea view at rest
-      const cupEdge = (TEA_VIEW.at[0] + TEA_VIEW.r + 40) * u
-      const sliver = (b: { min: V3; max: V3 }) => shot === 'TEA' && tv.grow > CUP_COVERS && boxCss(b.min, b.max).left < cupEdge
-      if (stems) stems.group.visible = !(shot === 'TEA' && !whip && !trial)
+      const cupEdge = (TEA_VIEW.at[0] + TEA_VIEW.r + 16) * u // (run 4: 16u, not 40: at 32:9 the crate stands whole 32u clear of the lip and was not drawn, the table's end left bare)
+      // (run 4: they are covered by the round that opens from the cup's lip (setGrow), and are not drawn only once it has landed)
+      const sliver = (b: { min: V3; max: V3 }) => shot === 'TEA' && tv.grow >= 1 && boxCss(b.min, b.max).left < cupEdge
+      // (run 4: nor in a plate whose side edge would cut them: a cane standing across a plate's edge column is an object cut by
+      // the frame, and it is what failed make-plate.cjs's F-1 on the summary and phone plates since they were planted)
+      if (stems) stems.group.visible = !(shot === 'TEA' && !whip && !trial) && !((shot === 'PLATE' || shot === 'PLATE-P') && stems.points.some((q) => { const c = toCss(...q); return c.x < 0 || c.x > w }) && stems.points.some((q) => { const c = toCss(...q); return c.x >= 0 && c.x <= w }))
       for (const m of pickable) if (m.userData.object === 'crate' || String(m.userData.object).startsWith('sleeve-')) m.visible = show && !sliver(crate.box)
       if (crate.caster) crate.caster.visible = show && !sliver(crate.box)
       // amendment 01 §6 Neighbours: CRATE's lens closes on the crate: once it has landed, player, gourd, tea and lantern are
@@ -947,6 +963,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       const hide = { deck: (landed && cutBy(deck.box)) || sliver(deck.box), gourd: t12 || (landed && shot !== 'CONTACT' && cutBy(gourd.box)), tea: landed && !!tea && [tea.tray, tea.all, tea.cup, tea.steamBox].some(cutBy) }
       for (const name of ['deck', 'gourd', 'tea'] as const) for (const m of neighbours[name]) m.visible = !hide[name]
       if (tea && teaView.shown) for (const m of tea.cupParts) m.visible = false // (amendment 06 §1: its place on the tray stays empty)
+      if (tea) tea.steamLean(0.96 * Math.min(1, Math.max(0, (-camera.rotation.x * 180 / Math.PI - 34) / 37))) // (run 4: upright for MAIN's lens, 55 degrees over for the tea view's)
       neighboursOut = hide
       if (awnOut !== landed) { awnOut = landed; weather?.stale() }
       if (lantern && landed) lantern.show(!cutBy(lantern.all))
@@ -2632,7 +2649,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     },
     /** amendment 04 §6, captures: hold the figure's clock at `sec` into the hold (2: the form; 6: slumped; 16: on one arm; 25: looking up; 35: rolled); null: it runs */
     holdFigure(sec: number | null) { gourd.hold(sec); invalidate() },
-    idMask: (ids: number[]) => passes.idMask(ids),
+    idMask: (ids: number[], any?: boolean) => passes.idMask(ids, any),
     holdLantern(deg) {
       swayHeld = deg === null ? null : (deg * Math.PI) / 180
       pushed.t0 = -1e9

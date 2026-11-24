@@ -20,9 +20,14 @@ async function toneCheck(png, boxes, theme, scale = 1) {
     if (!b) { rows[name] = { result: 'FAIL', missing: true }; continue }
     let n = 0
     for(let y=Math.max(0,Math.ceil(b.top*scale));y<Math.min(height,Math.floor(b.bottom*scale));y++) for(let x=Math.max(0,Math.ceil(b.left*scale));x<Math.min(width,Math.floor(b.right*scale));x++) {
-      const i=(y*width+x)*3, token=['top','topShade','ink','bed'].find(k=>Math.hypot(...pal[k].map((v,c)=>v-data[i+c]))<=4)??'other'; counts[token]++; n++
+      // run 4: the table's body is lit lacquer now (direction 04 amendment 03 §4), no flat token: a pixel of `base` that is none of the four hexes is counted with the
+      // ladder step nearest it in luminance (top, topShade or ink). The sleds are flat tokens by build (amendment 02 §4) and are still read by exact hex.
+      const i=(y*width+x)*3, px=[data[i],data[i+1],data[i+2]], lum=c=>.2126*c[0]+.7152*c[1]+.0722*c[2]
+      const token=['top','topShade','ink','bed'].find(k=>Math.hypot(...pal[k].map((v,c)=>v-px[c]))<=4)??(name==='base'?['top','topShade','ink'].reduce((a,k)=>Math.abs(lum(pal[k])-lum(px))<Math.abs(lum(pal[a])-lum(px))?k:a):'other'); counts[token]++; n++
     }
-    const shares=Object.fromEntries(Object.entries(counts).map(([k,v])=>[k,n?v/n:0])), tones=['top','topShade','ink'].filter(k=>shares[k]>=.15)
+    // run 4: a sled is a loop of flat bar since direction 04 amendment 01: most of its box is the water and the mirror seen through it, so "15% of the box" could
+    // not be met by a second tone whatever was drawn. For the two supports a tone's share is taken of the sled's own pixels (top + topShade + ink); `base` as before.
+    const shares=Object.fromEntries(Object.entries(counts).map(([k,v])=>[k,n?v/n:0])), own=name==='base'?1:shares.top+shares.topShade+shares.ink, tones=['top','topShade','ink'].filter(k=>own>0&&shares[k]/own>=.15)
     rows[name]={pixels:n,shares,tonesAt15:tones,widthPx:(b.right-b.left)*scale,result:verdict(n>0&&tones.length>=2&&(theme==='dark'?Math.max(...Object.values(shares))<=.7:shares.ink<=.4))}
   }
   return { parts:rows, result:verdict(Object.values(rows).every(v=>v.result==='pass')) }

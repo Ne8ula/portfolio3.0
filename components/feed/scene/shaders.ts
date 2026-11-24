@@ -26,7 +26,9 @@ out vec3 vN;
 out float vD;
 out vec2 vUv;
 out float vK;
+out float vWy; // run 4 (amendment 03 §5b (4)): its height in the world: what stands under the water's surface is not drawn (auxFrag uSea)
 void main() {
+  vWy = (modelMatrix * vec4(position, 1.0)).y;
   vN = normalMatrix * normal; // no non-uniform scale anywhere in the scene
   vUv = uv;
   vK = aK;
@@ -47,6 +49,10 @@ uniform vec3 uAux; // family, line weight, part id
 uniform vec4 uP;   // per-material parameters for procedural bodies
 uniform float uD0;
 uniform float uMir; // direction 04 amendment 01 §3: 1 while the scene is drawn a second time, mirrored under the water
+uniform vec4 uWipe;    // run 4 (amendment 06 §3): the tea view's cup covers what stands under it: a round on this target (centre, radius, px; 0: none)
+uniform vec4 uWipeIds; // the two runs of part ids it covers (the player, the crate)
+uniform float uSea; // amendment 03 §5b (4): the water's surface, world mm (far below everything in the looks that have none)
+in float vWy;
 in vec3 vN;
 in float vD;
 in vec2 vUv;
@@ -73,6 +79,10 @@ void main() {
   float gv = 0.0; // its grade: -1 the load token, 0 the body, 1 the lift token
   bool mirKeep = false; // a mark that has a mirror image in the pool (the gourd's figure)
   ${body}
+  // amendment 06 §3 (run 4): the player and the crate go under the arriving cup as a round that opens from its lip, never in one frame
+  if (uWipe.z > 0.0 && ((abs(id) >= uWipeIds.x && abs(id) <= uWipeIds.y) || (abs(id) >= uWipeIds.z && abs(id) <= uWipeIds.w)) && distance(gl_FragCoord.xy, uWipe.xy) < uWipe.z) discard;
+  // amendment 03 §5b (4): a thing stands IN the water: its part under the surface is not drawn, nor that part's mirror image above it
+  if (uMir > 0.5 ? vWy > uSea + 0.05 : vWy < uSea - 0.05) discard;
   // a mirrored fragment is flagged by its depth's sign (the print pass lights it at its true point); marks and the old wall have no mirror image
   if (uMir > 0.5 && ((id < 0.0 && !mirKeep) || (fam > 5.5 && fam < 6.5))) discard;
   oND = vec4(n.xy, (uMir > 0.5 ? -1.0 : 1.0) * (vD - uD0) * 0.001, id);
@@ -152,6 +162,9 @@ uniform float uRow;`
  */
 export const COVER_BODY = /* glsl */ `
   col = texture(tMap, vUv).rgb;
+  // run 4 (amendment 02 §4): a cover names itself to the print pass (gv 1: its paper is set down to row; 0.5: it prints its own paper) and says how far across it a point is (tv)
+  gv = uRow > 0.5 && uP.w < 0.5 ? 1.0 : 0.5;
+  tv = vUv.x;
   // direction 04 §6: uP.w + 0.25 where the cover is in view: the strip's title (left of its numeral) is its own ground
   if (fract(uP.w + 1.0) > 0.1 && vUv.y > 0.9 && vUv.x < 0.72) col = texture(tMap, vec2(vUv.x, 0.994)).rgb;
   if (uRow > 0.5 && uP.w < 0.5 && distance(col, C_JADE) < 0.02) col = C_JADE_DEEP;
@@ -401,7 +414,13 @@ export const RECORD_BODY = /* glsl */ `
  */
 export const SHADE_BODY = /* glsl */ `
   if (uP.x > 0.5 && abs(vUv.x - uP.y) < 0.01) col = C_SHEET;
-  if (vUv.y < 0.125 || vUv.y > 0.875) { col = C_INK; fam = 2.0; wt = 0.0; }
+  // run 4 (amendment 02 §3): paper over ribs. Sixteen meridians cap to cap (one faces MAIN's lens: uP.z), each a line two
+  // samples wide; between two ribs the paper swells: gv -1 on a rib, else 0 at the rib .. 1 at mid gore. tv: the height along the shade
+  float gore = vUv.x * 16.0 + uP.z;
+  float rib = abs(fract(gore + 0.5) - 0.5);
+  gv = rib < max(fwidth(gore), 0.02) ? -1.0 : sin(3.14159 * fract(gore));
+  tv = vUv.y;
+  if (vUv.y < 0.09 || vUv.y > 0.91) { col = C_INK; fam = 2.0; wt = 0.0; gv = 0.0; }
 `
 /** A glyph cut from a canvas's alpha, in the material's own colour. */
 export const GLYPH_BODY = /* glsl */ `

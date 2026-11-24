@@ -14,7 +14,7 @@ import { NOISE, STEAM_BODY } from './shaders'
 // Direction 04 §3: the table's right end, 0.06 T clear of the gourd; the set stands 1.55 to the player's 1 (the spec
 // scales the player and the sleeves down by the same ratio and leaves the tea set: on the frame the two are one picture,
 // and the player's own mm, which the flight, the bands and the track shots are written in, stand).
-const TRAY = { x: [650, 925] as [number, number], z: [30, 250] as [number, number], h: 10 }
+export const TRAY = { x: [650, 925] as [number, number], z: [30, 250] as [number, number], h: 10 }
 const POT = { x: 822, z: 118 }
 const CUP = { x: 700, z: 202 }
 const S = 1.55
@@ -142,17 +142,29 @@ export function buildTea(kit: Kit, yawDeg: number) {
     geo.computeVertexNormals()
     const id = -kit.newId()
     const m = mesh(geo, ink, [0, 0, 0], { id, cast: false, side: THREE.DoubleSide })
+    m.matrixAutoUpdate = false
     const params = new THREE.Vector4(0, s * 3.7 + 1, STEAM.wide, 0) // w: the share of the stroke not yet drawn (§4 Arrive)
     m.material = kit.mat(ink, id, THREE.DoubleSide, STEAM_BODY, params, NOISE)
     m.receiveShadow = false
     m.frustumCulled = false
     m.layers.set(2)
-    return { geo, baked, params }
+    return { geo, baked, params, mesh: m, from }
   })
+  const [leanAxis, leanM] = [new THREE.Vector3(...right), new THREE.Matrix4()]
   kit.wash.value = 0
 
   return {
     partIds: { tray: [trayId], pot: Array.from({ length: cupId - potId }, (_, i) => potId + i), cup: Array.from({ length: steamId - cupId }, (_, i) => cupId + i), steam: sources.map((_, i) => -(steamId + i)) },
+    /**
+     * Run 4 (amendment 06 §3): the ribbon faces MAIN's lens and stands upright: under the tea view's high lens it was a white
+     * tick on the kettle. It leans away from MAIN's lens about its source by `angle` rad, so a lens over it sees it trail off the spout.
+     */
+    steamLean(angle: number) {
+      for (const s of sources) {
+        s.mesh.matrix.makeTranslation(...s.from).multiply(leanM.makeRotationAxis(leanAxis, -angle)).multiply(leanM.makeTranslation(-s.from[0], -s.from[1], -s.from[2]))
+        s.mesh.matrixWorldNeedsUpdate = true
+      }
+    },
     /** amendment 06 §1: the cup's own meshes (while the tea view's cup stands before the lens its place on the tray is empty) */
     cupParts,
     /** Show baked phase `k` (0..7): six steps a second while the scene moves, one phase under reduced motion. */

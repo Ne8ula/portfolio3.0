@@ -66,6 +66,18 @@ export const VALVES: [V3, V3] = [
   [TABLE.window.x + 2 * TABLE.window.pitch, (BODY_Y[0] + BODY_Y[1]) / 2, BODY_Z[1] + TABLE.window.proud],
 ]
 
+/**
+ * Amendment 03 §5b (4), run 4: the sleds rest ON the water: each lower bar shows 60% of its height above the line (the rest
+ * is under the surface and is not drawn: kit.ts uSea). Where each stands, for the waterline the print pass runs 40 mm past
+ * each end of its lower bar: x of the two, the bar's flat run along z, its width, mm.
+ */
+export const SLEDS = {
+  x: [TABLE.x[0] + TABLE.bodyIn[0] + TABLE.sled.in, TABLE.x[1] - TABLE.bodyIn[0] - TABLE.sled.in] as [number, number],
+  z: [BODY_Z[0] + TABLE.sled.r - 12, BODY_Z[1] - TABLE.sled.r + 12] as [number, number],
+  wide: TABLE.sled.wide,
+  sink: 0.4 * TABLE.sled.bar,
+}
+
 type Pt = { a: number; b: number; na: number; nb: number }
 /** A rounded rectangle's outline (two plan axes), with its outward normals. */
 const outline = (a0: number, a1: number, b0: number, b1: number, r: number, seg = 12): Pt[] => {
@@ -171,11 +183,12 @@ function buildTeaTable(kit: Kit) {
   const slabId = slab.userData.id as number
   mesh(prism(plan, TOP_Y - T.thick, yEdge, T.chamfer, 0), TOP_FLAT, [0, 0, 0], { id: slabId })
   // the sleds, each a closed loop from the body's underside to the ground
-  const sledX = [x0 + T.bodyIn[0] + T.sled.in, x1 - T.bodyIn[0] - T.sled.in]
-  const ring = outline(BODY_Z[0], BODY_Z[1], FLOOR_Y, BODY_Y[0], T.sled.r)
+  const sledX = SLEDS.x
+  const ring = outline(BODY_Z[0], BODY_Z[1], FLOOR_Y - SLEDS.sink, BODY_Y[0], T.sled.r)
   const sleds = sledX.map((x, i) => {
     kit.brush.tag = { name: i ? 'legR' : 'legL', group: 1 }
-    mesh(loop(ring, T.sled.bar, x - T.sled.wide / 2, x + T.sled.wide / 2), INK)
+    // (amendment 02 §4, run 4: blackened steel in two tones: the print pass prints the face toward the lens in this token, `topShade`, and every other face `ink`)
+    mesh(loop(ring, T.sled.bar, x - T.sled.wide / 2, x + T.sled.wide / 2), kit.d04 ? TOP_SHADE : INK)
     return { min: [x - T.sled.wide / 2, FLOOR_Y, BODY_Z[0]] as V3, max: [x + T.sled.wide / 2, BODY_Y[0], BODY_Z[1]] as V3 }
   })
   // the body: a capsule, its plan ends full half-rounds

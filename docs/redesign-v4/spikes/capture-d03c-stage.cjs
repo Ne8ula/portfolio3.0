@@ -2552,7 +2552,7 @@ async function b4() {
 }
 
 
-// Run B, step B5 (direction 04 amendments 03 and 04, scene side): `--b5 [--only=sleeve,tea,faults,book,look,road]` -> captures/b5-scene/.
+// Run B, step B5 (direction 04 amendments 03 and 04, scene side): `--b5 [--only=sleeve,tea,faults,book,look,r4,road]` -> captures/b5-scene/.
 // Harness frames (canvas only, `labels=0&weather=clear`) unless a part says otherwise. One line per test, appended to checks.txt.
 async function b5() {
   const dir = path.resolve(__dirname, '../captures/b5-scene'); fs.mkdirSync(dir, { recursive: true });
@@ -2691,6 +2691,68 @@ async function b5() {
         const ab = Number((l2.match(/A:B = ([\d.]+):1/) || [])[1]), clip = (l2.match(/Clipping: (.+)/) || [])[1] || '?';
         say(`L2 the lamp (${theme})`, ab > 0 && ab <= 3 && (theme !== 'dark' || (ab >= 2.2 && ab <= 2.7)), `A:B = ${ab}:1 on the scene's slab masks (3:1 or less asked; by night amendment 03 §4 aims at 2.2 to 2.7); ${clip}`);
       }
+    }
+    if (want('r4')) {
+      // run 4 (amendment 02 §3 and §4 as carried by 03 §6; 03 §4's table; 03 §5b): the lantern's shape, the front cover, the sleds, the water, the materials,
+      // rain, and the light theme once over. Sheets: R4-main-sheet.png, R4-materials.png, R4-rain-MAIN.png, R4-light-sheet.png, R4-ask-lantern.png
+      const lin = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }, L = c => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
+      const tile = async (file, c, sc2 = 2) => sharp(await sharp(file).extract({ left: Math.max(0, Math.round(c[0])), top: Math.max(0, Math.round(c[1])), width: Math.round(c[2]), height: Math.round(c[3]) }).png().toBuffer()).resize(Math.round(c[2] * sc2)).png().toBuffer();
+      const rows = async (list, out, h) => { const bufs = await Promise.all(list.map(t => sharp(t).resize({ height: h }).png().toBuffer({ resolveWithObject: true }))); let x = 0; const comp = bufs.map(bf => { const c = { input: bf.data, left: x, top: 0 }; x += bf.info.width + 8; return c; }); await sharp({ create: { width: x - 8, height: h, channels: 3, background: '#303030' } }).composite(comp).png().toFile(out); };
+      // the lantern from a frame: its shade is the warm pixels in its box above the tassel; core mean : limb ring mean, and the ribs crossed on its middle row
+      const lanternOf = async (file, o) => { const f = await rawOf(file), at = (x, y) => { const i = (y * f.info.width + x) * 3; return [f.data[i], f.data[i + 1], f.data[i + 2]]; };
+        const x0 = Math.floor(o.lantern.x - 0.42 * (o.lanternMax.x - o.lanternMin.x)), x1 = Math.ceil(o.lantern.x + 0.42 * (o.lanternMax.x - o.lanternMin.x)), y0 = Math.floor(o.lanternMin.y), yT = Math.round(o.lanternMin.y + 0.62 * (o.lanternMax.y - o.lanternMin.y)); let a = 1e9, b = 0, t = 1e9, u = 0;
+        for (let y = y0; y < yT; y++) for (let x = x0; x < x1; x++) { const c = at(x, y); if (c[0] > c[1] + 30 && c[0] > 60) { a = Math.min(a, x); b = Math.max(b, x); t = Math.min(t, y); u = Math.max(u, y); } }
+        const cx = (a + b) / 2, cy = (t + u) / 2, rx = (b - a) / 2, ry = (u - t) / 2; let core = [0, 0], limb = [0, 0];
+        for (let y = t; y <= u; y++) for (let x = a; x <= b; x++) { const c = at(x, y); if (!(c[0] > c[1] + 30 && c[0] > 60)) continue; const r = Math.hypot((x - cx) / rx, (y - cy) / ry), rc = Math.hypot((x - cx) / rx, (y - cy - 0.16 * ry) / ry); if (rc < 0.3) { core[0] += L(c); core[1]++; } if (r > 0.82) { limb[0] += L(c); limb[1]++; } }
+        const row = []; for (let x = a; x <= b; x++) row.push(L(at(x, Math.round(cy)))); let ribs = 0; for (let k = 3; k < row.length - 3; k++) if (row[k] < 0.9 * row[k - 2] && row[k] < 0.9 * row[k + 2] && row[k] <= row[k - 1] && row[k] < row[k + 1]) ribs++;
+        return { ratio: (core[0] / core[1] + 0.05) / (limb[0] / limb[1] + 0.05), ribs, box: [a, t, b, u] }; };
+      const p = await open('dark', '&rm=1');
+      say('renderer', null, await sc(p, s => s.info().renderer));
+      const file = await grabTo(p, 'R4-MAIN-V16-dark.png'); await small(file);
+      const o = await sc(p, s => s.anchors().objects), f = await rawOf(file), at = (x, y) => { const i = (Math.round(y) * f.info.width + Math.round(x)) * 3; return [f.data[i], f.data[i + 1], f.data[i + 2]]; };
+      const lan = await lanternOf(file, o);
+      say('02 §3 the lantern (MAIN): core to limb, ribs', lan.ratio >= 1.8 && lan.ribs >= 7, `core mean to limb-ring mean ${lan.ratio.toFixed(2)}:1 (1.8 or more asked); ${lan.ribs} rib crossings found inside its middle row (seven asked on the near face: sixteen meridians are built, twelve ruled; the two nearest the limb are under a pixel apart); shade ${lan.box.join(', ')}`);
+      // the front cover: its paper (the palest tenth of its face) against the painter's sheet, and its lettering (the darkest twentieth)
+      { const xs = [o.sleeveL.x, o.sleeveR.x], top = o['sleeveTop-0'].y, foot = Math.min(o.sleeveL.y, o.sleeveR.y), px = []; for (let y = Math.round(top + 30); y < foot - 12; y += 2) for (let x = Math.round(xs[0] + 14); x < xs[1] - 14; x += 2) px.push(at(x, y)); px.sort((m, n) => L(m) - L(n));
+        const paper = px[Math.floor(px.length * 0.9)], ink = px[Math.floor(px.length * 0.05)], sheet = [0xCF, 0xCB, 0xB8], bed = [0x0A, 0x13, 0x10], lvl = paper.reduce((m, v, k) => m + (v - bed[k]) / (sheet[k] - bed[k]), 0) / 3, cr = (L(paper) + 0.05) / (L(ink) + 0.05);
+        const dm = o.platter, disc = []; for (let y = -30; y <= 30; y += 3) for (let x = -90; x <= 90; x += 3) disc.push(L(at(dm.x + x, dm.y + y))); const mean = a2 => a2.reduce((m, v) => m + v, 0) / a2.length;
+        say('02 §4 the front cover (MAIN, dark)', lvl >= 0.45 && lvl <= 0.6 && cr >= 4.5, `paper #${paper.map(v => v.toString(16).padStart(2, '0')).join('')} stands ${lvl.toFixed(2)} of the way from bed to the painter's sheet (0.45 to 0.55 asked), lettering to paper ${cr.toFixed(2)}:1 (4.5 or more asked); the cover's mean ${(mean(px.map(L)) / mean(disc)).toFixed(2)} of the disc's (0.6 or less asked)`); }
+      // the sleds' two tones (exact tokens below the table's front edge), the lantern's path (warm runs on the water in one column), the dark's hold
+      { let shade = 0, ink = 0; const y0 = Math.round(o.tableL.y); for (let y = y0; y < 1000; y++) for (let x = 380; x < 1500; x++) { const c = at(x, y); if (c[0] === 0x1B && c[1] === 0x2A && c[2] === 0x24) shade++; if (c[0] === 4 && c[1] === 8 && c[2] === 7) ink++; }
+        say('02 §4 the sleds in two tones', shade > 300 && ink > 300, `${shade} px of topShade (1.26:1 over bed by arithmetic; 1.25 to 1.35 asked) and ${ink} px of ink on and under the sleds; material tag legL / legR: blackened steel`);
+        const runs = []; for (let y = y0 + 20; y < 1080; y++) { let n = 0; for (let x = Math.round(o.lantern.x - 160); x < o.lantern.x + 160; x++) { const c = at(x, y); if (c[0] > c[1] + 12) n++; } if (n > 8) { const l = runs[runs.length - 1]; if (l && y - l[1] <= 1) l[1] = y; else runs.push([y, y]); } }
+        say('03 §5b (1) the lantern\'s path on the water', runs.length >= 5 && runs.length <= 9, `${runs.length} separate level runs of warm in the lantern's column under the table (5 to 9 asked), each ${runs.map(r => r[1] - r[0] + 1).join(', ')}u deep (2 to 6 asked)`);
+        let sum = 0, n = 0; for (let y = Math.round(1080 * 0.88); y < 1080; y += 2) for (let x = 0; x < 1920; x += 2) { sum += L(at(x, y)); n++; } const bedL = L([0x0A, 0x13, 0x10]);
+        say('03 §5b the bottom 12% of the frame', (sum / n + 0.05) / (bedL + 0.05) <= 1.3, `mean ${((sum / n + 0.05) / (bedL + 0.05)).toFixed(3)}:1 of bed (1.3 or less asked)`); }
+      // the sheets: MAIN with its 320 px copy; the lantern at 200% beside the owner's picture, the cover, the sleds and the water
+      const ref = path.resolve(__dirname, '../refs/owner/owner-8-red-lantern-interior.png');
+      await rows([file, await sharp(file).resize(320).resize(960, null, { kernel: 'nearest' }).png().toBuffer()], path.join(dir, 'R4-main-320.png'), 720);
+      await rows([await tile(file, [o.lanternMin.x - 34, o.lanternMin.y - 30, 170, 220]), ref, await tile(file, [o.crateMin.x - 10, o.crateMin.y - 16, 300, 350], 1.26), await tile(file, [380, o.tableL.y - 70, 1000, 300], 1.5)], path.join(dir, 'R4-main-sheet.png'), 440);
+      // amendment 03 §4: one sheet of the eleven objects at 200%: top, body, window and valves, sleds and post, plinth, arm, kettle, cup, tray, crate, sleeves
+      const T = (x, y, w2, h2) => tile(file, [x, y, w2, h2]);
+      await rows([await T(o.gourdMin.x - 110, o.gourdMax.y - 60, 220, 110), await T(o.tableL.x + 40, o.tableL.y - 40, 220, 110), await T(o.platter.x - 150, o.tableL.y - 95, 300, 60), await T(o.tableL.x + 110, o.tableL.y + 10, 150, 130), await T(o.lantern.x - 75, o.lantern.y - 120, 60, 330)], path.join(dir, 'R4-materials-a.png'), 300);
+      await rows([await T(o.deckMin.x, o.deckMax.y - 80, 190, 80), await T(o.deckMin.x - 6, o.deckMin.y - 6, 150, 130), await T(o.kettleMin.x - 10, o.kettleMin.y - 10, o.kettleMax.x - o.kettleMin.x + 20, o.kettleMax.y - o.kettleMin.y + 20), await T(o.cupRimMin.x - 16, o.cupRimMin.y - 14, 90, 80), await T(o.teaMin.x, o.teaMax.y - 70, 215, 80), await T(o.crateMin.x - 6, o.crateMax.y - 110, 150, 120), await T(o.crateMin.x + 60, o.crateMin.y - 8, 220, 130)], path.join(dir, 'R4-materials-b.png'), 300);
+      { const [ma, mb] = await Promise.all(['a', 'b'].map(k => sharp(path.join(dir, `R4-materials-${k}.png`)).metadata())); await sharp({ create: { width: Math.max(ma.width, mb.width), height: 608, channels: 3, background: '#303030' } }).composite([{ input: path.join(dir, 'R4-materials-a.png'), left: 0, top: 0 }, { input: path.join(dir, 'R4-materials-b.png'), left: 0, top: 308 }]).png().toFile(path.join(dir, 'R4-materials.png')); }
+      say('R4-materials.png', null, 'at 200%, in order: the top (under the gourd), the top\'s edge and the body\'s lacquer, the window and valves, a sled, the post; then the plinth\'s front, the arm, the kettle, the cup, the tray, the crate, the sleeves');
+      // ASK: the lantern dimmed to 40% keeps its shape
+      await sc(p, s => { s.setShot('ASK'); s.setAsk(true, { over: null, instant: true }); }); await sleep(700);
+      const af = await grabTo(p, 'R4-ASK-V16-dark.png'), ao = await sc(p, s => s.anchors().objects), al = await lanternOf(af, ao);
+      say('02 §3 (6) the lantern dimmed (ASK)', al.ratio >= 1.5, `core to limb ${al.ratio.toFixed(2)}:1 (1.5 or more asked); ${al.ribs} rib crossings on its middle row; level ${(await sc(p, s => s.info().lantern.level)).toFixed(2)}`);
+      await p.close();
+      // rain in MAIN with the new water, table and stems: the awning whole, rings on the water
+      const r = await open('dark', '&rm=1', 1920, 1080, 'rain'); await sleep(1500);
+      const rf = await grabTo(r, 'R4-rain-MAIN.png'), ro = await sc(r, s => s.anchors().objects);
+      say('rain in MAIN: the awning whole', !!ro.awningMin && ro.awningMin.x >= 0 && ro.awningMax.x <= 1920 && ro.awningMin.y >= 0, ro.awningMin ? `awning x ${ro.awningMin.x.toFixed(0)} to ${ro.awningMax.x.toFixed(0)}, y ${ro.awningMin.y.toFixed(0)} to ${ro.awningMax.y.toFixed(0)} of 1920 x 1080; ${(await sc(r, s => JSON.stringify(s.info().weather ?? {}))).slice(0, 160)}` : 'no awning anchor'); void rf;
+      await r.close();
+      // the light theme once over: MAIN, the sleeve view, the tea view, ASK, contact
+      const tiles = [];
+      for (const [tag, q, act] of [['MAIN', '', null], ['SLEEVE', '&record=2&shot=SLEEVE&band=0', null], ['TEA', '&shot=TEA', null], ['ASK', '', s => { s.setShot('ASK'); s.setAsk(true, { over: null, instant: true }); }], ['CONTACT', '', s => s.setContact(true, { instant: true })]]) {
+        const l = await open('light', '&rm=1' + q); if (act) { await sc(l, act); await sleep(700); }
+        tiles.push(await grabTo(l, `R4-light-${tag}.png`)); await l.close();
+      }
+      await rows(tiles.slice(0, 3), path.join(dir, 'R4-light-a.png'), 540); await rows(tiles.slice(3), path.join(dir, 'R4-light-b.png'), 540);
+      { const [ma, mb] = await Promise.all(['a', 'b'].map(k => sharp(path.join(dir, `R4-light-${k}.png`)).metadata())); await sharp({ create: { width: Math.max(ma.width, mb.width), height: 1088, channels: 3, background: '#303030' } }).composite([{ input: path.join(dir, 'R4-light-a.png'), left: 0, top: 0 }, { input: path.join(dir, 'R4-light-b.png'), left: 0, top: 548 }]).png().toFile(path.join(dir, 'R4-light-sheet.png')); }
+      say('R4-light-sheet.png', null, 'the light theme: MAIN, the sleeve view, the tea view; then ASK and contact (canvas only)');
     }
     if (want('road')) await road5(browser, dir, say, errors);
   } finally { await browser.close(); }

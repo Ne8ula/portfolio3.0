@@ -147,6 +147,7 @@ export function createPasses(
         uSpecA: { value: new THREE.Vector4() },
         uLeafA: { value: new THREE.Vector3(0, 1e6, 0) },
         uLeafB: { value: new THREE.Vector3(0, 1e6, 0) },
+        uLeafC: { value: new THREE.Vector3(0, 1e6, 0) },
         uSpecB: { value: new THREE.Vector4() },
         uArmA: { value: new THREE.Vector3(0, -1e6, 0) },
         uArmB: { value: new THREE.Vector3(1, -1e6, 0) },
@@ -287,7 +288,7 @@ export function createPasses(
     if (v.halo) { u.uFigHead.value.fromArray(v.halo[0]); u.uFigWaist.value.fromArray(v.halo[1]) }
   }
   /** Amendment 01 §2: where the small warm lamps stand (world mm), and the two round things that take a highlight (centre, radius). Set once. */
-  const setSmall = (v: { valves: [number[], number[]]; warmer: number[]; pilot: number[]; spec: [number[], number[]]; leaves?: [number[], number[]] }) => {
+  const setSmall = (v: { valves: [number[], number[]]; warmer: number[]; pilot: number[]; spec: [number[], number[]]; leaves?: number[][] }) => {
     const u = printMat.uniforms
     if (!u.uValA) return
     u.uValA.value.fromArray(v.valves[0])
@@ -296,7 +297,7 @@ export function createPasses(
     u.uPilot.value.fromArray(v.pilot)
     u.uSpecA.value.fromArray(v.spec[0])
     u.uSpecB.value.fromArray(v.spec[1])
-    if (v.leaves && u.uLeafA) { u.uLeafA.value.fromArray(v.leaves[0]); u.uLeafB.value.fromArray(v.leaves[1]) }
+    if (v.leaves && u.uLeafA) { u.uLeafA.value.fromArray(v.leaves[0]); u.uLeafB.value.fromArray(v.leaves[1]); if (v.leaves[2]) u.uLeafC.value.fromArray(v.leaves[2]) }
   }
   /** Amendment 01 §3: draw the mirror image under the water (false: the Fallback's switch, and the harness's `?mirror=0`). */
   let mirror = true
@@ -441,7 +442,12 @@ export function createPasses(
    * Capture tooling (direction 04 amendment 05 §4): one byte a pixel of the frame (the first sample of each), 1 where the
    * part drawn there is one of `ids`. A mirror image in the pool is not counted.
    */
-  const idMask = (ids: number[]) => {
+  /**
+   * Run 4: `any` (the default now): a pixel is the part's when any of its SS x SS samples is, as the print pass draws it (it
+   * averages them). With one sample of the four (`any` false, how it was read until run 4) a part thinner than a pixel, the
+   * tip of the disc's crescent at a sleeve's mouth, was hit in one row and missed in the next: "a second piece".
+   */
+  const idMask = (ids: number[], any = true) => {
     const [W, H] = [rtAux.width, rtAux.height]
     const raw = new Uint16Array(W * H * 4)
     renderer.readRenderTargetPixels(rtAux, 0, 0, W, H, raw, undefined, 0)
@@ -449,8 +455,10 @@ export function createPasses(
     const [w, h] = [Math.floor(W / SS), Math.floor(H / SS)]
     const data = new Uint8Array(w * h)
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const i = ((H - 1 - y * SS) * W + x * SS) * 4
-      if (THREE.DataUtils.fromHalfFloat(raw[i + 2]) > 0 && want.has(Math.round(THREE.DataUtils.fromHalfFloat(raw[i + 3])))) data[y * w + x] = 1
+      for (let k = 0; k < (any ? SS * SS : 1) && !data[y * w + x]; k++) {
+        const i = ((H - 1 - y * SS - Math.floor(k / SS)) * W + x * SS + (k % SS)) * 4
+        if (THREE.DataUtils.fromHalfFloat(raw[i + 2]) > 0 && want.has(Math.round(THREE.DataUtils.fromHalfFloat(raw[i + 3])))) data[y * w + x] = 1
+      }
     }
     return { w, h, data }
   }
