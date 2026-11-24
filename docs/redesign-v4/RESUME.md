@@ -270,11 +270,26 @@ commits named below are shared with `redesign/v4`):**
     ellipse with a `LEAD-IN` tag over the player in
     `captures/r27-stage-run2b/NAME-sheet.png` (third frame), not
     explained; brief items 4 to 7 not started.
-  - **Stage r27 run 3 LAUNCHED 2026-11-24:** close cap check b; explain
-    the ellipse; cold takes of ready on a new user-data directory each;
-    then items 4 (cartridge), 5 (projects into the scene), 6 (inert
-    objects, the sub line), 7 (ASK's plate); bind the tea's layers if
-    the contract has them; the stale tea probes.
+  - **Stage r27 run 3 DONE IN PART (c1d452a; `claude-gpt-6-astra`
+    confirmed; lint, tsc clean; unit 165 of 166):** the cap gate a to e
+    PASS at 90 views; the black ellipse was the loading mark (now a
+    small text status); cold takes of ready on a new profile each;
+    amendment 09 section 6's DOM cartridge (five keys, eject, the plain
+    routes; 94 of 94); the tea's layers bound to the scene (134 of
+    134). **Kept:** the card's flight mesh (`scene/card.ts`) still has
+    the old face; no focus pass yet; by night the keys read flat and
+    the shell's lower third is empty (the orchestrator's eye); items 5,
+    6, 7 not started; the old tea probes stale; item 8's sequences not
+    built.
+  - **Stage r27 run 4 LAUNCHED 2026-11-24:** (A) item 5, the projects
+    list into the scene, bound to the scene's `coverBox`/`startSleeve`
+    when they answer; (B) item 6, the `inert` event and the sub line;
+    (C) item 7, ASK's flat plate; (D) the cartridge's depth by night;
+    (E) the stale probes and item 8's frames. Told not to run SPEED.
+  - **For scene run 4 (not yet told):** `card.ts`'s mesh to the new DOM
+    face (label [64,44,936,292]; five caps at y 316, height 160, widths
+    148/148/148/268/148, gaps 3; night paper `topShade`); the lantern's
+    tassel showing as a sliver at the top of the contact view.
   - ASSUMPTION (B): his "a frame within 16.7 ms" is read as "no frame
     misses a 60 Hz refresh": the check passes at a 95th percentile of
     17.0 ms or less with no interval over 33 ms after ready, raw
