@@ -65,6 +65,28 @@ html[data-theme='light'] .cartridge-key:is(:active, [data-pressed='true']) > .no
 .contact-cartridge[data-stack='true'] .cartridge-grip { transform: translateY(20px); }
 .contact-cartridge[data-ejecting='true'] .cartridge-eject > i { top: calc(72 * var(--cc)); }
 .contact-cartridge[data-stack='true'][data-ejecting='true'] .cartridge-eject > i { top: 6px; left: 16px; transition: left 120ms; }
+/* The scene owns every surface; only these flat word faces are projected. */
+.cartridge-name-rule, .cartridge-eject-word { display: none; }
+.notes .contact-cartridge[data-ground='scene'],
+.notes .contact-cartridge[data-ground='scene'] *,
+.notes .contact-cartridge[data-ground='scene'] *::before,
+.notes .contact-cartridge[data-ground='scene'] *::after { background: none; border: 0; box-shadow: none; filter: none; opacity: 1; translate: none; transform: none; }
+.notes .contact-cartridge[data-ground='scene'] { padding: 0; display: block; pointer-events: none; color: var(--cart-words, var(--nd-ink)); }
+.contact-cartridge[data-ground='scene'] :is(.cartridge-shell, .cartridge-label, .cartridge-name > i, .cartridge-key > i, .cartridge-eject > *) { display: none; }
+.contact-cartridge[data-ground='scene'] .cartridge-eject::before { content: none; }
+.contact-cartridge[data-ground='scene'] [data-eject]::after { content: ''; position: absolute; inset: calc(-1 * var(--hit-pad, 0px)); }
+.contact-cartridge[data-ground='scene'] .cartridge-keys { display: contents; }
+.notes .contact-cartridge[data-ground='scene'] [data-cart-face] { position: absolute; left: 0; top: 0; margin: 0; min-width: 0; min-height: 0; transform-origin: 0 0; visibility: hidden; }
+.contact-cartridge[data-ground='scene'] [data-control], .contact-cartridge[data-ground='scene'] [data-eject] { pointer-events: auto; }
+.contact-cartridge[data-ground='scene'] .cartridge-name { padding: calc(40 * var(--cc)); }
+.contact-cartridge[data-ground='scene'] .cartridge-name > span { width: max-content; max-width: 100%; white-space: nowrap; }
+.contact-cartridge[data-ground='scene'] .cartridge-name > svg:not(.cartridge-name-rule) { right: calc(40 * var(--cc)); top: calc(40 * var(--cc)); }
+.contact-cartridge[data-ground='scene'] .cartridge-name > .cartridge-name-rule { display: block; position: static; width: calc(240 * var(--cc)); height: calc(4 * var(--cc)); margin-top: calc(14 * var(--cc)); stroke: var(--nd-jadeDeep); stroke-width: 4; }
+.notes .contact-cartridge[data-ground='scene'] .cartridge-key > :is(.notes-han, svg) { color: inherit; }
+.contact-cartridge[data-ground='scene'] .cartridge-key > :is([data-fact], [data-word]) { left: calc(12 * var(--cc)); width: calc(100% - 24 * var(--cc)); }
+.notes .contact-cartridge[data-ground='scene'] .cartridge-eject-word { display: flex; align-items: center; justify-content: center; color: var(--cart-eject, var(--nd-sheet)); font-family: var(--font-mono), monospace; white-space: nowrap; pointer-events: none; }
+.contact-cartridge[data-ground='scene'] [data-words='hidden'] > * { visibility: hidden; }
+.notes .contact-cartridge[data-ground='scene'] :is([data-control], [data-eject]):focus-visible { outline: 2px solid var(--nd-rain); outline-offset: calc(4 * var(--cc)); }
 @media (prefers-reduced-motion: reduce) {
   .contact-cartridge * { transition: none !important; }
   .notes .cartridge-key:is(:active, [data-pressed='true']) { translate: none; }

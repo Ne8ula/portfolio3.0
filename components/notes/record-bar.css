@@ -1,4 +1,4 @@
-.notes:has(.record-bar) { --band-height: calc(144 * var(--c)); }
+.notes:has(.record-bar), .notes[data-list-probe] { --band-height: calc(144 * var(--c)); }
 .notes-topline:has(.record-bar) { height: var(--band-height); display: block; padding: 0; background: none; }
 html:has(.record-bar) { scroll-padding-top: calc(var(--band-height, 144px) + 24px); }
 .record-bar { --bc: var(--c); --pointer-x: calc(168.32 * var(--bc)); --pointer-y: calc(88 * var(--bc)); --rail-y: calc(20 * var(--bc)); --rail-end: calc(1060 * var(--bc)); position: relative; width: 100%; height: var(--band-height); color: var(--nd-letter); }
@@ -45,7 +45,7 @@ html[data-theme='dark'] .record-bar-day .record-bar-pane-word { background: var(
   .notes:has(.record-bar-index) { --band-height: calc(240 * var(--c)); }
 }
 @media (max-width: 767px) {
-  .notes:has(.record-bar) { --band-height: 300px; }
+  .notes:has(.record-bar), .notes[data-list-probe] { --band-height: 300px; }
   .record-bar { --bc: .75px; }
   .record-bar-row { left: 20px; right: 20px; top: 142px; gap: 44px 20px; flex-wrap: wrap; }
   .notes .record-bar .record-bar-place { position: absolute; left: 132px; top: -76px; width: calc(100vw - 252px); }

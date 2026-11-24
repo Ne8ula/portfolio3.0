@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { ContactCard } from '@/components/notes/contact-card'
 import { ContactLinks } from '@/components/notes/chrome'
+import { PROFILE } from '@/lib/portfolio/profile'
 
 /** Freeze the existing contact rows before replacing the card. Never refresh. */
 function facts(html: string) {
@@ -10,6 +11,15 @@ function facts(html: string) {
 }
 
 describe('b5 contact cartridge', () => {
+  it('places each unmodified profile string on one named scene face', () => {
+    const html = renderToStaticMarkup(createElement(ContactCard))
+    expect(facts(html)).toEqual([
+      `profile.name=${PROFILE.name}`, `profile.chineseName=${PROFILE.chineseName}`, `profile.email=${PROFILE.email}`,
+      ...PROFILE.links.map((link, i) => `profile.links.${i}.label=${link.label}`),
+    ].sort())
+    for (const href of [...PROFILE.links.map(link => link.href), PROFILE.resumeUrl]) expect(html).toContain(`href="${href}"`)
+    expect([...html.matchAll(/data-cart-face="([^"]+)"/g)].map(match => match[1])).toEqual(['cartLabel', 'cartKey1', 'cartKey2', 'cartKey3', 'cartKey4', 'cartKey5', 'cartSlider', 'cartEject'])
+  })
   it('retains the pre-cartridge contact row strings', () => {
     expect(facts(renderToStaticMarkup(createElement(ContactLinks, { insert: true })))).toMatchSnapshot()
   })

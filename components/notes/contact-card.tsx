@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { AnchorBox, SceneEvent } from '@/components/feed/contract'
 import { PROFILE } from '@/lib/portfolio/profile'
 import { NUMERALS } from './labels'
+import { cartridgeFace, cartridgeQuad } from './cartridge-face'
 import './contact-card.css'
 
 /** One cartridge for the scene, direct pages and the renderer-free route. */
@@ -29,7 +30,64 @@ export function ContactCard({ onOpenChange }: { onOpenChange?: (open: boolean) =
     let pressed: HTMLElement | null = null, activating = false
     const inerted = new Map<HTMLElement, boolean>()
     let box: AnchorBox = { left: 0, top: 0, right: 0, bottom: 0 }
+    let faceFrame = 0, followUntil = 0, homeAt = 0
+    const onScene = () => card.dataset.ground === 'scene'
+    const faces = [...card.querySelectorAll<HTMLElement>('[data-cart-face]')]
+    const textRange = document.createRange()
+    const hideFaces = () => { for (const face of faces) face.style.visibility = 'hidden' }
+    const placeFaces = () => {
+      faceFrame = 0
+      const handle = scene(), cartridge = handle?.cartridge?.()
+      if (!open || !onScene() || !cartridge?.home) { hideFaces(); return }
+      const objects = handle!.anchors().objects, min = objects.cardMin, max = objects.cardMax
+      if (!min || !max) { hideFaces(); return }
+      const origin = frame.querySelector('canvas')!.getBoundingClientRect(), c = Math.min(1, innerHeight / 1080, innerWidth / 1500)
+      const snap = (n: number) => Math.round(n * devicePixelRatio) / devicePixelRatio
+      const left = snap(min.x + origin.left), top = snap(min.y + origin.top)
+      Object.assign(card.style, { left: `${left}px`, top: `${top}px`, width: `${max.x - min.x}px`, height: `${max.y - min.y}px` })
+      card.style.setProperty('--cc', `${c}px`)
+      card.style.setProperty('--cart-words', cartridge.rung === 2 ? 'var(--nd-letter)' : 'var(--nd-ink)')
+      // EJECT is on the shell, not on the paper governed by rung.
+      card.style.setProperty('--cart-eject', document.documentElement.dataset.theme === 'light' ? 'var(--nd-sheet)' : 'var(--nd-letter)')
+      card.dataset.rung = String(cartridge.rung)
+      for (const face of faces) {
+        const name = face.dataset.cartFace!, quad = cartridgeQuad(objects, name), index = Number(face.dataset.control)
+        const width = (name === 'cartLabel' ? 872 : name === 'cartSlider' ? 48 : name === 'cartEject' ? 54 : index === 4 ? 260 : 140) * c
+        const height = (name === 'cartLabel' ? 248 : name === 'cartSlider' ? 62 : name === 'cartEject' ? 34 : 152) * c
+        const projection = quad && cartridgeFace(quad.map(p => ({ x: p.x + origin.left - left, y: p.y + origin.top - top })) as typeof quad, width, height)
+        if (!projection) { face.style.visibility = 'hidden'; continue }
+        Object.assign(face.style, { width: `${width}px`, height: `${height}px`, transform: 'none' })
+        face.dataset.scale = String(projection.scale)
+        face.style.setProperty('--hit-pad', `${Math.max(0, (44 / projection.scale - Math.min(width, height)) / 2)}px`)
+        let fits = true
+        const words = name === 'cartEject' ? [face] : name === 'cartSlider' ? [] : [...face.querySelectorAll<HTMLElement>('span')]
+        for (const word of words) {
+          const small = word.matches('[data-address], .copy-tag, .cartridge-eject-word')
+          const base = word.dataset.fact === 'profile.name' ? 64 : word.dataset.fact === 'profile.chineseName' ? 44 : word.classList.contains('notes-han') ? 30 : word.hasAttribute('data-address') ? 17 : small ? 13 : 22
+          const floor = (small ? 11 : 13) / projection.scale
+          let size = Math.max(base * c, floor)
+          word.style.fontSize = `${size}px`
+          const available = name === 'cartLabel' ? width - 240 * c : name === 'cartEject' ? width - 12 * c : width - 24 * c
+          textRange.selectNodeContents(word)
+          const measure = textRange.getBoundingClientRect().width
+          if (measure > available) { size = Math.max(floor, size * available / measure); word.style.fontSize = `${size}px` }
+          if (measure * size / Math.max(base * c, floor) > available + .5) fits = false
+        }
+        face.style.transform = projection.transform
+        face.dataset.words = fits ? 'shown' : 'hidden'
+        const risen = !index || card.dataset.instant === 'true' || performance.now() >= homeAt + 120 + (index - 1) * 45
+        face.style.visibility = risen && ready ? 'visible' : 'hidden'
+        if (name === 'cartEject' && !fits) face.style.visibility = 'hidden'
+      }
+      if (handle?.busy?.() || performance.now() < followUntil) faceFrame = requestAnimationFrame(placeFaces)
+    }
+    const follow = (duration = 0) => { followUntil = Math.max(followUntil, performance.now() + duration); if (!faceFrame && onScene() && open) faceFrame = requestAnimationFrame(placeFaces) }
+    const setKey = (control: HTMLElement, state: 'rest' | 'hover' | 'down') => {
+      const n = control.hasAttribute('data-eject') ? 'eject' : Number(control.dataset.control) as 1 | 2 | 3 | 4 | 5
+      scene()?.setCartridgeKey?.(n, state); follow(reduced() ? 0 : 300)
+    }
     const fit = () => {
+      if (onScene()) { hideFaces(); scene()?.resize(0); follow(); return }
       const c = Math.min(1, innerHeight / 1080, innerWidth / 1500), stack = innerWidth < 1100 || c < .7
       card.dataset.stack = String(stack)
       const width = stack ? Math.min(innerWidth - 32, 520) : 1000 * c
@@ -45,11 +103,17 @@ export function ContactCard({ onOpenChange }: { onOpenChange?: (open: boolean) =
     const handoff = () => {
       if (!open || ready) return
       ready = true; card.dataset.ready = 'true'; card.inert = false
+      homeAt = performance.now(); follow(320)
       card.focus({ preventScroll: true })
     }
     const fly = (instant = false) => {
       card.dataset.instant = String(instant); waitingAsk = false
-      if (scene()?.setContact) scene()!.setContact!(true, { card: box, instant })
+      const handle = scene()
+      if (typeof handle?.cartridge === 'function' && handle.cartridge()) {
+        card.dataset.ground = 'scene'; card.dataset.stack = 'false'; card.dataset.ready = 'false'; ready = false
+        hideFaces(); frame.setAttribute('data-contact-scene', '')
+        handle.setContact?.(true, { instant }); follow(320)
+      } else if (handle?.setContact) handle.setContact(true, { card: box, instant })
       else if (instant) handoff()
       else {
         card.dataset.ready = 'true'; card.dataset.writing = 'true'
@@ -70,8 +134,10 @@ export function ContactCard({ onOpenChange }: { onOpenChange?: (open: boolean) =
         animation = card.animate([{ transform: 'translateY(0)', clipPath: 'inset(-100px -24px 0)' }, { transform: `translateY(${(bar?.bottom ?? 0) - card.getBoundingClientRect().bottom}px)`, clipPath: 'inset(100% -24px 0)' }], { duration: 240, easing: 'ease-in' })
         animation.onfinish = () => { card.dataset.ready = 'false' }
       } else card.dataset.ready = 'false'
-      // The DOM and mesh trade ownership in this task, including on Back.
-      scene()?.setContact?.(false, { card: box, instant })
+      // Closing the scene-owned object never supplies a DOM destination.
+      scene()?.setContact?.(false, onScene() ? { instant } : { card: box, instant })
+      if (onScene()) hideFaces()
+      cancelAnimationFrame(faceFrame); faceFrame = 0
       frame.removeAttribute('data-contact-open'); frame.removeAttribute('data-contact-scene')
       for (const [item, wasInert] of inerted) item.inert = wasInert
       inerted.clear(); document.body.style.overflow = previousOverflow; window.scrollTo(0, scroll)
@@ -93,9 +159,39 @@ export function ContactCard({ onOpenChange }: { onOpenChange?: (open: boolean) =
       if (scene()?.info?.().shot === 'ASK' && !instant) { waitingAsk = true; scene()?.setAsk?.(false) }
       else { if (scene()?.info?.().shot === 'ASK') scene()?.setAsk?.(false, { over: null, instant: true }); fly(instant) }
     }
-    const close = () => {
+    const closeNow = () => {
       if (openedHere && history.state?.ndContact) history.back()
       else { const url = new URL(location.href); url.searchParams.delete('contact'); history.replaceState(history.state, '', url); sync() }
+    }
+    const close = () => {
+      if (!onScene() || reduced()) { closeNow(); return }
+      if (card.dataset.ejecting) return
+      card.dataset.ejecting = 'true'; scene()?.setCartridgeKey?.('eject', 'down'); follow(120)
+      ejectTimer = setTimeout(closeNow, 120)
+    }
+    const activateKey = (control: HTMLElement) => {
+      if (pressed) return
+      pressed = control; control.dataset.pressed = 'true'; setKey(control, 'down')
+      pressTimer = setTimeout(() => {
+        delete control.dataset.pressed; pressed = null; setKey(control, control.matches(':hover, :focus') ? 'hover' : 'rest'); activating = true
+        try { control.click() } finally { activating = false }
+      }, 160)
+    }
+    const targetControl = (target: EventTarget | null) => target instanceof Element ? target.closest<HTMLElement>('[data-control], [data-eject]') : null
+    const pointer = (event: PointerEvent) => {
+      if (!open || !ready || !onScene()) return
+      const control = targetControl(event.target)
+      if (event.type === 'pointerup' || event.type === 'pointercancel') {
+        if (pressed) { setKey(pressed, event.type === 'pointerup' && pressed.matches(':hover, :focus') ? 'hover' : 'rest'); pressed = null }
+      } else if (control && card.contains(control)) {
+        if (event.type === 'pointerdown' && event.button === 0 && !control.hasAttribute('data-eject')) { pressed = control; setKey(control, 'down') }
+        if (event.type === 'pointerover' && !control.contains(event.relatedTarget as Node | null) && pressed !== control) setKey(control, 'hover')
+        if (event.type === 'pointerout' && !control.contains(event.relatedTarget as Node | null) && pressed !== control && document.activeElement !== control) setKey(control, 'rest')
+      }
+    }
+    const focus = (event: FocusEvent) => {
+      const control = targetControl(event.target)
+      if (open && onScene() && control && card.contains(control) && pressed !== control) setKey(control, event.type === 'focusin' || control.matches(':hover') ? 'hover' : 'rest')
     }
     const show = () => {
       if (open) return
@@ -109,7 +205,7 @@ export function ContactCard({ onOpenChange }: { onOpenChange?: (open: boolean) =
       if (target?.closest('a[href="#contact"], [data-contact-open-trigger]')) { event.preventDefault(); show(); return }
       if (!open) return
       const control = target?.closest<HTMLElement>('[data-control]')
-      if (control && card.contains(control) && !activating && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
+      if (control && card.contains(control) && !onScene() && !activating && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
         event.preventDefault(); event.stopImmediatePropagation()
         if (pressed) return
         pressed = control; control.dataset.pressed = 'true'
@@ -119,17 +215,34 @@ export function ContactCard({ onOpenChange }: { onOpenChange?: (open: boolean) =
         }, 90)
         return
       }
-      if (target?.closest('[data-eject]') && !reduced()) { event.preventDefault(); event.stopImmediatePropagation(); if (!card.dataset.ejecting) { card.dataset.ejecting = 'true'; ejectTimer = setTimeout(close, 120) } return }
+      if (target?.closest('[data-eject]') && !onScene() && !reduced()) { event.preventDefault(); event.stopImmediatePropagation(); if (!card.dataset.ejecting) { card.dataset.ejecting = 'true'; ejectTimer = setTimeout(close, 120) } return }
       if (target?.closest('[data-contact-close]')) { event.preventDefault(); event.stopImmediatePropagation(); close(); return }
       if (target?.closest('.notes-topline a[href]:not([href="#contact"])')) {
-        const url = new URL(location.href); url.searchParams.delete('contact'); history.replaceState(history.state, '', url); hide(true)
+        const link = target.closest<HTMLAnchorElement>('a')!
+        const leave = () => {
+          const url = new URL(location.href); url.searchParams.delete('contact'); history.replaceState(history.state, '', url); hide(true)
+          link.click()
+        }
+        if (onScene() && !reduced()) {
+          event.preventDefault(); event.stopImmediatePropagation()
+          if (!card.dataset.ejecting) { card.dataset.ejecting = 'true'; scene()?.setCartridgeKey?.('eject', 'down'); follow(120); ejectTimer = setTimeout(leave, 120) }
+        } else {
+          const url = new URL(location.href); url.searchParams.delete('contact'); history.replaceState(history.state, '', url); hide(true)
+        }
       }
     }
     const key = (event: KeyboardEvent) => {
       if (!open || event.ctrlKey || event.metaKey || event.altKey) return
       if (!ready) { event.preventDefault(); event.stopImmediatePropagation(); cut(); return }
       if (event.key === 'Escape') { event.preventDefault(); event.stopImmediatePropagation(); close(); return }
-      if (/^[1-5]$/.test(event.key)) { event.preventDefault(); event.stopImmediatePropagation(); card.querySelectorAll<HTMLElement>('[data-control]')[Number(event.key) - 1]?.click(); return }
+      if (/^[1-5]$/.test(event.key) || (onScene() && ['Enter', ' '].includes(event.key))) {
+        const control = /^[1-5]$/.test(event.key) ? card.querySelector<HTMLElement>(`[data-control="${event.key}"]`) : targetControl(document.activeElement)
+        if (control && card.contains(control)) {
+          event.preventDefault(); event.stopImmediatePropagation()
+          if (!event.repeat) { if (control.hasAttribute('data-eject')) close(); else if (onScene()) activateKey(control); else control.click() }
+        }
+        return
+      }
       if (event.key === 'Tab') {
         const items = [...card.querySelectorAll<HTMLElement>('[data-control], [data-eject]')], at = items.indexOf(document.activeElement as HTMLElement)
         event.preventDefault(); items[at < 0 ? event.shiftKey ? items.length - 1 : 0 : (at + (event.shiftKey ? items.length - 1 : 1)) % items.length]?.focus()
@@ -137,17 +250,32 @@ export function ContactCard({ onOpenChange }: { onOpenChange?: (open: boolean) =
     }
     const sceneEvent = (event: Event) => {
       const detail = (event as CustomEvent<SceneEvent>).detail
+      if (detail.type === 'ready' && open) fly(true)
+      if (detail.type === 'cartridge') { if (detail.home) handoff(); else { hideFaces(); card.dataset.ready = 'false' } }
+      if (detail.type === 'busy' && open && onScene()) follow(320)
       if (detail.type === 'contact' && detail.phase === 'handoff') handoff()
       if (detail.type === 'ask' && detail.phase === 'closed' && waitingAsk) fly(reduced())
       if (detail.type === 'pick' && detail.target === 'slot') show()
       if (detail.type === 'pick' && detail.target === 'gourd' && open) close()
     }
-    const pop = () => sync()
-    const resize = () => { if (open) { fit(); if (ready) scene()?.setContact?.(true, { card: box, instant: true }) } }
+    const pop = () => {
+      if (open && onScene() && !reduced() && !card.dataset.ejecting && new URLSearchParams(location.search).get('contact') !== '1') {
+        card.dataset.ejecting = 'true'; scene()?.setCartridgeKey?.('eject', 'down'); follow(120); ejectTimer = setTimeout(() => sync(), 120)
+      } else sync()
+    }
+    const resize = () => { if (open) { fit(); if (ready && !onScene()) scene()?.setContact?.(true, { card: box, instant: true }) } }
+    const theme = new MutationObserver(() => { if (open && onScene()) { hideFaces(); follow(320) } })
+    theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+    const pointerEvents = ['pointerover', 'pointerout', 'pointerdown', 'pointerup', 'pointercancel'] as const
+    for (const type of pointerEvents) addEventListener(type, pointer, true)
+    card.addEventListener('focusin', focus); card.addEventListener('focusout', focus)
     card.inert = true
     addEventListener('click', click, true); addEventListener('keydown', key, true); addEventListener('popstate', pop)
     addEventListener('resize', resize); addEventListener('needle-drop:scene', sceneEvent); sync(true)
     return () => {
+      theme.disconnect(); cancelAnimationFrame(faceFrame)
+      for (const type of pointerEvents) removeEventListener(type, pointer, true)
+      card.removeEventListener('focusin', focus); card.removeEventListener('focusout', focus)
       removeEventListener('click', click, true); removeEventListener('keydown', key, true); removeEventListener('popstate', pop)
       removeEventListener('resize', resize); removeEventListener('needle-drop:scene', sceneEvent); clearTimeout(ejectTimer); animation?.cancel(); hide(true)
     }
@@ -155,16 +283,17 @@ export function ContactCard({ onOpenChange }: { onOpenChange?: (open: boolean) =
   return <section ref={node} className="contact-cartridge" data-contact-card data-ready="false" role="dialog" aria-modal="true" aria-label="Contact" tabIndex={-1}>
     <svg className="cartridge-shell" viewBox="0 0 1000 680" preserveAspectRatio="none" aria-hidden="true"><path d="M20 1H928L999 72V220H991V256H999V402H991V438H999V660Q999 679 980 679H20Q1 679 1 660V20Q1 1 20 1Z" /><path className="cartridge-edge" d="M2 660V20Q2 2 20 2H928L998 72" /><path className="cartridge-grip" d="M80 640H920V650H80Z" /><path className="cartridge-ridges" d="M200 600H800M200 612H800M200 624H800" /><path className="cartridge-triangle" d="m28 36 10-18 10 18Z" /></svg>
     <div className="cartridge-label" aria-hidden="true" />
-    <header className="cartridge-name"><span className="notes-han" lang="zh-Hans" data-fact="profile.chineseName">{PROFILE.chineseName}</span><span data-fact="profile.name">{PROFILE.name}</span><i />
+    <header className="cartridge-name" data-cart-face="cartLabel"><span className="notes-han" lang="zh-Hans" data-fact="profile.chineseName">{PROFILE.chineseName}</span><span data-fact="profile.name">{PROFILE.name}</span><i /><svg className="cartridge-name-rule" viewBox="0 0 240 4" aria-hidden="true"><path d="M0 2H240" /></svg>
       <svg viewBox="0 0 160 200" aria-hidden="true"><path d="M68 10h24v14c0 13 22 19 22 41 0 16-10 23-10 32 0 10 38 24 38 57 0 30-27 36-62 36s-62-6-62-36c0-33 38-47 38-57 0-9-10-16-10-32 0-22 22-28 22-41ZM65 10V4h30v6M57 92c16 6 30 6 46 0M53 100c18 8 37 8 54 0M108 98c8 13 4 25 15 35M48 188v8h64v-8" /><path className="cartridge-slot-mark" d="M57 155h46" /></svg>
     </header>
     <div className="cartridge-keys">
-      <a className="cartridge-key" data-control="1" data-form="key" href={PROFILE.links[0].href} target="_blank" rel="noreferrer"><i aria-hidden="true" /><span className="notes-han" aria-hidden="true">{NUMERALS[0]}</span><svg viewBox="0 0 60 70" aria-hidden="true"><rect x="12" y="4" width="28" height="40" rx="14" /><rect x="22" y="26" width="28" height="40" rx="14" /></svg><span data-fact="profile.links.0.label">{PROFILE.links[0].label}</span></a>
-      <a className="cartridge-key" data-control="2" data-form="key" href={PROFILE.links[1].href} target="_blank" rel="noreferrer"><i aria-hidden="true" /><span className="notes-han" aria-hidden="true">{NUMERALS[1]}</span><svg viewBox="0 0 60 70" aria-hidden="true"><path d="M30 62C10 48 8 23 10 8C26 24 31 43 30 62ZM30 62C31 34 41 18 54 12C52 36 43 52 30 62ZM30 62C17 56 7 53 3 40C17 39 26 49 30 62Z" /></svg><span data-fact="profile.links.1.label">{PROFILE.links[1].label}</span></a>
-      <a className="cartridge-key" data-control="3" data-form="key" href={PROFILE.links[2].href}><i aria-hidden="true" /><span className="notes-han" aria-hidden="true">{NUMERALS[2]}</span><svg viewBox="0 0 60 70" aria-hidden="true"><path d="M3 14H57V56H3ZM3 14L30 36L57 14M3 56L22 32M57 56L38 32" /></svg><span data-fact="profile.links.2.label">{PROFILE.links[2].label}</span></a>
-      <button className="cartridge-key" data-control="4" data-form="key" onClick={() => void copy()}><i aria-hidden="true" /><span className="notes-han" aria-hidden="true">{NUMERALS[3]}</span><svg viewBox="0 0 60 70" aria-hidden="true"><path d="M12 8H51V55H12ZM12 18H3V64H42V55" /></svg><span data-address data-fact="profile.email" tabIndex={-1}>{PROFILE.email}</span><span className="copy-tag notes-mono" aria-live="polite">{copied ? 'COPIED' : 'COPY'}</span></button>
-      <a className="cartridge-key" data-control="5" data-form="key" href={PROFILE.resumeUrl} target="_blank" rel="noreferrer"><i aria-hidden="true" /><span className="notes-han" aria-hidden="true">{NUMERALS[4]}</span><svg viewBox="0 0 60 70" aria-hidden="true"><path d="M9 3H36L51 18V66H9ZM36 3V18H51M18 31H42M18 41H42M18 51H35" /></svg><span data-word>RÉSUMÉ · PDF</span></a>
+      <a className="cartridge-key" data-control="1" data-cart-face="cartKey1" data-form="key" href={PROFILE.links[0].href} target="_blank" rel="noreferrer"><i aria-hidden="true" /><span className="notes-han" aria-hidden="true">{NUMERALS[0]}</span><svg viewBox="0 0 60 70" aria-hidden="true"><rect x="12" y="4" width="28" height="40" rx="14" /><rect x="22" y="26" width="28" height="40" rx="14" /></svg><span data-fact="profile.links.0.label">{PROFILE.links[0].label}</span></a>
+      <a className="cartridge-key" data-control="2" data-cart-face="cartKey2" data-form="key" href={PROFILE.links[1].href} target="_blank" rel="noreferrer"><i aria-hidden="true" /><span className="notes-han" aria-hidden="true">{NUMERALS[1]}</span><svg viewBox="0 0 60 70" aria-hidden="true"><path d="M30 62C10 48 8 23 10 8C26 24 31 43 30 62ZM30 62C31 34 41 18 54 12C52 36 43 52 30 62ZM30 62C17 56 7 53 3 40C17 39 26 49 30 62Z" /></svg><span data-fact="profile.links.1.label">{PROFILE.links[1].label}</span></a>
+      <a className="cartridge-key" data-control="3" data-cart-face="cartKey3" data-form="key" href={PROFILE.links[2].href}><i aria-hidden="true" /><span className="notes-han" aria-hidden="true">{NUMERALS[2]}</span><svg viewBox="0 0 60 70" aria-hidden="true"><path d="M3 14H57V56H3ZM3 14L30 36L57 14M3 56L22 32M57 56L38 32" /></svg><span data-fact="profile.links.2.label">{PROFILE.links[2].label}</span></a>
+      <button className="cartridge-key" data-control="4" data-cart-face="cartKey4" data-form="key" onClick={() => void copy()}><i aria-hidden="true" /><span className="notes-han" aria-hidden="true">{NUMERALS[3]}</span><svg viewBox="0 0 60 70" aria-hidden="true"><path d="M12 8H51V55H12ZM12 18H3V64H42V55" /></svg><span data-address data-fact="profile.email" tabIndex={-1}>{PROFILE.email}</span><span className="copy-tag notes-mono" aria-live="polite">{copied ? 'COPIED' : 'COPY'}</span></button>
+      <a className="cartridge-key" data-control="5" data-cart-face="cartKey5" data-form="key" href={PROFILE.resumeUrl} target="_blank" rel="noreferrer"><i aria-hidden="true" /><span className="notes-han" aria-hidden="true">{NUMERALS[4]}</span><svg viewBox="0 0 60 70" aria-hidden="true"><path d="M9 3H36L51 18V66H9ZM36 3V18H51M18 31H42M18 41H42M18 51H35" /></svg><span data-word>RÉSUMÉ · PDF</span></a>
     </div>
-    <button className="cartridge-eject" data-eject data-contact-close data-form="eject-switch"><i /><span>EJECT</span><small>ESC</small></button>
+    <button className="cartridge-eject" data-eject data-cart-face="cartSlider" aria-label="EJECT" data-contact-close data-form="eject-switch"><i /><span>EJECT</span><small>ESC</small></button>
+    <span className="cartridge-eject-word" data-cart-face="cartEject" aria-hidden="true">EJECT</span>
   </section>
 }
