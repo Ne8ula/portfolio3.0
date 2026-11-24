@@ -3,7 +3,7 @@ const fs = require('node:fs/promises')
 const path = require('node:path')
 const sharp = require('sharp')
 const { chromium } = require('playwright')
-const out = path.resolve(__dirname, '../captures/b5-stage-run7')
+const out = path.resolve(__dirname, '../captures/r24-stage-tea')
 const base = 'http://localhost:3000'
 
 exports.run = async ({ source }) => {
@@ -45,7 +45,7 @@ exports.run = async ({ source }) => {
               while (node) { const s = getComputedStyle(node); ancestors.push(Math.abs(node.scrollHeight - node.clientHeight) <= 1 && Math.abs(node.scrollWidth - node.clientWidth) <= 1 && !/(auto|scroll)/.test(s.overflow)); if (node.matches('[data-nd-stage]')) break; node = node.parentElement }
               const text = [...box.querySelectorAll('[data-fact], [data-tea-page]')].filter(n => n.getClientRects().length)
               const lum = color => { const c = color.match(/[\d.]+/g).slice(0, 3).map(Number).map(v => v / 255).map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return c[0] * .2126 + c[1] * .7152 + c[2] * .0722 }
-              const bg = lum(getComputedStyle(box).backgroundColor)
+              const bg = lum(getComputedStyle(box.querySelector('.tea-head p')).backgroundColor)
               return { ancestors: ancestors.every(Boolean), rects: text.every(n => { const r = n.getBoundingClientRect(); return r.left >= b.left - 1 && r.right <= b.right + 1 && r.top >= b.top - 1 && r.bottom <= b.bottom + 1 }), contrast: text.every(n => { const fg = lum(getComputedStyle(n).color); return (Math.max(bg, fg) + .05) / (Math.min(bg, fg) + .05) >= (n.hasAttribute('data-tea-page') ? 4.5 : 7) }) }
             })
             assert(m.ancestors, 'scroll dimensions/overflow on box ancestors'); assert(m.rects, 'text outside box'); assert(m.contrast, 'body 7:1 / numerals 4.5:1')
@@ -54,12 +54,14 @@ exports.run = async ({ source }) => {
         })
         await check(`tea-round-text-ground-${theme}-${name}`, async () => {
           const b = await page.evaluate(() => {
-            const o = window.__nd.scene.anchors().objects, node = document.querySelector('[data-tea-text]'), r = node.getBoundingClientRect(), style = getComputedStyle(node)
-            return { x: o.roundCentre.x, y: o.roundCentre.y, radius: o.roundRadius.y, field: o.roundRadius.x, rect: r.toJSON(), background: style.backgroundColor, expected: window.__nd.scene.info().tea.fieldHex, overflow: node.scrollWidth > node.clientWidth, count: document.querySelectorAll('[data-pointer]').length }
+            const o = window.__nd.scene.anchors().objects, node = document.querySelector('[data-tea-text]'), r = node.getBoundingClientRect(), c = Math.min(innerHeight / 1080, innerWidth / 1500, 1)
+            const rects = [...node.querySelectorAll('[data-fact], [data-tea-page]')].flatMap(n => { const range = document.createRange(); range.selectNodeContents(n); return [...range.getClientRects()].filter(r => r.width && r.height) })
+            const farthest = Math.max(...rects.flatMap(r => [Math.hypot(r.left-o.roundCentre.x,r.top-o.roundCentre.y),Math.hypot(r.right-o.roundCentre.x,r.bottom-o.roundCentre.y),Math.hypot(r.right-o.roundCentre.x,r.top-o.roundCentre.y),Math.hypot(r.left-o.roundCentre.x,r.bottom-o.roundCentre.y)]))
+            return { x: o.roundCentre.x, y: o.roundCentre.y, radius: o.roundRadius.y, c, farthest, head: parseFloat(getComputedStyle(node.querySelector('h1')).fontSize), rect: r.toJSON(), background: getComputedStyle(node.querySelector('.tea-head p')).backgroundColor, expected: window.__nd.scene.info().tea.fieldHex, overflow: node.scrollWidth > node.clientWidth, count: document.querySelectorAll('[data-pointer]').length }
           })
           assert(b.x - b.radius >= -1 && b.y - b.radius >= -1 && b.x + b.radius <= width + 1 && b.y + b.radius <= height + 1)
-          assert(Math.abs(b.rect.x + b.rect.width / 2 - b.x) < 1 && Math.abs(b.rect.y + b.rect.height / 2 - b.y) < 1)
-          assert(Math.hypot(b.rect.width / 2, b.rect.height / 2) < b.field)
+          assert(Math.abs(b.rect.x + b.rect.width / 2 - b.x) < 1 && Math.abs(b.rect.y - (b.y - 296*b.c)) < 1)
+          assert(Math.abs(b.head - 80*b.c) < .1, '80c name'); assert(b.farthest <= 340*b.c, `text radius ${b.farthest/b.c}`)
           const rgb = b.expected.replace('#', '').match(/../g).map(hex => parseInt(hex, 16))
           assert.equal(b.background, `rgb(${rgb.join(', ')})`); assert(!b.overflow); assert.equal(b.count, 1)
         })
@@ -77,7 +79,7 @@ exports.run = async ({ source }) => {
       await page.locator('[data-tea-page]').first().click()
       assert.equal(await page.evaluate(() => scrollY), 0); await shot('E8-about-scroll-dark-V16')
     })
-    await check('06.T-fit one page at 19c', async () => { assert.equal(await page.locator('[data-tea-text]').getAttribute('data-fit'), 'pass') })
+    await check('06.T-fit one page at 20c', async () => { assert.equal(await page.locator('[data-tea-text]').getAttribute('data-fit'), 'pass') })
     await check('tea-escape-main-and-two-input-vinyl-road', async () => {
       await page.keyboard.press('Escape'); await page.waitForFunction(() => document.querySelector('[data-nd-stage]')?.dataset.shot === 'MAIN')
       await page.keyboard.press('Enter'); await page.keyboard.press('3')

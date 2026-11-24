@@ -1,0 +1,5 @@
+.notes-material-state { display: grid; justify-items: center; align-content: start; gap: calc(24 * var(--c)); padding: calc(40 * var(--c)); background: var(--nd-topShade); color: var(--nd-letter); text-align: center; }
+.notes-material-state .insert-emblem { width: calc(80 * var(--c)); height: calc(80 * var(--c)); color: var(--nd-jade); }
+.notes .notes-material-state :is(p,h1) { margin: 0; font: 500 max(14px, calc(16 * var(--c)))/1.5 var(--font-mono), monospace; }
+.notes-material-state[data-material-state='error'] .insert-emblem { color: var(--nd-letter); }
+.notes-material-state[data-material-state='error'] path { fill: none; stroke: currentColor; stroke-width: 1.25; }

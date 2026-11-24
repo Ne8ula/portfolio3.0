@@ -1,11 +1,9 @@
-import { LegendPlayer, NotesFrame } from '@/components/notes/chrome'
-import { SectionHead } from '@/components/notes/player'
+import { NotesFrame } from '@/components/notes/chrome'
+import { MaterialState } from '@/components/notes/material-state'
 import '@/components/notes/pages.css'
 
 export default function NotFound() {
   return <NotesFrame current="PROJECTS"><main className="notes-document notes-missing">
-    <SectionHead word="NOT YET PRESSED" levelOne />
-    <h1>No such record</h1>
-    <LegendPlayer href="/projects" label="BACK TO THE RECORDS" han="唱片" />
+    <MaterialState kind="error">NO SUCH RECORD</MaterialState>
   </main></NotesFrame>
 }

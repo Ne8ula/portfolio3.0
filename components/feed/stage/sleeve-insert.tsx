@@ -63,7 +63,7 @@ export function SleeveInsert({ project, part, home, reduced, onPart }: { project
     <div className="insert-index" role="tablist" aria-label="Project parts" aria-orientation="vertical">{INSERT_BANDS.map((title, i) => <button key={title} type="button" role="tab" id={`insert-tab-${i}`} aria-controls={`insert-part-${i}`} aria-selected={shown === i} tabIndex={shown === i ? 0 : -1} onClick={() => onPart(i)}>
       <InsertEmblem part={i} /><span className="notes-han" lang="zh-Hans">{NUMERALS[i]}</span><span className="insert-band-name">{title}</span>
     </button>)}</div>
-    <div className="sleeve-parts">{INSERT_BANDS.map((title, i) => <section key={title} id={`insert-part-${i}`} role="tabpanel" aria-labelledby={`insert-tab-${i}`} hidden={shown !== i} tabIndex={0} className="insert-copy" data-track={i}><InsertPart project={project} part={i} /></section>)}</div>
+    <div className="sleeve-parts">{INSERT_BANDS.map((title, i) => <section key={title} id={`insert-part-${i}`} role="tabpanel" aria-labelledby={`insert-tab-${i}`} hidden={shown !== i} tabIndex={0} className="insert-copy" data-track={i}><InsertPart project={project} part={i} frontispiece /></section>)}</div>
     <footer className="insert-foot"><RecordNeighbours slug={project.slug} insert first /><span className="notes-mono" data-device="bar-counter">BAR {shown + 1}/5</span></footer>
     <i className="sleeve-leader-stub" aria-hidden="true" />
   </article>

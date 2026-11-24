@@ -26,7 +26,13 @@ html[data-theme='light'] .project-insert { --insert-sheet: var(--nd-sheet); --in
 .insert-part-title .notes-han { color: var(--insert-mark); font-size: max(22px, calc(28 * var(--c))); }
 .insert-copy { max-width: 68ch; margin-top: calc(24 * var(--c)); font-size: max(18px, calc(19 * var(--c))); line-height: calc(30 / 19); overflow-wrap: anywhere; }
 .notes .insert-copy p { font-size: inherit; line-height: inherit; }
-.insert-copy p + p { margin-top: calc(24 * var(--c)); }
+.insert-copy p + p, .insert-copy > div + p { margin-top: calc(24 * var(--c)); }
+.insert-frontispiece { --front-cover: 208; display: grid; grid-template-columns: calc(var(--front-cover) * var(--c)) minmax(0, 1fr); align-items: start; gap: calc(24 * var(--c)); padding-top: calc(12 * var(--c)); }
+/* Amendment 07's narrow-cover fallback gives the longer one-lines their measure. */
+.insert-frontispiece[data-cover-size='176'] { --front-cover: 176; }
+.insert-frontispiece .notes-cover { --cover-side: calc(var(--front-cover) * var(--c)); --tab-side: calc(40 * var(--c)); }
+.insert-frontispiece .notes-cover-art > :is(canvas, img) { border: var(--c) solid var(--nd-row); }
+.notes .insert-copy .insert-frontispiece .insert-tagline { margin: 0; font-size: calc(24 * var(--c)); line-height: calc(34 * var(--c)); }
 .notes .insert-copy .insert-tagline { font-size: max(20px, calc(24 * var(--c))); line-height: 1.4; }
 .project-insert .liner-rows { margin: calc(24 * var(--c)) 0; gap: calc(24 * var(--c)); }
 .project-insert .liner-rows:first-child { margin-top: 0; }

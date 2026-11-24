@@ -45,15 +45,25 @@ export function AboutText({ home = true, instant = true }: { home?: boolean; ins
     const fit = () => {
       const body = root.querySelector<HTMLElement>('[data-tea-body]')!
       const blocks = [...body.children] as HTMLElement[]
-      const c = root.getBoundingClientRect().width / 480
+      const c = Math.min(innerHeight / 1080, innerWidth / 1500, 1)
+      root.dataset.measure = '520'
       blocks.forEach(node => { node.hidden = false; node.querySelectorAll<HTMLElement>('[data-sentence], a').forEach(span => { span.hidden = false }) })
-      let heights: number[] = []
-      for (const step of [19, 18, 17]) {
-        root.dataset.type = String(step)
-        heights = blocks.map(node => node.getBoundingClientRect().height / c + 14)
-        if (heights.reduce((a, b) => a + b, 0) <= 322) break
+      // Narrow the measure before stepping the body; the head never shrinks.
+      const fitsRound = () => {
+        const r = root.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + 296 * c
+        return blocks.every(node => {
+          const b = node.getBoundingClientRect()
+          return b.bottom > cy + 212 * c || Math.hypot(Math.max(cx - b.left, b.right - cx), Math.max(cy - b.top, b.bottom - cy)) <= 340 * c
+        })
       }
-      const room = heights.reduce((a, b) => a + b, 0) > 322 ? 294 : 322
+      if (!fitsRound()) root.dataset.measure = '480'
+      let heights: number[] = []
+      for (const step of [20, 18, 17]) {
+        root.dataset.type = String(step)
+        heights = blocks.map(node => node.getBoundingClientRect().height / c + 10)
+        if (heights.reduce((a, b) => a + b, 0) <= 319) break
+      }
+      const room = 319
       const units: HTMLElement[] = []
       const sizes: number[] = []
       blocks.forEach((node, i) => {
@@ -62,11 +72,11 @@ export function AboutText({ home = true, instant = true }: { home?: boolean; ins
         if (!sentences.length) { units.push(node); sizes.push(heights[i]); return }
         // Only an oversized paragraph breaks, and only at a sentence boundary.
         sentences.forEach(span => { span.hidden = true })
-        sentences.forEach(span => { span.hidden = false; units.push(span); sizes.push(node.getBoundingClientRect().height / c + 14); span.hidden = true })
+        sentences.forEach(span => { span.hidden = false; units.push(span); sizes.push(node.getBoundingClientRect().height / c + 10); span.hidden = true })
       })
       groups = packAbout(sizes, room).map(page => page.map(i => units[i]))
       root.dataset.pages = String(groups.length)
-      root.dataset.fit = !ABOUT_OVER_BUDGET && root.dataset.type === '19' ? 'pass' : 'fail'
+      root.dataset.fit = !ABOUT_OVER_BUDGET && root.dataset.type === '20' ? 'pass' : 'fail'
       setPages(groups.length)
       turn(current)
       if (process.env.NODE_ENV === 'development' && ABOUT_OVER_BUDGET) console.warn(`about: ${ABOUT_WORDS} words, ${groups.length} pages, over the one-page budget`)
@@ -98,7 +108,7 @@ export function AboutSheet({ noWebGL = false }: { noWebGL?: boolean }) {
   return <NotesFrame current="ABOUT" noWebGL={noWebGL}>
     <main className="about-sheet" data-about-sheet>
       <div className="about-plate" aria-hidden="true">{(['dark', 'light'] as const).map(theme => <img key={theme} data-about-theme={theme} src={`/v4/plate-about-${theme}.png`} width="960" height="1080" alt="" />)}</div>
-      <div className="about-round" data-about-round><div className="tea-text" data-tea-text data-type={ABOUT_OVER_BUDGET ? '17' : '19'} data-fit={ABOUT_OVER_BUDGET ? 'fail' : 'pass'}><AboutHead /><div data-tea-body>{ABOUT_PARAGRAPHS.slice(0, first).map((text, i) => <p key={text} data-fact={PROFILE.about ? `profile.about.${i}` : 'profile.summary'}>{text}</p>)}</div></div></div>
+      <div className="about-round" data-about-round><div className="tea-text" data-tea-text data-type={ABOUT_OVER_BUDGET ? '17' : '20'} data-fit={ABOUT_OVER_BUDGET ? 'fail' : 'pass'}><AboutHead /><div data-tea-body>{ABOUT_PARAGRAPHS.slice(0, first).map((text, i) => <p key={text} data-fact={PROFILE.about ? `profile.about.${i}` : 'profile.summary'}>{text}</p>)}</div></div></div>
       <div className="about-continuation">{ABOUT_PARAGRAPHS.slice(first).map((text, i) => <p key={text} data-fact={`profile.about.${i + first}`}>{text}</p>)}<AboutExtras /></div>
     </main>
   </NotesFrame>

@@ -20,6 +20,20 @@ async function sheet(file, tiles) {
   const padded = await Promise.all(tiles.map(async (t, i) => ({ ...t, input: await sharp({ create: { width: tw, height: th, channels: 3, background: '#040807' } }).composite([{ input: t.input, left: Math.floor((tw - sizes[i].width) / 2), top: 32 }]).png().toBuffer() })));
   await tileSheet(file, padded, { tw, th, cols: tiles.length > 4 ? 3 : tiles.length });
 }
+async function materialSheet(file, tiles) {
+  const layers = [], files = []; let x = 0, y = 0, row = 0;
+  for (const [i, tile] of tiles.entries()) {
+    const m = await sharp(tile.input).metadata(), name = file.replace('.png', `-tile-${i + 1}.png`);
+    const padded = await sharp({ create: { width: m.width, height: m.height + 32, channels: 3, background: '#040807' } }).composite([{ input: tile.input, left: 0, top: 32 }]).png().toBuffer();
+    const label = tile.label.replace('SITE 200% - ', '').replace(' / MAIN', '').replace(' / tea', '').replace('cup lip', 'lip') + ' / 200%';
+    await tileSheet(name, [{ input: padded, label }], { tw: m.width, th: m.height + 32, cols: 1 });
+    const { width, height } = await sharp(name).metadata(); assert(width <= 1512);
+    if (x + width > 1512) { y += row + 8; x = 0; row = 0; }
+    layers.push({ input: name, left: x, top: y }); files.push(path.basename(name)); x += width + 8; row = Math.max(row, height);
+  }
+  await sharp({ create: { width: 1512, height: y + row, channels: 3, background: '#040807' } }).composite(layers).png().toFile(file);
+  return files;
+}
 async function capture(run, browser) {
   for (const id of ids) await section(run, id, [id], () => withPage(run, browser, 'V16', 'dark', {}, async page => {
     const take = async (tag, route) => {
@@ -43,8 +57,7 @@ async function capture(run, browser) {
         const width = Math.min(240, r.width), height = Math.min(180, r.height);
         tiles.push({ label: `SITE 200% - ${label}`, input: await cut(source, { x: r.x + (r.width - width) * fx, y: r.y + (r.height - height) * fy, width, height }, 2) });
       };
-      const front = { x: a.o.tableL.x + (a.o.tableR.x - a.o.tableL.x) * .72, y: a.o.tableL.y + (a.o.tableR.y - a.o.tableL.y) * .72 };
-      await patch('table top / MAIN', source, { x: front.x - 50, y: front.y - 42, width: 100, height: 36 });
+      await patch('table top / MAIN', source, b('slab'), .65, .45);
       await patch('table body / MAIN', source, b('base'), .5, .7);
       const post = { x: a.o.lanternMin.x - 24, y: a.o.lanternMax.y - 10, width: 80, height: 180 };
       const sleds = await Promise.all([b('supportL'), b('supportR'), post].map((r, i) => cut(source, { x: i === 2 ? r.x : r.x + r.width / 2 - 40, y: i === 2 ? r.y : r.y + r.height - 180, width: 80, height: 180 }, 2)));
@@ -53,7 +66,7 @@ async function capture(run, browser) {
       const tea = await take('tea', '/?about=1'), o = await page.evaluate(() => window.__nd.scene.anchors().objects);
       const rim = box(o, 'cupRim'); await patch('cup lip / tea', tea, { x: rim.x + rim.width - 60, y: rim.y + rim.height / 2 - 90, width: 60, height: 180 });
       await patch('tray / MAIN', source, b('tray'), .5, 1);
-      const crate = box(a.o, 'crate'); await patch('crate / MAIN', source, { x: crate.x + 20, y: crate.y + crate.height - 24, width: 180, height: 36 });
+      const crate = box(a.o, 'crate'); await patch('crate / MAIN', source, crate, .5, 1);
       // The insert is stowed in MAIN/tea; its own sleeve view is the only visible source.
       const sleeve = await take('sleeve', '/?record=tencentgames'), s = await page.evaluate(() => window.__nd.scene.anchors().objects);
       const insert = box(s, 'insert');
@@ -64,18 +77,28 @@ async function capture(run, browser) {
     } else if (id === 'EX-jade-compare') {
       const source = await take('MAIN', '/'), o = await page.evaluate(() => window.__nd.scene.anchors().objects);
       const d = o.deckMax.x - o.deckMin.x;
-      tiles.push({ label: 'SITE - disc 200%', input: await cut(source, { x: o.platter.x - d * .32, y: o.platter.y - d * .24, width: d * .64, height: d * .48 }, 2) }, { label: 'SITE - gourd 200%', input: await cut(source, box(o, 'gourd'), 2) }, { label: 'OWNER PICTURE - d09-2', input: await sharp(ref('d09-2-jade-vinyl-material.png')).png().toBuffer() });
+      tiles.push({ label: 'SITE - disc 200%', input: await cut(source, { x: o.platter.x - d * .32, y: o.platter.y - d * .24, width: d * .64, height: d * .48 }, 2) }, { label: 'SITE - gourd 200%', input: await cut(source, box(o, 'gourd'), 2) }, { label: 'OWNER PICTURE - d09-2', input: await sharp(ref('d09-2-jade-vinyl-material.png')).png().toBuffer() }, { label: 'OWNER PICTURE - owner-1', input: await sharp(ref('owner-1-glass-turntable.png')).png().toBuffer() });
     } else if (id === 'EX-room-compare') {
       const source = await take('E3', '/');
       tiles.push({ label: 'SITE - E3 MAIN 100%', input: await sharp(source).png().toBuffer() }, { label: 'OWNER PICTURE - owner-3', input: await sharp(ref('owner-3-bamboo-glass-tearoom.png')).png().toBuffer() });
     } else if (id === 'EX-guide-compare') {
-      const source = await take('E11-ready', '/?ask=1');
-      tiles.push({ label: 'SITE - E11 ready / 320 px', input: await sharp(source).resize({ width: 320 }).png().toBuffer() }, { label: 'OWNER PICTURE - Guide / 320 px', input: await sharp(ref('d07-3-animus-guide-b.jpg')).resize({ width: 320 }).png().toBuffer() });
+      await enter(run, page, '/?ask=1');
+      for (const theme of ['dark', 'light']) {
+        await page.evaluate(theme => { document.documentElement.dataset.theme = theme }, theme);
+        await page.waitForTimeout(500);
+        const source = path.join(run.out, `${id}-E11-ready-${theme}.png`);
+        await frame(run, page, path.basename(source));
+        tiles.push({ label: `SITE - E11 ready / ${theme} / 100%`, input: await sharp(source).png().toBuffer() });
+      }
+      tiles.push({ label: 'OWNER PICTURE - Guide / 100%', input: await sharp(ref('d07-3-animus-guide-b.jpg')).png().toBuffer() });
     } else if (id === 'EX-contact-compare') {
       const source = await take('ready', '/?contact=1'); await page.waitForSelector('[data-contact-card][data-ready="true"]');
       tiles.push({ label: 'SITE - grown contact card 100%', input: await cut(source, await page.locator('[data-contact-card]').boundingBox()) }, { label: 'OWNER PICTURE - d10-2', input: await sharp(ref('d10-2-sd-card-robot-label.png')).png().toBuffer() });
     }
-    await sheet(path.join(run.out, file), tiles);
+    if (id === 'EX-materials-200') {
+      const files = await materialSheet(path.join(run.out, file), tiles);
+      run.extras.push(...files.map(file => ({ file, of: id, what: 'Tight material tile at native 200%; no shared empty cell around a narrow object' })));
+    } else await sheet(path.join(run.out, file), tiles);
     done(run, id, file, { how: tiles.map(t => t.label).join('; ') });
   }));
 }

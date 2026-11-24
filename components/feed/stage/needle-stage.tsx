@@ -370,8 +370,8 @@ export function NeedleStage() {
         if (teaReady !== teaWasHome) { teaWasHome = teaReady; setTeaHome(teaReady); teaWritingUntil = teaReady && !teaCut && !rm ? performance.now() + 400 : 0 }
         const tea = root.current.querySelector<HTMLElement>('[data-tea-view]')
         if (tea && roundCentre && roundRadius) {
-          const width = 480 * c, height = 470 * c
-          Object.assign(tea.style, { left: roundCentre.x - width / 2 + 'px', top: roundCentre.y - height / 2 + 'px', width: width + 'px', height: height + 'px' })
+          const width = 520 * c, height = 536 * c
+          Object.assign(tea.style, { left: roundCentre.x - width / 2 + 'px', top: roundCentre.y - 296 * c + 'px', width: width + 'px', height: height + 'px' })
         }
         const teaHit = root.current.querySelector<HTMLElement>('[data-tea-hit]')
         if (teaHit && teaMin && teaMax) Object.assign(teaHit.style, { display: 'block', left: Math.min(teaMin.x, teaMax.x) + 'px', top: Math.min(teaMin.y, teaMax.y) + 'px', width: Math.max(44, Math.abs(teaMax.x - teaMin.x)) + 'px', height: Math.max(44, Math.abs(teaMax.y - teaMin.y)) + 'px' })

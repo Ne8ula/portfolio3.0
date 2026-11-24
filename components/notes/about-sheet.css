@@ -1,16 +1,20 @@
-.tea-text { --tea-ground: var(--nd-topShade); position: relative; width: calc(480 * var(--c)); height: calc(470 * var(--c)); overflow: visible; color: var(--nd-letter); background: var(--tea-ground); font-size: calc(19 * var(--c)); line-height: calc(29 * var(--c)); }
+.tea-text { --tea-ground: var(--nd-topShade); position: relative; width: calc(520 * var(--c)); height: calc(536 * var(--c)); overflow: visible; color: var(--nd-letter); font-size: calc(20 * var(--c)); line-height: calc(30 * var(--c)); }
+.tea-text[data-measure='480'] { width: calc(480 * var(--c)); margin-inline: auto; }
+.about-round > .tea-text { transform: translateY(calc(-28 * var(--c))); }
+.tea-head > :not(i), .tea-text [data-tea-body] > *, .tea-pages { background: var(--tea-ground); box-shadow: 0 0 0 calc(16 * var(--c)) var(--tea-ground); }
 :root[data-theme='light'] .tea-text { --tea-ground: var(--nd-glass); color: var(--nd-ink); }
 .tea-text[data-home='false'] { visibility: hidden; }
 .tea-text[data-type='18'] { font-size: calc(18 * var(--c)); line-height: calc(27 * var(--c)); }
 .tea-text[data-type='17'] { font-size: calc(17 * var(--c)); line-height: calc(26 * var(--c)); }
 .tea-text [hidden] { display: none !important; }
-.tea-text [data-tea-body] { margin-top: calc(15 * var(--c)); }
-.tea-text [data-tea-body] > * { margin: 0 0 calc(14 * var(--c)); font-size: inherit; line-height: inherit; }
-.tea-head > .notes-han { display: block; font-size: calc(30 * var(--c)); line-height: calc(36 * var(--c)); }
-.tea-head h1 { width: fit-content; margin: 0; font: 500 calc(48 * var(--c)) / calc(50 * var(--c)) 'autarchist-vf', sans-serif; }
-.tea-head i { display: block; width: calc(240 * var(--c)); height: calc(3 * var(--c)); margin: calc(10 * var(--c)) 0; background: var(--nd-jade); }
-.tea-head p { margin: 0; font-size: calc(18 * var(--c)); line-height: calc(24 * var(--c)); white-space: nowrap; }
-.tea-pages { position: absolute; bottom: 0; left: 0; right: 0; height: calc(28 * var(--c)); display: flex; gap: calc(12 * var(--c)); }
+.tea-text [data-tea-body] { margin-top: calc(20 * var(--c)); }
+.tea-text [data-tea-body] > * { margin: 0 0 calc(10 * var(--c)); font-size: inherit; line-height: inherit; }
+.tea-head { text-align: center; }
+.tea-head > .notes-han { display: table; margin: 0 auto; font-size: calc(32 * var(--c)); line-height: calc(38 * var(--c)); }
+.tea-head h1 { width: fit-content; margin: 0 auto; font: 500 calc(80 * var(--c)) / calc(78 * var(--c)) 'autarchist-vf', sans-serif; }
+.tea-head i { position: relative; z-index: 1; display: block; width: calc(200 * var(--c)); height: calc(3 * var(--c)); margin: calc(12 * var(--c)) auto; background: var(--nd-jade); }
+.tea-head p { width: fit-content; margin: 0 auto; font-size: calc(20 * var(--c)); line-height: calc(26 * var(--c)); white-space: nowrap; }
+.tea-pages { position: absolute; top: calc(508 * var(--c)); left: 50%; transform: translateX(-50%); height: calc(28 * var(--c)); display: flex; justify-content: center; gap: calc(12 * var(--c)); }
 .tea-pages button { position: relative; min-width: 44px; padding: 0; border: 0; background: var(--tea-ground); color: inherit; font: calc(16 * var(--c))/calc(28 * var(--c)) var(--font-mono), monospace; }
 .tea-pages button::before { content: ''; position: absolute; inset: -16px 0 0; }
 .tea-pages button[aria-current='true'] { color: var(--nd-jade); }

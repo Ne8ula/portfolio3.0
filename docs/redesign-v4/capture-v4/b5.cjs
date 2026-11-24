@@ -8,6 +8,7 @@ const out = path.join(root, 'docs/redesign-v4/captures/b5-stage-run7')
 const base = 'http://localhost:3000'
 
 exports.run = async ({ source }) => {
+  if (process.argv.includes('--only=amendment07')) return require('./b5-amendment07.cjs').run({ source })
   if (process.argv.includes('--only=chrome')) return require('./b5-chrome.cjs').run()
   if (process.argv.includes('--only=contact')) return require('./b5-contact.cjs').run()
   if (process.argv.includes('--only=tea')) return require('./b5-tea.cjs').run({ source })
@@ -174,6 +175,7 @@ exports.run = async ({ source }) => {
   } finally {
     await browser.close(); await fs.appendFile(path.join(out, 'checks.txt'), `RUN ${new Date().toISOString()}\n` + lines.join('\n') + '\n')
   }
+  await require('./b5-amendment07.cjs').run({ source })
   await require('./b5-summary.cjs').run()
   await require('./b5-tea.cjs').run({ source })
   await require('./b5-contact.cjs').run()

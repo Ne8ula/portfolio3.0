@@ -76,7 +76,7 @@ export const GATEFOLD_MOTIFS = [
 
 /** Synchronous after prepareCovers. px is the exact destination backing-store size.
  *  gatefold: the artwork alone in the cover's motif, transparent outside the cut. */
-export function paintCover(ctx: CanvasRenderingContext2D, slug: string, px: number, theme: CoverTheme, palette: CoverPalette = coverPalette(), gatefold = false): void {
+export function paintCover(ctx: CanvasRenderingContext2D, slug: string, px: number, theme: CoverTheme, palette: CoverPalette = coverPalette(), gatefold = false, pictureOnly = false): void {
   const project = PROJECTS.find(item => item.slug === slug)
   if (!project || !Number.isInteger(px) || px < 3 || px > 4096) throw new Error('Invalid cover request')
   const source = document.createElement('canvas'); source.width = source.height = px
@@ -100,6 +100,7 @@ export function paintCover(ctx: CanvasRenderingContext2D, slug: string, px: numb
   }
   const words = String(project.visual?.artTitle ?? project.title.toUpperCase()).split('\n')
   const title = (text: string, x: number, y: number, height: number, width: number, color = dark ? '#ffffff' : '#000000') => {
+    if (pictureOnly) return
     raw.font = `900 ${height * px}px ${getComputedStyle(document.documentElement).getPropertyValue('--font-sans').trim() || 'autarchist-vf'}`
     raw.fontStretch = 'ultra-condensed'; raw.textBaseline = 'top'
     const right = slug === 'shanghainoir' || slug === 'nyuwelcome' && text === words[1]
@@ -181,4 +182,12 @@ export function paintCover(ctx: CanvasRenderingContext2D, slug: string, px: numb
     }
     ctx.putImageData(data, 0, 0)
   }
+}
+
+/** Inside-strip source, after prepareCovers: the original picture and ground, no lettering or tab.
+ * False means typography-only (Tencent): use amendment 07’s numeral-and-dot fallback. */
+export function paintCoverPicture(ctx: CanvasRenderingContext2D, slug: string, px: number, theme: CoverTheme, palette: CoverPalette = coverPalette()): boolean {
+  if (slug === 'tencentgames') return false
+  paintCover(ctx, slug, px, theme, palette, false, true)
+  return true
 }

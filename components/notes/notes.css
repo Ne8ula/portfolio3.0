@@ -132,10 +132,20 @@ html[data-theme='light'] .notes-tab { border: calc(1.5 * var(--c)) solid var(--n
 .notes-contact-close { margin-top: calc(32 * var(--c)); }
 .notes-scroll { position: fixed; z-index: 4; right: calc(10 * max(.875px, var(--c))); bottom: calc(40 * var(--c)); }
 @media (min-width: 768px) { .notes-document-frame .notes-scroll { right: calc(4 * max(.875px, var(--c))); } }
-html:has(.notes) { scrollbar-width: thin; scrollbar-color: var(--nd-row) var(--nd-bed); background: var(--nd-bed); scroll-padding-top: calc(128 * max(.875px, var(--c)) + 24 * var(--c)); }
-html:has(.notes)::-webkit-scrollbar { width: 8px; }
-html:has(.notes)::-webkit-scrollbar-thumb { background: var(--nd-row); }
-html:has(.notes)::-webkit-scrollbar-track { background: var(--nd-bed); }
+html:has(.notes) { background: var(--nd-bed); scroll-padding-top: calc(128 * max(.875px, var(--c)) + 24 * var(--c)); }
+html:has(.notes), .notes * { scrollbar-width: thin; scrollbar-color: var(--nd-jade) transparent; }
+@supports selector(::-webkit-scrollbar) {
+  html:has(.notes), .notes * { scrollbar-width: auto; scrollbar-color: auto; }
+  html:has(.notes)::-webkit-scrollbar, .notes ::-webkit-scrollbar { width: calc(2 * var(--c, 1px)); height: calc(2 * var(--c, 1px)); }
+  html:has(.notes)::-webkit-scrollbar-thumb, .notes ::-webkit-scrollbar-thumb { background: var(--nd-jade); }
+  html:has(.notes)::-webkit-scrollbar-track, .notes ::-webkit-scrollbar-track { background: linear-gradient(to right, transparent 25%, var(--nd-rule) 25% 75%, transparent 75%); }
+  html:has(.notes)::-webkit-scrollbar-track:horizontal, .notes ::-webkit-scrollbar-track:horizontal { background: linear-gradient(to bottom, transparent 25%, var(--nd-rule) 25% 75%, transparent 75%); }
+  html:has(.notes)::-webkit-scrollbar-button, .notes ::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+  html:has(.notes)::-webkit-scrollbar-corner, .notes ::-webkit-scrollbar-corner { background: transparent; }
+}
+
+
+
 .notes[data-contact-open] .notes-scroll { visibility: hidden; }
 .notes-renderer-failure { top: calc(var(--band-height) + 24 * var(--c)); left: calc(var(--notes-x0) + 680 * var(--c)); }
 @media (min-width: 1280px) and (max-width: 1499px) {

@@ -1,4 +1,4 @@
-import type { Project } from '@/lib/projects/catalog'
+import { PROJECTS, type Project } from '@/lib/projects/catalog'
 import { Credit, Seal } from './chrome'
 import { NUMERALS } from './labels'
 import { RecordCover } from './record-cover'
@@ -6,6 +6,7 @@ import { RecordNeighbours } from './project-navigation'
 import { Player, Side } from './player'
 import { ContributionBands } from './project-bands'
 import { INSERT_BANDS, InsertEmblem } from './insert-emblems'
+import { MaterialState } from './material-state'
 import './project-insert.css'
 
 function FactRows({ project, field, from = 0 }: { project: Project; field: 'contributions' | 'outcomes' | 'tools' | 'skills' | 'constraints'; from?: number }) {
@@ -61,10 +62,12 @@ export function InsertHead({ project }: { project: Project }) {
   </header>
 }
 
-export function InsertPart({ project, part }: { project: Project; part: number }) {
+export function InsertPart({ project, part, frontispiece = false }: { project: Project; part: number; frontispiece?: boolean }) {
   const fact = (field: string) => `projects.${project.slug}.${field}`
+  const content = [project.tagline || project.summary, project.problem || project.constraints?.length || project.team, true, project.outcomes.some(Boolean), project.tools.some(Boolean) || project.skills.some(Boolean) || project.links.length]
+  if (!content[part]) return <MaterialState kind="empty">NOTHING PRESSED YET</MaterialState>
   switch (part) {
-    case 0: return <><p className="insert-tagline" data-fact={fact('tagline')}>{project.tagline}</p><p data-fact={fact('summary')}>{project.summary}</p></>
+    case 0: return <><div className={frontispiece ? 'insert-frontispiece' : undefined} data-cover-size={frontispiece && ['chuyuhong', 'nyuwelcome', 'shanghainoir', 'procgendungeon'].includes(project.slug) ? '176' : undefined}>{frontispiece && <RecordCover slug={project.slug} number={PROJECTS.findIndex(item => item.slug === project.slug) + 1} />}<p className="insert-tagline" data-fact={fact('tagline')}>{project.tagline}</p></div><p data-fact={fact('summary')}>{project.summary}</p></>
     case 1: return <><p data-fact={fact('problem')}>{project.problem}</p>{!['chuyuhong', 'tencentgames'].includes(project.slug) && <><FactRows project={project} field="constraints" />{project.team && <p data-fact={fact('team')}>{project.team}</p>}</>}</>
     case 2: return <><RecordElement project={project} /><FactRows project={project} field="contributions" from={project.slug === 'tencentgames' ? 3 : project.slug === 'procgendungeon' ? project.contributions.length : 0} /></>
     case 3: return <FactRows project={project} field="outcomes" />
