@@ -410,14 +410,24 @@ commits named below are shared with `redesign/v4`):**
     2,318 ms (a timing line: not kept either way since direction 16);
     `/favicon.ico` 404; by day the kettle and cup read flat (the
     scene's).
-  - **Stage run 7 LAUNCHED 2026-11-24** on round 13's open stage
-    lines while the scene builds the cartridge: (A) amendment 08
-    section 4, the sheet's leaf turn; (B) the cut-off at the foot of
-    Song of Maka's summary and every overflowing part; (C) amendment
-    07 section 5, each project's own identity inside its sleeve; (D)
-    the favicon and the unverified inert cases. **The stage's NEXT run
-    is `briefs/r28-stage-cartridge-astra.md`**, when the scene's
-    anchors answer.
+  - **Stage run 7 DONE (f9a2a33; `claude-gpt-6-astra` confirmed;
+    lint, tsc clean; unit 170 of 171; cap gate PASS at 90 views):**
+    amendment 08 section 4's leaf turn (420 ms a leaf, the body alone;
+    a cosine narrowing, no perspective: a Fallback); no half-cut line
+    in 120 record, part and view combinations (40 failed before); a
+    favicon; 16 of the 20 unverified inert cases reached. **Kept:** the
+    leaf's look not judged by a reviewer; the picture-only inside
+    strips are the scene's (07 section 5); the lantern in CONTACT
+    cannot be hit to test it. Its report of blank scenes on some cold
+    loads was NOT reproduced by the orchestrator (three cold loads of
+    `/` at normal motion, the canvas drawn each time, no error).
+  - **Stage run 8 LAUNCHED 2026-11-24** on
+    `briefs/r28-stage-cartridge-astra.md` with amendment 11 section 4:
+    the words on the scene's object by one `matrix3d` per face from
+    four corner points (a rectangle from `Min`/`Max` when they are
+    absent), the switch-over, pointer and keys, and the binding of
+    `dealToList` for the way back. The plain routes' plates wait for
+    the scene.
   - ASSUMPTION (B): his "a frame within 16.7 ms" is read as "no frame
     misses a 60 Hz refresh": the check passes at a 95th percentile of
     17.0 ms or less with no interval over 33 ms after ready, raw
