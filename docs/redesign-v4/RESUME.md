@@ -241,12 +241,32 @@ commits named below are shared with `redesign/v4`):**
     2,747, 2,790, 2,787 ms: UNDER 3,000 for the first time. The rest
     of the run was cut off by the stage's capture (no view or move
     lines).
-  - **Scene r27 run 4 LAUNCHED 2026-11-24:** (A) the panda, amendment
-    09 section 3, still figure and its 320 px reading first, motion in
-    the vertex stage; (B) `card.ts`'s face to the new DOM cartridge and
-    a blur that is seen (the player and pole soft too); (C) the
-    side-cut cures. Run 5: the short bamboo and rain, the lantern's
-    numbers, the rings, the bake-off's candidates, the full suites.
+  - **Scene r27 run 4 = scene run 13 DONE IN PART (1e6c55a;
+    `claude-fable-5-2` confirmed; lint, tsc clean; unit 168 of 169):**
+    amendment 09 section 3, the panda as ten brush marks of 2,520
+    particles (16,840 before), laid from the gourd, idle, hover,
+    answer, close; night jade, day ink; the fragment 2,399 slots by
+    night. **Kept:** the dev server failed to build twice during the
+    run (one minute; two to three), the engineer's saves out of order;
+    `card.ts`'s face, a blur that is seen, the side-cut cures not
+    built; the 320 px reading is the builder's; one of its own tests
+    changed (by-day ink share, interior pixels only: 89.7% before);
+    `--b6`'s figure lines stale.
+  - **SPEED by the orchestrator after scene run 13, a full clean run
+    (V16, night):** cold first visit 2,885, 2,559, 2,586 ms: PASS. All
+    seven views 16.70 / 16.80 ms with none over 33 ms: PASS. The tea
+    view and CONTACT 0 draws at rest; reduced motion 0 draws in every
+    view: PASS. Moves: six of nine PASS; **FAIL: CRATE to sleeve 1
+    interval over 33 ms (1 long task), a record change 1, MAIN to
+    CONTACT 2 (1 long task).** ASK reaches its target at 2,585 ms on
+    the stage's road (2,300 ruled).
+  - **Scene r27 run 5 LAUNCHED 2026-11-24:** (A) `card.ts`'s face and a
+    blur that is seen; (B) the short bamboo and the rain's caps; (C)
+    the lantern to section 4's numbers; (D) a scene operation for the
+    deal back to `/projects`; (E) the two stalls. Told: every save
+    must compile. **Run 6 is the closing run:** the rings, the
+    side-cut cures, the bake-off's candidates (step C3), `--b5` and
+    `--b6` in full with stale lines brought to his words, the plates.
   - ASSUMPTIONS given to the scene as rulings: (1) section 7's law is
     relaxed to his own reading, "an object may run off the frame's
     edge": the V16 poses stand, nothing is dollied back; a side cut is
