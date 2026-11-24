@@ -134,12 +134,12 @@ async function run({ source }) {
       await capture(page, `ask-${theme}`);
       await page.evaluate(() => { const s = window.__nd.scene, original = s.setAskWriting; window.__writing = []; s.setAskWriting = on => { window.__writing.push(on); original?.(on); }; });
       await page.locator('[data-question="1"]').click(); await page.waitForTimeout(160);
-      check(`answer writes with figure wave ${theme}`, await page.evaluate(() => window.__writing.includes(true) && document.querySelector('[data-nd-stage]').dataset.answerWriting === 'true' && getComputedStyle(document.querySelector('.notes-answer:not([hidden])')).clipPath !== 'none'));
+      check(`answer writes with figure wave ${theme}`, await page.evaluate(() => window.__writing.includes(true) && document.querySelector('[data-nd-stage]').dataset.answerWriting === 'true' && getComputedStyle(document.querySelector('.notes-answer:not([hidden])')).clipPath === 'none' && [...document.querySelectorAll('.notes-answer:not([hidden]) [data-answer-word]')].every(node => getComputedStyle(node).animationName === 'answer-word' && getComputedStyle(node).clipPath === 'none')));
       await capture(page, `ask-writing-${theme}`); await page.waitForTimeout(1000);
       check(`answer wave stops ${theme}`, await page.evaluate(() => window.__writing.at(-1) === false && document.querySelector('[data-nd-stage]').dataset.answerWriting === 'false'));
       await page.emulateMedia({ reducedMotion: 'reduce' }); await page.waitForTimeout(100);
       await page.evaluate(() => window.__writing = []); await page.locator('[data-question="2"]').click();
-      check(`reduced answer at once without wave ${theme}`, await page.evaluate(() => !window.__writing.includes(true) && getComputedStyle(document.querySelector('.notes-answer:not([hidden])')).animationName === 'none'));
+      check(`reduced answer at once without wave ${theme}`, await page.evaluate(() => !window.__writing.includes(true) && [...document.querySelectorAll('.notes-answer:not([hidden]) [data-answer-word]')].every(node => getComputedStyle(node).animationName === 'none' && getComputedStyle(node).visibility === 'visible')));
       await page.emulateMedia({ reducedMotion: 'no-preference' });
       await go('/');
       await page.evaluate(() => { const s = window.__nd.scene, original = s.setKeepOut; window.__b4 = {}; s.setKeepOut = (rects, options) => { window.__b4.rects = rects; original.call(s, rects, options); }; });
@@ -209,6 +209,7 @@ async function run({ source }) {
         check(`focus ${name} ${theme}`, reached && focus.visible && (focus.outline !== 'none' && parseFloat(focus.width) > 0 || focus.marker), JSON.stringify(focus));
         await capture(page, `focus-${name}-${theme}`);
       }
+      await require('./r11fix.cjs')({ page, go, check, theme, projects, capture });
       await context.close();
     }
     const context = await browser.newContext({ viewport: { width: 1920, height: 1080 }, colorScheme: 'dark' });

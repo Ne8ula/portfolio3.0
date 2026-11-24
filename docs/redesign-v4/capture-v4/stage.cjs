@@ -3,7 +3,8 @@
 // keys as direction-03 §7 lists them. A missing hook throws `Absent`, never a crash.
 const path = require('path');
 const fs = require('fs');
-const { STAGE, SOFTWARE, sleep, Absent, withPage, goto, load, calm, scan, brief, healthy, frame: captureFrame, shot, changed, done, absent, missing, line } = require('./lib.cjs');
+const sharp = require('sharp');
+const { STAGE, SOFTWARE, sleep, Absent, withPage, goto, load, calm, scan, brief, healthy, frame: captureFrame, shot, changed, done, absent, missing, line, wanted } = require('./lib.cjs');
 
 /** A page on the stage. `Absent` at once when the build has none; an error (missing) when `/` could not be read. Settled once, by the probe. */
 function onStage(run, browser, size, theme, fn) {
@@ -42,6 +43,25 @@ async function point(page, names, dy = 0) {
 const sleevePoint = (page, n) => point(page, [`sleeve-${n}`]);
 const expectShot = (want) => (d) => (want instanceof RegExp ? want.test(d.shot || '') : d.shot === want) || `data-shot is ${d.shot}, expected ${want}`;
 
+/** Enlarge the original pixels, not another animation frame; bound the label from deck anchors. */
+async function labelCrop(run, page, sourceId, id) {
+  if (!wanted(run, id)) return;
+  const source = run.items.get(sourceId);
+  if (source?.status !== 'captured') { missing(run, id, 'label source was not captured'); return; }
+  const anchors = await page.evaluate(() => {
+    const o = window.__nd.scene.anchors().objects, r = document.querySelector('.needle-canvas').getBoundingClientRect();
+    return { min: o.deckMin, max: o.deckMax, centre: o.platter, x: r.left, y: r.top };
+  });
+  if (!anchors.min || !anchors.max || !anchors.centre) throw new Absent('deckMin/deckMax/platter anchors are unavailable');
+  const image = sharp(path.join(run.out, source.file)), { width, height } = await image.metadata();
+  const w = Math.ceil((anchors.max.x - anchors.min.x) * .32), h = Math.ceil(w * .7);
+  const left = Math.max(0, Math.floor(anchors.x + anchors.centre.x - w / 2)), top = Math.max(0, Math.floor(anchors.y + anchors.centre.y - h / 2));
+  const clip = { left, top, width: Math.min(w, width - left), height: Math.min(h, height - top) }, file = id + '.png';
+  if (clip.width <= 0 || clip.height <= 0) throw new Error('label crop lies outside the frame');
+  await image.extract(clip).resize(clip.width * 4, clip.height * 4, { kernel: 'nearest' }).toFile(path.join(run.out, file));
+  done(run, id, file, { source: sourceId, capturedAt: source.capturedAt, anchors, clip, scale: 4, how: '400% nearest-neighbour crop of the same frame, centred on platter and sized from deckMin/deckMax' });
+}
+
 /** E3: MAIN, CLEAR, 10 s idle, the pointer never on the page. At V16 it also keeps what L2 needs. */
 async function rest(run, browser, size, theme) {
   await onStage(run, browser, size, theme, async (page) => {
@@ -64,6 +84,7 @@ async function rest(run, browser, size, theme) {
     // Steam is an occluder: E3 and both ID masks must hold exactly the same animation frame.
     if (size === 'V16') await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 1000));
     await shot(run, page, `E3-main-${size}-${theme}`, '/ loaded, Arrive over, weather held CLEAR by __nd.scene.setWeather("clear", { instant: true }); pointer at (-100, -100), ten continuous seconds idle' + (size === 'V16' ? '; capture clock then held for E3 and both L2 masks' : ''));
+    if (size === 'V16' && theme === 'dark') await labelCrop(run, page, 'E3-main-V16-dark', 'E3-label-V16-dark');
     if (size !== 'V16') return;
     run.l2[theme] = await page.evaluate((sel) => {
       const scene = window.__nd && window.__nd.scene;
@@ -227,6 +248,7 @@ async function road(run, browser, size, theme, slug, ids, log) {
     await step('return-2', 'key Escape (DECK to CRATE)', true, () => page.keyboard.press('Escape'), expectShot('CRATE'));
     await step('return-3', 'key Escape (CRATE to MAIN)', true, () => page.keyboard.press('Escape'), (d) => (d.shot === 'MAIN' && /^\/(\?.*)?$/.test(d.url) && !/record=|view=/.test(d.url)) || `data-shot ${d.shot}, url ${d.url}; expected MAIN at /`);
     await shot(run, page, ids.back, `After the road to ${slug}'s notes, the in-app return (Escape) three times: the frame after the last one`);
+    if (ids.back === 'E10-back-main-V16-dark') await labelCrop(run, page, ids.back, 'E10-label-V16-dark');
   });
 }
 
@@ -395,7 +417,7 @@ const SEQUENCES = [
   ['back-deck-crate', 500, 'Escape', 'CRATE'],
   ['back-crate-main', 300, 'Escape', 'MAIN'],
   ['ask-open', 600, 'q', 'ASK'],
-  ['ask-answer', 400, 'Enter', 'ASK'],
+  ['ask-answer', 900, 'Enter', 'ASK'],
   ['ask-close', 400, 'Escape', 'MAIN'],
   ['theme', 240, 't', 'MAIN'],
 ];
@@ -406,7 +428,8 @@ const seqAliases = Object.fromEntries([
 ].flatMap(([row, sources]) => ['start', 'half', 'end'].map((state, i) => [`SEQ-${row}-${state}-V16-dark`, sources[i]])));
 const weatherIds = ['start', 'half', 'end'].map((state) => `SEQ-weather-${state}-V16-dark`);
 const awningIds = Array.from({ length: 6 }, (_, i) => `EX-awning-build-${i + 1}-V16-dark`);
-const seqIds = () => SEQUENCES.flatMap(([row, , , , extra = []]) => ['start', 'half', ...extra.map(([label]) => label), 'end'].map((f) => `SEQ-${row}-${f}-V16-dark`));
+const pageSeqIds = () => ['about', 'about-return', 'projects', 'projects-return'].flatMap(row => ['start', 'half', 'end'].map(state => `SEQ-${row}-${state}-V16-dark`));
+const seqIds = () => [...pageSeqIds(), ...SEQUENCES.flatMap(([row, , , , extra = []]) => ['start', 'half', ...extra.map(([label]) => label), 'end'].map((f) => `SEQ-${row}-${f}-V16-dark`))];
 
 /** Every row: the frame before the input, at half its time, and after `busy` has ended, each timestamped. Also the extras' T1. */
 async function sequences(run, browser) {
@@ -454,6 +477,30 @@ async function sequences(run, browser) {
         if (e instanceof Absent) throw e;
         stopped = `${row}: ${line(e)}`;
         for (const i of ids) if (run.items.get(i).status !== 'captured') missing(run, i, stopped);
+      }
+    }
+  });
+}
+
+/** Real bar clicks, including full-document commits; 150ms is an observation, not an invented transition midpoint. */
+async function pageSequences(run, browser) {
+  await onStage(run, browser, 'V16', 'dark', async page => {
+    for (const name of ['about', 'projects']) {
+      await enter(run, page);
+      for (const returning of [false, true]) {
+        const row = name + (returning ? '-return' : ''), id = state => 'SEQ-' + row + '-' + state + '-V16-dark';
+        const target = returning ? '/' : '/' + name;
+        const selector = returning ? '[data-bar] .record-bar-desk' : '[data-bar] a[href="' + target + '"]';
+        await shot(run, page, id('start'), 'Before real bar click to ' + target);
+        const t0 = Date.now();
+        const commit = page.waitForURL(url => url.pathname === target, { waitUntil: 'domcontentloaded', timeout: 60000 });
+        await page.locator(selector).click({ noWaitAfter: true });
+        await sleep(Math.max(0, t0 + 150 - Date.now()));
+        await commit;
+        await shot(run, page, id('half'), 'Real bar click to ' + target + '; requested +150ms, first committed document at +' + (Date.now() - t0) + 'ms; no page-transition animation', { timed: true });
+        if (returning) await page.waitForFunction(() => document.querySelector('[data-nd-stage]')?.dataset.ready === 'true', null, { timeout: 60000 });
+        await calm(page);
+        await shot(run, page, id('end'), 'After real bar click to ' + target + '; document settled at +' + (Date.now() - t0) + 'ms');
       }
     }
   });
@@ -515,4 +562,4 @@ async function probe(run, browser) {
   });
 }
 
-module.exports = { probe, rest, hover, loadingReady, arrive, road, askFrames, askIds, lightFrames, lightIds, darkDefault, writeAsk, nowPlaying, sequences, seqIds, seqAliases, weatherIds, awningIds, weather };
+module.exports = { probe, rest, hover, loadingReady, arrive, road, askFrames, askIds, lightFrames, lightIds, darkDefault, writeAsk, nowPlaying, sequences, pageSequences, pageSeqIds, seqIds, seqAliases, weatherIds, awningIds, weather };

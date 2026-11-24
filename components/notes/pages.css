@@ -84,6 +84,7 @@
   .liner-neighbours-first > div { flex: 0 0 auto; width: calc(248 * var(--c)); }
 }
 .notes-listing > .notes-sleeves { margin-top: calc(24 * var(--c)); }
+@media (min-width: 1500px) { .notes-listing .notes-record-meta > .notes-credit:first-child { min-height: 2lh; } }
 .notes-listing .notes-record-row { --cover-side: min(calc(272 * var(--c)), calc((var(--notes-column) - 144 * var(--c)) / 6)); }
 .notes-unpressed { margin-top: calc(48 * var(--c)); display: flex; gap: calc(48 * var(--c)); }
 .notes-unpressed > div { width: calc(128 * var(--c)); height: calc(128 * var(--c)); border: max(1px, calc(1.5 * var(--c))) solid var(--notes-quiet); padding: calc(12 * var(--c)); display: flex; flex-direction: column; justify-content: space-between; }

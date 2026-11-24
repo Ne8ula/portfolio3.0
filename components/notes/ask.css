@@ -9,7 +9,7 @@
 .notes-answer[hidden] { display: none; }
 .notes-answer-han { display: block; font-size: max(28px, calc(36 * var(--c))); margin-bottom: calc(12 * var(--c)); color: var(--nd-letter); }
 .notes-answer p { margin: 0 0 calc(16 * var(--c)); }
-.notes-answer a { display: inline-flex; min-height: 44px; align-items: center; }
+.notes-answer a { display: inline-block; min-height: 44px; }
 .notes-ask-own { margin: calc(24 * var(--c)) 0; }
 .notes-ask-own > button { min-height: 44px; }
 .notes .notes-ask-own > p { font-size: max(11px, calc(13 * var(--c))); }
@@ -27,5 +27,6 @@ html[data-theme='light'] .needle-stage[data-shot='ASK'] .needle-column::before {
 .needle-stage[data-ask-phase='writing'] .notes-ask-row:nth-child(5) { animation-delay: 320ms; }
 @keyframes ask-write { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
 /* The stage holds the figure's writing wave for this same 900ms. */
-.needle-stage[data-answer-writing='true'] .notes-answer:not([hidden]) { animation: ask-write 900ms steps(30, end) both; }
-@media (prefers-reduced-motion: reduce) { .needle-stage[data-ask-phase='writing'] .notes-ask-row, .needle-stage[data-answer-writing='true'] .notes-answer:not([hidden]) { animation: none; } }
+@keyframes answer-word { from { visibility: hidden; } to { visibility: visible; } }
+.needle-stage[data-answer-writing='true'] .notes-answer:not([hidden]) [data-answer-word] { animation: answer-word 900ms step-end both; }
+@media (prefers-reduced-motion: reduce) { .needle-stage[data-ask-phase='writing'] .notes-ask-row, .needle-stage[data-answer-writing='true'] .notes-answer:not([hidden]) [data-answer-word] { animation: none; } }

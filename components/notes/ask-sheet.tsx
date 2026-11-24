@@ -21,13 +21,19 @@ export function AskRows({ slug, active, onSelect, onHover }: { slug?: string; ac
     onPointerLeave={() => { pointed.current = null; onHover?.(focused.current) }}
     onFocusCapture={event => { focused.current = rowAt(event.target); onHover?.(focused.current ?? pointed.current) }}
     onBlurCapture={() => { focused.current = null; onHover?.(pointed.current) }}>
-    {questions.map((item, i) => <section className="notes-ask-row" data-open={selected === i} key={item.question}>
+    {questions.map((item, i) => {
+      const count = item.fields.reduce((sum, field) => sum + (field.text.match(/\S+/g)?.length ?? 0), 0)
+      let word = 0
+      return <section className="notes-ask-row" data-open={selected === i} key={item.question}>
       <button type="button" data-question={i} aria-expanded={selected === i} aria-controls={`${id}-${i}`} onClick={() => choose(i)}><span className="notes-han" lang="zh-Hans" aria-hidden="true">{NUMERALS[i]}</span><span>{item.question}</span></button>
       <div className="notes-answer" id={`${id}-${i}`} hidden={selected !== i}>
         <span className="notes-han notes-answer-han" lang="zh-Hans">答</span>
-        {item.fields.map(field => <p key={field.fact}>{field.href ? <a href={field.href} data-fact={field.fact}>{field.text}</a> : <span data-fact={field.fact}>{field.text}</span>}</p>)}
+        {item.fields.map(field => {
+          const text = field.text.split(/(\s+)/).map((part, j) => /\S/.test(part) ? <span key={j} data-answer-word style={{ animationDelay: `${900 * ++word / count - 900}ms` }}>{part}</span> : part)
+          return <p key={field.fact}>{field.href ? <a href={field.href} data-fact={field.fact}>{text}</a> : <span data-fact={field.fact}>{text}</span>}</p>
+        })}
       </div>
-    </section>)}
+    </section>})}
     <section className="notes-ask-own"><button type="button" className="notes-mono" data-question="own" aria-expanded={selected === questions.length} onClick={() => choose(questions.length)}>ASK YOUR OWN</button>{selected === questions.length && <p className="notes-mono" role="status">NOT AVAILABLE YET</p>}</section>
   </div>
 }

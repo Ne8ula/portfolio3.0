@@ -70,7 +70,7 @@ async function main() {
   need(run, ...e6.map(([slug, size, theme]) => `E6-${slug}-first-${size}-${theme}`), ...PAGES.map((slug) => `E6-${slug}-scrolled-V16-dark`));
   need(run, 'E7-projects-V16-dark', 'E7-covers-V16-dark', 'E8-about-V16-dark', 'E8-contact-V16-dark', 'E8-mid-V16-dark');
   need(run, ...e9.flatMap(([size, theme, scrolled]) => [`E9-summary-first-${size}-${theme}`, ...(scrolled ? [`E9-summary-scrolled-${size}-${theme}`] : [])]));
-  need(run, 'E10-back-main-V16-dark');
+  need(run, 'E10-back-main-V16-dark', 'E3-label-V16-dark', 'E10-label-V16-dark');
   need(run, ...THEMES.flatMap((t) => stage.askIds(t)));
   need(run, ...stage.lightIds);
   need(run, 'E12-turn-1-V16-dark', 'E12-turn-2-V16-dark');
@@ -78,7 +78,7 @@ async function main() {
   need(run, ...stage.awningIds, 'EX-rain-main-V16-dark-320', ...THEMES.map(t => `E11-3-ready-V16-${t}-320`), 'EX-rain-main-V16-dark', 'EX-awning-1-blueprint-V16-dark', 'EX-awning-2-wireframe-V16-dark', 'EX-awning-3-object-V16-dark', 'EX-t1-V16-dark', 'EX-main-1024x768-dark', 'EX-deck-1024x768-dark');
   need(run, ...each(THEMES, ['first', 'scrolled']).map(([t, state]) => `EX-summary-${state}-V16-${t}`));
   need(run, ...interactions.ids());
-  const t17 = [...run.items.keys()].filter(id => /^(E\d|EX-summary)/.test(id) && !id.endsWith('-320'));
+  const t17 = [...run.items.keys()].filter(id => /^(E\d|EX-summary)/.test(id) && !id.endsWith('-320') && !/-label-/.test(id));
   need(run, ...t17.map(sheets.t17Id));
   need(run, 'L1-input-log', 'L2-lamp', ...THEMES.map((t) => `L2-mask-V16-${t}`), 'L3-facts', ...sheets.l4Ids(), 'L5-ask', 'contact-sheet');
 
@@ -131,7 +131,7 @@ async function main() {
     for (const theme of THEMES) await section(run, `E11 the gourd, ${theme}`, stage.askIds(theme), () => stage.askFrames(run, browser, theme));
     await section(run, 'E13 lantern swing endpoints', stage.lightIds, () => stage.lightFrames(run, browser));
     await section(run, 'E12 now playing', ['E12-turn-1-V16-dark', 'E12-turn-2-V16-dark'], () => stage.nowPlaying(run, browser, PAGES[0]));
-    await section(run, 'Sequences: each row of §4, and T1', [...stage.seqIds(), 'EX-t1-V16-dark'], () => stage.sequences(run, browser));
+    await section(run, 'Sequences: each row of §4, and T1', [...stage.seqIds(), 'EX-t1-V16-dark'], async () => { await stage.sequences(run, browser); await stage.pageSequences(run, browser); });
     await section(run, 'Extras: rain and the awning', [...stage.weatherIds, ...stage.awningIds, 'EX-rain-main-V16-dark', 'EX-awning-1-blueprint-V16-dark', 'EX-awning-2-wireframe-V16-dark', 'EX-awning-3-object-V16-dark'], () => stage.weather(run, browser));
     await section(run, 'Extras: 1024 x 768 MAIN and DECK', ['EX-main-1024x768-dark', 'EX-deck-1024x768-dark'], () => stage.road(run, browser, '1024x768', 'dark', ROAD, { main: 'EX-main-1024x768-dark', c: 'EX-deck-1024x768-dark' }, null));
     for (const theme of THEMES) await section(run, `Extras: keyboard focus and scroll Side, ${theme}`, interactions.ids().filter(id => id.endsWith(`-${theme}`)), () => interactions.capture(run, browser, theme));

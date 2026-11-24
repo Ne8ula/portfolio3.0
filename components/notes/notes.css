@@ -31,11 +31,13 @@ html[data-theme='light'] .notes { --notes-quiet: var(--nd-rule); --notes-jade-gl
 .notes-link { font: 400 max(16px, calc(20 * var(--c))) / 1.4 'autarchist-vf', sans-serif; letter-spacing: normal; }
 .notes-record-index { position: relative; margin-left: auto; padding-top: calc(24 * var(--c)); display: flex; align-items: center; }
 .notes-index-label { position: absolute; left: 0; top: calc(2 * var(--chrome-u, var(--c))); line-height: 1; }
-.notes-record-index > :is(a, button) { position: relative; display: grid; place-items: center; min-width: max(44px, calc(44 * var(--c))); height: max(44px, calc(44 * var(--c))); font-size: max(14px, calc(26 * var(--c))); }
+.notes-record-index > :is(a, button) { position: static; display: grid; place-items: center; min-width: max(44px, calc(44 * var(--c))); height: max(44px, calc(44 * var(--c))); font-size: max(14px, calc(26 * var(--c))); }
 .notes-record-index > button { color: var(--notes-quiet); cursor: default; }
 .notes-record-index > [data-current='true'] > .notes-han { color: var(--notes-jade-glyph); }
-.notes-index-tag { display: none; position: absolute; top: calc(100% + 12 * var(--c)); right: 0; width: max-content; max-width: calc(360 * var(--c)); background: var(--notes-ground); padding: 8px; color: var(--notes-text); white-space: normal; }
-.notes-record-index > :is(a, button):is(:hover, :focus-visible) .notes-index-tag { display: block; }
+.notes-index-tag { display: none; position: absolute; top: calc(2 * var(--chrome-u, var(--c))); right: 0; max-width: calc(100% - 80px); color: var(--notes-text); white-space: nowrap; pointer-events: none; line-height: 1; }
+.notes-record-index > :is(a, button):is(:hover, :focus) .notes-index-tag { display: block; }
+.notes-record-index:has(> :is(a, button):hover) > :not(:hover) .notes-index-tag { display: none; }
+.record-bar .notes-index-tag { top: calc(-5 * var(--bc)); }
 .notes-plate { position: absolute; top: calc(150 * var(--c)); width: 100%; }
 .notes-plate picture { display: block; position: relative; height: calc(560 * var(--u)); overflow: hidden; }
 .notes-plate img { position: absolute; left: calc(50% + (.16 * var(--notes-column) / var(--c) - 2189) * var(--u)); width: calc(3840 * var(--u)); max-width: none; height: 100%; }
@@ -251,8 +253,8 @@ html:has(.notes)::-webkit-scrollbar-track { background: var(--nd-bed); }
   .notes-summary-name .notes-renderer-failure .player-caption { text-align: left; }
   .notes-summary-copy { position: relative; width: calc(560 * var(--c)); margin-top: calc(48 * var(--c)); }
   .notes-summary > .notes-records { margin-top: calc(320 * var(--c)); }
-  .notes-page:has(.notes-summary) > .notes-plate { left: calc(var(--notes-x0) + 624 * var(--c)); right: 0; top: 0; width: auto; overflow: hidden; clip-path: var(--plate-left); }
-  .notes-page:has(.notes-summary) > .notes-plate picture { height: calc(928 * var(--c)); clip-path: var(--plate-foot); }
+  .notes-page:has(.notes-summary) > .notes-plate { left: calc(var(--notes-x0) + 624 * var(--c)); right: 0; top: 0; width: auto; overflow: hidden; }
+  .notes-page:has(.notes-summary) > .notes-plate picture { height: calc(928 * var(--c)); }
   .notes-page:has(.notes-summary) > .notes-plate img { width: calc(8064 * var(--c)); height: calc(1176 * var(--c)); left: calc(-3759.3 * var(--c)); top: calc(-149.8 * var(--c)); }
 }
 

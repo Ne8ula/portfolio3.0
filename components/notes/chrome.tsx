@@ -1,7 +1,6 @@
 'use client'
 
-import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { barFoot } from './bar-geometry'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { clearPosition } from '@/components/feed/stage/header-layout'
 import { PROFILE } from '@/lib/portfolio/profile'
 import { PROJECTS } from '@/lib/projects/catalog'
@@ -81,7 +80,7 @@ export function TopLine({ current, record, noWebGL = false, onRecord, documentPa
         const project = PROJECTS[i], active = project && (hovered ?? record) === project.slug
         const content = <><span className="notes-han" lang="zh-Hans" data-device="records-index" data-part="numeral">{numeral}</span><span className="notes-index-tag notes-mono" data-device="records-index" data-fact={project ? `projects.${project.slug}.title` : undefined}>{project?.title ?? 'NOT YET PRESSED'}</span></>
         return project ? <a key={numeral} data-device="records-index" data-current={active} href={phone || noWebGL ? `/projects/${project.slug}` : `/?record=${project.slug}`} aria-label={project.title} onPointerEnter={() => setHovered(project.slug)} onPointerLeave={() => setHovered(undefined)} onFocus={() => setHovered(project.slug)} onBlur={() => setHovered(undefined)} onClick={onRecord ? event => { event.preventDefault(); onRecord(project.slug) } : undefined}>{content}</a>
-          : <button type="button" key={numeral} data-device="records-index" aria-label={`${numeral} · NOT YET PRESSED`} aria-disabled="true" tabIndex={-1}>{content}</button>
+          : <button type="button" key={numeral} data-device="records-index" aria-label={`${numeral} · NOT YET PRESSED`} aria-disabled="true">{content}</button>
       })}
     </nav> : null
   return <header ref={band} className="notes-topline" data-device="top-line" data-chrome="band">
@@ -106,27 +105,14 @@ export function WayBack({ current = 'DESK', href = '/', label = 'BACK TO THE DES
 }
 
 export function DeskPlate() {
-  const plate = useRef<HTMLDivElement>(null), clip = useId()
-  const [size, setSize] = useState({ width: 1176, height: 928 })
+  const plate = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const node = plate.current!
     node.querySelectorAll('img').forEach(image => {
       if (image.complete && image.naturalWidth === 0) image.style.visibility = 'hidden'
     })
-    const fit = () => {
-      const box = node.getBoundingClientRect(), c = Math.min(1, innerHeight / 1080, innerWidth / 1500)
-      if (box.width && box.height) setSize({ width: box.width / c, height: box.height / c })
-    }
-    const observer = new ResizeObserver(fit)
-    observer.observe(node); fit()
-    return () => observer.disconnect()
   }, [])
-  const { width, height } = size
-  return <div ref={plate} className="notes-plate" data-device="desk-plate" data-part="plate" aria-hidden="true" style={{ '--plate-left': `url(#${clip}-left)`, '--plate-foot': `url(#${clip}-foot)` } as CSSProperties}>
-    <svg width="0" height="0" style={{ position: 'absolute' }}><defs>
-      <clipPath id={`${clip}-left`} clipPathUnits="objectBoundingBox"><path transform={`scale(${1 / width} ${1 / height}) translate(${width} 0) rotate(90)`} d={barFoot(height, width)} /></clipPath>
-      <clipPath id={`${clip}-foot`} clipPathUnits="objectBoundingBox"><path transform={`scale(${1 / width} ${1 / height})`} d={barFoot(width, height)} /></clipPath>
-    </defs></svg>
+  return <div ref={plate} className="notes-plate" data-device="desk-plate" data-part="plate" aria-hidden="true">
     {(['dark', 'light'] as const).map(theme => <picture key={theme} data-plate-theme={theme} data-device="desk-plate">
       <source data-device="desk-plate" media="(max-width: 767px)" srcSet={`/v4/plate-phone-${theme}.png`} width="1560" height="1170" />
       {/* Native picture preserves the exact plate crop and intrinsic dimensions. */}

@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { ContactLinks, TopLine } from '@/components/notes/chrome'
+import { ContactLinks, DeskPlate, TopLine } from '@/components/notes/chrome'
 import { RecordBar } from '@/components/notes/record-bar'
 import { ProjectSheet } from '@/components/notes/project-sheet'
 import { AskRows } from '@/components/notes/ask-sheet'
@@ -49,12 +49,31 @@ describe('direction 04: one pointer, quiet pages and literal answers', () => {
         expect(html.match(/aria-expanded="true"/g)).toHaveLength(1)
         for (const field of questions[active].fields) {
           expect(html).toContain(`data-fact="${field.fact}"`)
-          expect(html).toContain(render(createElement('span', null, field.text)).slice(6, -7))
+          expect(html.replace(/<span data-answer-word="true" style="[^"]*">([^<]*)<\/span>/g, '$1')).toContain(render(createElement('span', null, field.text)).slice(6, -7))
         }
       }
       const unavailable = render(createElement(AskRows, { slug: project?.slug, active: questions.length }))
       expect(unavailable).toContain('ASK YOUR OWN')
       expect(unavailable).toContain('NOT AVAILABLE YET')
+    }
+  })
+  it('uses straight plate boundaries without SVG brush masks', () => {
+    const html = render(createElement(DeskPlate))
+    expect(html).not.toMatch(/clipPath|mask|<path|--plate-/)
+    expect(html).toContain('plate-phone-dark.png')
+    expect(html).toContain('plate-summary-light.png')
+  })
+  it('reveals complete words in order, ending at exactly 900ms', () => {
+    for (const project of [undefined, ...PROJECTS]) {
+      const html = render(createElement(AskRows, { slug: project?.slug, active: 0 }))
+      const answers = [...html.matchAll(/<div class="notes-answer"[^>]*>([\s\S]*?)<\/div>/g)]
+      expect(answers).toHaveLength(pressedQuestions(project).length)
+      for (const [, answer] of answers) {
+        const times = [...answer.matchAll(/animation-delay:([-.\d]+)ms/g)].map(match => Number(match[1]) + 900)
+        expect(times.length).toBeGreaterThan(0)
+        expect(times.at(-1)).toBe(900)
+        times.forEach((time, i) => expect(time).toBeCloseTo(900 * (i + 1) / times.length))
+      }
     }
   })
   it('prints Tencent’s sealed constraint and all four contributions once, without excerpts', () => {
