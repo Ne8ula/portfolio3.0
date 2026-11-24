@@ -197,6 +197,7 @@ figure, and E13. Reviewers are also given the owner's quoted words in
 | Round | Captures | 1 Impact | 2 UI flow | 3 UI uniq. | 4 Interaction | 5 Projects | 6 Aesthetics | 7 Consistency | Min | Caps tripped |
 |---|---|---|---|---|---|---|---|---|---|---|
 | **Round 11** (two reviewers by axis; `20d0682`) | `captures/round-11/` | 7 (raw 8) | 9 | 8 | 9 | 10 | 7 | 8 | **7** | H11 (a wavering edge on the recruiter page's picture) |
+| **Round 12** (two reviewers by axis; `452f421`) | `captures/round-12/` | 7 (raw 8) | 10 | 9 | 9 | 9 | 7 | 10 | **7** | H11 (a second tonearm in the chrome: THE WORK's emblem) |
 
 ## Round 11 — 2026-11-23
 
@@ -214,3 +215,23 @@ Audit: H11 and the bar collision upheld on the frames; the road
 reviewer's one anchor-breaking defect ("wrong platter after return") is
 refuted by a 5x crop of E10, whose label reads Tencent Games; its 9 is
 kept as given. Next: a design ruling, both engineers, round 12.
+
+## Round 12 — 2026-11-24
+
+Review: `reviews/26-round-12.md`. Both reviewers `claude-gpt-6.1-sol`
+(session log). Raw 8, 10, 9, 9, 9, 7, 10; capped 7, 10, 9, 9, 9, 7, 10. The
+first round of the owner's directions 09 to 12 (the sleeve opened like a
+book as the project view, the tea view, the contact cartridge, the panda,
+jade, water). Against round 11: UI flow, UI uniqueness and consistency
+improved; projects fell from 10 to 9 (Song of Maka's sleeve interior has
+nothing of its own); impact and aesthetics unchanged at 7. One cap: H11,
+on a second tonearm in the chrome (the emblem of THE WORK). Under 9:
+impact (E3's field busier than owner-6: branches, orange lights,
+reflection marks) and aesthetics (jade still opaque beside the owner's
+photograph; the tea view's oversized rim and small text; the fallback's
+text flush against its panels; the figure's flat fragments). Audit: H11
+upheld as a literal reading; the reviewer's "interrupted answers" is a
+capture taken during the answer's write-in, kept as unverified; the
+flush text, the jade and Song's interior upheld on the frames. Next:
+direct fixes, a design ruling for the jade, the tea view, the figure and
+E3's field, then round 13.
