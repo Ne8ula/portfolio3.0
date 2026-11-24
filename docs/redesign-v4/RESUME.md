@@ -141,8 +141,27 @@ commits named below are shared with `redesign/v4`):**
     and 9A beside that anchor. Most at risk: the tea's nested bands
     (may read as a target), the panda by night (may read as a skull),
     the focus pass, the lighter water against plates that end in `bed`.
-  - Stage r26 and scene r26: RUNNING.
-- **C2. BRIEFS WRITTEN (a90ba69), NOT LAUNCHED:**
+  - Stage r26 DONE IN PART (9ae144f; `claude-gpt-6-astra` confirmed;
+    lint, tsc clean, unit 159 of 159): `--only=SPEED`
+    (`capture-v4/speed.cjs`) and the two stale checks (chrome suite 25
+    of 25). **Draft B NOT typed by it:** it declined because its stored
+    profile says never to edit the fact files (not a permission
+    denial). Given on 2026-11-24 to a fresh `portfolio-engineer`
+    (two files: `profile.ts`'s `about`, the about snapshot), told
+    plainly of the refusal and to stop if it judges the same.
+    ASSUMPTION: the owner's "an agent may type exactly that" names no
+    one agent, so a second engineer may be asked once; if it declines
+    too, the step stops and he is told. `/summary` reads
+    `PROFILE.summary`, not `about`: draft B will not show there.
+  - **SPEED, the first numbers** (1920x1080, night, RTX 5080, the scene
+    engineer mid-run): ready fresh 3,676 ms, warm 900 ms. 95th
+    percentile of frame intervals: MAIN idle 33.3, MAIN rain 33.3,
+    SLEEVE 33.3, TEA 16.8, ASK 33.4, CONTACT 16.8 ms fresh (warm: MAIN
+    idle and ASK at a 33 ms median, 50 ms 95th); 48 to 88 frames over
+    33 ms in 10 s in the four missing views. Nothing drawn while still
+    under reduced motion. Budget: 16.7 ms and 3,000 ms.
+  - Scene r26: RUNNING.
+- **C2. BRIEFS WRITTEN (a90ba69); STAGE r27 RUN 1 LAUNCHED 2026-11-24 (told to leave the about text alone until draft B is committed); SCENE r27 waits for scene r26:**
   `briefs/r27-scene-direction-13.md` and
   `briefs/r27-stage-direction-13-astra.md`, from amendment 09's "Order"
   with his sentences quoted. Each launches when its lane's r26 run has
