@@ -14,8 +14,8 @@ import type { Palette, Rgb } from './inks'
 import type { Kit, V3 } from './kit'
 import { MARK_ID, STEP_MS } from './marks'
 import type { P2 } from './marks'
-import { ROOF, ROOF_SEQ, buildRoof, roofFit, roofPlan, roofPose, sub } from './roof'
-import type { RoofPen, Tint } from './roof'
+import { ROOF, ROOF_SEQ, buildRoof, roofFit, roofPlan, roofPose, sub, wiped } from './roof'
+import type { RoofFace, RoofPen, Tint } from './roof'
 import { WALL } from './screen'
 
 export type Phase = 'CLEAR' | 'RAIN COMING' | 'RAIN' | 'CLEARING'
@@ -36,8 +36,9 @@ const DWELL: Record<Hold, Phase> = { clear: 'CLEAR', rain: 'RAIN' }
  */
 const RAIN = {
   slant: (7 * Math.PI) / 180,
-  far: { n: 520, len: [60, 110], wide: 1, speed: 1500, period: 1650, dim: 0.55, z: [0, 0] as [number, number] },
-  mid: { n: 290, len: [110, 190], wide: 1.5, speed: 2300, period: 1400, dim: 0, z: [0, 0] as [number, number] },
+  far: { n: 560, len: [60, 110], wide: 1, speed: 1500, period: 1650, dim: 0.55, z: [0, 0] as [number, number] },
+  // (run 3: `n` is what falls round a standing awning, whose volume stops four in ten of them; `open`: with no awning over the table)
+  mid: { n: 570, open: 290, len: [110, 190], wide: 1.5, speed: 2300, period: 1400, dim: 0, z: [0, 0] as [number, number] },
   near: { n: 16, len: [300, 460], wide: 2.5, speed: 3800, period: 720, dim: 0.6, z: [500, 900] as [number, number] },
   ring: { r: 55, ms: 650, share: 0.3 },
   splash: { r: 18, ms: 220, share: 0.6 },
@@ -139,18 +140,36 @@ export function createWeather(o: {
     const tone = { top: { ...TOP_SHADE, fam: FAM_DRY }, shade: { ...TOP_SHADE, fam: FAM_DRY }, ink: { ...TOP_FLAT, fam: FAM_DRY } }
     const was = kit.rim.value
     kit.rim.value = RIM.wash
+    /** amendment 01 §8 beat 6: each cloth mesh with its faces, for the wipe (kit.quads lays a face out as corners 0 1 2, 0 2 3) */
+    const cloth: { geo: THREE.BufferGeometry; faces: RoofFace[]; valance: boolean }[] = []
     // a side is a group of parts: its panels by turns in two (the line between two parts is a rib), its valance
     const sides = roof.sides.map((side) => {
       const group = new THREE.Group()
       kit.scene.add(group)
-      for (const part of side.parts) kit.quads(part.faces.map((f) => ({ p: f.p, ink: tone[f.tone] })), { cast: false, parent: group, side: part.both ? THREE.DoubleSide : THREE.FrontSide })
+      side.parts.forEach((part, k) => {
+        const m = kit.quads(part.faces.map((f) => ({ p: f.p, ink: tone[f.tone] })), { cast: false, parent: group, side: part.both ? THREE.DoubleSide : THREE.FrontSide })
+        m.geometry.computeBoundingSphere() // of the whole cloth: the wipe moves its corners
+        cloth.push({ geo: m.geometry, faces: part.faces, valance: k === 2 })
+      })
       return group
     })
     const under = kit.quads([{ p: roof.under.p, ink: INK }], { cast: false })
     const posts = roof.posts.map(([a, b]) => kit.box(ROOF.post, b[1] - a[1], ROOF.post, [a[0], (a[1] + b[1]) / 2, a[2]], INK, { cast: false }))
     kit.rim.value = was
     for (const m of [...sides, under, ...posts]) m.visible = false
-    return { sides, under, posts, mid: roof.sides.map((side) => side.mid) }
+    let clip = ''
+    /** the cloth as the wipe has it: the roof's fill down to `roofY`, the valance to `valY`; true when it moved */
+    const wipe = (roofY: number, valY: number) => {
+      if (clip === `${roofY}|${valY}`) return false
+      clip = `${roofY}|${valY}`
+      for (const c of cloth) {
+        const at = c.geo.getAttribute('position') as THREE.BufferAttribute
+        c.faces.forEach((f, i) => { const p = wiped(f, c.valance ? valY : roofY); [0, 1, 2, 0, 2, 3].forEach((k, j) => at.setXYZ(i * 6 + j, ...p[k])) })
+        at.needsUpdate = true
+      }
+      return true
+    }
+    return { sides, under, posts, wipe, mid: roof.sides.map((side) => side.mid) }
   })()
   /** the sides the object shows now (far, right, near, left) */
   let filled = [false, false, false, false]
@@ -302,6 +321,8 @@ void main() {
   const blend = (a: Rgb, b: Rgb, k: number): Rgb => [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)]
   const BED = rgb(o.pal.bed)
   const GLOW = rgb(o.pal.glow)
+  /** the line's own token (light.ts `LINE`) */
+  const LINE = rgb(o.kit?.look?.theme === 'light' ? o.pal.ink : o.pal.row)
   /** each layer's tone: `rain` drawn toward what is behind it (§7's table); a far streak beside lettering: 1.25:1 or less */
   const TONE = { far: blend(TOK.rain, BED, RAIN.far.dim), mid: TOK.rain, near: blend(TOK.rain, BED, RAIN.near.dim), text: blend(TOK.rain, BED, 0.93) }
   /** how much of each layer falls, 0..1, from the rain's amount `g` (ms): far first, mid after 600 ms, near after 1,200 */
@@ -381,7 +402,7 @@ void main() {
     for (const name of ['far', 'mid', 'near'] as const) {
       const lay = RAIN[name]
       const tone = TONE[name]
-      for (let i = 0; i < lay.n; i++) {
+      for (let i = 0, n = name === 'mid' && !roofed ? RAIN.mid.open : lay.n; i < n; i++) {
         if (hash(i, 0, 9) >= share[name]) continue
         const period = lay.period * (0.9 + 0.2 * hash(i, 0, 1))
         const u = now / period + hash(i, 0, 2)
@@ -412,6 +433,9 @@ void main() {
           if (roofed && inPlan(a[0], a[2])) continue
         }
         const mm = mmPerU(v, a)
+        // run 3: nor a streak whose fall passes through the canopy's volume (it lands beside the footprint, but the lens saw it
+        // hang under the roof, warm beside the lantern): the roof stops that drop
+        if (roofed && name !== 'near' && Array.from({ length: 10 }, (_, k) => ((k + 1) * (ROOF.eave + ROOF.band + ROOF.rise - a[1])) / 10).some((dy) => { const h = roof.height(a[0] + (along[0] * dy) / along[1], a[2] + (along[2] * dy) / along[1]); return h !== null && a[1] + dy < h })) continue
         const q: P2 = [xs, c0[1] - (v.f * ((a[0] - v.cam[0]) * v.up[0] + (a[1] - v.cam[1]) * v.up[1] + (a[2] - v.cam[2]) * v.up[2])) / Math.max(depth(v, a), v.near)]
         const len = lerp(lay.len[0], lay.len[1], hash(i, cyc, 5))
         // its head starts so far up the slant that its tail is over the frame's top, and falls at the layer's speed
@@ -493,10 +517,12 @@ void main() {
     // the awning as an object: posts by pairs, the underside, then its sides far to near
     const a = roofPose(at)
     const object = !!v && v.awn === 'object' && (a.phase === 'object' || a.phase === 'done')
-    const order = awning && v ? awning.mid.map((m, i) => ({ i, d: depth(v!, m) })).sort((p, q) => q.d - p.d).map((p) => p.i) : [0, 1, 2, 3]
-    filled = [0, 1, 2, 3].map((s) => object && order.indexOf(s) < a.fill)
+    // amendment 01 §8 beat 6: every side stands from the wipe's start, its cloth cut at the moving line (roof.ts `wiped`)
+    filled = [0, 1, 2, 3].map(() => object && a.wipe > 0)
+    const edge = roof.clothAt(a.wipe, a.drop)
     let changed = false
     if (awning) {
+      if (object) changed = awning.wipe(edge.roofY, edge.valY)
       const show = (m: THREE.Object3D, on: boolean) => {
         changed ||= m.visible !== on
         m.visible = on
@@ -545,7 +571,12 @@ void main() {
       }
       if (view.awn === 'plan') roof.drawPlan(pen, at)
       else if (view.awn === 'object') roof.draw(pen, at)
-      if (view.awn === 'object') roof.sides.forEach((side, i) => { if (filled[i] && a.piping > 0) ribbon(view, sub(side.piping, 0, a.piping).map(p => lift(p, 1)), 3, rgb(o.pal.warm), null) })
+      if (view.awn === 'object') roof.sides.forEach((side, i) => { if (filled[i] && a.piping > 0) ribbon(view, sub(side.piping, 0, a.piping).map(p => lift([p[0], Math.max(p[1], edge.valY), p[2]], 1)), 3, rgb(o.pal.warm), null) })
+      // the moving line the cloth wipes behind: down the roof from the ridge, then down the valance from the eave
+      if (object && a.wipe > 0 && a.wipe < 1) pen.line(roof.contour(edge.roofY), 1, 'jade', 6)
+      if (object && a.drop > 0 && a.drop < 1) pen.line(roof.contour(edge.valY), 1, 'jade', 6)
+      // amendment 01 §3, §8: a 1u waterline in the line's token round each pole's foot, where it stands in the pool
+      if (object && a.solid > 0) for (const [f] of roof.posts) ringAt(view, [f[0], FLOOR_Y + 1.5, f[2]], X, Z, ROOF.post * 1.6, LINE, 10)
       drawRain(view)
     }
     geo.setDrawRange(0, nQuads * 6)
@@ -667,7 +698,7 @@ void main() {
       return {
         state: phase,
         /** the awning's share of its arrival */
-        awning: tau / END,
+        awning: (frozen ?? tau) / END,
         /** round 4b: the lens's share of its way to the fitted pose, and whether the awning is (or was last) on its way back */
         fit: frozen === null ? roofFit(shown, back) : roofFit(frozen, frozenBack),
         back,

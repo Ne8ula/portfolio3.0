@@ -23,7 +23,7 @@ export const REACH = { half: 380, far: 700 }
 const CLUSTERS = [
   // (MAIN sees the wall from its foot to about 1,100 mm up, x -2,070 to 2,250; the name block holds x -2,000 to -1,000 above 350 mm: the dense part hangs just right of it)
   // (run 2: every cluster hangs 250 mm lower: its sprays stood over 1,100 mm, out of MAIN's view or on glass as dark as themselves; now they lie on the lit band of the glass)
-  [-850, 1010, 12, 820], [-520, 1050, 11, 780], [-170, 990, 9, 620], [800, 1030, 8, 540], [1250, 990, 6, 430], [1750, 1020, 5, 360], [2120, 970, 3, 300],
+  [-800, 1010, 12, 820], [-480, 1050, 11, 780], [-170, 990, 9, 620], [800, 1030, 8, 540], [1250, 990, 6, 430], [1750, 1020, 5, 360], [2120, 970, 3, 300],
 ] as const
 const rnd = (n: number) => { const x = Math.sin(n * 12.9898) * 43758.5453; return x - Math.floor(x) }
 /** each spray: its node (x, height), its depth behind the glass, its seed */
@@ -32,12 +32,12 @@ export const SPRAYS: [number, number, number, number][] = CLUSTERS.flatMap(([x, 
     const k = c * 31 + i * 7 + 1
     const t = (i + 0.2 + 0.6 * rnd(k)) / n
     // a third of the sprays near the glass, a third far
-    const depth = [20 + 60 * rnd(k + 3), 110 + 150 * rnd(k + 3), 290 + 110 * rnd(k + 3)][(i + c) % 3]
-    return [x + (rnd(k + 1) - 0.5) * 280 + 90 * t * (rnd(c + 0.5) - 0.5), top - t * len + (rnd(k + 2) - 0.5) * 90, depth, 1 + c * 13 + i]
+    const depth = [20 + 60 * rnd(k + 3), 150 + 110 * rnd(k + 3), 330 + 70 * rnd(k + 3)][(i + c) % 3]
+    return [x + (rnd(k + 1) - 0.5) * 350 + 90 * t * (rnd(c + 0.5) - 0.5), top - t * len + (rnd(k + 2) - 0.5) * 90, depth, 1 + c * 13 + i]
   }),
 )
 /** three to five culms, hardly there: foot (x), lean (mm a mm: 2 to 5 degrees, not parallel), half width (14 to 22 mm wide) */
-const CULMS = [[-700, 0.07, 9], [-330, -0.045, 8], [950, 0.085, 10], [1600, -0.06, 7]] as const
+const CULMS = [[-700, 0.07, 10], [-330, -0.045, 9], [950, 0.085, 11], [1300, 0.035, 9], [1600, -0.06, 8]] as const
 
 /**
  * Amendment 01 §2: the far lamps behind the back pane, in the wall's own axes, mm: x, height over the waterline (150 to 700,
@@ -118,7 +118,7 @@ const vec3 RAIN = ${glsl(pal.rain)};
 const vec3 LINE = ${glsl(theme === 'dark' ? pal.row : pal.ink)};
 const float MARK = -4000.0;
 // how far a spray 20 mm behind the glass moves the wall toward bed (1.45:1 asked; set from a measured frame)
-const float BAM_K = ${bamK(pal, 1.48).toFixed(3)};
+const float BAM_K = ${bamK(pal, 1.85).toFixed(3)};
 const float WALL_PEAK = ${WALL_PEAK.toFixed(2)};
 // §2 the small lamps' levels: valves, tea warmer, pilot lamp, far lamps (day constants: half, half, on, off)
 const vec4 SMALL = ${theme === 'dark' ? 'vec4(1.0, 1.0, 1.0, 1.0)' : 'vec4(0.5, 0.5, 1.0, 0.0)'};
@@ -168,14 +168,14 @@ float bamboo(vec2 w) {
       float k = s.w + float(j) * 3.7;
       // the blades fan from the node within 100 degrees, hanging
       float ang = mid + ((float(j) + 0.2 + 0.6 * hash(k)) / n - 0.5) * 1.745;
-      float len = 82.0 + 38.0 * hash(k + 5.0);
+      float len = 98.0 + 22.0 * hash(k + 5.0);
       vec2 d = vec2(cos(ang), sin(ang));
       float t = dot(q0, d) / len;
       float tc = clamp(t, 0.0, 1.0);
       float lens = 4.0 * tc * (1.0 - tc);
       // a slender blade (7:1 to 10:1), pointed at both ends, slightly curved
       float side = q0.x * d.y - q0.y * d.x - (hash(k + 8.0) - 0.5) * 0.18 * len * lens;
-      float sd = max(abs(side) - 0.5 * len / (7.0 + 2.0 * hash(k + 6.0)) * lens, (abs(t - 0.5) - 0.5) * len);
+      float sd = max(abs(side) - 0.5 * len / (7.0 + 0.6 * hash(k + 6.0)) * lens, (abs(t - 0.5) - 0.5) * len);
       b = max(b, tone * (1.0 - smoothstep(-0.5 * ramp, 0.5 * ramp, sd)));
     }
   }
@@ -238,6 +238,8 @@ vec3 lit(vec3 tok, vec3 P, vec3 N, float sh, float fam) {
   vec3 c;
   if (uDark > 0.5) {
     float ndl = clamp((dot(N, normalize(uL - P)) + 0.15) / 1.15, 0.0, 1.0);
+    // amendment 01 §8: the awning's outer faces (its cloth turned away from the lantern) take none of the lantern's light
+    if (abs(fam - 4.0) < 0.5 && dot(N, uL - P) < 0.0) ndl = 0.0;
     vec2 k = lamp(P) * ndl * (1.0 - sh);
     // unlit (a cast shadow, a face turned away, far from the lantern): well toward bed, so the light and its shadows read
     c = mix(mix(BED, tok, 0.3), tok, clamp(0.1 * uLk.w + 1.9 * k.x + k.y, 0.0, 1.0));
@@ -341,6 +343,8 @@ vec3 sampleAt(vec2 uv, float bam, out float isLine) {
   if (isLine > 0.5) return jade ? JADE : LINE;
   vec3 P = eye() + d * (nd.z * 1000.0 / uFocal);
   vec3 N = worldN(nd);
+  // amendment 01 §3: the waterline: where a thing stands in the pool (a sled's lower bar, a post's or a pole's foot) its lowest 1u is the line's token
+  if (P.y - FLOOR_Y < uU * length(uRayX) * (nd.z * 1000.0 / uFocal) && N.y < 0.5) { isLine = 1.0; return LINE; }
   vec3 tok = cc.rgb;
   float sh = textureLod(tLit, uv, 0.0).a;
   // the record on the platter glows as glass: its rim brighter, one warm highlight on its grooves turned to the lantern
@@ -395,6 +399,13 @@ void main() {
   if (uOnly > 11.5 && uOnly < 13.5) {
     // measurement: the brushed strokes alone, white
     gl_FragColor = vec4(vec3(step(0.5, textureLod(tLine, p / uRes, 0.0).r)), 1.0);
+    return;
+  }
+  if (uOnly > 17.5) {
+    // measurement (amendment 01 §8): the awning's outer faces, white: its cloth (the dry family) where the face the lens sees is turned away from the lantern
+    vec4 nd = textureLod(tND, p / uRes, 0.0);
+    vec3 P = eye() + rayOf(p) * (nd.z * 1000.0 / uFocal);
+    gl_FragColor = vec4(vec3(nd.z > 0.0 && nd.w > 0.5 && abs(famOf(textureLod(tCol, p / uRes, 0.0)) - 4.0) < 0.5 && dot(worldN(nd), uL - P) < 0.0 ? 1.0 : 0.0), 1.0);
     return;
   }
   if (uOnly > 16.5) {

@@ -42,7 +42,7 @@ export type FeedSceneWithInfo = FeedScene & {
   /** Direction 04 §4, captures only: hold the lantern at an angle on its hook, degrees (null: it sways again). */
   holdLantern?(deg: number | null): void
   mirror?(on: boolean): void
-  mask?(on: boolean | 'wall' | 'field' | 'slab' | 'slab-lit' | 'pool' | 'shadow' | 'room' | 'parts' | 'runout' | 'line' | 'strokes' | 'bone' | 'wash' | 'fibre' | 'bamboo' | 'mirror' | 'marks'): void
+  mask?(on: boolean | 'wall' | 'field' | 'slab' | 'slab-lit' | 'pool' | 'shadow' | 'room' | 'parts' | 'runout' | 'line' | 'strokes' | 'bone' | 'wash' | 'fibre' | 'bamboo' | 'mirror' | 'marks' | 'awning-out'): void
   tryPose?(c: V3, t: V3, fov?: number, up?: V3): void
   leaves?(on: boolean): void
   /** Ink look, the harness's `?fx=0` and the Reach measure: draw the marks of the devices (true) or not, at once. */
@@ -370,7 +370,8 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
    */
   const fitted = (name: ShotName): Shot => {
     const a = base(name)
-    if (!weather || awningIn(name) !== 'object' || !size.u || name === 'PLATE' || name === 'PLATE-P') return a
+    // (run 3: CRATE keeps its square pose in rain: the cover faces the viewer at 440u and the awning is wholly out once the lens has landed)
+    if (!weather || awningIn(name) !== 'object' || name === 'CRATE' || !size.u || name === 'PLATE' || name === 'PLATE-P') return a
     const [w, foot] = [frameW(), footRows()]
     const zone = zoneOf(name, narrow())
     const said = (keepOut ?? []).map((r) => [r.left / size.u, r.top / size.u, r.right / size.u, r.bottom / size.u])
@@ -400,6 +401,9 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
   let platterRect: { x: number; y: number; w: number; h: number } | null = null
   /** which neighbours this frame does not draw (`layout`) */
   let neighboursOut = { deck: false, gourd: false, tea: false }
+  /** run 3: CRATE's lens has landed: the awning would be cut by the frame there, so it is not drawn (whole or wholly out) */
+  let awnOut = false
+  const awnNow = (): 'object' | 'plan' | 'none' => (awnOut ? 'none' : awningIn(shot))
 
   const v = new THREE.Vector3()
   const toCss = (x: number, y: number, z: number) => {
@@ -643,7 +647,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       ],
       // round 4a (amendment 02 §B7): where the stage has said its lettering stands; until it has, the shot's text zone
       zones: keepOut ? keepOut.map((r): Box => [(r.left - left) / size.u, r.top / size.u, (r.right - left) / size.u, r.bottom / size.u]) : [zoneBlock(zoneOf(shot, narrow()))],
-      awn: awningIn(shot),
+      awn: awnNow(),
       plinth: boxU(corners({ min: [deck.box.min[0], TOP_Y, deck.box.min[2]], max: [deck.box.max[0], PLATTER.top - PLATTER.h, deck.box.max[2]] }), 0),
       disc: boxU([-1, 1].flatMap((i) => [-1, 1].map((j): V3 => [at.x + i * RECORD.r, top, at.z + j * RECORD.r])), 0),
     }
@@ -758,6 +762,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       const hide = { deck: landed && cutBy(deck.box), gourd: t12 || (landed && cutBy(gourd.box)), tea: landed && !!tea && [tea.tray, tea.all, tea.cup, tea.steamBox].some(cutBy) }
       for (const name of ['deck', 'gourd', 'tea'] as const) for (const m of neighbours[name]) m.visible = !hide[name]
       neighboursOut = hide
+      if (awnOut !== landed) { awnOut = landed; weather?.stale() }
       if (lantern && landed) lantern.show(!cutBy(lantern.all))
       // DECK and ASK (amendment 01 E's pose): the wall's foot crosses over the lettering's top edge; the ribbed panel's
       // corner would stand in the text column and the reflection's source is out of frame, so neither is drawn
@@ -1190,14 +1195,15 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     }
     // amendment 02 §B7: the roof's solid parts while it is up (an overhead lens draws none of them): a box per eave
     // side, per lit slab and per post, each clipped to the lens
-    const roof = awningIn(shot) === 'object' ? weather?.roofSolids : null
+    const roof = awnNow() === 'object' ? weather?.roofSolids : null
     const seen = (name: string, points: V3[], faces: number[][]) => {
       const qs = faces.flatMap((f) => clipFace(f.map((k) => points[k])))
       const box = { left: Math.max(0, Math.min(...qs.map((q) => q.x))), top: Math.max(0, Math.min(...qs.map((q) => q.y))), right: Math.min(size.w, Math.max(...qs.map((q) => q.x))), bottom: Math.min(size.h, Math.max(...qs.map((q) => q.y))) }
       if (qs.length && box.right - box.left >= 1 && box.bottom - box.top >= 1) out.push({ name, ...box })
     }
-    for (const e of roof?.eave ?? []) seen('roof-eave', e, [[0, 1, 2, 3]])
-    for (const p of roof?.post ?? []) seen('roof-post', p, [[0, 1, 1, 0]])
+    // (run 3: each box is sent under its old name and as 'awning': the stage may read either)
+    for (const name of ['roof-eave', 'awning']) for (const e of roof?.eave ?? []) seen(name, e, [[0, 1, 2, 3]])
+    for (const name of ['roof-post', 'awning']) for (const p of roof?.post ?? []) seen(name, p, [[0, 1, 1, 0]])
     return out
   }
 
@@ -1232,6 +1238,12 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       const css = boxCss(b.min, b.max)
       objects[`${name}Min`] = { x: css.left, y: css.top }
       objects[`${name}Max`] = { x: css.right, y: css.bottom }
+    }
+    // amendment 01 §8: the awning as it stands (roof, valance and poles): its box; absent while none stands or the shot draws none
+    if (weather && weather.info.awning > 0 && awnNow() === 'object') {
+      const q = weather.outline.map((p) => toCss(...p))
+      objects.awningMin = { x: Math.min(...q.map((c) => c.x)), y: Math.min(...q.map((c) => c.y)) }
+      objects.awningMax = { x: Math.max(...q.map((c) => c.x)), y: Math.max(...q.map((c) => c.y)) }
     }
     // Sleeves, where they are going (never half way through a move). `sleeveTop-k`: the middle of its top edge,
     // drawn out if it is the highlighted one. `sleeve-k`: the middle of its spine label's row at its seat, which
@@ -1430,7 +1442,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       for (const [name, b] of Object.entries({ tray: tea.tray, pot: tea.all, cup: tea.cup, steam: tea.steamBox })) put(name, corners(b))
     }
     if (single) put('single', corners(single.box))
-    if (weather && weather.info.awning > 0 && awningIn(shot) === 'object') put('awning', weather.outline)
+    if (weather && weather.info.awning > 0 && awnNow() === 'object') put('awning', weather.outline)
     return out
   }
   /** Direction 03 §3: the disc's size on the frame, u: the record's long axis (the platter's mat where no record lies). */
@@ -1567,7 +1579,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       /** amendment 01 §A5, §A7: the weather as it stands (state, awning 0..1, held, lines, ripples; `calls`: its draw calls in this frame) */
       weather: weather?.info ?? null,
       /** round 4c: how this shot shows the awning */
-      awning: weather ? awningIn(shot) : null,
+      awning: weather ? awnNow() : null,
       /**
        * round 5, for the capture script: while the awning stands, its canopy's points and its planes' points on the
        * canvas, CSS px (their hulls are its outline and the outline of its planes; null in a shot that does not show
@@ -1575,8 +1587,8 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
        */
       awningShape: weather && weather.info.awning > 0
         ? {
-            canopy: awningIn(shot) === 'object' ? weather.shape.canopy.map((p) => toCss(...p)) : null,
-            top: awningIn(shot) === 'object' ? weather.shape.top.map((p) => toCss(...p)) : null,
+            canopy: awnNow() === 'object' ? weather.shape.canopy.map((p) => toCss(...p)) : null,
+            top: awnNow() === 'object' ? weather.shape.top.map((p) => toCss(...p)) : null,
             plan: awningIn(shot) === 'plan' ? weather.shape.dry(camera.position.y - 100).map((p) => toCss(...p)) : null,
           }
         : null,
@@ -2232,12 +2244,19 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
   let ready = false
   let fx = true
   let sheet: unknown[] | null = null
+  /** the last `busy` the stage was told, and whether a rebuild is under way (its events are held: one is sent at its end) */
+  let toldBusy = false
+  let building = false
   const told = new Map<string, unknown[]>()
   const make = () =>
     buildFeedScene(canvas, { ...options, reducedMotion, look: { ...options.look, name: 'ink', theme }, onEvent: (e) => {
       // the stage hears `ready` once: a rebuilt scene is the same scene to it
       if (e.type === 'ready' && ready) return
       if (e.type === 'ready') ready = true
+      if (e.type === 'busy') {
+        if (building || e.busy === toldBusy) return
+        toldBusy = e.busy
+      }
       options.onEvent(e)
     } }, debug)
   let inner = make()
@@ -2253,6 +2272,7 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
   }
   const rebuild = () => {
     const was = (inner.info().weather ?? null) as { state: string; held: boolean } | null
+    building = true
     inner.dispose()
     inner = make()
     if (sheet) call('resize', sheet)
@@ -2267,6 +2287,11 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     if (was && (was.held || raining)) inner.setWeather?.(raining ? 'rain' : 'clear', { instant: true })
     if (was && !was.held) inner.setWeather?.('auto')
     inner.mask?.(false) // prints the frame now: the canvas never shows a cleared buffer
+    building = false
+    // B4 run 3: a rebuild during Arrive (or any busy travel) finishes it: the new scene stands at rest and starts
+    // not busy, so its own `syncBusy` would never say so: the stage is told the state the scene is in now
+    const now = !!inner.busy?.()
+    if (now !== toldBusy) { toldBusy = now; options.onEvent({ type: 'busy', busy: now }) }
   }
   api.setTheme = (next) => {
     if ((next !== 'dark' && next !== 'light') || next === theme) return

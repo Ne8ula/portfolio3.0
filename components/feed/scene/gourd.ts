@@ -36,7 +36,11 @@ const smooth = (a: number, b: number, v: number) => {
  * wide; a head 1 H tall and 0.78 wide with a smaller ovoid for the jaw. This site's own: no face, hands, hair, clothing, legs.
  */
 const H = FIGURE.h / 4.6
-const FORM = { chest: 1.7 * H, arms: 2.0 * H, tips: 3.01 * H, shoulders: 3.3 * H, neck: 3.6 * H, head: 4.1 * H, lean: 0.85 * H }
+// (run 3: `tips` is where the shoulder's slope runs into the round of the upper arm (it was 3.01 H: the arms' caps stood over the
+// slope and the top read as a flat bar); `arms`: where the last of the arms' crumble ends (they thin from 2.45 H; half gone at 2 H);
+// `arm`: an upper arm's middle line and its half width at its top and at its end: it hangs clear of the chest, which narrows under it)
+const FORM = { chest: 1.7 * H, arms: 1.85 * H, tips: 2.92 * H, shoulders: 3.3 * H, neck: 3.6 * H, head: 4.1 * H, lean: 0.85 * H, arm: [0.99 * H, 0.13 * H, 0.1 * H] }
+const SLOPE = Math.tan((18 * Math.PI) / 180)
 /**
  * The body's middle line: the tail leaves the mouth in one S-curve and carries the body `lean` to the right of the mouth
  * (away from the questions and clear of the lantern, which hangs 140 mm to the mouth's left: at no lean the left arm stood on it).
@@ -46,13 +50,16 @@ const tailX = (y: number) => (y >= FORM.chest ? FORM.lean : FORM.lean * smooth(0
 const bodySd = (x: number, y: number) => {
   let d = 1e9
   if (y < FORM.chest) d = Math.abs(x - tailX(y)) - (GOURD.mouth * 0.55 + (0.75 * H - GOURD.mouth * 0.55) * smooth(0, 1, y / FORM.chest) ** 1.25)
-  else if (y < FORM.tips) d = Math.abs(x - FORM.lean) - (0.75 * H + 0.17 * H * ((y - FORM.chest) / (FORM.tips - FORM.chest)))
-  else if (y < FORM.shoulders) d = Math.abs(x - FORM.lean) - (0.21 * H + (FORM.shoulders - y) / Math.tan((18 * Math.PI) / 180))
+  // the chest: 1.5 H wide at its foot, a little wider at the armpit: the arms hang clear of it
+  else if (y < FORM.tips) d = Math.abs(x - FORM.lean) - (0.75 * H + 0.07 * H * ((y - FORM.chest) / (FORM.tips - FORM.chest)))
+  // the shoulders: falling 18 degrees from the neck's foot to the arm's round
+  else if (y < FORM.shoulders) d = Math.abs(x - FORM.lean) - Math.min(0.21 * H + (FORM.shoulders - y) / SLOPE, FORM.arm[0] + 0.01 * H)
   else if (y < FORM.neck + 0.1 * H) d = Math.abs(x - FORM.lean) - 0.21 * H
-  // the upper arms: a capsule each, from the shoulder's tip down to 2 H
-  const ax = Math.abs(x - FORM.lean) - 0.96 * H
-  const ay = Math.max(FORM.arms - y, y - (FORM.tips - 0.06 * H), 0)
-  return Math.min(d, Math.hypot(ax, ay) - 0.17 * H)
+  // the upper arms: a capsule each, its round under the shoulder's slope, narrowing to its end
+  const ax = Math.abs(x - FORM.lean) - FORM.arm[0]
+  const ay = Math.max(FORM.arms - y, y - FORM.tips, 0)
+  const ar = FORM.arm[2] + (FORM.arm[1] - FORM.arm[2]) * Math.min(1, Math.max(0, (y - FORM.arms) / (FORM.tips - FORM.arms)))
+  return Math.min(d, Math.hypot(ax, ay) - ar)
 }
 /** the head about its own middle: an ovoid 0.78 x 1 H, and a smaller one for the jaw, forward and low */
 const HEAD = { r: [0.43 * H, 0.5 * H, 0.42 * H], jaw: { at: [0, -0.3 * H, 0.2 * H], r: [0.27 * H, 0.26 * H, 0.26 * H] } }
@@ -135,8 +142,12 @@ export function buildGourd(kit: Kit) {
     const [px, py] = [FORM.lean * 0.5 + (hash(k * 3.1 + 0.7) - 0.5) * 3.6 * H, hash(k * 7.7 + 1.3) * (FORM.neck + 0.1 * H)]
     const d = bodySd(px, py)
     // (round the neck the falloff is 0.05 H: at 0.15 H the neck would be as wide as the head)
-    const fall = py > FORM.shoulders - 0.1 * H ? 0.05 * H : 0.15 * H
-    const keep = (d < 0 ? 1 : Math.max(0, 1 - d / fall) ** 2) * (py < FORM.chest ? 0.4 + 0.6 * (py / FORM.chest) : 1)
+    // (run 3: so along the shoulders' slope, or it fills to a level bar; and between an arm and the chest, or the gap closes)
+    const off = Math.abs(px - FORM.lean)
+    const fall = py > FORM.shoulders ? 0.03 * H : py > FORM.tips - 0.15 * H ? 0.05 * H : py > FORM.arms && off < FORM.arm[0] ? 0.03 * H : 0.15 * H
+    // the arms end in crumble: thinning from 2.45 H to nothing at their end
+    const crumble = off > 0.84 * H && py < FORM.tips ? smooth(FORM.arms, 2.45 * H, py) : 1
+    const keep = (d < 0 ? 1 : Math.max(0, 1 - d / fall) ** 2) * (py < FORM.chest ? 0.4 + 0.6 * (py / FORM.chest) : 1) * crumble
     if (hash(k * 5.9 + 3.3) > keep) continue
     // its side under one key from the upper left (the questions' side): a solid's turn, a little broken
     const wide = Math.max(8, -Math.min(d, 0) + Math.abs(px - (py < FORM.chest ? tailX(py) : FORM.lean)))

@@ -2321,6 +2321,10 @@ async function b4() {
       say('§3 the mirror image', mirN > 2000, `${mirN} px of the frame are mirrored fragments (the scene drawn a second time under the water)`);
       say('§3 no reflection over 0.45 of its source', mirMax <= 0.45 * srcMax, `the brightest mirrored px has luminance ${mirMax.toFixed(4)}, the brightest thing over the water ${srcMax.toFixed(4)} (ratio ${(mirMax / srcMax).toFixed(2)}; the mirror's strength is 0.42 at most by construction)`);
       say('§3 the floor outside reflections (the frame\'s bottom 6%)', footOff / Math.max(1, footN) <= 0.01, `${footOff} of ${footN} floor px in the bottom 6% of the frame are over 2/255 from bed (the wall's own mirrored glow fades by height: this replaces the one-hex floor)`);
+      // run 3, the waterline: wherever a thing over the water stands directly on its own mirror image (a sled's lower bar, a foot), a line in the line's token (#435A4D by night) lies on the join
+      { let [cols, lined] = [0, 0]; const isObj = i => field.data[i * 3] < 128 && mir.data[i * 3] < 128, near = i => f.data[i * 3 + 1] > f.data[i * 3] && ratio(lum(f.data, i * 3), BED) >= 1.3;
+        for (let x = 2; x < W - 2; x++) for (let y = Math.floor(H * 0.5); y < H - 4; y++) { const i = y * W + x; if (isObj(i) && isObj(i - W) && mir.data[(i + W) * 3] > 127 && mir.data[(i + 2 * W) * 3] > 127) { cols++; if ([-2, -1, 0, 1, 2].some(k => near(i + k * W))) lined++; } }
+        say('§3 the waterline', cols > 40 && lined / cols >= 0.8, `${cols} columns of the frame hold a thing standing on its own mirror image (the sleds' lower bars and whatever else meets the water in view); on ${lined} of them (${(100 * lined / Math.max(1, cols)).toFixed(0)}%) a line pixel lies on the join (not warm, 1.3:1 or more over bed: the line's token #435A4D over all or part of a pixel; 80% asked by this script; the thing's lowest 1u is the line's token by rule, light.ts)`); }
       say('§3 the floor runs off the frame', edge === 5, `${edge} of 5 probes on the left, right and bottom edges are floor (no rim, bank or edge inside the frame)`);
       await sc(p, s => s.holdLantern(null)); await p.close();
     }
@@ -2362,7 +2366,7 @@ async function b4() {
       say('§9 ASK pose', Math.abs(i.mouth.x / 1920 - 0.6) < 0.02 && Math.abs(i.mouth.y / 1080 - 0.72) < 0.02 && !i.cut.length, `the mouth at ${(100 * i.mouth.x / 1920).toFixed(1)}% / ${(100 * i.mouth.y / 1080).toFixed(1)}% (60, 72); figure box y ${i.min.y.toFixed(0)} to ${i.max.y.toFixed(0)}; cut by the frame: ${i.cut.join(', ') || 'nothing'}`);
       // from the figure's own mask (the marks inside its box): row widths at the head's middle, the neck and the shoulders; cover inside its rows; contrast of its lit fragments on the field beside it
       const f = await rawOf(file), m = await maskOf(p, 'marks'), W = f.info.width, Hh = (i.max.y - i.min.y) / 4.6;
-      const row = y => { const xs = [], x0 = Math.round(i.min.x - 60), x1 = Math.round(i.max.x + 60), on = x => m.data[(Math.round(y) * W + x) * 3] > 127; for (let x = x0; x < x1; x++) { let c = 0; for (let k = -6; k <= 6; k++) if (on(x + k)) c++; if (c >= 7) xs.push(x); } if (xs.length < 4) return { w: 0, cover: 0, a: 0, b: 0 }; const a = xs[0], b = xs[xs.length - 1]; /* the row's span: where over half of a 13 px window is fragment */ let c = 0, n = 0; for (let x = a + Math.round(0.12 * Hh); x <= b - Math.round(0.12 * Hh); x++) { n++; if (m.data[(Math.round(y) * W + x) * 3] > 127) c++; } return { w: b - a, cover: n ? c / n : 0, a, b }; };
+      const row = y => { const xs = [], x0 = Math.round(i.min.x - 60), x1 = Math.round(i.max.x + 60), on = x => m.data[(Math.round(y) * W + x) * 3] > 127; for (let x = x0; x < x1; x++) { let c = 0; for (let k = -6; k <= 6; k++) if (on(x + k)) c++; if (c >= 7) xs.push(x); } if (xs.length < 4) return { w: 0, cover: 0, a: 0, b: 0 }; const a = xs[0], b = xs[xs.length - 1]; /* the row's span: where over half of a 13 px window is fragment; run 3: the row's runs apart (an arm hangs clear of the chest: the gap between them is outside the silhouette), the core is what lies more than 0.12 H inside each run */ let c = 0, n = 0; const runs = []; for (const x of xs) { const r = runs[runs.length - 1]; if (r && x - r[1] <= 4) r[1] = x; else runs.push([x, x]); } for (const [ra, rb] of runs) for (let x = ra + Math.round(0.12 * Hh); x <= rb - Math.round(0.12 * Hh); x++) { n++; if (m.data[(Math.round(y) * W + x) * 3] > 127) c++; } return { w: b - a, cover: n ? c / n : 0, a, b }; };
       const avg = (y0, y1) => { const r = []; for (let y = y0; y <= y1; y += 2) r.push(row(y)); return { w: r.reduce((s2, q) => s2 + q.w, 0) / r.length, cover: r.reduce((s2, q) => s2 + q.cover, 0) / r.length }; };
       const top = i.min.y, head = avg(top + 0.35 * Hh, top + 0.6 * Hh), neck = avg(top + 1.08 * Hh, top + 1.22 * Hh), sh = avg(top + 1.55 * Hh, top + 1.7 * Hh), chest = avg(top + 1.9 * Hh, top + 2.7 * Hh);
       say('§9 neck : head', neck.w / head.w <= 0.6, `${(neck.w / head.w).toFixed(2)} (0.6 or less; head ${head.w.toFixed(0)} px, neck ${neck.w.toFixed(0)} px across, from the fragments' mask)`);
@@ -2436,7 +2440,48 @@ async function b4() {
       const i = await sc(p, s => { const o = s.anchors().objects, w = s.info(), c = w.awningShape?.canopy; return { lMin: o.lanternMin, lMax: o.lanternMax, c, u: innerHeight / 1080, hidden: w.hidden }; });
       if (i.c) { const [nl, nr] = [i.c[3], i.c[2]], x = (i.lMin.x + i.lMax.x) / 2, y = nl.y + (nr.y - nl.y) * (x - nl.x) / (nr.x - nl.x);
         say('§8 the lantern under the valance', i.lMin.y - y >= 16 * i.u || i.lMax.y < y, `the near valance's foot stands at y ${y.toFixed(0)} over the lantern's middle; the lantern's box runs y ${i.lMin.y.toFixed(0)} to ${i.lMax.y.toFixed(0)} (${(i.lMin.y - y).toFixed(0)} px clear; 16u asked, or wholly behind it)`); }
-      await grabTo(p, 'AWNING-up.png'); await p.close();
+      await grabTo(p, 'AWNING-up.png');
+      // run 3: the anchors and the solids the stage reads
+      const an = await sc(p, s => { const a = s.anchors(); return { min: a.objects.awningMin, max: a.objects.awningMax, solids: (a.solids ?? []).filter(q => q.name === 'awning').length, old: (a.solids ?? []).filter(q => q.name.startsWith('roof-')).length }; });
+      say('§8 awningMin / awningMax and the awning solids', !!an.min && !!an.max && an.solids >= 6 && an.min.x >= 0 && an.min.y >= 0 && an.max.x <= 1920 && an.max.y <= 1080, an.min ? `the awning's box x ${an.min.x.toFixed(0)} to ${an.max.x.toFixed(0)}, y ${an.min.y.toFixed(0)} to ${an.max.y.toFixed(0)} at V16 (whole in the frame); ${an.solids} solids named 'awning' (a box per side of the edge and per pole; the same ${an.old} boxes are still sent as 'roof-eave' / 'roof-post')` : 'no awningMin anchor while the awning stands');
+      await p.close();
+      // run 3: the outer-face mask (cloth turned away from the lantern), the awning standing whole in clear weather (no streak before it), the lantern held still: no warm or glow pixel on it
+      const c = await open('dark', '', 1920, 1080, 'clear'); await sc(c, s => { s.holdLantern(0); s.roofAt(2600); }); await sleep(700);
+      const fr = await rawOf(await grabTo(c, 'AWNING-clear.png')), om = await maskOf(c, 'awning-out'), W = fr.info.width, H = fr.info.height; let [mN, warm] = [0, 0];
+      for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) { const i = y * W + x; if (om.data[i * 3] < 128 || om.data[(i - 2) * 3] < 128 || om.data[(i + 2) * 3] < 128 || om.data[(i - 2 * W) * 3] < 128 || om.data[(i + 2 * W) * 3] < 128) continue; mN++; if (fr.data[i * 3] > fr.data[i * 3 + 1] + 6) warm++; }
+      say('§8 no warm or glow on the outer faces', mN > 5000 && warm === 0, `${warm} of ${mN} px of the outer-face mask (the cloth where the face the lens sees is turned away from the lantern; 2 px in from its edge, so the valance's red edge, a mark, is not in it) are of warm or glow hue (red over green by more than 6/255)`);
+      const none = await sc(c, s => { s.roofAt(0); return s.anchors().objects.awningMin ?? null; });
+      say('§8 no awning anchor while none stands', none === null, `awningMin is ${none === null ? 'absent' : 'present'} with the awning at 0 ms`);
+      // run 3: the wipe: frames every 100 ms of the build; the share of the canopy's hull on the frame that differs between neighbours (4% asked; 12% during the wipe, 1,900 to 2,600 ms)
+      const hullOf = pts => { const s2 = [...pts].sort((a, b) => a.x - b.x || a.y - b.y), cr = (o, a, b) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x), half = l => { const h = []; for (const q of l) { while (h.length > 1 && cr(h[h.length - 2], h[h.length - 1], q) <= 0) h.pop(); h.push(q); } h.pop(); return h; }; return [...half(s2), ...half(s2.reverse())]; };
+      // (the lens is held at the pose it rests in under the awning: its travel during the build would move every pixel of the frame)
+      await sc(c, s => { s.roofAt(2600); const f = s.info().roofFit.pose; s.tryPose(f.c, f.t, f.fov, f.up); s.holdLantern(0); s.roofAt(2600); }); await sleep(300);
+      const hp = hullOf(await sc(c, s => s.info().awningShape.canopy)), inH = (x, y) => { let inside = false; for (let i = 0, j = hp.length - 1; i < hp.length; j = i++) if ((hp[i].y > y) !== (hp[j].y > y) && x < (hp[j].x - hp[i].x) * (y - hp[i].y) / (hp[j].y - hp[i].y) + hp[i].x) inside = !inside; return inside; };
+      const region = []; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (inH(x, y)) region.push(y * W + x);
+      let prev = null; const diffs = [];
+      for (let ms = 0; ms <= 2600; ms += 100) { await sc(c, (s, ms) => s.roofAt(ms), ms); await sleep(220); const u2 = await c.evaluate(() => document.querySelector('canvas').toDataURL()), d = (await sharp(Buffer.from(u2.split(',')[1], 'base64')).removeAlpha().raw().toBuffer()); if (prev) { let n = 0; for (const i of region) if (Math.abs(d[i * 3] - prev[i * 3]) + Math.abs(d[i * 3 + 1] - prev[i * 3 + 1]) + Math.abs(d[i * 3 + 2] - prev[i * 3 + 2]) > 18) n++; diffs.push(100 * n / region.length); } prev = d; }
+      const before = Math.max(...diffs.slice(0, 19)), during = Math.max(...diffs.slice(19));
+      say('§8 frame to frame', before <= 4 && during <= 12, `of the canopy's hull on the frame (${region.length} px) the most that differs between two frames 100 ms apart is ${before.toFixed(1)}% before 1,900 ms (4 asked) and ${during.toFixed(1)}% during the cloth's wipe (12 asked): ${diffs.map(v => v.toFixed(1)).join(' ')}`);
+      for (const ms of [2000, 2150, 2300, 2450]) { await sc(c, (s, ms) => s.roofAt(ms), ms); await sleep(300); await grabTo(c, `AWNING-wipe-${ms}.png`); }
+      { const ts = []; for (const ms of [2000, 2150, 2300, 2450]) ts.push(await sharp(path.join(dir, `AWNING-wipe-${ms}.png`)).extract({ left: 600, top: 100, width: 1320, height: 560 }).resize(960).png().toBuffer()); await sharp({ create: { width: 1920, height: 816, channels: 3, background: '#000' } }).composite(ts.map((input, k) => ({ input, left: (k % 2) * 960, top: Math.floor(k / 2) * 408 }))).png().toFile(path.join(dir, 'AWNING-wipe.png')); }
+      await c.close();
+      // run 3: CRATE in rain: the cover square to the lens at 440u, the awning wholly out
+      const k = await open('dark', '&shot=CRATE', 1920, 1080, 'rain'); await sc(k, s => { s.setFan(true); s.setHighlight(0); }); await sleep(2500);
+      const ci = await sc(k, s => { const o = s.anchors().objects, i = s.info(); return { tl: o.coverTL, tr: o.coverTR, bl: o.coverBL, br: o.coverBR, awn: i.awning, min: o.awningMin ?? null, state: i.weather.state }; });
+      const side = Math.hypot(ci.tr.x - ci.tl.x, ci.tr.y - ci.tl.y), tall = Math.hypot(ci.bl.x - ci.tl.x, ci.bl.y - ci.tl.y);
+      say('CRATE in rain', Math.abs(side - 440) <= 2 && Math.abs(tall - 440) <= 2 && Math.abs(ci.tl.y - ci.tr.y) < 1 && ci.awn === 'none' && ci.min === null, `weather ${ci.state}: the front cover ${side.toFixed(1)} x ${tall.toFixed(1)} px, its top edge level within ${Math.abs(ci.tl.y - ci.tr.y).toFixed(2)} px (the square pose, not pulled back); the awning is ${ci.awn === 'none' ? 'not drawn (wholly out)' : 'drawn: ' + ci.awn}; frame CRATE-rain.png`);
+      await grabTo(k, 'CRATE-rain.png'); await k.close();
+      // run 3: on the site's own `/` in rain, with the stage's lettering: the awning whole at V16, V21, V32, its box 32c or more under the bar's row, the lantern under the valance
+      for (const [vp, w] of [['V16', 1920], ['V21', 2520], ['V32', 3840]]) {
+        const r = await browser.newPage({ viewport: { width: w, height: 1080 }, deviceScaleFactor: 1, colorScheme: 'dark' });
+        await r.goto('http://localhost:3000/'); await r.waitForFunction(() => window.__nd?.scene, null, { timeout: 90000 }); await sleep(3600);
+        await r.evaluate(() => window.__nd.scene.setWeather('rain', { instant: true })); await sleep(2200);
+        const q = await r.evaluate(() => { const s = window.__nd.scene, o = s.anchors().objects, row = Math.max(0, ...[...document.querySelectorAll('[data-bar-word]')].map(n => n.getBoundingClientRect()).filter(b => b.width > 0 && b.top < 200).map(b => b.bottom)); return { min: o.awningMin ?? null, max: o.awningMax ?? null, row, lMin: o.lanternMin, lMax: o.lanternMax, w: innerWidth, h: innerHeight, state: document.querySelector('[data-nd-stage]').dataset.weather }; });
+        await r.screenshot({ path: path.join(dir, `RAIN-site-${vp}.png`) });
+        const whole = q.min && q.min.x >= 0 && q.min.y >= 0 && q.max.x <= q.w && q.max.y <= q.h;
+        say(`§8 ${vp} on /: the awning whole and clear of the bar's row`, !!whole && q.row > 0 && q.min.y - q.row >= 32, q.min ? `weather ${q.state}; the awning's box x ${q.min.x.toFixed(0)} to ${q.max.x.toFixed(0)}, y ${q.min.y.toFixed(0)} to ${q.max.y.toFixed(0)} of ${q.w} x ${q.h}; the bar's words end at y ${q.row.toFixed(0)}: ${(q.min.y - q.row).toFixed(0)} px clear (32c asked); the lantern's box y ${q.lMin.y.toFixed(0)} to ${q.lMax.y.toFixed(0)}` : `weather ${q.state}: no awningMin anchor`);
+        await r.close();
+      }
     }
     if (want('cuts')) {
       // nothing cut at V16, V21, V32 in MAIN, CRATE, DECK and ASK (from the anchors; the figure's box in ASK)
@@ -2449,6 +2494,54 @@ async function b4() {
         if (shot === 'ASK') c += await sc(p, s => { const o = s.anchors().objects; return ' figure:' + (o.figureMin.x < 0 || o.figureMin.y < 0 || o.figureMax.x > innerWidth || o.figureMax.y > innerHeight ? 'CUT' : 'whole'); });
         say(`${vp} ${shot}: nothing cut`, !c.includes('CUT'), c);
         if (vp !== 'V16' && shot !== 'MAIN') await grabTo(p, `${shot}-${vp}.png`);
+        await p.close();
+      }
+    }
+    if (want('light')) {
+      // run 3: the light theme once over: MAIN, CRATE, DECK, ASK ready and a rain still, and the five as one sheet (LIGHT-sheet.png, 960 px a frame)
+      const tiles = [];
+      for (const [name, q, weather, set, wait] of [['MAIN', '&rm=1', 'clear', null, 600], ['CRATE', '&shot=CRATE', 'clear', s => { s.setFan(true); s.setHighlight(0); }, 1200], ['DECK', '&rm=1&shot=DECK&record=2', 'clear', null, 600], ['ASK', '&shot=ASK', 'clear', s => s.setAsk(true, { over: null, instant: true }), 1500], ['RAIN', '', 'rain', null, 2800]]) {
+        const p = await open('light', q, 1920, 1080, weather); if (set) await sc(p, set); await sleep(wait);
+        const file = await grabTo(p, `LIGHT-${name}.png`); tiles.push(await sharp(file).resize(960).png().toBuffer());
+        if (name === 'ASK') {
+          // the figure standing out from its field by day: its head's median fragment against the wall 1.4 H beside it
+          const i = await sc(p, s => { const o = s.anchors().objects; return { min: o.figureMin, max: o.figureMax }; }), f = await rawOf(file), m = await maskOf(p, 'marks'), W = f.info.width, Hh = (i.max.y - i.min.y) / 4.6, fr = [], fl = [];
+          for (let y = Math.round(i.min.y + 0.3 * Hh); y < i.min.y + 0.7 * Hh; y++) for (let x = Math.round(i.min.x); x < i.max.x; x++) if (m.data[(y * W + x) * 3] > 127) fr.push(lum(f.data, (y * W + x) * 3));
+          for (let y = Math.round(i.min.y + 0.2 * Hh); y < i.min.y + 1.2 * Hh; y += 3) for (const x of [Math.round(i.min.x - 1.4 * Hh), Math.round(i.max.x + 1.4 * Hh)]) if (x > 0 && x < W) fl.push(lum(f.data, (y * W + x) * 3));
+          fr.sort((a, b) => a - b); fl.sort((a, b) => a - b);
+          say('light theme: the figure on its field', null, `by day the head's median fragment stands ${ratio(fr[fr.length >> 1] ?? 0, fl[fl.length >> 1] ?? 0).toFixed(2)}:1 against the wall 1.4 H beside it (no number is asked of the day: 6:1 is asked by night)`);
+        }
+        if (name === 'RAIN') { const w = await sc(p, s => s.info().weather); say('light theme: rain', w.rain.far > 100 && w.rain.mid > 40, `state ${w.state}; far ${w.rain.far}, mid ${w.rain.mid}, near ${w.rain.near} streaks, ${w.rain.rings} rings (their tone against the day's ground is for the eye: LIGHT-RAIN.png)`); }
+        await p.close();
+      }
+      await sharp({ create: { width: 2880, height: 1080, channels: 3, background: '#000' } }).composite(tiles.map((input, k) => ({ input, left: (k % 3) * 960, top: Math.floor(k / 3) * 540 }))).png().toFile(path.join(dir, 'LIGHT-sheet.png'));
+    }
+    if (want('cost')) {
+      // run 3: the frame's whole cost in four states, three runs of 40 baked prints each with a 1 px read-back (the read-back waits for the GPU, so
+      // whatever else works on the GPU is in the number: its load is read from nvidia-smi and named in every line)
+      const gpu = () => { try { const cp = require('child_process'), u = cp.execSync('nvidia-smi --query-gpu=utilization.gpu --format=csv,noheader,nounits').toString().trim(), top = cp.execSync('nvidia-smi pmon -c 1').toString().split(/\r?\n/).map(l => l.trim().split(/\s+/)).filter(c => +c[3] > 20).map(c => `${c[c.length - 1]} ${c[3]}%`).join(', '); return `${u}%${top ? ' (' + top + ')' : ''}`; } catch { return 'unknown'; } };
+      const time = (p, on) => p.evaluate(on => { const s = window.__feedScene.scene, gl = document.querySelector('canvas').getContext('webgl2'), t = [], px = new Uint8Array(4); for (let i = 0; i < 40; i++) { const t0 = performance.now(); s.mirror(on); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); t.push(performance.now() - t0); } t.sort((a, b) => a - b); return { med: t[20], p95: t[37] }; }, on);
+      for (const [name, q, weather, set] of [['MAIN clear', '', 'clear', null], ['MAIN rain, awning up', '', 'rain', null], ['CRATE', '&shot=CRATE', 'clear', s => { s.setFan(true); s.setHighlight(0); }], ['ASK ready', '&shot=ASK', 'clear', s => s.setAsk(true, { over: null, instant: true })]]) {
+        const p = await open('dark', q, 1920, 1080, weather); if (set) await sc(p, set); await sleep(2500);
+        const load = gpu(), runs = []; for (let k = 0; k < 3; k++) { runs.push(await time(p, true)); await sleep(300); }
+        const off = await time(p, false), calls = await sc(p, s => s.info().calls), own = await sc(p, s => s.info().frameMs);
+        say(`frame cost at V16, dark: ${name}`, Math.max(...runs.map(r => r.med)) <= 16.7, `median ${runs.map(r => r.med.toFixed(1)).join(', ')} ms and p95 ${runs.map(r => r.p95.toFixed(1)).join(', ')} over three runs of 40 baked prints with a 1 px read-back (median 16.7 or less asked); without the mirror image ${off.med.toFixed(1)} / ${off.p95.toFixed(1)}; ${JSON.stringify(calls)} draw calls; script and GL calls alone ${own.mean.toFixed(2)} ms mean, ${own.p95.toFixed(2)} p95; GPU load from other work as the page was measured: ${load}`);
+        await p.close();
+      }
+    }
+    if (want('theme')) {
+      // run 3: a theme change while Arrive runs (a rebuild of the scene): the stage's busy must come to match the scene's, in both orders
+      for (const [from, to] of [['dark', 'light'], ['light', 'dark']]) {
+        const p = await browser.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1, colorScheme: from });
+        p.on('pageerror', e => errors.push(String(e)));
+        await p.goto('http://localhost:3000/');
+        const mid = await p.waitForFunction(() => window.__nd?.scene?.busy?.() && document.querySelector('[data-nd-stage]')?.dataset.busy === 'true', null, { timeout: 90000, polling: 16 }).then(() => true, () => false);
+        await p.evaluate(t => { document.documentElement.dataset.theme = t; }, to);
+        await sleep(5000);
+        const s = await p.evaluate(() => { const r = document.querySelector('[data-nd-stage]'); return { dom: r.dataset.busy, scene: window.__nd.scene.busy(), shot: r.dataset.shot, theme: document.documentElement.dataset.theme }; });
+        const c = await p.evaluate(() => window.__nd.scene.anchors().objects.crate); await p.mouse.move(c.x, c.y); await sleep(200); await p.mouse.click(c.x, c.y); await sleep(2500);
+        const after = await p.evaluate(() => document.querySelector('[data-nd-stage]').dataset.shot + ' ' + location.search);
+        say(`theme change during Arrive (${from} to ${to})`, mid && s.dom !== 'true' && s.scene === false && after.startsWith('CRATE'), `the change was made ${mid ? 'while the stage said busy' : 'WITHOUT catching Arrive busy'}; 5 s later the stage says data-busy="${s.dom}", scene.busy() ${s.scene}, shot ${s.shot}, theme ${s.theme}; a click on the crate after it: ${after}`);
         await p.close();
       }
     }

@@ -42,12 +42,22 @@ export function roofFit(tau: number, back: boolean) {
 /** The awning `tau` ms into its build: the phase, and the cloth's parts as they stand (occlusion and light follow the cloth, never the lines). */
 export function roofPose(tau: number) {
   const t = Math.min(ROOF_SEQ.end, Math.max(0, tau))
+  // (the wipe's line moves at one speed: eased, the cloth's middle half came on in 100 ms; even so a fifth of the cloth a 100 ms is over §8's 12%, which a 500 ms wipe cannot meet)
+  const even = (a: number, b: number) => Math.min(1, Math.max(0, (t - a) / (b - a)))
+  // (to the power 0.73: a hip roof widens toward its eaves, and so the cloth comes on by even shares of its area)
+  const wipe = Math.pow(even(ROOF_SEQ.cloth, ROOF_SEQ.cloth + 500), 0.73)
   return {
     phase: t <= 0 ? 'none' : t < ROOF_SEQ.cloth ? 'blueprint' : t < ROOF_SEQ.end ? 'object' : 'done',
-    // the cloth: the posts and the underside as it begins, the four sides far to near over 500 ms, the valance's red edge last (200 ms)
+    // the cloth: the posts and the underside as it begins; the roof's fill wipes from ridge to eaves behind a moving line
+    // (500 ms), then the valance drops from the eave as its red edge is drawn on along its hem (the last 200 ms; the
+    // amendment's 500 + 300 + 200 do not fit its 700 ms: the wipe keeps its 500)
     solid: t < ROOF_SEQ.cloth ? 0 : 2,
     under: t >= ROOF_SEQ.cloth,
-    fill: t >= ROOF_SEQ.end ? 4 : Math.min(4, Math.floor(share(t, [ROOF_SEQ.cloth, ROOF_SEQ.cloth + 500]) * 4 + 1e-6)),
+    /** how far the roof's fill has come down from the ridge to the eaves, and the valance from the eave to its foot (0..1) */
+    wipe,
+    drop: even(ROOF_SEQ.cloth + 500, ROOF_SEQ.end),
+    /** quarters of the roof's fill (4: the roof whole: it shelters) */
+    fill: wipe >= 1 ? 4 : Math.min(3, Math.floor(wipe * 4 + 1e-6)),
     piping: share(t, [ROOF_SEQ.end - 200, ROOF_SEQ.end]),
   }
 }
@@ -93,8 +103,24 @@ export type RoofPen = {
   /** the same as 1u dashes, 6u on and 4u off */
   dash(points: V3[], tint: Tint): void
 }
-/** A flat face of the object: its corners counter-clockwise seen from outside, and its tone. */
-export type RoofFace = { p: [V3, V3, V3, V3]; tone: 'top' | 'shade' | 'ink' }
+/** A flat face of the object: its corners counter-clockwise seen from outside, and its tone. Corners 0 and 1 are its foot, 3 and 2 stand over them (`turned`: 0 and 3 its foot, 1 and 2 over them). */
+export type RoofFace = { p: [V3, V3, V3, V3]; tone: 'top' | 'shade' | 'ink'; turned?: boolean }
+/**
+ * §8 beat 6, the wipe: a face with nothing of it under height `y`: each corner of its foot is drawn up its own side to `y`;
+ * where the corner over it is itself under `y` (a panel at a hip), both are drawn up to the face's other high corner: the
+ * face's cut is the level line at `y` in its plane.
+ */
+export const wiped = (f: RoofFace, y: number): [V3, V3, V3, V3] => {
+  const p: [V3, V3, V3, V3] = [...f.p]
+  const pairs = f.turned ? [[0, 1], [3, 2]] : [[0, 3], [1, 2]]
+  const up = (a: V3, b: V3): V3 => (a[1] >= y ? a : b[1] <= y ? b : mix(a, b, (y - a[1]) / (b[1] - a[1])))
+  pairs.forEach(([lo, hi], i) => {
+    const top = f.p[hi][1] > y ? f.p[hi] : f.p[pairs[1 - i][1]]
+    p[lo] = up(f.p[lo], top)
+    p[hi] = up(f.p[hi], top)
+  })
+  return p
+}
 /** Faces that print as one part (no line between them); `both`: seen from both sides (the valance). */
 export type RoofPart = { faces: RoofFace[]; both?: boolean }
 
@@ -129,7 +155,7 @@ export function buildRoof(plan: Rect, floorY: number) {
     // two parts, a panel in each by turns: the line between two panels is the rib
     const panels: RoofFace[][] = [[{ p: [lo[n], lo[s], hi[s], hi[n]], tone: 'ink' }], []]
     // (the last panel ends in the corner, where the plane has no height: its corners start one further on, so the first three are apart)
-    ribs.slice(1).forEach((b, i) => panels[i % 2].push({ p: b < len ? [eave(b), eave(ribs[i]), up(ribs[i]), up(b)] : [eave(ribs[i]), up(ribs[i]), up(b), eave(b)], tone }))
+    ribs.slice(1).forEach((b, i) => panels[i % 2].push(b < len ? { p: [eave(b), eave(ribs[i]), up(ribs[i]), up(b)], tone } : { p: [eave(ribs[i]), up(ribs[i]), up(b), eave(b)], tone, turned: true }))
     // the valance: the same cloth, hung from the edge's foot, a swag per bay
     const hang = (a: number, drop: number): V3 => {
       const e = mix(lo[s], lo[n], a / len)
@@ -195,9 +221,15 @@ export function buildRoof(plan: Rect, floorY: number) {
     const d = Math.min(x - plan.x[0], plan.x[1] - x, z - plan.z[0], plan.z[1] - z)
     return d < 0 ? null : top + ROOF.rise * Math.min(1, d / half)
   }
+  /** §8 beat 6: the cloth's edge as the wipe has it: the roof's fill stands down to `roofY` (ridge to the edge's foot), the valance to `valY` */
+  const clothAt = (wipe: number, drop: number) => ({ roofY: lerp(top + ROOF.rise, E, wipe), valY: E - (ROOF.hem + ROOF.swag) * drop })
+  /** the canopy's level outline at height `y`: the moving line the fill wipes behind (over the edge: the hip's rectangle; under it: the plan) */
+  const contour = (y: number): V3[] => { const r = ring(inset(plan, half * Math.min(1, Math.max(0, (y - top) / ROOF.rise))), y); return [...r, r[0]] }
   return {
     plan,
     height,
+    clothAt,
+    contour,
     /** the object's faces: four sides (far, right, near, left: each its panels in two parts, its strip of the edge, its valance; `mid`: its middle), the underside; and the posts' two ends */
     sides,
     under,
