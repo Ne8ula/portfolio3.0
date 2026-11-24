@@ -28,6 +28,13 @@ orchestrator: you never author product code, and you keep your own
 context small (agents report short; never print a long log or a JSON;
 open only the frames an agent names).
 
+Step C0. My dev server must be running on http://localhost:3000 before
+anything else (it was down when the branch was cleaned, so the removal
+of the old code has lint, unit tests and a build behind it but no
+frame). If nothing answers there, stop and tell me to start it; never
+start one yourself. With it up, do RESUME.md's step C0 (tsc, the cap
+gate, five routes opened by you), then go on.
+
 Step C1. Launch three agents in one message, in the background, each
 told to read its brief file first and follow it. The briefs are written
 and committed; files are disjoint:

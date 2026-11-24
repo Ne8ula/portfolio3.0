@@ -18,6 +18,19 @@ Files you own: `components/feed/scene/**`, `components/feed/contract.ts`
 `docs/redesign-v4/spikes/capture-d03c-stage.cjs`,
 `docs/redesign-v4/spikes/make-plate.cjs`.
 
+0. **First, the proof of the branch cleanup** (commit 96250ec removed
+   the earlier sites' code with no dev server running, so no frame was
+   taken; it moved the covers painter to `components/feed/scene/covers.ts`
+   and made `/v4-scene` canvas only). Before you change anything:
+   re-take the eight frames of
+   `docs/redesign-v4/captures/b7-scene/headroom/after/` the way scene
+   run 8 took them and report each difference (repeat noise is up to 8
+   px at 1/255); take CRATE at V16 by night and compare its sleeves
+   with `captures/round-13/E5a-crate-V16-dark.png` by eye (the cream
+   oval is gone since); run the road on `/`, `--b5` and `--b6` and
+   compare with run 8's lines (76 PASS and 10 FAIL; 102 and 5; 14
+   PASS). A new fail here is the cleanup's until shown otherwise: stop
+   and report it before the items below.
 1. **Speed.** He: "the website currently runs laggy, I have GPU
    acceleration on, and with no games running. So ensure it optimize
    it." (Since this brief was written, scene run 8 at 7b0ff25 cut the print

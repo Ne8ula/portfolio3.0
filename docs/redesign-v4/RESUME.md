@@ -19,7 +19,10 @@ never commit to it.
   "final", rubric 2.3, reviews 01 to 24, briefs before r26), the phase
   documents, `docs/baselines/`, the root screenshots, the logs and the
   loose folders (f0d2808); the earlier sites' code, the specimen routes
-  and the phase runner (the engineer's commit, named in Run C below).
+  and the phase runner (96250ec: 68 files; `components/print/` gone, its
+  covers painter now `components/feed/scene/covers.ts`; `/v4-scene` is
+  canvas only). 276 files are tracked, down from about 1,040. DESIGN.md
+  (3a79710) and CLAUDE.md are rewritten to this branch.
   This file's own history before Run C (rounds 0 to 13, Run B) is in
   `RESUME.md` on `redesign/v4`.
 - **Where a kept document names a file that is not here** (`rubric.md`
@@ -105,6 +108,21 @@ commits named below are shared with `redesign/v4`):**
 
 **Steps (mark each DONE with its commit as it lands):**
 
+- **C0. NOT DONE: the proof of the branch cleanup. Needs the owner's dev
+  server, which was NOT running on 2026-11-24** (nothing answered on
+  port 3000; an agent's attempt to start one was refused; nobody
+  started one). The code removal (96250ec) is proved by lint, 159 unit
+  tests and one production build only: no frame was taken. Before C1,
+  with the server up: `npx tsc --noEmit` (it fails on three lines of the
+  stale generated `.next/dev/types/validator.ts` until a dev server has
+  started once); `node docs/redesign-v4/capture-v4.cjs gate --only=GATE`
+  (90 views passed at 82c4a4f); open `/`, `/?view=crate`, a sleeve
+  (slugs are `songofmaka`, `chuyuhong`, `tencentgames` and three more),
+  `/projects`, `/summary` yourself in one capture. Then the r26 scene
+  brief's item 0 and both engineers' suites are the rest of the proof:
+  their baselines are scene `--b6` 76 PASS, 10 FAIL; scene `--b5` 102
+  PASS, 5 FAIL; the road on `/` 14 PASS; stage `--b5` 4 FAIL (below). A
+  NEW fail is suspected of the cleanup first; 96250ec reverts alone.
 - **C1. NOT STARTED.** Three agents in one message, disjoint files:
   `portfolio-design` on `briefs/r26-design-amendment-09.md` (writes
   `direction-04-amendment-09.md`); `portfolio-engineer-astra` on
@@ -140,6 +158,25 @@ commits named below are shared with `redesign/v4`):**
   no axis improved.
 
 **Kept fails, open:**
+
+- The cleanup has no pixel proof (step C0). The no-flag run of
+  `spikes/capture-d03c-chrome.cjs` opens the removed `/v4-bakeoff` and
+  is dead: always pass a flag. Six test files beside their subjects
+  (`breaks`, `shots`, `weather`, `ask-data`, `covers`, `lead-in`) are
+  not run by vitest (it takes `tests/unit` only).
+- DESIGN.md writes amendment 08 sections 2 to 5 and amendment 07
+  section 7 as the standing spec though they are not built (its head
+  says so). Where its sources disagreed the design lead took: the
+  `--nd-*` tokens of `components/notes/tokens.css` (not the older set
+  in `app/globals.css`'s `:root`); the code's `glass` by night
+  `#4C7B64`; the tea's pitch 64 degrees (07 over 06); the far lamps of
+  07 section 4; no number for a cast shadow's strength (01 section 2
+  and 07 section 4 differ); answers as the fact files' own strings
+  though rubric H6 would allow prose. Not found in any source: a rule
+  for the paper fibre, the phone breakpoints, the theme's key, one list
+  in code of the confirmed Chinese set (it is spread over
+  `scene-harness.tsx`, `notes/labels.ts`, `record-bar.tsx`, the
+  profile).
 
 - Ready within 3 s on a first visit: 3.4 to 3.7 s by night (was 50 s).
 - Frame time in every view: not measured (no `SPEED` yet).
