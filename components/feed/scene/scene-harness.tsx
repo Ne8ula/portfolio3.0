@@ -4,11 +4,9 @@
 import { useEffect, useRef, useState } from 'react'
 
 import type { SceneEvent } from '@/components/feed/contract'
-import { forwardSpikeSceneEvent } from '@/components/feed/stage/disc-menu'
-import { SpikeStage } from '@/components/feed/stage/spike-stage'
-import { prepareCovers } from '@/components/print/covers'
 
 import { inkSwitch } from './bakeoff'
+import { prepareCovers } from './covers'
 import { jadeSwitch } from './jade'
 import { createFeedScene } from './feed-scene'
 import type { FeedSceneWithInfo } from './feed-scene'
@@ -24,17 +22,15 @@ const HAN = '壹贰叁肆伍陆柒捌玖问答渝熊浩辰雨'
 export function SceneHarness({ className }: { className?: string }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [view, setView] = useState<View | null>(null)
-  const [flags, setFlags] = useState({ debug: false, lip: false, labels: true })
+  const [flags, setFlags] = useState({ debug: false, lip: false })
   const [look, setLook] = useState<Look | null>(null)
-  const [live, setLive] = useState<FeedSceneWithInfo | null>(null)
 
   useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas) return
     const q = new URLSearchParams(window.location.search)
     const num = (k: string) => (q.has(k) ? Number(q.get(k)) : undefined)
-    const labels = q.get('labels') !== '0'
-    setFlags({ debug: q.get('debug') === '1', lip: false, labels })
+    setFlags({ debug: q.get('debug') === '1', lip: false })
     const ink = true
     const theme = q.get('theme') === 'light' ? 'light' : 'dark'
     const hanFont = getComputedStyle(canvas).getPropertyValue('--font-han').trim()
@@ -71,10 +67,7 @@ export function SceneHarness({ className }: { className?: string }) {
             reducedMotion: q.get('rm') === '1',
             onEvent: (e) => {
               events.push(e)
-              // the opening starts with the first frame: before anything else is done with `ready`
-              if (e.type === 'ready' && ink && labels) scene?.arrive?.()
               if (e.type === 'ready') publish()
-              if (ink && labels) forwardSpikeSceneEvent(e)
             },
           },
           { yawDeg: num('yaw'), pitchDeg: num('pitch'), fovDeg: num('fov'), foldYU: num('fold') },
@@ -84,7 +77,7 @@ export function SceneHarness({ className }: { className?: string }) {
         const record = num('record') ?? null
         live.setState({ view: 'desk', record }, { instant: true })
         if (ink && q.has('shot')) live.setShot?.(q.get('shot') as Parameters<NonNullable<typeof live.setShot>>[0], { instant: true })
-        if (ink && !labels && q.has('band')) live.setBand?.(Number(q.get('band')))
+        if (ink && q.has('band')) live.setBand?.(Number(q.get('band')))
         if (ink && q.get('fx') === '0') live.fx?.(false)
         // amendment 08 §3: `frame0=1` holds MAIN at frame 0 of the opening (the `plate-arrive-*` files)
         if (ink && q.get('frame0') === '1') live.frame0?.(true)
@@ -93,14 +86,12 @@ export function SceneHarness({ className }: { className?: string }) {
         // run 8: `ready` is the scene's own first frame (it waits for the print programs without holding the page): every capture script waits on it
         hook.__feedScene = { scene: live, events, panel, info: () => live.info(), get ready() { return events.some((e) => e.type === 'ready') } }
         fit()
-        if (ink && labels) setLive({ ...live, arrive: () => {} })
       })
     window.addEventListener('resize', fit)
     return () => {
       disposed = true
       window.removeEventListener('resize', fit)
       delete hook.__feedScene
-      setLive(null)
       scene?.dispose()
     }
   }, [])
@@ -108,7 +99,6 @@ export function SceneHarness({ className }: { className?: string }) {
   return (
     <main className={className} style={{ position: 'fixed', inset: 0, background: look ? (look.theme === 'light' ? INK_LIGHT : INK_DARK).bed : INK_DARK.bed, overflow: 'hidden' }}>
       <canvas ref={canvasRef} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block' }} />
-      {look && live && <SpikeStage scene={live} palette={look.theme === 'light' ? INK_LIGHT : INK_DARK} theme={look.theme} reducedMotion={look.reduced} />}
       {view && flags.debug && (
         <pre style={{ position: 'absolute', left: 12, top: 12, margin: 0, font: '11px/1.35 ui-monospace, Consolas, monospace', color: HEX.ink }}>
           {view.text}

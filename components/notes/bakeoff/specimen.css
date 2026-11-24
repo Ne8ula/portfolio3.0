@@ -1,9 +1,0 @@
-.bakeoff { --u: 1px; --chrome-u: 1px; width: 1920px; }
-.bo-toolbar { height: 88px; padding: 32px; }
-.bo-grid { display: grid; grid-template-columns: repeat(2, 960px); }
-.bo-cell { width: 960px; height: 480px; display: grid; place-items: center; }
-.bo-subject { width: max-content; }
-.bo-wide { width: 840px; }
-.bo-state-strip { padding: 48px; }
-.bo-state-row { min-height: 260px; display: grid; grid-template-columns: 180px 160px 480px 600px; align-items: center; gap: 48px; }
-.bo-state-row .player { max-width: 100%; }

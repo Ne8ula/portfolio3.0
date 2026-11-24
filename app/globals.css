@@ -1,10 +1,4 @@
 @import "tailwindcss" source(none);
-@import "../components/print/print.css";
-@import "../components/print/documents.css";
-@import "../components/print/punched.css";
-@import "../components/print/forms-punched.css";
-@import "../components/print/project-head.css";
-@import "../components/print/summary.css";
 @import "../components/notes/tokens.css";
 @source "./";
 @source "../components";

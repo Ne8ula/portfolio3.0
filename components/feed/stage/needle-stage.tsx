@@ -448,7 +448,7 @@ export function NeedleStage() {
       if (!probe) setMode('failed')
       else {
         probe.getExtension('WEBGL_lose_context')?.loseContext()
-        void Promise.all([import('../scene/feed-scene'), import('@/components/print/covers')]).then(async ([{ createFeedScene }, { prepareCovers }]) => {
+        void Promise.all([import('../scene/feed-scene'), import('../scene/covers')]).then(async ([{ createFeedScene }, { prepareCovers }]) => {
           await Promise.all([document.fonts.ready, prepareCovers()])
           if (disposed || !target) return
           const printed = document.createElement('canvas')

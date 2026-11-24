@@ -6,7 +6,7 @@
 // print library's painter (poster mode, §11).
 import * as THREE from 'three'
 
-import { paintCover } from '@/components/print/covers'
+import { paintCover } from './covers'
 import { PROJECTS } from '@/lib/projects/catalog'
 
 import { HEX, RIM, rgb } from './inks'
