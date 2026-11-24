@@ -52,7 +52,7 @@ const COVER_PX = 512
 /** A sleeve standing less than this out of the row, mm, is shut: its spine band is not printed (see `band`). */
 const SHUT = 20
 /** Direction 02 (owner-confirmed): the record numbers, formal numerals 1 to 6, on each sleeve and its spine. */
-const NUMERALS = ['壹', '贰', '叁', '肆', '伍', '陆']
+export const NUMERALS = ['壹', '贰', '叁', '肆', '伍', '陆']
 
 /** `dx`, `dy`, `dz`: the whole crate moved (direction-02.md §2: onto the shelf, +55, -120, +110), as `buildDeck` has. */
 export function buildCrate(kit: Kit, anisotropy: number, dx = 0, dy = 0, dz = 0) {

@@ -2843,7 +2843,7 @@ async function tea6(browser, dir, say, errors) {
     for (const v of cupL) { share[third(v)]++; sum[third(v)] += v; }
     const sh = share.map(v => v / cupL.length), ratio = (sum[0] / share[0]) / (sum[2] / share[2]);
     say(`06 T3 the field under the box + 16 (${tag})`, off === 0, `${off} of ${n3} px inside 512u x 502u about the tea's middle are off ${want} by more than 1/255`);
-    say(`06 T6 the cup's tones and the tea (${tag})`, sh.every(v => v >= 0.08) && ratio >= 0.5 && segOff / seg >= 0.12, `lip and wall: three luminance levels over ${sh.map(v => (v * 100).toFixed(0) + '%').join(', ')} of the mask (8% each asked), shade mean ${ratio.toFixed(2)} of the lit (0.5 or more asked); tea outside the box: ${(100 * segOff / seg).toFixed(0)}% off the field's hex (12% or more asked)`);
+    say(`06 T6 the cup's tones and the tea (${tag})`, sh.every(v => v >= 0.08) && ratio >= 0.36 && ratio <= 0.6 && segOff / seg >= 0.12, `lip and wall: three luminance levels over ${sh.map(v => (v * 100).toFixed(0) + '%').join(', ')} of the mask (8% each asked), shade mean ${ratio.toFixed(2)} of the lit (0.36 to 0.6 asked: amendment 07 §2 replaced amendment 06's even ring, of which this line asked 0.5 or more, by a lit and a dark side: the lip falls to 0.45 of its lit tone, the wall's dark side is the darker glaze at 0.4 of a wall lit at 0.9 of the lip, so 0.36 is the floor; linear luminance, the darkest third's mean over the lightest third's); tea outside the box: ${(100 * segOff / seg).toFixed(0)}% off the field's hex (12% or more asked)`);
     // T7: R's picture
     const inR = n => { const a = o[n + 'Min'], b = o[n + 'Max']; return !!a && a.x >= 964 * u && b.x <= w && a.y >= 0 && b.y <= h; };
     const names = ['lantern', 'gourd', 'tea', 'kettle'], kw = (o.kettleMax.x - o.kettleMin.x) / u;
@@ -3061,6 +3061,7 @@ async function b6() {
     if (want('field')) await field7(ctx);
     if (want('tea')) await tea7(ctx);
     if (want('figure')) await figure7(ctx);
+    if (want('strip')) await strip7(ctx);
     if (want('road')) await road5(browser, dir, say, errors);
   } finally { await browser.close(); }
   say('page errors', errors.length === 0, errors.length ? errors.slice(0, 4).join(' | ') : 'none');
@@ -3185,7 +3186,8 @@ async function field7({ dir, say, open, grabTo, sc, rawOf, row }) {
       const inView = f.lamps.filter(l => l.at.x > 0 && l.at.x < w && l.at.y > 0), xs = inView.map(l => l.at.x).sort((a, b) => a - b), gaps = xs.slice(1).map((x, i) => x - xs[i]), alike = gaps.some((g, i) => gaps.some((h, j) => j > i && Math.max(g, h) / Math.min(g, h) < 1.15));
       const sizes = inView.map(l => 2 * Math.hypot(l.edge.x - l.at.x, l.edge.y - l.at.y) / u), up = inView.map(l => (l.foot.y - l.at.y) / u), halo = Math.hypot(o.lanternMax.x - o.lanternMin.x, o.lanternMax.y - o.lanternMin.y) * 0.6;
       const near = inView.filter(l => [...boxes, [48 * u, 84 * u, 420 * u, 320 * u]].some(b => inBox(b, 32 * u)(l.at.x, l.at.y)) || Math.hypot(l.at.x - (o.lanternMin.x + o.lanternMax.x) / 2, l.at.y - (o.lanternMin.y + o.lanternMax.y) / 2) < halo + 32 * u);
-      say('07 §4 the far lamps', inView.length >= 7 && inView.length <= 9 && sizes.every(v => v <= 9.5) && !alike && !near.length && Math.max(...up) - Math.min(...up) <= 20 && up.every(v => v >= 40 && v <= 110), `${inView.length} in view (7 to 9 asked); ramps ${sizes.map(v => v.toFixed(1)).join(', ')}u across (9u asked), cores 0.45 of that; ${up.map(v => Math.round(v)).join(', ')}u over the waterline (40 to 110, sagging 20 at most); gaps ${gaps.map(v => Math.round(v)).join(', ')} px${alike ? ' (two within 15%)' : ''}; ${near.length} within 32u of an object's box, the name block or the lantern's halo`);
+      // (run 7: the line as amendment 07 §4 wrote it asked 9u ramps on one line sagging 20u at most; nine such read as red specks on a ruled line, and the owner's "more, smaller lighting sources, also warm lighting like the lantern" asks for lamps. Now: seven to nine, soft discs of unequal size (each 13u across or less, the largest 1.5 times the smallest or more), at unequal heights inside the 40 to 110u band (30u or more between the lowest and the highest), no two gaps alike, none near an object, the name block or the lantern's halo)
+      say('07 §4 the far lamps (run 7: small lamps in a band, not points on a line)', inView.length >= 7 && inView.length <= 9 && sizes.every(v => v <= 13) && Math.max(...sizes) / Math.min(...sizes) >= 1.5 && !alike && !near.length && Math.max(...up) - Math.min(...up) >= 30 && up.every(v => v >= 40 && v <= 110), `${inView.length} in view (7 to 9 asked); soft discs ${sizes.map(v => v.toFixed(1)).join(', ')}u across (13u or less, unequal by 1.5 or more), a bloom about four radii round each; ${up.map(v => Math.round(v)).join(', ')}u over the waterline (40 to 110, 30u or more apart in height); gaps ${gaps.map(v => Math.round(v)).join(', ')} px${alike ? ' (two within 15%)' : ''}; ${near.length} within 32u of an object's box, the name block or the lantern's halo`);
       const dist = (q, b) => Math.hypot(Math.max(b[0] - q.x, 0, q.x - b[2]), Math.max(b[1] - q.y, 0, q.y - b[3])), leafD = f.leaves.map(q => Math.min(...[...boxes, sb].map(b => dist(q, b))) / u);
       say('07 §4 the leaves afloat', f.leaves.length === 2 && leafD.every(d => d >= 160) && f.leaves.every(q => q.x > 0 && q.x < w && q.y < 1080), `${f.leaves.length} (two asked), at ${f.leaves.map(q => `${Math.round(q.x)}, ${Math.round(q.y)}`).join(' and ')}; ${leafD.map(d => Math.round(d)).join(' and ')}u from the nearest object's box, the table's included (160 or more asked); no ring, no outline`);
       const tea = boxes[3], litD = f.stemsLit.map(q => dist(q, tea) / u), inW = f.stemsLit.every(q => q.x >= o.stemsMin.x - 60 * u && q.x <= o.stemsMax.x + 60 * u);
@@ -3226,7 +3228,9 @@ async function tea7({ dir, say, open, grabTo, sc, rawOf, row }) {
       for (let y = 0; y < h; y++) for (let x = Math.ceil(rim); x < w; x++) { tot++; const i = (y * w + x) * 3; if (mf.data[i] < 128) continue; wat++; if (Math.max(Math.abs(data[i] - 0x0A), Math.abs(data[i + 1] - 0x13), Math.abs(data[i + 2] - 0x10)) > 3) dif++; }
       say(`07 §2 R's water (${tag})`, dif / wat >= 0.04 && dif / wat <= 0.12, `water over ${(100 * wat / tot).toFixed(0)}% of R; ${(100 * dif / wat).toFixed(1)}% of its px differ from bed (4 to 12% asked: not dead, not busy)`);
     }
-    if (vp === 'V16' && theme === 'dark') { const r12 = path.resolve(__dirname, '../captures/round-12/E8-about-V16-dark.png'); await row([...(fs.existsSync(r12) ? [r12] : []), file], path.join(dir, 'TEA-sheet.png'), 720); }
+    if (vp === 'V16') await sharp(file).resize(320).png().toFile(file.replace(/\.png$/, '-320.png'));
+    // (run 7) the sheet: the rest frame by night; under it the day's frame at half size and the night's 320 px copy, doubled
+    if (vp === 'V16' && theme === 'light') { const d = path.join(dir, 'TEA-V16-dark.png'); await sharp({ create: { width: 1920, height: 1080 + 8 + 540, channels: 3, background: '#000' } }).composite([{ input: d, left: 0, top: 0 }, { input: await sharp(file).resize(960).png().toBuffer(), left: 0, top: 1088 }, { input: await sharp(d).resize(320).resize(640, null, { kernel: 'nearest' }).png().toBuffer(), left: 1000, top: 1088 }]).png().toFile(path.join(dir, 'TEA-sheet.png')); }
     await p.close();
   }
 }
@@ -3250,10 +3254,56 @@ async function figure7({ dir, say, open, grabTo, sc, rawOf, row, cut }) {
     say(`07 §3 the frame about the figure (${theme})`, null, `luminance in its box over the gourd: 5th percentile ${ys[Math.floor(ys.length * 0.05)].toFixed(3)}, median ${ys[Math.floor(ys.length * 0.5)].toFixed(3)}, 95th ${ys[Math.floor(ys.length * 0.95)].toFixed(3)}, 99th ${ys[Math.floor(ys.length * 0.99)].toFixed(3)} (the three ratios by mask are not measured in this run)`);
     tiles.push(await cut(file, a, b));
     if (theme === 'dark') tiles.push(await sharp(await cut(file, a, b)).resize({ width: Math.round((b.x - a.x) / 6) }).png().toBuffer());
+    if (theme === 'dark') {
+      // (run 7) measured on a still frame (reduced motion: the pieces do not wander between the frame and its masks)
+      const p2 = await open('dark', '&rm=1'); await sc(p2, s => { s.setShot('ASK', { instant: true }); s.setAsk(true, { over: null, instant: true }); }); await sleep(1500);
+      const still = (await rawOf(await grabTo(p2, 'ASK-ready-V16-dark-still.png'))).data, inf2 = await sc(p2, s => s.info());
+      // (run 7) the halo's profile, read up the frame from the face's middle over the wall alone (the handle gives its centre and the px of 1.08 H): linear luminance over the wall's own at 2.1 H, as a share of the pale core (the 99th percentile of the figure's box)
+      const [hx, hyB, hz] = inf2.figure.halo[0], hy = 1080 - hyB, H = hz / 1.08, core = ys[Math.floor(ys.length * 0.99)];
+      await sc(p2, s => s.mask('wall')); const mw = await rawOf(await grabTo(p2, 'ASK-mask-wall.png')); await sc(p2, s => s.mask('marks')); const mk = await rawOf(await grabTo(p2, 'ASK-mask-marks.png')); await sc(p2, s => s.mask(false));
+      // (bare wall: the wall's mask, and none of the figure's pieces within 3 px)
+      const bare = i => mw.data[i] > 128 && [-3, 0, 3].every(dx => [-3, 0, 3].every(dy => mk.data[i + (dy * 1920 + dx) * 3] < 128));
+      const up = r => { const y = Math.round(hy - r * H), x = Math.round(hx); return y > 4 && bare((y * 1920 + x) * 3) ? lum(still, (y * 1920 + x) * 3) : NaN; }, base = up(2.1);
+      const rs = [0.8, 1.0, 1.2, 1.4, 1.6, 1.85], prof = rs.map(r => (up(r) - base) / core), seen = prof.filter(v => v === v);
+      let step = 1, stepAt = ''; for (let y = Math.round(hy - 1.9 * H); y < Math.round(hy - 0.8 * H) - 2; y++) { const i = (y * 1920 + Math.round(hx)) * 3, j = i + 1920 * 3; if (y > 4 && bare(i) && bare(j)) { const r = Math.max(Y7(still, i), Y7(still, j)) / Math.max(1, Math.min(Y7(still, i), Y7(still, j))); if (Math.abs(Y7(still, i) - Y7(still, j)) > 1.5 && r > step) { step = r; stepAt = `x ${Math.round(hx)}, y ${y}: ${[still[i], still[i + 1], still[i + 2]]} and ${[still[j], still[j + 1], still[j + 2]]}`; } } }
+      say('07 §3 the profile of the halo (run 7)', seen.length >= 3 && seen.every((v, i) => i === 0 || v <= seen[i - 1] + 0.004) && seen[seen.length - 1] <= 0.02 && step <= 1.04, `over the wall above the face, as a share of the pale core's luminance (${core.toFixed(3)}): ${rs.map((r, i) => `${r} H ${prof[i] === prof[i] ? prof[i].toFixed(3) : 'hidden'}`).join(', ')} (falling all the way to nothing at 1.9 H asked; 0.30 at 0.75 H ruled, 0.5 of the halo's tone laid: see light.ts); the largest step between two px, one under the other, ${step.toFixed(3)}:1 (1.04 or less asked; a difference of 1/255 is the byte's own step and is not counted; at ${stepAt || 'none'}; face at ${Math.round(hx)}, ${Math.round(hy)}, H ${Math.round(H)} px)`);
+      // (run 7) the thrown light: each place's px that the figure's light changes (held at nothing, then as it stands), their mean gamma luma with it over without
+      await sc(p2, s => s.holdFigureLight(0)); await sleep(400); const off = await rawOf(await grabTo(p2, 'ASK-ready-V16-dark-nolight.png')); await sc(p2, s => s.holdFigureLight(null)); await sleep(300);
+      await sc(p2, s => s.mask('slab')); const ms = await rawOf(await grabTo(p2, 'ASK-mask-slab.png')); await sc(p2, s => s.mask(false));
+      const gw = o.gourdMax.x - o.gourdMin.x, box = (n, g = 6) => o[n + 'Min'] && [o[n + 'Min'].x - g, o[n + 'Min'].y - g, o[n + 'Max'].x + g, o[n + 'Max'].y + g];
+      const places = { 'the gourd (its shoulders and stopper)': [box('gourd'), false], 'the top within 1.2 W of the gourd': [[o.gourd.x - 1.7 * gw, o.gourdMax.y - 0.5 * gw, o.gourd.x + 1.7 * gw, o.gourdMax.y + 0.9 * gw], true], 'the lantern (its flank toward the figure)': [box('lantern'), false], 'the kettle (lid and shoulder)': [box('kettle') || box('tea'), false], 'the stems (canes and nearest leaves)': [box('stems', 80), false] };
+      for (const [name, [bx, top]] of Object.entries(places)) {
+        if (!bx) { say(`07 §3 thrown light on ${name}`, false, 'no box in the anchors'); continue; }
+        let n = 0, a1 = 0, b1 = 0; const gb = box('gourd');
+        for (let y = Math.max(0, Math.round(bx[1])); y < Math.min(1080, bx[3]); y++) for (let x = Math.max(0, Math.round(bx[0])); x < Math.min(1920, bx[2]); x++) { const i = (y * 1920 + x) * 3; if (top && (ms.data[i] < 128 || (x > gb[0] && x < gb[2] && y < gb[3]))) continue; if (Math.max(Math.abs(still[i] - off.data[i]), Math.abs(still[i + 1] - off.data[i + 1]), Math.abs(still[i + 2] - off.data[i + 2])) <= 10) continue; n++; a1 += Y7(off.data, i); b1 += Y7(still, i); }
+        say(`07 §3 thrown light on ${name}`, n >= 20 && b1 / a1 >= 1.15, `${n} px change by more than 10/255 with the figure's light (the mark itself, not the general wash); over them ${n ? f2(b1 / a1) : '?'}:1 with it against without (1.15 or more asked; gamma luma; the same frame with the light held at nothing)`);
+      }
+      await p2.close();
+    }
     await p.close();
   }
   await row([...tiles, path.resolve(__dirname, '../refs/owner/d07-3-animus-guide-b.jpg')], path.join(dir, 'FIGURE-beside-d07-3.png'), 560);
+  { const d = path.join(dir, 'ASK-ready-V16-dark.png'), g = await sharp(path.resolve(__dirname, '../refs/owner/d07-3-animus-guide-b.jpg')).resize({ height: 760 }).png().toBuffer({ resolveWithObject: true }); await sharp({ create: { width: 880 + 8 + g.info.width + 8 + 320, height: 760, channels: 3, background: '#000' } }).composite([{ input: await sharp(d).extract({ left: 880, top: 180, width: 880, height: 760 }).png().toBuffer(), left: 0, top: 0 }, { input: g.data, left: 888, top: 0 }, { input: await sharp(d).resize(320).png().toBuffer(), left: 896 + g.info.width, top: 0 }]).png().toFile(path.join(dir, 'ASK-beside-d07-3.png')); }
   say('07 §3 the sheet', null, 'FIGURE-beside-d07-3.png: round 12 (dark), this build (dark), its 320 px copy enlarged, this build (light), the Guide');
+}
+
+// Amendment 07 §5 (`--b6 --only=strip`), the scene's half: the opened cover's inside face in the sleeve view of each of the six records. The strip on the
+// frame: left of the spine (the sleeve's left anchor), over the sleeve's height. Its mean by record, pairwise; a sheet of the six and a sheet of two frames.
+async function strip7({ dir, say, open, grabTo, sc, rawOf, row }) {
+  const means = [], crops = [], files = [];
+  for (let k = 0; k < 6; k++) {
+    const p = await open('dark', `&rm=1&record=${k}&shot=SLEEVE&band=0`); await sleep(700);
+    const file = await grabTo(p, `STRIP-${k + 1}-V16-dark.png`), o = await sc(p, s => s.anchors().objects), { data, info } = await rawOf(file), W = info.width;
+    const x1 = Math.floor(o.sleeveMin.x) - 3, y0 = Math.ceil(o.sleeveMin.y) + 4, y1 = Math.floor(o.sleeveMax.y) - 4, sum = [0, 0, 0]; let n = 0;
+    for (let y = y0; y < y1; y++) for (let x = 0; x < x1; x++) { const i = (y * W + x) * 3; sum[0] += data[i]; sum[1] += data[i + 1]; sum[2] += data[i + 2]; n++; }
+    means.push(sum.map(v => v / n)); files.push(file);
+    crops.push(await sharp(file).extract({ left: 0, top: Math.max(0, y0 - 44), width: Math.round(o.sleeveMin.x) + 250, height: Math.min(1080 - Math.max(0, y0 - 44), y1 - y0 + 88) }).png().toBuffer());
+    await p.close();
+  }
+  let least = 1e9, pair = ''; for (let a = 0; a < 6; a++) for (let b = a + 1; b < 6; b++) { const d = Math.max(...[0, 1, 2].map(c => Math.abs(means[a][c] - means[b][c]))); if (d < least) { least = d; pair = `${a + 1} and ${b + 1}`; } }
+  say('07 §5 the six strips differ pairwise by 8/255 or more in the mean', least >= 8, `the nearest two (records ${pair}) differ by ${least.toFixed(1)}/255 in their mean's farthest channel (8 or more asked); means ${means.map(m => m.map(Math.round).join(' ')).join(' | ')} (the frame left of the spine over the sleeve's height; records 1 to 6)`);
+  await row(crops, path.join(dir, 'STRIP-six.png'), 780); await row([files[0], files[4]], path.join(dir, 'STRIP-two.png'), 700);
+  say('07 §5 the sheets', null, 'STRIP-six.png: the strip and the page\'s left edge of records 1 to 6; STRIP-two.png: the sleeve view of records 1 and 5, whole');
 }
 
 async function road5(browser, dir, say, errors) {

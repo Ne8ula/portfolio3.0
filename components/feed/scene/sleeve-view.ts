@@ -6,8 +6,11 @@
 // no lettering is drawn here but the cover's own print.
 import * as THREE from 'three'
 
+import { paintCoverPicture, prepareCovers as preparePictures } from '@/components/notes/covers'
+import { PROJECTS } from '@/lib/projects/catalog'
+
 import type { buildCrate } from './crate'
-import { SLEEVE } from './crate'
+import { NUMERALS, SLEEVE } from './crate'
 import { FAM_LIT, rgb } from './inks'
 import type { Ink } from './inks'
 import type { Kit } from './kit'
@@ -27,10 +30,17 @@ const V = SLEEVE_VIEW
 const RIG = 'fam = 5.0; if (uMir > 0.5) discard;'
 /** amendment 05 §1 "Shading in the turn": a face is one flat tint a frame: its print carried toward ink by uTint */
 const TINT = 'col = mix(col, C_INK, uTint);'
-// the cover's inside face: its own ground, flat; at the fold a gutter shade uP.x wide (uv; u runs to 1 at the spine), ink at 40% to nothing
+// the cover's inside face: its own ground and, amendment 07 §5, that cover's picture printed on it (tStrip, bytes as painted); at the fold a gutter shade
+// uP.x wide (uv; u runs to 1 at the spine), ink at 40% to nothing
 const INSIDE = /* glsl */ `
+  col = texture(tStrip, vUv).rgb;
   col = mix(col, C_INK, 0.4 * clamp((vUv.x - 1.0 + uP.x) / uP.x, 0.0, 1.0));
 `
+/**
+ * Amendment 07 §5, the strip: of the opened cover's inside face the frame shows the `seen` of its width next the spine (about 140u). The picture is laid
+ * `scale` times the face's size in the cover's ink at `ink` on the cover's ground; the Fallback's numeral stands `numeral` of the face tall.
+ */
+const STRIP = { px: 1024, src: 512, seen: 0.17, scale: 1.6, ink: 0.55, numeral: 96 / 776 }
 // the inside page: the hard-edged shadow of the cover's fore edge, uP.x to uP.y across it (uv from the spine), ink at uP.z
 const PAGE = /* glsl */ `
   if (vUv.x > uP.x && vUv.x < uP.y) col = mix(col, C_INK, uP.z);
@@ -38,7 +48,7 @@ const PAGE = /* glsl */ `
 const clamp = (k: number) => Math.min(1, Math.max(0, k))
 const smooth = (k: number) => k * k * (3 - 2 * k)
 
-export function buildSleeveView(kit: Kit, crate: ReturnType<typeof buildCrate>, camera: THREE.PerspectiveCamera) {
+export function buildSleeveView(kit: Kit, crate: ReturnType<typeof buildCrate>, camera: THREE.PerspectiveCamera, redraw?: () => void) {
   const S = SLEEVE.size
   const pal = kit.look?.pal
   const flat = (hex: string): Ink => ({ fam: FAM_LIT, weight: 0, col: rgb(hex) })
@@ -65,7 +75,76 @@ export function buildSleeveView(kit: Kit, crate: ReturnType<typeof buildCrate>, 
   const tints = { front: { value: 0 }, inside: { value: 0 } }
   // (uP.w 0.25: the cover is in view, so its strip keeps the numeral and prints no second title: shaders.ts COVER_BODY)
   const coverMat = kit.mat(flat(pal?.sheet ?? '#FAF8F0'), id, THREE.FrontSide, COVER_BODY + TINT + RIG, new THREE.Vector4(0, 66 / S, 4 / S, 0.25), `${COVER_HEAD}\nuniform float uTint;`, { tMap: { value: texture }, uRow: { value: 0 }, uTint: tints.front })
-  const insideMat = kit.mat(flat(pal?.sheet ?? '#FAF8F0'), id, THREE.FrontSide, INSIDE + TINT + RIG, new THREE.Vector4(V.gutter / S), 'uniform float uTint;', { uTint: tints.inside })
+  // amendment 07 §5: the inside face's own print: the cover's ground and its picture, lettering and tab left out
+  const strip = document.createElement('canvas')
+  strip.width = strip.height = STRIP.px
+  const stripTexture = new THREE.CanvasTexture(strip)
+  stripTexture.anisotropy = 8
+  const insideMat = kit.mat(flat(pal?.sheet ?? '#FAF8F0'), id, THREE.FrontSide, INSIDE + TINT + RIG, new THREE.Vector4(V.gutter / S), 'uniform float uTint;\nuniform sampler2D tStrip;', { uTint: tints.inside, tStrip: { value: stripTexture } })
+  // the stage's picture layer (components/notes/covers.ts paintCoverPicture) loads its own artwork: until it has, the strip is the cover's ground
+  const pictures = preparePictures().then(() => true, () => false)
+  let painted = -1
+  /**
+   * The strip of record `i`: its cover's ground (crate.ts GROUNDS); on it the cover's picture as the painter gives it without lettering or tab, in the
+   * cover's ink at 0.55, 1.6 times the face's size, placed so that the densest 140u of it stands in the part of the face the frame shows. The painter
+   * holds no picture (a cover of type alone) or is not to hand: the Fallback, the record's numeral from its tab with the tab's dot, in the strip's upper third.
+   */
+  const paintStrip = (i: number) => {
+    const ctx = strip.getContext('2d')
+    if (!ctx || !pal || !PROJECTS[i]) return
+    const N = STRIP.px, M = STRIP.src
+    const dark = [1, 2, 4].includes(i)
+    const [ground, ink] = dark ? [pal.ink, pal.sheet] : [i === 3 ? pal.top : pal.sheet, pal.ink]
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    ctx.fillStyle = ground
+    ctx.fillRect(0, 0, N, N)
+    const src = document.createElement('canvas')
+    src.width = src.height = M
+    const sctx = src.getContext('2d', { willReadFrequently: true })
+    let has = false
+    try {
+      has = !!sctx && paintCoverPicture(sctx, PROJECTS[i].slug, M, kit.look?.theme === 'light' ? 'light' : 'dark', { ink: pal.ink, sheet: pal.sheet, row: pal.row, topShade: pal.topShade, jade: pal.jade })
+    } catch {
+      // not prepared yet: once it is, this record's strip is painted again
+      if (painted !== i) void pictures.then((ok) => { if (ok && index === i) { painted = i; paintStrip(i); redraw?.() } })
+    }
+    if (has && sctx) {
+      const img = sctx.getImageData(0, 0, M, M), d = img.data
+      const luma = (k: number) => 0.2126 * d[k] + 0.7152 * d[k + 1] + 0.0722 * d[k + 2]
+      const g = luma((3 * M + 3) * 4)
+      const [r, gr, b] = rgb(ink).map((c) => Math.round(c * 255))
+      const m = new Float32Array(M * M)
+      let top = 1
+      for (let k = 0; k < M * M; k++) { m[k] = Math.abs(luma(k * 4) - g); top = Math.max(top, m[k]) }
+      for (let k = 0; k < M * M; k++) { m[k] /= top; d.set([r, gr, b, Math.round(255 * STRIP.ink * m[k])], k * 4) }
+      // the densest columns the frame can show, then the densest rows of them
+      const [wide, tall] = [Math.round((M * STRIP.seen) / STRIP.scale), Math.round(M / STRIP.scale)]
+      const best = (len: number, win: number, sum: (at: number) => number) => {
+        const line = Array.from({ length: len }, (_, at) => sum(at))
+        let [at, most, run] = [0, -1, 0]
+        for (let k = 0; k < len; k++) { run += line[k] - (k >= win ? line[k - win] : 0); if (k >= win - 1 && run > most) { most = run; at = k - win + 1 } }
+        return at
+      }
+      const x0 = best(M, wide, (x) => { let t = 0; for (let y = 0; y < M; y += 2) t += m[y * M + x]; return t })
+      const y0 = best(M, tall, (y) => { let t = 0; for (let x = x0; x < x0 + wide; x++) t += m[y * M + x]; return t })
+      sctx.putImageData(img, 0, 0)
+      const k = (STRIP.scale * N) / M
+      ctx.imageSmoothingEnabled = false
+      ctx.drawImage(src, (1 - STRIP.seen) * N - x0 * k, -y0 * k, M * k, M * k)
+    } else if (kit.look?.han && NUMERALS[i]) {
+      const h = STRIP.numeral * N, x = (1 - STRIP.seen / 2 - 0.01) * N
+      ctx.fillStyle = ink
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.font = `900 ${h}px ${kit.look.han}`
+      ctx.fillText(NUMERALS[i], x, 0.2 * N)
+      ctx.fillStyle = pal.jade
+      ctx.beginPath()
+      ctx.arc(x, 0.2 * N + 0.95 * h, 0.3 * h, 0, 2 * Math.PI)
+      ctx.fill()
+    }
+    stripTexture.needsUpdate = true
+  }
   hinge.position.set(-S / 2, 0, 0)
   const cover = kit.mesh(new THREE.BoxGeometry(S, S, V.card), kit.ink.ROW, [S / 2, 0, V.card / 2], { parent: hinge, id, cast: false })
   const card = paper(id)
@@ -106,12 +185,11 @@ export function buildSleeveView(kit: Kit, crate: ReturnType<typeof buildCrate>, 
       if (ctx) {
         try {
           crate.paint(ctx, next, V.px)
-          // the cover's own ground, read where its strip is bare (shaders.ts COVER_BODY reads the same row)
-          const [r, g, bl] = ctx.getImageData(Math.round(V.px * 0.02), Math.round(V.px * 0.006), 1, 1).data
-          ;(insideMat.uniforms.uCol.value as THREE.Vector3).set(r / 255, g / 255, bl / 255)
         } catch { /* the painter is not ready: the sleeve's ground stands */ }
         texture.needsUpdate = true
       }
+      painted = -1
+      paintStrip(next)
       return true
     },
     /**
@@ -191,6 +269,6 @@ export function buildSleeveView(kit: Kit, crate: ReturnType<typeof buildCrate>, 
     boxU,
     sheetHex,
     ids: { sleeve: id, insert: sheetId },
-    dispose: () => texture.dispose(),
+    dispose: () => { texture.dispose(); stripTexture.dispose() },
   }
 }

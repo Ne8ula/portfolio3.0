@@ -47,6 +47,12 @@ export const TWIGS: Twig[] = MASSES.flatMap((_, m) => {
   return out
 })
 
+/**
+ * Amendment 07 §2 (run 7): where the tea view's crown is read off the grown bamboo, in the wall's own axes: the top node of the fourth mass. Its sprays
+ * alone (no culm) are laid on the far water as the crown's reflection.
+ */
+export const CROWN_AT: [number, number] = (() => { const h = 1130 - 120 * rnd(3 + 2.3); return [CULMS[3][0] + CULMS[3][1] * h, h] })()
+
 const f1 = (n: number) => n.toFixed(1)
 /** the GLSL of the shadow: `bamboo(w)`: how far the wall at a place of itself (mm) falls toward bed (1: a leaf 20 mm behind the glass). Needs `hash`, `FLOOR_Y`, `uLk`. */
 export const BAMBOO_GLSL = /* glsl */ `
@@ -54,6 +60,8 @@ const vec3 CULM[${CULMS.length}] = vec3[${CULMS.length}](${CULMS.map((c) => `vec
 const vec4 TWA[${TWIGS.length}] = vec4[${TWIGS.length}](${TWIGS.map((t) => `vec4(${f1(t.at[0])}, ${f1(t.at[1])}, ${t.ang.toFixed(3)}, ${f1(t.len)})`).join(', ')});
 const vec4 TWB[${TWIGS.length}] = vec4[${TWIGS.length}](${TWIGS.map((t) => `vec4(${f1(t.depth)}, ${t.seed.toFixed(2)}, ${f1(t.leaves)}, 0.0)`).join(', ')});
 const vec2 TWC[${TWIGS.length}] = vec2[${TWIGS.length}](${TWIGS.map((t) => `vec2(${f1(t.from[0] - t.at[0])}, ${f1(t.from[1] - t.at[1])})`).join(', ')});
+// 0: the culms are left out (the tea view's crown on the water is sprays alone)
+float gCulm = 1.0;
 float bamboo(vec2 w) {
   float b = 0.0;
   float h = w.y - FLOOR_Y;
@@ -62,7 +70,7 @@ float bamboo(vec2 w) {
     // a node: two close lines every 180 to 300 mm
     float m = mod(h + 97.0 * float(i), 210.0 + 23.0 * float(i)) - 100.0;
     float node = smoothstep(0.0, 2.0, abs(abs(m) - 5.0) - 1.2);
-    b = max(b, 0.3 * node * (1.0 - smoothstep(c.z - 6.0, c.z + 6.0, abs(w.x - c.x - c.y * h))));
+    b = max(b, 0.3 * gCulm * node * (1.0 - smoothstep(c.z - 6.0, c.z + 6.0, abs(w.x - c.x - c.y * h))));
   }
   for (int i = 0; i < ${TWIGS.length}; i++) {
     vec4 A = TWA[i];

@@ -140,7 +140,7 @@ export function createPasses(
         uSpin: { value: 0 },
         uFig: { value: new THREE.Vector4() },
         uKeep: { value: new THREE.Vector4() },
-        uS: { value: new THREE.Vector2(0, -1) },
+        uS: { value: new THREE.Vector3(0, -1, 0) },
         uValA: { value: new THREE.Vector3(0, -1e6, 0) },
         uValB: { value: new THREE.Vector3(1, -1e6, 0) },
         uWarmer: { value: new THREE.Vector3(0, -1e6, 0) },
@@ -149,6 +149,9 @@ export function createPasses(
         uLeafA: { value: new THREE.Vector3(0, 1e6, 0) },
         uLeafB: { value: new THREE.Vector3(0, 1e6, 0) },
         uLeafC: { value: new THREE.Vector3(0, 1e6, 0) },
+        uLeafD: { value: new THREE.Vector3(0, 1e6, 0) },
+        uTea: { value: new THREE.Vector4() },
+        uTeaC: { value: new THREE.Vector4(0, 0, 1, 0) },
         uSpecB: { value: new THREE.Vector4() },
         uArmA: { value: new THREE.Vector3(0, -1e6, 0) },
         uArmB: { value: new THREE.Vector3(1, -1e6, 0) },
@@ -275,7 +278,7 @@ export function createPasses(
    * `level` 0..1; `clock` s (the bamboo's sway); `disc`: the record's top centre and radius (0: none); `fig`: the figure's light and level;
    * `keep`: the name block on the frame, device px from the bottom-left (null: none).
    */
-  const setLight = (v: { at: [number, number, number]; axis?: [number, number, number]; arm?: [number[], number[]]; halo?: [number[], number[]]; screen?: number; level: number; clock: number; disc: [number, number, number, number]; spin?: number; fig: [number, number, number, number]; keep: [number, number, number, number] | null; rig?: number; subject?: [number, number] }) => {
+  const setLight = (v: { at: [number, number, number]; axis?: [number, number, number]; arm?: [number[], number[]]; halo?: [number[], number[]]; screen?: number; level: number; clock: number; disc: [number, number, number, number]; spin?: number; fig: [number, number, number, number]; keep: [number, number, number, number] | null; rig?: number; subject?: [number, number, number] }) => {
     const u = printMat.uniforms
     if (!u.uL) return
     if (dark) { key.position.set(...v.at); u.uL.value.set(...v.at); if (v.axis) u.uAxis.value.set(...v.axis) }
@@ -300,6 +303,15 @@ export function createPasses(
     u.uSpecA.value.fromArray(v.spec[0])
     u.uSpecB.value.fromArray(v.spec[1])
     if (v.leaves && u.uLeafA) { u.uLeafA.value.fromArray(v.leaves[0]); u.uLeafB.value.fromArray(v.leaves[1]); if (v.leaves[2]) u.uLeafC.value.fromArray(v.leaves[2]) }
+  }
+  /** Amendment 07 §2 (run 7), the tea view's far water: the far end of the lantern's column, the crown's node and reach (x, z, unit x, unit z), two leaves (x, z, bearing); `level` 0: none of it. */
+  const setTea = (v: { level: number; path?: [number, number]; crown?: [number, number, number, number]; leaves?: [number[], number[]] }) => {
+    const u = printMat.uniforms
+    if (!u.uTea) return
+    if (v.path) u.uTea.value.set(v.path[0], v.path[1], v.level, 0)
+    else u.uTea.value.z = v.level
+    if (v.crown) u.uTeaC.value.set(...v.crown)
+    if (v.leaves) { u.uLeafC.value.fromArray(v.leaves[0]); u.uLeafD.value.fromArray(v.leaves[1]) }
   }
   /** Amendment 01 §3: draw the mirror image under the water (false: the Fallback's switch, and the harness's `?mirror=0`). */
   let mirror = true
@@ -464,5 +476,5 @@ export function createPasses(
     }
     return { w, h, data }
   }
-  return { idMask, render, lines, setLight, setSmall, setMirror, d04, setStrokes, setDry, setStage, setLamp, setHot, setInk, setBreaks, setOnly, setFlat, setWall, setPool, measureWall, uniformNames, dispose }
+  return { idMask, render, lines, setLight, setSmall, setTea, setMirror, d04, setStrokes, setDry, setStage, setLamp, setHot, setInk, setBreaks, setOnly, setFlat, setWall, setPool, measureWall, uniformNames, dispose }
 }
