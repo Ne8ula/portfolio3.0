@@ -21,6 +21,7 @@ html[data-theme='light'] [data-bar-record] { --bar-disc-light: var(--nd-glass); 
 .notes .record-bar .record-bar-place { width: calc(240 * var(--bc)); }
 .record-bar-return { display: block; margin-top: calc(12 * var(--bc)); line-height: 1; letter-spacing: 0; }
 .record-bar-return > span { margin-left: calc(16 * var(--bc)); }
+.record-bar[data-inert-cue] .record-bar-return { color: var(--nd-jade); }
 .record-bar-index { flex: 0 0 auto; }
 .record-bar .notes-record-index { position: relative; inset: auto; margin: calc(-8 * var(--bc)) 0 0; padding-top: calc(16 * var(--bc)); }
 .record-bar .notes-index-label { top: calc(-5 * var(--bc)); }

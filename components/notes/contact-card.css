@@ -1,15 +1,15 @@
 /* topShade keeps the night lettering above 7:1; top is only 6.5:1. */
-.contact-cartridge { --cc: var(--c); --card-paper: var(--nd-topShade); --key-side: var(--nd-ink); --key-down: var(--nd-bed); position: fixed; z-index: 12; width: calc(1000 * var(--cc)); height: calc(680 * var(--cc)); color: var(--nd-letter); visibility: hidden; pointer-events: none; transform: none; }
+.contact-cartridge { --cc: var(--c); --card-paper: var(--nd-topShade); --key-side: var(--nd-bed); --key-down: var(--nd-bed); position: fixed; z-index: 12; width: calc(1000 * var(--cc)); height: calc(680 * var(--cc)); color: var(--nd-letter); visibility: hidden; pointer-events: none; transform: none; }
 html[data-theme='light'] .contact-cartridge { --card-paper: var(--nd-sheet); --key-side: var(--nd-rule); --key-down: var(--nd-top); color: var(--nd-ink); }
 .contact-cartridge[data-ready='true'] { visibility: visible; pointer-events: auto; }
 .notes [data-contact-card].contact-cartridge:focus-visible, .contact-cartridge:focus { outline: none; }
 .cartridge-shell { position: absolute; inset: 0; width: 100%; height: 100%; fill: var(--nd-ink); stroke: var(--nd-row); stroke-width: 2; filter: drop-shadow(0 calc(24 * var(--cc)) calc(60 * var(--cc)) color-mix(in srgb, var(--nd-bed) 50%, transparent)); }
 .cartridge-shell > path:first-child { stroke: var(--nd-bed); }
 .cartridge-shell .cartridge-edge { fill: none; stroke: var(--nd-glass); }
-.cartridge-shell .cartridge-grip { fill: var(--nd-jade); stroke: none; }
-.cartridge-shell .cartridge-ridges { fill: none; stroke: var(--nd-rule); stroke-width: 3; }
+.cartridge-shell .cartridge-grip { fill: var(--nd-jade); stroke: none; transform-origin: 500px 645px; transform: scaleY(1.6); }
+.cartridge-shell .cartridge-ridges { fill: none; stroke: var(--nd-row); stroke-width: 2; transform-origin: 500px 600px; transform: translateY(-56px) scaleY(3); filter: drop-shadow(0 2px var(--nd-bed)); }
 .cartridge-shell .cartridge-triangle { fill: var(--nd-rule); stroke: none; }
-.cartridge-label { position: absolute; left: 6.4%; top: 6.47%; width: 87.2%; height: 36.47%; background: var(--card-paper); box-shadow: inset calc(3 * var(--cc)) calc(3 * var(--cc)) var(--key-side); }
+.cartridge-label { position: absolute; left: 6.4%; top: 6.47%; width: 87.2%; height: 36.47%; background: var(--card-paper); box-shadow: inset calc(3 * var(--cc)) calc(3 * var(--cc)) var(--nd-ink), inset calc(-1 * var(--cc)) calc(-1 * var(--cc)) var(--nd-row); }
 .cartridge-name { position: absolute; left: 9.2%; top: 11.18%; width: 81.6%; display: flex; flex-direction: column; gap: calc(10 * var(--cc)); background: var(--card-paper); }
 .cartridge-name > .notes-han { font-size: calc(44 * var(--cc)); line-height: 1.1; }
 .cartridge-name > [data-fact='profile.name'] { font-family: 'autarchist-vf', sans-serif; font-size: calc(64 * var(--cc)); line-height: 1.05; }
@@ -19,7 +19,9 @@ html[data-theme='light'] .contact-cartridge { --card-paper: var(--nd-sheet); --k
 .contact-cartridge svg { pointer-events: none; }
 .cartridge-keys { position: absolute; top: 46.47%; left: 6.4%; width: 87.2%; display: grid; grid-template-columns: 148fr 148fr 148fr 268fr 148fr; gap: calc(3 * var(--cc)); }
 .notes .cartridge-key { --key-face: var(--card-paper); position: relative; min-width: 44px; min-height: 44px; height: calc(160 * var(--cc)); padding: 0; border: 0; background: var(--key-face); color: inherit; text-decoration: none; cursor: pointer; }
-.cartridge-key > i { position: absolute; inset: 0; background: var(--key-face); box-shadow: 0 calc(8 * var(--cc)) var(--key-side), 0 calc(8 * var(--cc)) calc(14 * var(--cc)) color-mix(in srgb, var(--nd-bed) 40%, transparent); border-top: max(1px, calc(1.5 * var(--cc))) solid var(--nd-row); }
+.cartridge-key > i { position: absolute; inset: 0; background: var(--key-face); box-shadow: 0 calc(8 * var(--cc)) var(--key-side), 0 calc(8 * var(--cc)) calc(14 * var(--cc)) color-mix(in srgb, var(--nd-bed) 40%, transparent); border-top: max(1px, calc(1.5 * var(--cc))) solid var(--nd-glass); }
+.cartridge-key > i::after { content: ''; position: absolute; top: 100%; left: 0; right: 0; height: calc(8 * var(--cc)); background: var(--key-side); border-right: max(1px, calc(1.5 * var(--cc))) solid var(--nd-row); border-bottom: max(1px, calc(1 * var(--cc))) solid var(--nd-row); }
+.cartridge-key:is(:active, [data-pressed='true']) > i::after { height: calc(2 * var(--cc)); }
 .cartridge-key > .notes-han { position: absolute; top: calc(12 * var(--cc)); left: calc(12 * var(--cc)); font-size: calc(30 * var(--cc)); line-height: 1; }
 .cartridge-key > svg { position: absolute; width: calc(56 * var(--cc)); height: calc(56 * var(--cc)); top: calc(46 * var(--cc)); left: calc(50% - 28 * var(--cc)); fill: none; stroke: currentColor; stroke-width: 2; }
 .cartridge-key > :is([data-fact], [data-word]) { position: absolute; bottom: calc(16 * var(--cc)); left: 0; width: 100%; text-align: center; font-size: calc(22 * var(--cc)); line-height: 1.2; white-space: nowrap; }

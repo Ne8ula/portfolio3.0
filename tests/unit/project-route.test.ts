@@ -8,6 +8,13 @@ describe('project links follow the same renderer gate as the stage', () => {
     vi.stubGlobal('window', {}); vi.stubGlobal('innerWidth', 390)
     expect(canPlayRecords()).toBe(false)
   })
+  it('does not probe GL on the six-record list', () => {
+    const createElement = vi.fn(() => { throw Error('GL before a click') })
+    vi.stubGlobal('window', { location: { pathname: '/projects' } }); vi.stubGlobal('innerWidth', 1920)
+    vi.stubGlobal('document', { createElement })
+    expect(canPlayRecords()).toBe(true)
+    expect(createElement).not.toHaveBeenCalled()
+  })
   it('uses the sleeve with WebGL and releases the probe', () => {
     const loseContext = vi.fn()
     vi.stubGlobal('window', {}); vi.stubGlobal('innerWidth', 1920)

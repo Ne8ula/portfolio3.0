@@ -106,13 +106,6 @@ async function main() {
     browser = await launch();
     if (!options.only || options.only.includes('GATE')) {
       await gate.capture(run, browser);
-      console.log('\nSPEED (owner requirement; independent of rubric caps)');
-      try { await require('./capture-v4/speed.cjs').capture(run, browser); }
-      catch (error) {
-        run.speed = { pass: false, lines: [`FAIL SPEED unavailable: ${line(error)}`, 'FAIL SPEED total (independent of rubric caps)'] };
-        fs.writeFileSync(path.join(run.out, 'SPEED.txt'), run.speed.lines.join('\n') + '\n');
-        run.speed.lines.forEach(row => console.log(row));
-      }
       if (options.only?.every(group => group === 'GATE')) {
         for (const item of run.items.values()) item.status = 'skipped';
         const exit = run.gate.pass ? 0 : 5;
@@ -120,6 +113,13 @@ async function main() {
         gateIndex(run);
         process.exitCode = exit;
         return;
+      }
+      console.log('\nSPEED (owner requirement; independent of rubric caps)');
+      try { await require('./capture-v4/speed.cjs').capture(run, browser); }
+      catch (error) {
+        run.speed = { pass: false, lines: [`FAIL SPEED unavailable: ${line(error)}`, 'FAIL SPEED total (independent of rubric caps)'] };
+        fs.writeFileSync(path.join(run.out, 'SPEED.txt'), run.speed.lines.join('\n') + '\n');
+        run.speed.lines.forEach(row => console.log(row));
       }
       if (!options.only && !run.gate.pass) throw new Error('GATE failed; full capture stopped before evidence');
     }

@@ -14,9 +14,7 @@
 .notes-ask-own > button { min-height: 44px; }
 .notes .notes-ask-own > p { font-size: max(11px, calc(13 * var(--c))); }
 .needle-stage[data-shot='ASK'] .needle-column { z-index: 9; width: min(60ch, calc(640 * var(--c))); max-height: calc(100svh - var(--band-height) - 64 * var(--c)); overflow: auto; padding: 8px; }
-/* The lettering has opaque paper; only the mist outside its footprint lightens the scene. */
-.needle-stage[data-shot='ASK'] .needle-column::before { content: ''; position: fixed; z-index: -1; inset: 0; pointer-events: none; background: radial-gradient(ellipse calc(var(--mist-clear-left, 52vw) + 320 * var(--c)) 200vh at calc(-320 * var(--c)) 50vh, var(--nd-topShade) 0 90%, transparent 100%); }
-html[data-theme='light'] .needle-stage[data-shot='ASK'] .needle-column::before { background: radial-gradient(ellipse calc(var(--mist-clear-left, 52vw) + 320 * var(--c)) 200vh at calc(-320 * var(--c)) 50vh, var(--nd-sheet) 0 90%, transparent 100%); }
+/* The separate plate is the union of the words' rects, not a band over the room. */
 @media (max-width: 767px) { .notes-ask { left: 20px; top: var(--band-height); width: calc(100% - 40px); max-height: calc(100svh - var(--band-height) - 20px); } .needle-stage[data-shot='ASK'] .needle-column { width: auto; max-height: none; } }
 
 .needle-stage[data-shot='ASK'][data-ask-phase='rise'] .needle-column { visibility: hidden; }

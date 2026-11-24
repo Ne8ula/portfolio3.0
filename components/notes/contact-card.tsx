@@ -87,7 +87,7 @@ export function ContactCard({ onOpenChange }: { onOpenChange?: (open: boolean) =
       frame.setAttribute('data-contact-open', ''); frame.toggleAttribute('data-contact-scene', !!scene())
       onOpenChange?.(true); fit()
       frame.querySelectorAll<HTMLElement>('.notes-page > *, .record-bar-weather').forEach(item => {
-        if (item.matches('.needle-chrome, .notes-topline') || item.contains(card)) return
+        if (item.matches('.needle-chrome, .notes-topline, .needle-canvas') || item.contains(card)) return
         inerted.set(item, item.inert); item.inert = true
       })
       if (scene()?.info?.().shot === 'ASK' && !instant) { waitingAsk = true; scene()?.setAsk?.(false) }

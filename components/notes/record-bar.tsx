@@ -32,6 +32,16 @@ export function RecordBar({ current, contact = false, backHref = '/', backLabel 
     return () => { observer.disconnect(); removeEventListener('resize', fit) }
   }, [target])
   useEffect(() => () => clearTimeout(timer.current), [])
+  useEffect(() => {
+    let reset: ReturnType<typeof setTimeout> | undefined
+    const cue = (event: Event) => {
+      if ((event as CustomEvent).detail?.type !== 'inert' || !host.current) return
+      clearTimeout(reset); host.current.dataset.inertCue = 'true'
+      reset = setTimeout(() => { if (host.current) delete host.current.dataset.inertCue }, 400)
+    }
+    window.addEventListener('needle-drop:scene', cue)
+    return () => { clearTimeout(reset); window.removeEventListener('needle-drop:scene', cue) }
+  }, [])
   const enter = (id: string) => { clearTimeout(timer.current); setEngaged(id) }
   const leave = () => { clearTimeout(timer.current); timer.current = setTimeout(() => setEngaged(null), 400) }
   const choices = [['projects', 'PROJECTS', '唱片', '/projects'], ['about', 'ABOUT', '', aboutHref], ['contact', 'CONTACT', '联系', '#contact'], ['ask', 'ASK', '问', askHref]]

@@ -261,6 +261,7 @@ export function NotesFrame({ children, current, plate = false, noWebGL = false, 
     return () => removeEventListener('resize', fit)
   }, [ask])
   useEffect(() => {
+    if (current === 'PROJECTS') return
     const live = !noWebGL && canPlayRecords()
     frame.current?.querySelectorAll<HTMLAnchorElement>('a[href]').forEach(link => {
       const url = new URL(link.href, location.href)
@@ -268,7 +269,7 @@ export function NotesFrame({ children, current, plate = false, noWebGL = false, 
       const project = PROJECTS.find(p => url.pathname === `/projects/${p.slug}` || url.pathname === '/' && url.searchParams.get('record') === p.slug && !url.searchParams.has('ask'))
       if (project) link.href = live ? `/?record=${project.slug}` : `/projects/${project.slug}`
     })
-  }, [ask, noWebGL])
+  }, [ask, noWebGL, current])
   return <div ref={frame} className="notes notes-document-frame" data-device="liner-notes" data-ask-open={ask ? '' : undefined}>
     <div className="notes-page" data-device="liner-notes">
       {plate ? <DeskPlate /> : <div className="notes-phone-plate"><DeskPlate /></div>}<TopLine current={ask ? 'ASK' : current} noWebGL={noWebGL} documentPage backHref={returnHref} backLabel={returnLabel} />

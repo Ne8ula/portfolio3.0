@@ -1,0 +1,20 @@
+.record-flight { position: fixed; inset: 0; z-index: 19; pointer-events: none; background: var(--nd-bed); }
+.record-flight canvas, .record-flight svg { position: absolute; display: block; }
+.record-flight canvas { z-index: 1; }
+html[data-record-flight="travelling"] .record-flight, html[data-record-flight="face"] .record-flight { background: none; }
+html[data-record-flight] .notes-record-copy,
+html[data-record-flight] [data-flight-chosen] .notes-cover,
+html[data-record-flight] .notes-unpressed { visibility: hidden; }
+html[data-record-flight] .notes-listing > .player-head,
+html[data-record-flight] .notes-record-row:not([data-flight-chosen]) .notes-cover { animation: record-drop 120ms ease-in forwards; }
+html[data-record-flight] .notes-record-row:nth-child(2) .notes-cover { animation-delay: 30ms; }
+html[data-record-flight] .notes-record-row:nth-child(3) .notes-cover { animation-delay: 60ms; }
+html[data-record-flight] .notes-record-row:nth-child(4) .notes-cover { animation-delay: 90ms; }
+html[data-record-flight] .notes-record-row:nth-child(5) .notes-cover { animation-delay: 120ms; }
+html[data-record-flight] .notes-record-row:nth-child(6) .notes-cover { animation-delay: 120ms; }
+html[data-record-flight] .needle-loading,
+html[data-record-flight] .needle-stage > .needle-plate { visibility: hidden; }
+html[data-record-flight] .needle-chrome { z-index: 21; }
+html[data-record-flight] .notes-topline { z-index: 21; }
+@keyframes record-drop { to { transform: translateY(110vh); } }
+@media (prefers-reduced-motion: reduce) { html[data-record-flight] .notes-cover { animation: none; } }

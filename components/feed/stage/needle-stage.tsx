@@ -16,6 +16,7 @@ import { TRACK_NAMES, weatherHan } from './labels'
 import { MAIN, needleHref, parentNeedle, readNeedle, returnLabel, type NeedleState } from './needle-state'
 import { trackRows, type FactRow } from './needle-content'
 import { SleeveInsert } from './sleeve-insert'
+import { hasRecordFlight, takeRecordFlight, failRecordFlight } from '@/components/notes/record-flight'
 import './needle-stage.css'
 
 type Command = 'crate' | 'choose' | 'raise' | 'band' | 'drop' | 'back' | 'ask' | 'question' | 'bar' | 'weather' | 'notes' | 'about'
@@ -253,6 +254,12 @@ export function NeedleStage() {
       window.dispatchEvent(new CustomEvent('needle-drop:scene', { detail: event }))
       if (event.type === 'ready') {
         setLeadReady(true); setMode('live')
+        if (scene && stateRef.current.record !== null && takeRecordFlight(scene, stateRef.current.record, () => {
+          if (disposed || !scene) return
+          if (!scene.startSleeve) apply(stateRef.current, true)
+          else { scene.setBand?.(stateRef.current.band); scene.setPlayed?.(stateRef.current.record); scene.setMark?.(stateRef.current.record) }
+          started = true; setReady(true); wakeLayout()
+        })) return
         readyTimer = setTimeout(() => { if (!disposed && !started && scene) { started = true; setReady(true); if (stateRef.current.shot === 'MAIN' && !root.current?.hasAttribute('data-contact-open')) scene.arrive?.() } }, rm ? 0 : 180)
       }
       if (event.type === 'ask') {
@@ -300,7 +307,7 @@ export function NeedleStage() {
       const s = stateRef.current, k = event.key.toLowerCase()
       if (s.shot === 'SLEEVE' && k === 'tab') {
         const selectors = ['.notes-way-back a', '[data-sleeve-insert] [role="tab"][aria-selected="true"]', '[data-sleeve-insert] [role="tabpanel"]:not([hidden])[tabindex="0"]', '[data-sleeve-insert] [role="tabpanel"]:not([hidden]) a', '[data-sleeve-insert] .insert-head a', '[data-sleeve-insert] .insert-foot a', '[data-crate-hit]', '.needle-chrome a:not(.notes-way-back a)', '.needle-chrome button']
-        const items = selectors.flatMap(selector => [...root.current!.querySelectorAll<HTMLElement>(selector)]).filter(node => node.checkVisibility())
+        const items = selectors.flatMap(selector => [...root.current!.querySelectorAll<HTMLElement>(selector)]).filter(node => node.checkVisibility() && !node.closest('[inert]'))
         const at = items.indexOf(document.activeElement as HTMLElement)
         event.preventDefault(); items[(at + (event.shiftKey ? items.length - 1 : 1)) % items.length]?.focus()
         return
@@ -310,7 +317,7 @@ export function NeedleStage() {
         event.preventDefault(); panel?.scrollBy({ top: panel.clientHeight * (k === 'pageup' || event.shiftKey ? -1 : 1), behavior: 'instant' }); return
       }
       if (s.shot === 'ASK' && k === 'tab') {
-        const items = [...root.current!.querySelectorAll<HTMLElement>('.needle-column button,.needle-column a[href]')].filter(node => node.checkVisibility())
+        const items = [...root.current!.querySelectorAll<HTMLElement>('.needle-column button,.needle-column a[href]')].filter(node => node.checkVisibility() && !node.closest('[inert]'))
         const index = items.indexOf(document.activeElement as HTMLElement)
         if (event.shiftKey && index <= 0) { event.preventDefault(); items.at(-1)?.focus() }
         if (!event.shiftKey && (index < 0 || index === items.length - 1)) { event.preventDefault(); items[0]?.focus() }
@@ -381,6 +388,11 @@ export function NeedleStage() {
       if (disposed || document.hidden || notesIndex !== null) return
       if (scene && root.current) {
         const anchors = scene.anchors(), u = Math.min(innerHeight / 1080, innerWidth / 1500), c = Math.min(u, 1)
+        const objects = scene.objects?.()
+        for (const [selector, name] of [['[data-gourd-hit]', 'gourd'], ['[data-slot-hit]', 'gourd'], ['[data-tea-hit]', 'cup'], ['[data-crate-hit]', 'crate']]) {
+          const hit = root.current.querySelector<HTMLElement>(selector), own = objects?.find(object => object.name === name)?.own
+          if (hit && own !== undefined) hit.inert = !own
+        }
         const { gourdMin, gourdMax, gourdMouth, figureMin, figureMax, lanternMin, slotMin, slotMax, insertMin, insertMax, crateMin, crateMax, roundCentre, roundRadius, teaMin, teaMax } = anchors.objects
         const teaReady = stateRef.current.shot === 'TEA' && root.current.dataset.ready === 'true' && (teaWasHome || !!scene.roundHome?.())
         if (teaReady !== teaWasHome) { teaWasHome = teaReady; setTeaHome(teaReady); teaWritingUntil = teaReady && !teaCut && !rm ? performance.now() + 400 : 0 }
@@ -473,7 +485,7 @@ export function NeedleStage() {
     if (innerWidth < 768) setMode('phone')
     else {
       const probe = document.createElement('canvas').getContext('webgl2')
-      if (!probe) setMode('failed')
+      if (!probe) { failRecordFlight(); setMode('failed') }
       else {
         probe.getExtension('WEBGL_lose_context')?.loseContext()
         void Promise.all([import('../scene/feed-scene'), import('../scene/covers')]).then(async ([{ createFeedScene }, { prepareCovers }]) => {
@@ -482,8 +494,9 @@ export function NeedleStage() {
           const printed = document.createElement('canvas')
           scene = createFeedScene(target, { printed, look: { name: 'ink', theme: document.documentElement.dataset.theme === 'light' ? 'light' : 'dark', hanFont: getComputedStyle(target).getPropertyValue('--font-nd-xiaowei').trim() }, reducedMotion: rm, onEvent })
           sceneRef.current = scene; window.__nd = { scene }
-          apply(stateRef.current, true); fit()
-        }).catch(() => { if (!disposed) setMode('failed') })
+          if (!hasRecordFlight()) apply(stateRef.current, true)
+          fit()
+        }).catch(() => { if (!disposed) { failRecordFlight(); setMode('failed') } })
       }
     }
     return () => {
@@ -523,13 +536,13 @@ export function NeedleStage() {
       const record = PROJECTS.findIndex(p => link?.getAttribute('href') === `/projects/${p.slug}`)
       if (record >= 0) { event.preventDefault(); send('choose', record) }
     }}>
-      {!fallback && <canvas inert={state.shot === 'ASK' || undefined} ref={canvas} className="needle-canvas" aria-label="Record player on a tea table" />}
+      {!fallback && <canvas ref={canvas} className="needle-canvas" aria-label="Record player on a tea table" />}
       {!ready && !fallback && <div className="needle-arrive-plate" aria-hidden="true" data-device="arrive-plate">{(['dark', 'light'] as const).map(theme => <img key={theme} data-arrive-theme={theme} src={`/v4/plate-arrive-${theme}.png`} srcSet={`/v4/plate-arrive-${theme}.png 3840w, /v4/plate-arrive-${theme}@2x.png 7680w`} sizes="calc(3840 * min(100vh / 1080, 100vw / 1500))" width="3840" height="1080" alt="" fetchPriority="high" />)}</div>}
       {fallback && <DeskPlate />}
       {!fallback && (state.shot === 'MAIN' || state.shot === 'ASK') && <button type="button" className="needle-gourd-hit" data-gourd-hit aria-label={state.shot === 'ASK' ? 'Close ASK' : 'ASK'} onClick={() => send(state.shot === 'ASK' ? 'back' : 'ask')} onPointerEnter={() => { sceneRef.current?.setHover('gourd'); setHover('ASK') }} onPointerLeave={() => { sceneRef.current?.setHover(null); setHover('') }} onFocus={() => { sceneRef.current?.setHover('gourd'); setHover('ASK') }} onBlur={() => { sceneRef.current?.setHover(null); setHover('') }} />}
       {!fallback && state.shot !== 'ASK' && <button type="button" className="needle-slot-hit" data-slot-hit data-contact-open-trigger aria-label="CONTACT" onPointerEnter={() => { sceneRef.current?.setHover('slot'); setHover('CONTACT') }} onPointerLeave={() => { sceneRef.current?.setHover(null); setHover('') }} onFocus={() => { sceneRef.current?.setHover('slot'); setHover('CONTACT') }} onBlur={() => { sceneRef.current?.setHover(null); setHover('') }}><span className="notes-mono">CONTACT</span></button>}
       {!fallback && state.shot === 'MAIN' && <button type="button" className="needle-tea-hit" data-tea-hit aria-label="ABOUT" onClick={() => send('about')} onPointerEnter={() => { sceneRef.current?.setHover('tea'); setHover('ABOUT') }} onPointerLeave={() => { sceneRef.current?.setHover(null); setHover('') }} onFocus={() => { sceneRef.current?.setHover('tea'); setHover('ABOUT') }} onBlur={() => { sceneRef.current?.setHover(null); setHover('') }}><span className="notes-mono">ABOUT</span></button>}
-      {notes === null && <div className="needle-chrome" data-chrome inert={!contact && state.shot === 'ASK' || undefined}><TopLine current={state.shot === 'MAIN' ? 'DESK' : isTrack(state) ? 'TRACK' : state.shot === 'CRATE' ? 'CRATE' : state.shot === 'ASK' ? 'ASK' : state.shot === 'TEA' ? 'ABOUT' : 'DECK'} record={PROJECTS[state.record ?? state.raised]?.slug} noWebGL={fallback} onRecord={fallback ? undefined : slug => send('choose', PROJECTS.findIndex(p => p.slug === slug))} backHref={needleHref(back)} backLabel={state.shot === 'TEA' ? 'ARROWS OR SCROLL · SIP' : returnLabel(back)} weather={fallback ? undefined : { han: weatherHan(weather.state), held: weather.held, title: `${weather.state} · ${reduced ? 'W STEPS' : weather.held ? 'W RELEASES' : 'W HOLDS'}`, onClick: () => send('weather') }} /></div>}
+      {notes === null && <div className="needle-chrome" data-chrome><TopLine current={state.shot === 'MAIN' ? 'DESK' : isTrack(state) ? 'TRACK' : state.shot === 'CRATE' ? 'CRATE' : state.shot === 'ASK' ? 'ASK' : state.shot === 'TEA' ? 'ABOUT' : 'DECK'} record={PROJECTS[state.record ?? state.raised]?.slug} noWebGL={fallback} onRecord={fallback ? undefined : slug => send('choose', PROJECTS.findIndex(p => p.slug === slug))} backHref={needleHref(back)} backLabel={state.shot === 'TEA' ? 'ARROWS OR SCROLL · SIP' : returnLabel(back)} weather={fallback ? undefined : { han: weatherHan(weather.state), held: weather.held, title: `${weather.state} · ${reduced ? 'W STEPS' : weather.held ? 'W RELEASES' : 'W HOLDS'}`, onClick: () => send('weather') }} /></div>}
       {state.shot === 'MAIN' && <div className="needle-name" data-layout-group><HeaderB main />{hover && hover !== 'ABOUT' && <span className="needle-hover notes-mono">{hover}</span>}</div>}
       {state.shot !== 'MAIN' && state.shot !== 'TEA' && !showingNotes && <main className="needle-column" role={state.shot === 'ASK' ? 'dialog' : undefined} aria-modal={state.shot === 'ASK' ? true : undefined} aria-labelledby={state.shot === 'ASK' ? 'ask-stage-title' : undefined} data-layout-group data-record={project?.slug}>
         {state.shot === 'CRATE' && <><h1 className="needle-title" data-device="record-title">{selected ? <span data-fact={fact(state.raised, 'title')}>{selected.title}</span> : 'NOT YET PRESSED'}</h1><i className="player-title-rule" aria-hidden="true" />{selected && <button className="needle-crate-cue notes-mono" onClick={() => send('choose', state.raised)}>ENTER PLAY · ARROWS NEXT</button>}</>}

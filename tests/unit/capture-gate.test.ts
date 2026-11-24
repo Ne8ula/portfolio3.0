@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 
 const source = readFileSync(path.join(process.cwd(), 'docs/redesign-v4/capture-v4.cjs'), 'utf8')
 
-describe('cap gate independence from SPEED', () => {
+describe('explicit cap-only runs leave SPEED to its own run', () => {
   for (const speed of ['pass', 'fail', 'missing']) for (const caps of [true, false]) {
     it(`keeps caps ${caps ? 'PASS' : 'FAIL'} when SPEED is ${speed}`, async () => {
       const order: string[] = [], errors: string[] = [], files = new Map<string, string>()
@@ -36,8 +36,9 @@ describe('cap gate independence from SPEED', () => {
       expect(errors).toEqual([])
       expect(proc.exitCode).toBe(caps ? 0 : 5)
       expect(run.gate).toEqual({ pass: caps, lines: ['caps only'] })
-      expect(order).toEqual(['caps', 'speed', 'closed'])
-      expect(files.get(path.join('evidence', 'INDEX.md'))).toContain('## SPEED (owner requirement; not a rubric cap)')
+      expect(order).toEqual(['caps', 'closed'])
+      expect(run.speed).toBeUndefined()
+      expect(files.get(path.join('evidence', 'INDEX.md'))).not.toContain('## SPEED (owner requirement; not a rubric cap)')
     })
   }
 })
