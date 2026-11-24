@@ -38,7 +38,9 @@ html[data-theme='light'] .notes { --notes-quiet: var(--nd-rule); --notes-jade-gl
 .notes-record-index > :is(a, button):is(:hover, :focus) .notes-index-tag { display: block; }
 .notes-record-index:has(> :is(a, button):hover) > :not(:hover) .notes-index-tag { display: none; }
 .record-bar .notes-index-tag { top: calc(-5 * var(--bc)); }
-.notes-plate { position: absolute; top: calc(150 * var(--c)); width: 100%; }
+.notes-plate { position: absolute; top: calc(150 * var(--c)); width: 100%; background: var(--notes-ground); }
+/* Straight bleeds meet the page even when a replacement plate has coloured edge pixels. */
+.notes-plate picture, .about-plate { mask-image: linear-gradient(to right, transparent 4px, #000 64px), linear-gradient(to top, transparent 4px, #000 64px); mask-composite: intersect; }
 .notes-plate picture { display: block; position: relative; height: calc(560 * var(--u)); overflow: hidden; }
 .notes-plate img { position: absolute; left: calc(50% + (.16 * var(--notes-column) / var(--c) - 2189) * var(--u)); width: calc(3840 * var(--u)); max-width: none; height: 100%; }
 html[data-theme='dark'] .notes [data-plate-theme='light'], html[data-theme='light'] .notes [data-plate-theme='dark'] { display: none; }
@@ -263,7 +265,7 @@ html:has(.notes), .notes * { scrollbar-width: thin; scrollbar-color: var(--nd-ja
   .notes-summary-name .notes-renderer-failure .player-caption { text-align: left; }
   .notes-summary-copy { position: relative; width: calc(560 * var(--c)); margin-top: calc(48 * var(--c)); }
   .notes-summary > .notes-records { margin-top: calc(320 * var(--c)); }
-  .notes-page:has(.notes-summary) > .notes-plate { left: calc(var(--notes-x0) + 624 * var(--c)); right: 0; top: 0; width: auto; overflow: hidden; }
+  .notes-page:has(.notes-summary) > .notes-plate { left: calc(var(--notes-x0) + 624 * var(--c)); right: -1px; top: -1px; width: auto; overflow: hidden; }
   .notes-page:has(.notes-summary) > .notes-plate picture { height: calc(928 * var(--c)); }
   .notes-page:has(.notes-summary) > .notes-plate img { width: calc(8064 * var(--c)); height: calc(1176 * var(--c)); left: calc(-3759.3 * var(--c)); top: calc(-149.8 * var(--c)); }
 }

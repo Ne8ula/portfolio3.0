@@ -12,10 +12,12 @@
 .sleeve-insert .insert-band-name { grid-column: 2; color: var(--insert-ink); background: var(--insert-sheet); font-size: calc(12 * var(--c)); }
 .sleeve-insert [role='tab'][aria-selected='true'] { color: var(--insert-mark); }
 .sleeve-insert [aria-selected='true'] .insert-band-name { color: var(--insert-ink); }
-.sleeve-parts { min-height: 0; min-width: 0; border-top: max(1px, calc(2 * var(--c))) solid var(--insert-mark); }
+.sleeve-parts { position: relative; min-height: 0; min-width: 0; border-top: max(1px, calc(2 * var(--c))) solid var(--insert-mark); }
 .sleeve-parts .insert-copy { height: 100%; margin: 0; padding: 2px calc(8 * var(--c)) 0 0; overflow-y: auto; overscroll-behavior: contain; font-size: calc(19 * var(--c)); line-height: calc(30 * var(--c)); }
-.sleeve-parts .insert-copy::-webkit-scrollbar { width: calc(2 * var(--c)); }
-.sleeve-parts .insert-copy::-webkit-scrollbar-thumb { background: var(--nd-jade); }
+/* Native overlay scrollbars can disappear at rest; this thumb belongs to the sheet. */
+.notes .sleeve-parts .insert-copy { scrollbar-width: none; }
+.sleeve-parts .insert-copy::-webkit-scrollbar { display: none; }
+.sleeve-parts[data-overflow='true']::after { content: ''; position: absolute; right: 0; top: var(--thumb-top); width: calc(2 * var(--c)); height: var(--thumb-height); background: var(--nd-jade); pointer-events: none; }
 .sleeve-parts .insert-copy[hidden] { display: none; }
 .sleeve-insert .insert-foot { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) calc(184 * var(--c)); gap: calc(18 * var(--c)); align-items: center; margin: 0; padding: calc(8 * var(--c)) 0 0; border: 0; }
 .sleeve-insert .insert-foot > span { text-align: center; font-size: calc(12 * var(--c)); }

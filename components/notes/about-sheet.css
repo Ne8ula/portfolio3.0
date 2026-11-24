@@ -33,7 +33,7 @@
 .about-round { position: relative; width: calc(800 * var(--c)); height: calc(800 * var(--c)); border: calc(20 * var(--c)) solid var(--nd-sheet); border-radius: 50%; background: var(--nd-topShade); display: grid; place-items: center; }
 .about-round::before { content: ''; position: absolute; inset: 0; border: calc(2 * var(--c)) solid var(--nd-jade); border-radius: 50%; pointer-events: none; }
 :root[data-theme='light'] .about-round { background: var(--nd-glass); }
-.about-plate { position: absolute; top: 0; right: 0; width: calc(960 * var(--u)); height: calc(1080 * var(--u)); overflow: hidden; pointer-events: none; }
+.about-plate { position: absolute; top: -1px; right: -1px; width: calc(960 * var(--u) + 1px); height: calc(1080 * var(--u) + 1px); overflow: hidden; pointer-events: none; background: var(--notes-ground); }
 .about-plate img { position: absolute; top: 0; left: 0; width: calc(960 * var(--u)); max-width: none; height: calc(1080 * var(--u)); }
 .about-plate [data-about-theme='light'], :root[data-theme='light'] .about-plate [data-about-theme='dark'] { display: none; }
 :root[data-theme='light'] .about-plate [data-about-theme='light'] { display: block; }

@@ -21,6 +21,12 @@ const lamp = require('./capture-v4/lamp.cjs');
 const sheets = require('./capture-v4/sheets.cjs');
 const interactions = require('./capture-v4/interaction-extras.cjs');
 const amendments = require('./capture-v4/amendments.cjs');
+const gate = require('./capture-v4/gate.cjs');
+const gateIndex = run => {
+  if (!run.gate) return;
+  const file = path.join(run.out, 'INDEX.md');
+  fs.writeFileSync(file, `## Cap gate (before capture)\n\n\`\`\`text\n${run.gate.lines.join('\n')}\n\`\`\`\n\n${fs.readFileSync(file, 'utf8')}`);
+};
 
 // E6 keeps its original projects; amendment 10 walks L1 with canonical record 叁.
 
@@ -39,7 +45,7 @@ function args(argv) {
     else if (a.startsWith('--') || out.name) throw new Error(`usage: unknown argument ${a}`);
     else out.name = a;
   }
-  if (out.only && (!out.only.length || out.only.some((t) => !interactions.groups.includes(t) && !amendments.ids().includes(t) && !/^(E([1-9]|1[0-3])|E5[a-d]|L[1-5]|T17|SEQ|EX)$/.test(t)))) throw new Error('usage: --only expects evidence groups E1..E13, E5a..E5d, L1..L5, T17, SEQ, EX or a named EX-focus/EX-scroll group');
+  if (out.only && (!out.only.length || out.only.some((t) => !interactions.groups.includes(t) && !amendments.ids().includes(t) && !/^(E([1-9]|1[0-3])|E5[a-d]|L[1-5]|T17|SEQ|EX|GATE)$/.test(t)))) throw new Error('usage: --only expects GATE, evidence groups E1..E13, E5a..E5d, L1..L5, T17, SEQ, EX or a named EX-focus/EX-scroll group');
   let base;
   try { base = new URL(out.base); } catch { throw new Error('usage: --base must be an HTTP(S) origin'); }
   if (!/^https?:$/.test(base.protocol) || base.username || base.password || base.pathname !== '/' || base.search || base.hash) throw new Error('usage: --base must be an HTTP(S) origin without credentials, path, query or hash');
@@ -89,6 +95,18 @@ async function main() {
   let browser;
   try {
     browser = await launch();
+    if (!options.only || options.only.includes('GATE')) {
+      await gate.capture(run, browser);
+      if (options.only?.every(group => group === 'GATE')) {
+        for (const item of run.items.values()) item.status = 'skipped';
+        const exit = run.gate.pass ? 0 : 5;
+        sheets.writeIndex(run, { seconds: Math.round((Date.now() - t0) / 1000), exit, argv: process.argv.slice(2).join(' ') });
+        gateIndex(run);
+        process.exitCode = exit;
+        return;
+      }
+      if (!options.only && !run.gate.pass) throw new Error('GATE failed; full capture stopped before evidence');
+    }
     await stage.probe(run, browser);
     await stage.darkDefault(run, browser);
 
@@ -195,9 +213,10 @@ async function main() {
   }
 
   const of = (status) => [...run.items.values()].filter((it) => it.status === status);
-  const exit = run.software ? 2 : of('missing').length ? 3 : of('absent').length && !run.allowAbsent ? 4 : 0;
+  const exit = run.gate?.pass === false ? 5 : run.software ? 2 : of('missing').length ? 3 : of('absent').length && !run.allowAbsent ? 4 : 0;
   const seconds = Math.round((Date.now() - t0) / 1000);
   const counts = sheets.writeIndex(run, { seconds, exit, argv: process.argv.slice(2).join(' ') });
+  gateIndex(run);
   const checked = [...run.items.values(), ...run.extras];
   const bad = checked.filter((it) => it.factsBad && it.factsBad.length);
   const era = checked.filter((it) => it.printEra && Object.keys(it.printEra).length);

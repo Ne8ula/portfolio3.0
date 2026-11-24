@@ -9,6 +9,10 @@ import { NUMERALS } from '@/components/notes/labels'
 import { writeWords } from '@/components/notes/write-words'
 import './sleeve-insert.css'
 
+export function sleeveThumb(height: number, content: number, scroll: number) {
+  return content > height + 1 && height > 0 ? { height: height * height / content, top: scroll * height / content } : null
+}
+
 export function SleeveInsert({ project, part, home, reduced, onPart }: { project: Project; part: number; home: boolean; reduced: boolean; onPart: (part: number) => void }) {
   const box = useRef<HTMLElement>(null)
   const [shown, setShown] = useState(part)
@@ -24,6 +28,12 @@ export function SleeveInsert({ project, part, home, reduced, onPart }: { project
     const panel = box.current.querySelector<HTMLElement>('[role="tabpanel"]:not([hidden])')!
     panel.scrollTop = 0
     const line = () => parseFloat(getComputedStyle(panel).lineHeight)
+    const thumb = () => {
+      const track = panel.parentElement!, mark = sleeveThumb(panel.clientHeight, panel.scrollHeight, panel.scrollTop)
+      track.dataset.overflow = String(Boolean(mark))
+      track.style.setProperty('--thumb-height', `${mark?.height ?? 0}px`)
+      track.style.setProperty('--thumb-top', `${mark?.top ?? 0}px`)
+    }
     const fit = () => {
       const origin = panel.getBoundingClientRect().top - panel.scrollTop
       const walker = document.createTreeWalker(panel, NodeFilter.SHOW_TEXT)
@@ -47,8 +57,9 @@ export function SleeveInsert({ project, part, home, reduced, onPart }: { project
       }
       panel.style.height = Math.max(0, height) + 'px'
       panel.tabIndex = panel.scrollHeight > panel.clientHeight + 1 ? 0 : -1
+      thumb()
     }
-    const snap = () => { const top = Math.round(panel.scrollTop / line()) * line(); if (Math.abs(panel.scrollTop - top) > .5) panel.scrollTop = top }
+    const snap = () => { const top = Math.round(panel.scrollTop / line()) * line(); if (Math.abs(panel.scrollTop - top) > .5) panel.scrollTop = top; thumb() }
     panel.addEventListener('scroll', snap)
     fit(); const observer = new ResizeObserver(fit); observer.observe(panel.parentElement!)
     let active = true
