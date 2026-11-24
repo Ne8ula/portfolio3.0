@@ -326,14 +326,26 @@ commits named below are shared with `redesign/v4`):**
     still read nearly flat; ASK's plate reads as a soft dark cloud
     (the orchestrator's eye); the old tea probes stale; item 8's
     sequences not built.
-  - **Stage r27 run 5 LAUNCHED 2026-11-24:** (A) every module of the
-    round's capture brought to direction 13 (void checks removed and
-    named, the new sequences and sheets written by the round); (B) the
-    handoff proved with `SEQ-projects-record`; (C) the keys' depth by
-    night, measured; (D) the inert and ASK-plate matrices.
-  - **For scene run 5 (not yet told):** an operation for amendment 07
-    section 7's deal (six sleeves from the crate onto the six cover
-    boxes of `/projects`), then the stage binds it.
+  - **Stage r27 run 5 DONE IN PART (ee4ada8; `claude-gpt-6-astra`
+    confirmed; capture tooling only; lint, tsc clean; unit 168 of 169;
+    cap gate PASS at 90 views):** the round's modules brought to
+    direction 13 (void checks removed and named in the commit); the
+    round now writes `SEQ-tea`, the five views at three widths per
+    theme, the contact object at 320 px and `SEQ-projects-record`.
+    **Kept:** the handoff 34 PASS, 6 FAIL (URL at 360 ms against 300;
+    cold record four 3.19/255 and 1.42 px across ready; its disc not
+    sampled twice) and a huge unplaced DOM disc flashing in every
+    run's first frame; the tea still busy at 2,300 ms; `04.5 plain
+    close 240ms and EJECT 120ms`; the inert and ASK-plate matrices not
+    run.
+  - **Stage r27 run 6 LAUNCHED 2026-11-24:** (A) the disc's flash; (B)
+    the handoff's six fails; (C) the eject and tea-ready fails; (D)
+    the matrices; (E) one walk through the whole new stage, both
+    themes. Told NOT to touch the cartridge's CSS (direction 15).
+  - **For scene run 6 (not yet told):** the disc's tone at the handover
+    (the scene's is a flat deep jade, the DOM's the bar's bright
+    record); the tea's `busy` ending at 2,305 to 2,321 ms (2,300
+    ruled); an operation for the deal back (in run 5's list).
   - ASSUMPTION (B): his "a frame within 16.7 ms" is read as "no frame
     misses a 60 Hz refresh": the check passes at a 95th percentile of
     17.0 ms or less with no interval over 33 ms after ready, raw
