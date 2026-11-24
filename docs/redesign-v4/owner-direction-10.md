@@ -90,4 +90,45 @@ Second message, a few minutes later:
    tail from the gourd's mouth: resembling, not a cartoon and not a
    mascot with a drawn face.
 
-His answers, if he gives any, are appended here.
+## The five questions and his answers (2026-11-23), in his words
+
+The options as put to him:
+1. The card's label: A type only (his name in both scripts and 联系);
+   B a line drawing from the site's own world (the gourd, the lantern
+   or a record); C he supplies artwork.
+2. Telling the five links apart: A the site's own drawn marks with each
+   word, differing in shape and place, no third-party logos; B the real
+   LinkedIn and Instagram logos with drawn marks for the rest.
+3. What opens contact: A `CONTACT 联系` in the bar and a click on the
+   slot itself, a click elsewhere on the gourd still opening Ask; B only
+   the bar's `CONTACT`.
+4. Behind the grown card: A the mist he approved, the gourd still in
+   view; B plain dark.
+5. How much panda: A head and upper body on the tail from the gourd's
+   mouth (round ears, dark eye patches, a round body; resembling, no
+   cartoon, no drawn mouth or expression); B a whole seated panda; C a
+   friendlier, more character-like panda with a face.
+
+His answer, unedited:
+
+> 1B, 2A, 3A (highlight it differently), 4A, 5A (But can move around and
+> sit lazily like a panda)
+
+## What the answers change (the orchestrator's reading)
+
+- **1B overrules assumption 1.** The label carries a line drawing from
+  the site's own world (the gourd, the lantern or a record), in the
+  site's line; his name and 联系 may stand with it. Still no invented
+  mascot and nothing of other people's characters.
+- **2A** confirms assumption 2: the site's own marks, no third-party
+  logos.
+- **3A, with an addition:** the slot is its own target and is
+  "highlight[ed] differently" from the rest of the gourd: its hover and
+  focus must look unlike the gourd's Ask highlight, so a visitor can
+  tell which of the two they are about to open.
+- **4A** confirms mist behind the grown card.
+- **5A, with an addition:** head and upper body, resembling and not a
+  cartoon; and it "can move around and sit lazily like a panda": the
+  held figure is not a still bust. It shifts, leans, settles and
+  lounges as a panda does, in its fragments, while staying on its tail
+  from the gourd and turning to a hovered question.
