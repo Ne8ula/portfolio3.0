@@ -295,21 +295,37 @@ commits named below are shared with `redesign/v4`):**
     flat upper panel, minimal sidewall, "the unwavering frontal
     alignment", no convincing light on the casing, no grounded
     shadow). **Owner direction 15 is NOT met at fb3c770.**
-  - **`portfolio-design` LAUNCHED on `briefs/r29-design-amendment-11.md`**
-    (writes `direction-04-amendment-11.md`): the pose turned and
-    grounded, deeper keys and a press seen without its lamp, light on
-    the casing, words on a turned lit face (the contract's names kept,
-    corner points added). When it is in: commit it; the scene builds
-    it in its next run (after run 16); the stage's cartridge run
-    (`briefs/r28-stage-cartridge-astra.md`) then takes amendment 10
-    AND 11 together; a second cold probe reads the result before
-    round 14.
-  - **Scene run 16 LAUNCHED 2026-11-24** (the cartridge is NOT in it):
-    (A) the jade bake-off's candidates and the `--b7 --only=jade`
-    capture (step C3's first half); (B) the deal's motion; (C) the
-    disc's tone at the projects handover; (D) the water's rings; (E)
-    the side-cut cures; (F) the day kettle and cup. **Still owed after
-    it:** the cartridge's form by the probe, its plates, `--b5` and
+  - **Amendment 11 IN (083cff0; `direction-04-amendment-11.md`, 58
+    lines; `claude-fable-5-2` confirmed; nothing rendered):** the
+    object stands on the table leaned against the player's plinth,
+    turned 20 degrees and leaned back 26; a 96k shell, keys 44k proud,
+    a 40k press; the lantern's shadow on the table; by night the shell
+    in the table body's lacquer; words placed by one `matrix3d` per
+    face from four corner points (added to the contract; old names
+    kept). Most at risk: lantern light on a face that also faces the
+    lens (its ladder never returns to a square face).
+  - **Scene run 16 DONE IN PART (368e312; `claude-fable-5-2`
+    confirmed; lint, tsc clean; unit 170 of 171):** the jade's three
+    candidates behind `?jade=a|b|c` with the four sets in
+    `captures/b7-jade/src-*`; `dealToList` built (0.000 px, 702 to 716
+    ms); the record's form at the projects handover (the body's step
+    63/255 to 0). **Kept:** the dev server broke once (40 s); the deal
+    is the plainest form; the handover's label does not match; the
+    rings, the side-cut cures and the day kettle and cup not begun.
+  - **STEP C3 RUNNING: the jade probe.** The four sets were copied to
+    `captures/b7-jade-probe/set-P|Q|R|S` in a shuffled order; the key
+    is outside the repository
+    (`...\scratchpad\JADE-bakeoff.key.txt` of this session; the
+    orchestrator has not read it). One fresh `portfolio-reviewer` is
+    reading them cold beside `refs/owner/d09-2`; its answer goes to
+    `reviews/28-probe-jade.md`; the highest-ranked column that passes
+    becomes the build (`0` may win).
+  - **Scene run 17 LAUNCHED 2026-11-24** on amendment 11: the corner
+    points first, then the turned, grounded, deeper, lit object and
+    the frames for a second cold probe (`captures/b9-scene/run17/`).
+    **Still owed by the scene after it:** the kept jade candidate made
+    the build (plates, `--b6`'s jade lines); the rings; the side-cut
+    cures; the day kettle and cup; the cartridge's plates; `--b5` and
     `--b6` in full with stale lines brought to his words.
   - ASSUMPTIONS given to the scene as rulings: (1) section 7's law is
     relaxed to his own reading, "an object may run off the frame's
