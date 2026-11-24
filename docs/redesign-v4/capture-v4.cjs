@@ -22,6 +22,7 @@ const sheets = require('./capture-v4/sheets.cjs');
 const interactions = require('./capture-v4/interaction-extras.cjs');
 const amendments = require('./capture-v4/amendments.cjs');
 const gate = require('./capture-v4/gate.cjs');
+const cartridge = require('./capture-v4/cartridge.cjs');
 const gateIndex = run => {
   if (!run.gate) return;
   const file = path.join(run.out, 'INDEX.md');
@@ -46,7 +47,7 @@ function args(argv) {
     else if (a.startsWith('--') || out.name) throw new Error(`usage: unknown argument ${a}`);
     else out.name = a;
   }
-  if (out.only && (!out.only.length || out.only.some((t) => !interactions.groups.includes(t) && !amendments.ids().includes(t) && !/^(E([1-9]|1[0-3])|E5[a-d]|L[1-5]|T17|SEQ|EX|GATE|SPEED)$/.test(t)))) throw new Error('usage: --only expects SPEED, GATE, evidence groups E1..E13, E5a..E5d, L1..L5, T17, SEQ, EX or a named EX-focus/EX-scroll group');
+  if (out.only && (!out.only.length || out.only.some((t) => !cartridge.groups.includes(t) && !interactions.groups.includes(t) && !amendments.ids().includes(t) && !/^(E([1-9]|1[0-3])|E5[a-d]|L[1-5]|T17|SEQ|EX|GATE|SPEED)$/.test(t)))) throw new Error('usage: --only expects SPEED, GATE, evidence groups E1..E13, E5a..E5d, L1..L5, T17, SEQ, EX or a named EX-focus/EX-scroll group');
   if (out.only?.includes('SPEED') && out.only.length !== 1) throw new Error('usage: SPEED must run alone');
   let base;
   try { base = new URL(out.base); } catch { throw new Error('usage: --base must be an HTTP(S) origin'); }
@@ -64,6 +65,16 @@ async function main() {
   amendments.selfCheck();
   const options = args(process.argv.slice(2));
   const run = createRun(options.name, options);
+  if (options.only?.some(group => cartridge.groups.includes(group))) {
+    if (!options.only.every(group => cartridge.groups.includes(group))) throw new Error('usage: contact evidence groups run separately from other evidence');
+    const browser = await launch();
+    try {
+      if (options.only.some(group => group !== 'CART-checks') && !await cartridge.capture(run, browser)) process.exitCode = 5;
+      if (options.only.includes('CART-checks') && !await require('./capture-v4/cartridge-navigation.cjs').capture(run, browser)) process.exitCode = 5;
+    }
+    finally { await browser.close(); console.log('CLOSED cartridge browser'); }
+    return;
+  }
   if (options.only?.includes('SPEED')) {
     require('./capture-v4/speed.cjs').noOtherCapture();
     const browser = await launch();

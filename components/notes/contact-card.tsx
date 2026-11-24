@@ -52,26 +52,36 @@ export function ContactCard({ onOpenChange }: { onOpenChange?: (open: boolean) =
       card.dataset.rung = String(cartridge.rung)
       for (const face of faces) {
         const name = face.dataset.cartFace!, quad = cartridgeQuad(objects, name), index = Number(face.dataset.control)
-        const width = (name === 'cartLabel' ? 872 : name === 'cartSlider' ? 48 : name === 'cartEject' ? 54 : index === 4 ? 260 : 140) * c
-        const height = (name === 'cartLabel' ? 248 : name === 'cartSlider' ? 62 : name === 'cartEject' ? 34 : 152) * c
+        const width = (name === 'cartLabel' ? 872 : name === 'cartSlider' || name === 'cartEject' ? 48 : index === 4 ? 256 : 136) * c
+        const height = (name === 'cartLabel' ? 246 : name === 'cartSlider' ? 62 : name === 'cartEject' ? 34 : 148) * c
         const projection = quad && cartridgeFace(quad.map(p => ({ x: p.x + origin.left - left, y: p.y + origin.top - top })) as typeof quad, width, height)
         if (!projection) { face.style.visibility = 'hidden'; continue }
         Object.assign(face.style, { width: `${width}px`, height: `${height}px`, transform: 'none' })
         face.dataset.scale = String(projection.scale)
         face.style.setProperty('--hit-pad', `${Math.max(0, (44 / projection.scale - Math.min(width, height)) / 2)}px`)
+        face.style.setProperty('--word-pad', `${3 / projection.scale}px`)
         let fits = true
         const words = name === 'cartEject' ? [face] : name === 'cartSlider' ? [] : [...face.querySelectorAll<HTMLElement>('span')]
         for (const word of words) {
-          const small = word.matches('[data-address], .copy-tag, .cartridge-eject-word')
+          const small = word.matches('.notes-han, .copy-tag, .cartridge-eject-word')
           const base = word.dataset.fact === 'profile.name' ? 64 : word.dataset.fact === 'profile.chineseName' ? 44 : word.classList.contains('notes-han') ? 30 : word.hasAttribute('data-address') ? 17 : small ? 13 : 22
-          const floor = (small ? 11 : 13) / projection.scale
+          const floor = (name === 'cartLabel' ? 13 : small ? 10 : 11) / projection.scale
           let size = Math.max(base * c, floor)
-          word.style.fontSize = `${size}px`
-          const available = name === 'cartLabel' ? width - 240 * c : name === 'cartEject' ? width - 12 * c : width - 24 * c
+          word.style.fontSize = `${size}px`; delete word.dataset.wrap
+          const available = name === 'cartLabel' ? width - 240 * c : width - 6 / projection.scale
           textRange.selectNodeContents(word)
-          const measure = textRange.getBoundingClientRect().width
-          if (measure > available) { size = Math.max(floor, size * available / measure); word.style.fontSize = `${size}px` }
-          if (measure * size / Math.max(base * c, floor) > available + .5) fits = false
+          const measure = () => textRange.getBoundingClientRect().width
+          if (word.hasAttribute('data-address') && measure() > available) word.dataset.wrap = 'true'
+          const measured = measure()
+          if (measured > available) { size = Math.max(floor, size * available / measured); word.style.fontSize = `${size}px` }
+          if (measure() > available + .5) fits = false
+        }
+        // A two-line address gives its space back from the mark, never from the word.
+        const address = face.querySelector<HTMLElement>('[data-address]'), mark = face.querySelector<SVGElement>('svg')
+        if (address && mark) {
+          const available = height - 16 * c - address.getBoundingClientRect().height - 46 * c - 4 * c
+          const size = Math.max(0, Math.min(56 * c, available))
+          Object.assign(mark.style, { width: `${size}px`, height: `${size}px`, left: `${(width - size) / 2}px` })
         }
         face.style.transform = projection.transform
         face.dataset.words = fits ? 'shown' : 'hidden'
@@ -204,6 +214,7 @@ export function ContactCard({ onOpenChange }: { onOpenChange?: (open: boolean) =
       if (open && !ready) { event.preventDefault(); event.stopImmediatePropagation(); cut(); return }
       if (target?.closest('a[href="#contact"], [data-contact-open-trigger]')) { event.preventDefault(); show(); return }
       if (!open) return
+      if (target?.closest('[data-gourd-hit]')) { event.preventDefault(); event.stopImmediatePropagation(); close(); return }
       const control = target?.closest<HTMLElement>('[data-control]')
       if (control && card.contains(control) && !onScene() && !activating && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
         event.preventDefault(); event.stopImmediatePropagation()
@@ -290,7 +301,7 @@ export function ContactCard({ onOpenChange }: { onOpenChange?: (open: boolean) =
       <a className="cartridge-key" data-control="1" data-cart-face="cartKey1" data-form="key" href={PROFILE.links[0].href} target="_blank" rel="noreferrer"><i aria-hidden="true" /><span className="notes-han" aria-hidden="true">{NUMERALS[0]}</span><svg viewBox="0 0 60 70" aria-hidden="true"><rect x="12" y="4" width="28" height="40" rx="14" /><rect x="22" y="26" width="28" height="40" rx="14" /></svg><span data-fact="profile.links.0.label">{PROFILE.links[0].label}</span></a>
       <a className="cartridge-key" data-control="2" data-cart-face="cartKey2" data-form="key" href={PROFILE.links[1].href} target="_blank" rel="noreferrer"><i aria-hidden="true" /><span className="notes-han" aria-hidden="true">{NUMERALS[1]}</span><svg viewBox="0 0 60 70" aria-hidden="true"><path d="M30 62C10 48 8 23 10 8C26 24 31 43 30 62ZM30 62C31 34 41 18 54 12C52 36 43 52 30 62ZM30 62C17 56 7 53 3 40C17 39 26 49 30 62Z" /></svg><span data-fact="profile.links.1.label">{PROFILE.links[1].label}</span></a>
       <a className="cartridge-key" data-control="3" data-cart-face="cartKey3" data-form="key" href={PROFILE.links[2].href}><i aria-hidden="true" /><span className="notes-han" aria-hidden="true">{NUMERALS[2]}</span><svg viewBox="0 0 60 70" aria-hidden="true"><path d="M3 14H57V56H3ZM3 14L30 36L57 14M3 56L22 32M57 56L38 32" /></svg><span data-fact="profile.links.2.label">{PROFILE.links[2].label}</span></a>
-      <button className="cartridge-key" data-control="4" data-cart-face="cartKey4" data-form="key" onClick={() => void copy()}><i aria-hidden="true" /><span className="notes-han" aria-hidden="true">{NUMERALS[3]}</span><svg viewBox="0 0 60 70" aria-hidden="true"><path d="M12 8H51V55H12ZM12 18H3V64H42V55" /></svg><span data-address data-fact="profile.email" tabIndex={-1}>{PROFILE.email}</span><span className="copy-tag notes-mono" aria-live="polite">{copied ? 'COPIED' : 'COPY'}</span></button>
+      <button className="cartridge-key" data-control="4" data-cart-face="cartKey4" data-form="key" onClick={() => void copy()}><i aria-hidden="true" /><span className="notes-han" aria-hidden="true">{NUMERALS[3]}</span><svg viewBox="0 0 60 70" aria-hidden="true"><path d="M12 8H51V55H12ZM12 18H3V64H42V55" /></svg><span data-address data-fact="profile.email" tabIndex={-1}>{PROFILE.email?.split('@')[0]}<wbr />{PROFILE.email?.includes('@') ? `@${PROFILE.email.split('@')[1]}` : ''}</span><span className="copy-tag notes-mono" aria-live="polite">{copied ? 'COPIED' : 'COPY'}</span></button>
       <a className="cartridge-key" data-control="5" data-cart-face="cartKey5" data-form="key" href={PROFILE.resumeUrl} target="_blank" rel="noreferrer"><i aria-hidden="true" /><span className="notes-han" aria-hidden="true">{NUMERALS[4]}</span><svg viewBox="0 0 60 70" aria-hidden="true"><path d="M9 3H36L51 18V66H9ZM36 3V18H51M18 31H42M18 41H42M18 51H35" /></svg><span data-word>RÉSUMÉ · PDF</span></a>
     </div>
     <button className="cartridge-eject" data-eject data-cart-face="cartSlider" aria-label="EJECT" data-contact-close data-form="eject-switch"><i /><span>EJECT</span><small>ESC</small></button>

@@ -11,7 +11,7 @@ import { ContactCard, TopLine } from '@/components/notes/chrome'
 
 /** Frozen before the b5 insert build: duplicate labels count once, their text stays exact. */
 function facts(html: string) {
-  return [...new Set([...html.matchAll(/data-fact="([^"]+)"[^>]*>([^<]*)</g)].map(([, key, text]) => `${key}=${text}`))].sort()
+  return [...new Set([...html.matchAll(/<([a-z][\w-]*)\b[^>]*data-fact="([^"]+)"[^>]*>([\s\S]*?)<\/\1>/g)].map(([, , key, text]) => `${key}=${text.replace(/<[^>]+>/g, '')}`))].sort()
 }
 
 describe('b5 insert: the pre-build project page fact set', () => {

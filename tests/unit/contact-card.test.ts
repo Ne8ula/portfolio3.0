@@ -17,6 +17,7 @@ describe('b5 contact cartridge', () => {
       `profile.name=${PROFILE.name}`, `profile.chineseName=${PROFILE.chineseName}`, `profile.email=${PROFILE.email}`,
       ...PROFILE.links.map((link, i) => `profile.links.${i}.label=${link.label}`),
     ].sort())
+    expect(html).toContain(`${PROFILE.email?.split('@')[0]}<wbr/>@${PROFILE.email?.split('@')[1]}`)
     for (const href of [...PROFILE.links.map(link => link.href), PROFILE.resumeUrl]) expect(html).toContain(`href="${href}"`)
     expect([...html.matchAll(/data-cart-face="([^"]+)"/g)].map(match => match[1])).toEqual(['cartLabel', 'cartKey1', 'cartKey2', 'cartKey3', 'cartKey4', 'cartKey5', 'cartSlider', 'cartEject'])
   })
