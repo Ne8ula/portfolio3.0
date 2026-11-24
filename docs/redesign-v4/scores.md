@@ -186,3 +186,31 @@ crop sheet; both caps hold as readings; nothing relabelled. Round 7 (9, 9,
 9, 9, 10, 8, 9) remains the best capped result. Next: the bar back to
 round 7's rings, keeping what was gained since; the ink as it is until he
 decides.
+
+## Rubric revision 3 (from round 11; not comparable with the table above)
+
+Revision 3 of `rubric.md` (e219222; owner direction 07) has eleven hard
+caps (H11 "Too busy" is new), E11 as four frames of the gourd and its
+figure, and E13. Reviewers are also given the owner's quoted words in
+`owner-direction-08.md` as owner's sources later than the rubric's.
+
+| Round | Captures | 1 Impact | 2 UI flow | 3 UI uniq. | 4 Interaction | 5 Projects | 6 Aesthetics | 7 Consistency | Min | Caps tripped |
+|---|---|---|---|---|---|---|---|---|---|---|
+| **Round 11** (two reviewers by axis; `20d0682`) | `captures/round-11/` | 7 (raw 8) | 9 | 8 | 9 | 10 | 7 | 8 | **7** | H11 (a wavering edge on the recruiter page's picture) |
+
+## Round 11 — 2026-11-23
+
+Review: `reviews/25-round-11.md`. Both reviewers `claude-gpt-6.1-sol`
+(session log). Raw 8, 9, 8, 9, 10, 7, 8; capped 7, 9, 8, 9, 10, 7, 8. The
+first round of direction 04 with amendment 01 (the owner's checkpoint
+answer). One cap: H11, on the brushed left edge of the summary plate, a
+leftover of round 8. Ten caps pass, H2 and H3 among them; the pool was
+taken as the owner's. Below 9: impact (the bamboo reads as a repeated
+pattern, busier than owner-6), UI uniqueness and consistency (that one
+edge), aesthetics (content colliding with the bar on scrolled pages; the
+bamboo neither spare nor a screen; the lantern and the record flat beside
+owner-8 and owner-1; dark detail lost on the sleeve and the supports).
+Audit: H11 and the bar collision upheld on the frames; the road
+reviewer's one anchor-breaking defect ("wrong platter after return") is
+refuted by a 5x crop of E10, whose label reads Tencent Games; its 9 is
+kept as given. Next: a design ruling, both engineers, round 12.
