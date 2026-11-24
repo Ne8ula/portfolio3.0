@@ -69,4 +69,18 @@ html[data-theme='dark'] .record-bar-day .record-bar-pane-word { background: var(
 @media (min-width: 768px) and (max-width: 1599px) {
   html:has(.notes-document-frame .record-bar-index) { scroll-padding-top: calc(300 * var(--c)); }
 }
-.notes-summary :is(.notes-summary-name, .notes-summary-copy, .notes-records, .notes-capabilities, .notes-summary-links) { background: var(--nd-sheet); color: var(--nd-ink); }
+.notes-summary { --summary-padding: calc(40 * var(--c)); }
+.notes-summary .notes-silk { color: inherit; }
+.notes-summary .notes-renderer-failure .player-caption { color: var(--nd-ink); padding-bottom: 4px; }
+.notes-summary :is(.notes-summary-name, .notes-summary-copy, .notes-records, .notes-capabilities, .notes-summary-links) { background: var(--nd-sheet); color: var(--nd-ink); padding: var(--summary-padding); max-width: 100%; }
+.notes-summary .notes-record-row { --cover-side: min(calc(256 * var(--c)), calc((var(--notes-column) - 2 * var(--summary-padding) - 144 * var(--c)) / 6)); }
+@media (min-width: 768px) and (max-width: 1499px) {
+  .notes-summary { --summary-padding: 24px; }
+  .notes-summary .notes-record-row { --cover-side: max(96px, calc(140 * var(--c))); }
+}
+@media (max-width: 767px) {
+  .notes-summary { --summary-padding: 20px; }
+  .notes-summary .notes-record-row { --cover-side: 96px; grid-template-columns: minmax(0, 1fr); }
+  .notes-summary .notes-record-copy { margin-top: 0; }
+  .notes-summary-name .notes-renderer-failure { position: static; margin-top: 24px; }
+}

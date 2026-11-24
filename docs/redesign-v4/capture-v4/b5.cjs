@@ -11,6 +11,7 @@ exports.run = async ({ source }) => {
   if (process.argv.includes('--only=chrome')) return require('./b5-chrome.cjs').run()
   if (process.argv.includes('--only=contact')) return require('./b5-contact.cjs').run()
   if (process.argv.includes('--only=tea')) return require('./b5-tea.cjs').run({ source })
+  if (process.argv.includes('--only=summary')) return require('./b5-summary.cjs').run()
   await fs.mkdir(out, { recursive: true })
   const lines = [], errors = [], snapshots = {}
   const check = async (id, fn) => { try { await fn(); lines.push(`PASS ${id}`) } catch (error) { lines.push(`FAIL ${id} ${error.message.split('\n')[0]}`) }; console.log(lines.at(-1)) }
@@ -120,6 +121,24 @@ exports.run = async ({ source }) => {
       await page.keyboard.press('x'); await home(); await page.waitForTimeout(450)
       assert.equal(await page.locator('[data-sleeve-insert]').getAttribute('data-insert'), 'tencentgames')
     })
+    await check('record-change-hides-dom-in-input-task', async () => {
+      await page.clock.install()
+      try {
+        await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 100))
+        await page.evaluate(() => window.addEventListener('keydown', () => {
+          const face = document.querySelector('[data-sleeve-insert]')
+          window.__swap = { home: face.dataset.home, visibility: getComputedStyle(face).visibility, sceneHome: window.__nd.scene.insertHome() }
+        }, { once: true }))
+        await page.keyboard.press('ArrowRight')
+        assert.deepEqual(await page.evaluate(() => window.__swap), { home: 'false', visibility: 'hidden', sceneHome: false })
+        for (const [ms, label] of [[0, '0000'], [150, '0150'], [2700, '2850']]) {
+          if (ms) await page.clock.runFor(ms)
+          await shot(`r23-record-next-${label}`)
+        }
+        assert.equal(await page.locator('[data-sleeve-insert]').getAttribute('data-home'), 'true')
+        assert.equal(await page.locator('[data-sleeve-insert]').getAttribute('data-insert'), 'nyuwelcome')
+      } finally { await page.clock.resume() }
+    })
     await go('/?record=songofmaka'); await home(); await page.waitForTimeout(450)
     for (const [width, height, name] of [[1920, 1080, 'V16'], [3440, 1440, 'V21'], [3840, 1080, 'V32'], [1366, 768, '1366']]) {
       await page.setViewportSize({ width, height }); await page.waitForTimeout(150)
@@ -155,6 +174,7 @@ exports.run = async ({ source }) => {
   } finally {
     await browser.close(); await fs.appendFile(path.join(out, 'checks.txt'), `RUN ${new Date().toISOString()}\n` + lines.join('\n') + '\n')
   }
+  await require('./b5-summary.cjs').run()
   await require('./b5-tea.cjs').run({ source })
   await require('./b5-contact.cjs').run()
   await require('./b5-chrome.cjs').run()

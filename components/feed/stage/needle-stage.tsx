@@ -105,6 +105,8 @@ export function NeedleStage() {
       applying = true
       scene.setHover(null); setHover(''); scene.setLeader?.(null)
       insertWasHome = false; setInsertHome(false); setInsertInstant(instant); insertCut = instant; insertWritingUntil = 0; leaderKey = ''
+      // Hide the DOM face in this input task; insertHome() restores it only when the scene lands.
+      root.current?.querySelector('[data-sleeve-insert]')?.setAttribute('data-home', 'false')
       teaWasHome = false; setTeaHome(false); teaCut = instant; setTeaInstant(instant); teaWritingUntil = 0
       scene.setState({ view: s.shot === 'CRATE' ? 'crate' : 'desk', record: s.record }, { instant })
       scene.setFan(s.shot === 'CRATE')

@@ -134,9 +134,9 @@ export function paintCover(ctx: CanvasRenderingContext2D, slug: string, px: numb
       title(words[1]!, .06, .6, .4, .88, '#000000')
       break
     case 'nyuwelcome':
-      if (!g) title(words[0]!, .025, .13, .32, .9)
+      if (!g) title(words[0]!, .025, .13, .32, .9, '#ffffff')
       picture(() => raw.rect(0, px * .43, px, px * .38))
-      if (!g) title(words[1]!, .045, .815, .18, .93)
+      if (!g) title(words[1]!, .045, .815, .18, .93, '#ffffff')
       break
     case 'shanghainoir':
       picture(() => { raw.moveTo(0, px * (g ? 0 : .14)); raw.lineTo(px, px * (g ? 0 : .14)); raw.lineTo(0, px); raw.closePath() })

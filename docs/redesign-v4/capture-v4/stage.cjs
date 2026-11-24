@@ -248,7 +248,9 @@ const askState = (page) => page.evaluate(() => {
   return { q: pressed?.dataset.question, url: location.pathname + location.search,
     question: pressed?.querySelector('span:last-child')?.textContent ?? null,
     text: answer?.innerText ?? document.querySelector('[role="status"]')?.textContent ?? '',
-    facts: [...(answer?.querySelectorAll('[data-fact]') ?? [])].map(n => n.textContent) };
+    facts: [...(answer?.querySelectorAll('[data-fact]') ?? [])].map(n => n.textContent),
+    visibleFacts: [...(answer?.querySelectorAll('[data-fact]') ?? [])].map(n => n.innerText),
+    complete: Boolean(answer) && document.querySelector('[data-nd-stage]')?.dataset.answerWriting === 'false' && [...answer.querySelectorAll('[data-answer-word]')].every(n => getComputedStyle(n).visibility === 'visible') };
 });
 const key = async (page, k, want) => {
   await page.keyboard.press(k);
@@ -278,9 +280,15 @@ async function askFrames(run, browser, theme) {
     await shot(run, page, ids[2], 'Figure risen with its interface, 2600 ms after the gourd click; clock held', { timed: true });
     for (const q of (theme === 'dark' ? [0, 1, 2] : [0])) {
       await page.locator(`[data-question="${q}"]`).click({ force: true });
-      await page.clock.runFor(700);
-      const answer = await askState(page);
-      if (!answer.question || !answer.text) throw new Error(`question ${q} produced neither an answer nor an unavailable state`);
+      // Advance the held clock until the site's write-in hook and every word agree.
+      let answer;
+      for (let elapsed = 0; elapsed < 3000; elapsed += 100) {
+        await page.clock.runFor(100);
+        answer = await askState(page);
+        if (answer.complete) break;
+      }
+      if (!answer?.complete || !answer.question || !answer.facts.length || answer.facts.some((text, i) => text !== answer.visibleFacts[i] || !run.facts.has(text))) throw new Error(`question ${q + 1}: answer incomplete or not equal to its fact strings`);
+      console.log(`PASS gourd-answer-${q + 1}-${theme} complete; ${answer.facts.length} exact fact strings`);
       let file;
       if (q === 0) {
         await shot(run, page, ids[3], 'First question clicked; open answer, verbatim; figure re-formed', { timed: true });
