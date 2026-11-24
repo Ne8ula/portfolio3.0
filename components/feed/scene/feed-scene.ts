@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import type { AnchorBox, Anchors, FeedScene, FeedSceneOptions, FeedState, SceneTarget } from '@/components/feed/contract'
 
 import { inkSwitch } from './bakeoff'
+import { jadeSwitch } from './jade'
 import { FOV_DEG, FRAME_U, PITCH_DEG, SHEET_U, YAW_DEG, add } from './camera'
 import type { V3 } from './camera'
 import { buildCrate, SLEEVE, UP, face } from './crate'
@@ -54,6 +55,8 @@ export type FeedSceneWithInfo = FeedScene & {
   /** capture tooling (amendment 05 §4): one byte a pixel, 1 where the part drawn there is one of `ids` */
   idMask?(ids: number[], any?: boolean): { w: number; h: number; data: Uint8Array }
   mirror?(on: boolean): void
+  /** run 8, the plates (make-plate.cjs): the ground returns to bed toward the frame's foot and sides: the foot's hold and ramp, the sides' hold and ramp, CSS px (null: none), at once */
+  edge?(v: [number, number, number, number] | null): void
   mask?(on: boolean | 'wall' | 'field' | 'slab' | 'slab-lit' | 'pool' | 'shadow' | 'room' | 'parts' | 'runout' | 'line' | 'strokes' | 'bone' | 'wash' | 'fibre' | 'bamboo' | 'mirror' | 'marks' | 'awning-out'): void
   tryPose?(c: V3, t: V3, fov?: number, up?: V3): void
   leaves?(on: boolean): void
@@ -146,6 +149,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     grain: options.look?.grain,
     lantern: options.look?.lantern,
     ink: inkSwitch(options.look?.ink),
+    jade: jadeSwitch(options.look?.jade),
   }
 
   // D03a G3: silhouettes use the neutral brush rim, not a second warm contour.
@@ -305,6 +309,8 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
   let bake = true
   let disposed = false
   let ready = false
+  /** run 8: when the scene was made: the first frame waits for the print programs this long at most without holding the page */
+  const made = performance.now()
   let visible = true
   let lampOn = true
   let hover: { target: SceneTarget; index?: number } = { target: null }
@@ -1169,6 +1175,9 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     })
   }
   const print = () => {
+    // run 8: the first frame waits for the print pass's two programs frame by frame, the page left free (a fresh browser takes seconds to link them, and
+    // held the page for all of it: what stands under the canvas, the plate on `/`, stays meanwhile). After 20 s the print waits for them itself, as before.
+    if (!ready && !passes.linked() && performance.now() - made < 20000) { dirty = true; return schedule() }
     // round 5: a caster moved (a sleeve rose): no rain mark is left standing over it
     if (bake) weather?.redraw()
     // amendment 07 §1: the disc is 5 mm thick where it lies on the platter; in the air and in its sleeve it is the 3 mm the pockets were cut for
@@ -1937,6 +1946,8 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       stylusR: Math.hypot(tip.x - at.x, tip.z - at.z),
       look: {
         theme: look!.theme,
+        /** the jade bake-off's candidate this scene was made with (jade.ts; `0`: the site's stone) */
+        jade: look!.jade,
         shot,
         /** the pose the frame is drawn from, mm and degrees (贰, 肆, 伍 report 壹's this round) */
         pose: { c: cut.c, t: cut.t, up: cut.up ?? [0, 1, 0], fovDeg: cut.fov, focalU: pose?.f },
@@ -2695,6 +2706,11 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     mirror(on: boolean) {
       passes.setMirror(on)
       dirty = bake = true
+      print()
+    },
+    edge(v: [number, number, number, number] | null) {
+      passes.setEdge(v ? (v.map((n) => n * size.dpr) as [number, number, number, number]) : null)
+      dirty = true
       print()
     },
     /** amendment 04 §6, captures: hold the figure's clock at `sec` into the hold (2: the form; 6: slumped; 16: on one arm; 25: looking up; 35: rolled); null: it runs */

@@ -120,6 +120,8 @@ export type FeedLook = {
   lantern?: 'token' | 'lit';
   /** Direction 03 amendment 11 (harness only): a bake-off candidate's ink treatment (A line, C silhouette, D C-prime: C laid as dry strokes against the paper's fibre; B is not built). Omitted or `0`: the picture as built. */
   ink?: '0' | 'a' | 'c' | 'd' | '4';
+  /** Direction 04 amendment 08 (harness only): a candidate of the jade's bake-off (scene/jade.ts), its own variant of the print program. Omitted or `0`: the stone as built. */
+  jade?: '0' | 'a' | 'b' | 'c';
 };
 
 export type FeedSceneOptions = {

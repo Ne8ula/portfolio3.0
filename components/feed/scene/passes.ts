@@ -8,8 +8,9 @@ import { candidate } from './bakeoff'
 import type { InkSwitch } from './bakeoff'
 import { FLOOR_Y } from './desk'
 import type { InkTheme, Palette } from './inks'
+import type { JadeSwitch } from './jade'
 import { LANTERN } from './lantern'
-import { lightPrintFrag } from './light'
+import { bamPassFrag, lightMaskFrag, lightPrintFrag } from './light'
 import { createLines } from './lines'
 import { DRY, GLOW_FRAG, PRINT_FRAG, PRINT_VERT, SLITS, SS, STROKES, WALL_MEASURE_FRAG, inkPrintFrag } from './shaders'
 
@@ -46,7 +47,7 @@ export function createPasses(
   renderer: THREE.WebGLRenderer,
   scene: THREE.Scene,
   camera: THREE.PerspectiveCamera,
-  look?: { theme: InkTheme; pal: Palette; grain?: boolean; ink?: InkSwitch | '4' },
+  look?: { theme: InkTheme; pal: Palette; grain?: boolean; ink?: InkSwitch | '4'; jade?: JadeSwitch },
   /** direction 04 amendment 01 §3: the aux materials' shared mirror flag (kit.ts `uMir`): with it the scene is drawn a second time under the water */
   uMir?: { value: number },
 ) {
@@ -62,6 +63,9 @@ export function createPasses(
   // amendment 07 §1(a): the brush line's ribbons, supersampled like the plate (the print pass box-filters them in one tap)
   const rtLine = new THREE.WebGLRenderTarget(4, 4, { ...linear, depthBuffer: false })
   const rtGround = new THREE.WebGLRenderTarget(4, 4, { ...linear, depthBuffer: false })
+  // run 8: the bamboo's own pass (light.ts bamPassFrag), the size of the frame: r the wall's leaf shadow at each pixel, g the tea view's crown. Whole
+  // floats where the context draws to them (the print pass took these numbers straight from the function until now), half floats elsewhere
+  const rtBam = d04 ? new THREE.WebGLRenderTarget(4, 4, { ...nearest, depthBuffer: false, format: THREE.RGFormat, type: renderer.extensions.has('EXT_color_buffer_float') ? THREE.FloatType : THREE.HalfFloatType }) : null
   // ink look, direction-02.md §1 glow: the one small mask the glazes are read from
   const GLOW = { w: 480, h: 270 }
   const rtGlow = look ? new THREE.WebGLRenderTarget(GLOW.w, GLOW.h, { ...linear, depthBuffer: false }) : null
@@ -111,7 +115,7 @@ export function createPasses(
   const lines = createLines({ tND: shared.tND, uRes: shared.uRes })
   const vec4s = (n: number) => Array.from({ length: n }, () => new THREE.Vector4())
   const printMat = look
-    ? fsMat(d04 ? lightPrintFrag(look.pal, look.theme, FLOOR_Y) : inkPrintFrag(look.pal, look.theme, FLOOR_Y, candidate(look.ink === 'a' || look.ink === 'c' || look.ink === 'd' ? look.ink : '0', look.pal, look.theme)), {
+    ? fsMat(d04 ? lightPrintFrag(look.pal, look.theme, FLOOR_Y, look.jade) : inkPrintFrag(look.pal, look.theme, FLOOR_Y, candidate(look.ink === 'a' || look.ink === 'c' || look.ink === 'd' ? look.ink : '0', look.pal, look.theme)), {
         ...shared,
         uU: { value: 1 },
         uDark: { value: dark ? 1 : 0 },
@@ -163,6 +167,8 @@ export function createPasses(
         uBandB: { value: vec4s(4) },
         tFlag: { value: rtAux.textures[2] },
         tLine: { value: rtLine.texture },
+        tBam: { value: rtBam?.texture ?? null },
+        uEdge: { value: new THREE.Vector4(0, 0, 0, 0) }, // (a Vector4's own w is 1: a ramp one px wide down both sides)
         uStage: { value: [2, 2, 2, 2] },
         uHaloStep: { value: 2 },
         uStrokeA: { value: vec4s(STROKES) },
@@ -172,6 +178,10 @@ export function createPasses(
         uDryP: { value: vec4s(4) },
       })
     : fsMat(PRINT_FRAG, { ...shared, uPeriod: { value: 4 } })
+  // the bamboo's pass reads the print pass's own uniform objects: the lens, the clock, the keep-outs, the tea view's crown
+  const bamMat = rtBam && look ? fsMat(bamPassFrag(look.pal, look.theme, FLOOR_Y), Object.fromEntries(['uU', 'uCam', 'uRay0', 'uRayX', 'uRayY', 'uLk', 'uKeep', 'uS', 'uFigHead', 'uHalo', 'uTea', 'uTeaC'].map((k) => [k, printMat.uniforms[k]]))) : null
+  // run 8: the capture tooling's masks (`setOnly`) are a program of their own (light.ts lightMaskFrag), built when the first is asked for
+  let maskMat: THREE.ShaderMaterial | null = null
   const glowMat = look ? fsMat(GLOW_FRAG, { tCol: shared.tCol, uRes: { value: new THREE.Vector2(GLOW.w, GLOW.h) }, uTap: { value: new THREE.Vector2() } }) : null
   const measureMat = look
     ? fsMat(WALL_MEASURE_FRAG, { tCol: shared.tCol, uRes: { value: new THREE.Vector2(GLOW.w, GLOW.h) } })
@@ -181,6 +191,19 @@ export function createPasses(
   const fsScene = new THREE.Scene()
   fsScene.add(quad)
   const fsCam = new THREE.Camera()
+  // run 8: the two programs go to the compiler as the passes are made and link side by side while the scene is built (three hands them over without
+  // waiting); `linked` says when both are done, so the first frame need not hold the page for them
+  if (bamMat && rtBam) {
+    quad.material = bamMat
+    renderer.setRenderTarget(rtBam)
+    renderer.compile(fsScene, fsCam)
+    renderer.setRenderTarget(null)
+    quad.material = printMat
+    renderer.compile(fsScene, fsCam)
+  }
+  /** Both programs are linked (true as well where the context cannot say without waiting, and for the harness's earlier pass) */
+  const linked = () =>
+    !bamMat || !renderer.extensions.has('KHR_parallel_shader_compile') || [printMat, bamMat].every((m) => (renderer.properties.get(m) as { currentProgram?: { isReady(): boolean } }).currentProgram?.isReady() ?? true)
 
   const fullscreen = (material: THREE.ShaderMaterial, target: THREE.WebGLRenderTarget | null) => {
     quad.material = material
@@ -266,10 +289,20 @@ export function createPasses(
       renderer.render(lines.scene, fsCam)
     }
 
+    // 3d. run 8: the bamboo, once a pixel, for the print pass to read (the print's own box when only a part is printed)
+    if (bamMat && rtBam) {
+      rtBam.setSize(W, H)
+      rtBam.scissorTest = !!part
+      if (part) rtBam.scissor.set(part.x, part.y, part.w, part.h)
+      fullscreen(bamMat, rtBam)
+    }
+
     // 4. print
     if (u.uPeriod) u.uPeriod.value = Math.max(2, Math.round(4 * dpr)) // ~4 CSS px in whole device rows
     u.uPx.value = dpr
-    fullscreen(printMat, null)
+    const masked = bamMat && look && (u.uOnly.value as number) > 0.5
+    if (masked) maskMat ??= fsMat(lightMaskFrag(look.pal, look.theme, FLOOR_Y), printMat.uniforms)
+    fullscreen((masked && maskMat) || printMat, null)
     renderer.setScissorTest(false)
   }
 
@@ -317,6 +350,10 @@ export function createPasses(
   let mirror = true
   const setMirror = (on: boolean) => { mirror = on }
   /** §A7: the light plate. Off: no cast-shadow tint anywhere and the light patch prints the top. */
+  /** Run 8, the plates (make-plate.cjs): the ground returns to bed toward the frame's foot and sides: the foot's hold and ramp, the sides' hold and ramp, device px; null: none. */
+  const setEdge = (v: [number, number, number, number] | null) => {
+    printMat.uniforms.uEdge?.value.set(...(v ?? [0, 0, 0, 0]))
+  }
   const setLamp = (on: boolean) => {
     printMat.uniforms.uLamp.value = on ? 1 : 0
   }
@@ -445,6 +482,9 @@ export function createPasses(
     lines.dispose()
     rtGlow?.dispose()
     rtMeasure?.dispose()
+    rtBam?.dispose()
+    bamMat?.dispose()
+    maskMat?.dispose()
     glowMat?.dispose()
     measureMat?.dispose()
     for (const m of [litMat, printMat, ground.material]) m.dispose()
@@ -476,5 +516,5 @@ export function createPasses(
     }
     return { w, h, data }
   }
-  return { idMask, render, lines, setLight, setSmall, setTea, setMirror, d04, setStrokes, setDry, setStage, setLamp, setHot, setInk, setBreaks, setOnly, setFlat, setWall, setPool, measureWall, uniformNames, dispose }
+  return { idMask, render, linked, setEdge, lines, setLight, setSmall, setTea, setMirror, d04, setStrokes, setDry, setStage, setLamp, setHot, setInk, setBreaks, setOnly, setFlat, setWall, setPool, measureWall, uniformNames, dispose }
 }

@@ -9,6 +9,7 @@ import { SpikeStage } from '@/components/feed/stage/spike-stage'
 import { prepareCovers } from '@/components/print/covers'
 
 import { inkSwitch } from './bakeoff'
+import { jadeSwitch } from './jade'
 import { createFeedScene } from './feed-scene'
 import type { FeedSceneWithInfo } from './feed-scene'
 import { HEX, INK_DARK, INK_LIGHT } from './inks'
@@ -66,7 +67,7 @@ export function SceneHarness({ className }: { className?: string }) {
           canvas,
           {
             printed,
-            look: ink ? { name: 'ink', theme, hanFont: hanFont || undefined, grain: q.get('grain') !== '0', lantern: q.get('lantern') === 'lit' ? 'lit' : 'token', ink: inkSwitch(q.get('ink')) } : undefined,
+            look: ink ? { name: 'ink', theme, hanFont: hanFont || undefined, grain: q.get('grain') !== '0', lantern: q.get('lantern') === 'lit' ? 'lit' : 'token', ink: inkSwitch(q.get('ink')), jade: jadeSwitch(q.get('jade')) } : undefined,
             reducedMotion: q.get('rm') === '1',
             onEvent: (e) => {
               events.push(e)
@@ -89,7 +90,8 @@ export function SceneHarness({ className }: { className?: string }) {
         if (ink && q.get('frame0') === '1') live.frame0?.(true)
         const weather = q.get('weather')
         if (ink && (weather === 'clear' || weather === 'rain')) live.setWeather?.(weather, { instant: true })
-        hook.__feedScene = { scene: live, events, panel, info: () => live.info(), ready: true }
+        // run 8: `ready` is the scene's own first frame (it waits for the print programs without holding the page): every capture script waits on it
+        hook.__feedScene = { scene: live, events, panel, info: () => live.info(), get ready() { return events.some((e) => e.type === 'ready') } }
         fit()
         if (ink && labels) setLive({ ...live, arrive: () => {} })
       })

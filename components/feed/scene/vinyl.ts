@@ -186,7 +186,9 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
     on = i
     const record = deck.records[slot]
     record.tMap.value = deck.label(i) ?? crate.textures[i]
-    record.label.visible = !!record.tMap.value
+    // (run 8: a label without a picture is hidden; one with a picture is not forced into view: the layout hides the whole player where a lens would cut it,
+    // CRATE's, and this line stood the label back up alone, an oval in the air over the table: round 13's "detached floating oval")
+    if (!record.tMap.value) record.label.visible = false
     record.group.visible = true
   }
   const land = (on: boolean, slot: number) => {

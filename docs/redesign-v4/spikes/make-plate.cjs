@@ -48,6 +48,35 @@ async function wallColumns(page, width, height, dpr) {
   const minimum=height*160/560,delta=Math.abs(columns[0].wallRows-columns[1].wallRows)
   return {columns,minimumRows:minimum,footLineDeltaPx:delta,result:verdict(delta<=minimum&&columns.every(c=>c.wallRows>=minimum&&c.floorRows>0))}
 }
+// Run 8 (brief r25 item 2; rubric H2, tripped in rounds 8, 11 and 13 by a plate's edge on the recruiter page): a plate ends in the page's own ground. Before a
+// plate is photographed the scene is told to return its ground (the wall, the water and what the water mirrors; never an object) to `bed` toward the frame's
+// foot and sides (`scene.edge`, light.ts uEdge): CSS px of the plate's own frame: the foot's hold and ramp, the sides' hold and ramp. The summary page cuts its
+// plate at row 513 of 560 (notes.css: a picture 928c high over an image 1176c high, 149.8c up): the hold reaches over that row, so the cut is `bed` too.
+// The about plate is the tea view's right half as it stands (its foot is `bed` already; its left side is under the page's round, its right at the frame's edge).
+// (arrive: the canvas takes this plate's place in the frame, so the return is as short as passes: the last 16 rows and the outer 44 columns; at [8,80,8,120] the
+// bottom 84 rows of every 16:9 first paint changed at the handoff, up to 54/255 by day)
+const EDGE={summary:[56,90,40,240],phone:[40,100,30,95],arrive:[4,12,4,40],about:null}
+// The test, on the file as written: every pixel of the foot's rows, and of each side's columns where a side can meet the page inside the frame (not about's),
+// within 2/255 of the theme's `bed`; and no ramp line: the ground's median tone (the scene's own wall and floor masks), row by row up from the foot and column
+// by column in from each side, never steps by more than 1/255. A plate that fails is kept with its numbers in plates.json and fails the command.
+async function edgeCheck(page,png,theme,dpr,edge,sides=true,x0=0) {
+  const bed=tokens(theme).bed,{data,info:{width:W,height:H}}=await raw(png),[fh,fr,sh,sr]=edge??[8,52,8,52]
+  const grab=async m=>{await page.evaluate(m=>window.__feedScene.scene.mask(m),m);return (await raw(await page.locator('main > canvas').screenshot({style:HIDE}))).data}
+  const wall=await grab('wall'),field=await grab('field');await page.evaluate(()=>window.__feedScene.scene.mask(false))
+  const dev=i=>Math.max(Math.abs(data[i*3]-bed[0]),Math.abs(data[i*3+1]-bed[1]),Math.abs(data[i*3+2]-bed[2]))
+  const strip=(x0,x1,y0,y1)=>{let max=0,over=0,n=0;for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){const d=dev(y*W+x);if(d>max)max=d;if(d>2)over++;n++}return {px:[x0,y0,x1,y1],maxDev:max,shareOver2:over/n,result:verdict(max<=2)}}
+  const fRows=Math.max(1,Math.round(Math.max(4,fh/2)*dpr)),sCols=Math.max(1,Math.round(Math.max(4,sh/2)*dpr))
+  const median=l=>{l.sort((a,b)=>a-b);return l[l.length>>1]}
+  // (the ramp's onset: from the edge in, until the ground's median stands 3/255 off bed: past that a step is the picture's own, a culm's shadow or the wall's foot)
+  const line=(count,len,at)=>{let prev=null,worst=0,where=-1;for(let k=0;k<count&&!(prev&&Math.max(...prev.map((v,c)=>Math.abs(v-bed[c])))>3);k++){const px=[[],[],[]];for(let j=0;j<len;j+=2){const i=at(k,j);if(wall[i*3]>127||field[i*3]>127)for(let c=0;c<3;c++)px[c].push(data[i*3+c])}if(px[0].length<100){prev=null;continue}const m=px.map(median);if(prev){const s=Math.max(...m.map((v,c)=>Math.abs(v-prev[c])));if(s>worst){worst=s;where=k}}prev=m}return {maxStep:worst,atPxFromEdge:where,result:verdict(worst<=1)}}
+  const fBand=Math.min(H,Math.round((fh+fr)*dpr*1.2)),sBand=Math.min(W>>1,Math.round((sh+sr)*dpr*1.2))
+  const out={bed,editCssPx:edge,foot:strip(x0,W,H-fRows,H),footRamp:line(fBand,W-x0,(k,j)=>(H-1-k)*W+x0+j)}
+  if(sides)Object.assign(out,{left:strip(0,sCols,0,H),right:strip(W-sCols,W,0,H),leftRamp:line(sBand,H,(k,j)=>j*W+k),rightRamp:line(sBand,H,(k,j)=>j*W+W-1-k)})
+  else out.sides='not applied: the left side stands under the page\'s round, the right at the frame\'s own edge'
+  out.result=verdict(Object.values(out).every(v=>!v||typeof v!=='object'||Array.isArray(v)||v.result==='pass'))
+  return out
+}
+const edgeNote=e=>`foot ${e.foot.maxDev}/255${e.left?`, left ${e.left.maxDev}, right ${e.right.maxDev}`:''}; ramp steps ${e.footRamp.maxStep}${e.leftRamp?`, ${e.leftRamp.maxStep}, ${e.rightRamp.maxStep}`:''}: ${e.result}`
 // Native renders only. No compositing, stretching, or lettering in the files.
 async function renderPlates(browser, evidence=path.resolve(__dirname,'../captures/d03a-scene')) {
   fs.mkdirSync(out,{recursive:true});fs.mkdirSync(evidence,{recursive:true})
@@ -71,6 +100,7 @@ async function renderPlates(browser, evidence=path.resolve(__dirname,'../capture
       assert.equal(response.status(),200);await page.waitForFunction(()=>window.__feedScene?.ready);await page.evaluate(()=>document.fonts.ready)
       const info=await page.evaluate(()=>window.__feedScene.info())
       assert(!/swiftshader|software|llvmpipe/i.test(info.renderer),`Real GPU required: ${info.renderer}`)
+      await page.evaluate(e=>window.__feedScene.scene.edge(e),EDGE[kind])
       const u=Math.min(height/1080,width/1500),boxes=Object.values(info.boxes).filter(b=>b.visible!==false)
       const bounds=[Math.min(...boxes.map(b=>b.left)),Math.min(...boxes.map(b=>b.top)),Math.max(...boxes.map(b=>b.right)),Math.max(...boxes.map(b=>b.bottom))].map(n=>n*u)
       const file=`plate-${kind}-${theme}${suffix}.png`
@@ -87,6 +117,7 @@ async function renderPlates(browser, evidence=path.resolve(__dirname,'../capture
       const F1=await wallColumns(page,width,height,dpr),F3=await toneCheck(png,info.boxes,theme,u*dpr)
       F3.minimumSupportWidthCssPx=Math.min(...['supportL','supportR'].map(n=>(info.boxes[n].right-info.boxes[n].left)*u))
       if(F3.minimumSupportWidthCssPx<20)F3.result='FAIL'
+      const edge=await edgeCheck(page,png,theme,dpr,EDGE[kind])
       const layout=bounds[0]>=target[0]*k&&bounds[1]>=target[1]*k&&bounds[2]<=target[2]*k&&bounds[3]<=target[3]*k
       const foot=info.room.wallFoot,overscan=[-foot[0].x/width,(foot[1].x-width)/width]
       // run 2: the overscan (15% of wall past each frame edge) measured the old wall's mesh, which is built and never drawn. Direction 04's screen is computed from the ray and has no end: the number is kept as a record and no longer fails F-1. F-1 itself stands: wallColumns reads the print pass's own wall and floor masks at both edge columns.
@@ -100,8 +131,8 @@ async function renderPlates(browser, evidence=path.resolve(__dirname,'../capture
         const objectHits=Object.entries(info.boxes).filter(([,b])=>b.visible!==false&&b.left*u<1740*k&&b.right*u>1040*k&&b.top*u<380*k&&b.bottom*u>20*k).map(([n])=>n)
         nameGround={rectCssPx:[1040,20,1740,380].map(v=>v*k),median,flatShare,panelFootAtRightCssPx:panelFootAtRight,coreLeftCssPx:coreLeft,objectHits,result:verdict(flatShare>=.97&&!objectHits.length&&panelFootAtRight>=380*k&&b.x>=1740*k&&coreLeft>=1760*k)}
       }
-      checks[file]={renderer:info.renderer,size:[meta.width,meta.height],boundsCssPx:bounds,targetCssPx:target.map(v=>v*k),boxes:info.boxes,pose:info.look.pose,F1,F3,pool,nameGround,layout:{result:verdict(layout)},errors,result:verdict(layout&&pool.result==='pass'&&F1.result==='pass'&&F3.result==='pass'&&(!nameGround||nameGround.result==='pass')&&!errors.length)}
-      fs.writeFileSync(path.join(evidence,'plates.json'),JSON.stringify(checks,null,2));console.log(file,checks[file].result,JSON.stringify(bounds),'wall',JSON.stringify(F1.columns),info.renderer)
+      checks[file]={renderer:info.renderer,size:[meta.width,meta.height],boundsCssPx:bounds,targetCssPx:target.map(v=>v*k),boxes:info.boxes,pose:info.look.pose,F1,F3,pool,nameGround,edge,layout:{result:verdict(layout)},errors,result:verdict(layout&&pool.result==='pass'&&F1.result==='pass'&&F3.result==='pass'&&edge.result==='pass'&&(!nameGround||nameGround.result==='pass')&&!errors.length)}
+      fs.writeFileSync(path.join(evidence,'plates.json'),JSON.stringify(checks,null,2));console.log(file,checks[file].result,JSON.stringify(bounds),'wall',JSON.stringify(F1.columns),'edge',edgeNote(edge),info.renderer)
     }finally{await page.close()}
   }
   // Amendment 08 §3: `plate-arrive-<theme>`: MAIN held at frame 0 of the opening (its first layer), the scene's own canvas at
@@ -114,14 +145,16 @@ async function renderPlates(browser, evidence=path.resolve(__dirname,'../capture
       const response=await page.goto(`http://localhost:3000/v4-scene?look=ink&labels=0&rm=1&grain=0&weather=clear&shot=MAIN&frame0=1&theme=${theme}`,{waitUntil:'networkidle',timeout:120000})
       assert.equal(response.status(),200);await page.waitForFunction(()=>window.__feedScene?.ready);await page.evaluate(()=>document.fonts.ready)
       await page.evaluate(()=>window.__feedScene.scene.frame0(true))
+      await page.evaluate(e=>window.__feedScene.scene.edge(e),EDGE.arrive)
       const info=await page.evaluate(()=>window.__feedScene.info())
       assert(!/swiftshader|software|llvmpipe/i.test(info.renderer),`Real GPU required: ${info.renderer}`)
       const file=`plate-arrive-${theme}${dpr===2?'@2x':''}.png`
       const png=await page.locator('main > canvas').screenshot({path:path.join(out,file),type:'png',style:HIDE}),meta=await sharp(png).metadata()
       assert.equal(meta.width,width*dpr);assert.equal(meta.height,height*dpr)
       fs.copyFileSync(path.join(out,file),path.join(evidence,file))
-      checks[file]={renderer:info.renderer,size:[meta.width,meta.height],scale:'1 px = 1u'+(dpr===2?' at 2x':''),anchor:"the plate's centre column on the canvas's, top edges together",boxes:info.boxes,pose:info.look.pose,pool:{result:'pass'},F1:{result:'pass'},errors,result:verdict(!errors.length)}
-      fs.writeFileSync(path.join(evidence,'plates.json'),JSON.stringify(checks,null,2));console.log(file,checks[file].result,info.renderer)
+      const edge=await edgeCheck(page,png,theme,dpr,EDGE.arrive)
+      checks[file]={renderer:info.renderer,size:[meta.width,meta.height],scale:'1 px = 1u'+(dpr===2?' at 2x':''),anchor:"the plate's centre column on the canvas's, top edges together",boxes:info.boxes,pose:info.look.pose,pool:{result:'pass'},F1:{result:'pass'},edge,errors,result:verdict(!errors.length&&edge.result==='pass')}
+      fs.writeFileSync(path.join(evidence,'plates.json'),JSON.stringify(checks,null,2));console.log(file,checks[file].result,'edge',edgeNote(edge),info.renderer)
     }finally{await page.close()}
   }
   // Direction 04 amendment 03 §3: `plate-about-<theme>`: the tea view's right half (R: everything right of the round), the
@@ -138,13 +171,16 @@ async function renderPlates(browser, evidence=path.resolve(__dirname,'../capture
       const whole=await page.locator('main > canvas').screenshot({type:'png',style:HIDE})
       await sharp(whole).extract({left:960*dpr,top:0,width:960*dpr,height:1080*dpr}).png().toFile(path.join(out,file))
       fs.copyFileSync(path.join(out,file),path.join(evidence,file))
-      checks[file]={renderer:info.renderer,size:[960*dpr,1080*dpr],scale:'1 px = 1u'+(dpr===2?' at 2x':''),anchor:'the tea view at V16, from x 960u to its right edge',shot:info.look.shot||info.shot,pool:{result:'pass'},F1:{result:'pass'},errors,result:verdict(!errors.length&&(info.look.shot||info.shot)==='TEA')}
-      fs.writeFileSync(path.join(evidence,'plates.json'),JSON.stringify(checks,null,2));console.log(file,checks[file].result,info.renderer)
+      // (read on the whole frame from x 960u, the plate's own columns: the masks are the frame's)
+      const edge=await edgeCheck(page,whole,theme,dpr,EDGE.about,false,960*dpr)
+      checks[file]={renderer:info.renderer,size:[960*dpr,1080*dpr],scale:'1 px = 1u'+(dpr===2?' at 2x':''),anchor:'the tea view at V16, from x 960u to its right edge',shot:info.look.shot||info.shot,pool:{result:'pass'},F1:{result:'pass'},edge,errors,result:verdict(!errors.length&&(info.look.shot||info.shot)==='TEA'&&edge.result==='pass')}
+      fs.writeFileSync(path.join(evidence,'plates.json'),JSON.stringify(checks,null,2));console.log(file,checks[file].result,'edge',edgeNote(edge),info.renderer)
     }finally{await page.close()}
   }
   // Keep every plate and its failure evidence before failing the command.
   assert(Object.values(checks).every(c=>c.pool.result==='pass'),'H2: a floor pool touches a plate edge')
   assert(Object.values(checks).every(c=>c.F1.result==='pass'),'F-1: an edge column is not wall for the required height with floor below')
+  assert(Object.values(checks).every(c=>c.edge.result==='pass'),"H2: a plate's foot or side is not the page's ground: "+Object.entries(checks).filter(([,c])=>c.edge.result!=='pass').map(([f,c])=>`${f} (${edgeNote(c.edge)})`).join('; '))
   return checks
 }
 assert.equal(verdict(false),'FAIL');assert.equal(Object.keys(tokens('dark')).length,14)

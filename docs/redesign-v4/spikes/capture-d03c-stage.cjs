@@ -3031,7 +3031,7 @@ async function book5(browser, dir, say, errors, which) {
 }
 
 // The vinyl road on the site's own `/` after amendments 03 and 04, real inputs; frames into <dir>/road/. Each step reports what the stage shows; a step the stage has not built yet FAILS and is kept.
-// Run B, step B6 (direction 04 amendment 07, scene side): `--b6 [--only=jade,field,tea,figure,strip,road] [--theme=dark]` -> captures/b6-scene/.
+// Run B, step B6 (direction 04 amendment 07, scene side): `--b6 [--only=link,jade,field,tea,figure,strip,road] [--theme=dark]` -> captures/b6-scene/.
 // Harness frames (canvas only, `labels=0&weather=clear`) unless a part says otherwise. One line per test, appended to checks.txt; a fail is kept as a fail.
 // Tones on the stone are read as the amendment reads them, off the picture: "n B" and "n:1" are ratios of gamma luma (0.2126 R' + 0.7152 G' + 0.0722 B' of the bytes).
 async function b6() {
@@ -3057,12 +3057,89 @@ async function b6() {
   const ctx = { dir, arg, say, open, grabTo, sc, rawOf, maskOf, row, cut, errors, browser };
   try {
     say('renderer', null, await (async () => { const p = await open('dark', '&rm=1'); const r = await sc(p, s => s.info().renderer); await p.close(); return r; })());
+    if (want('link')) await link8(ctx);
     if (want('jade')) await jade7(ctx);
     if (want('field')) await field7(ctx);
     if (want('tea')) await tea7(ctx);
     if (want('figure')) await figure7(ctx);
     if (want('strip')) await strip7(ctx);
     if (want('road')) await road5(browser, dir, say, errors);
+  } finally { await browser.close(); }
+  say('page errors', errors.length === 0, errors.length ? errors.slice(0, 4).join(' | ') : 'none');
+  fs.appendFileSync(path.join(dir, 'checks.txt'), `-- ${new Date().toISOString()} --only=${only.join(',') || 'all'}\n` + lines.join('\n') + '\n');
+}
+
+// Run 8 (`--b6 --only=link`): the print pass links and a frame is drawn within a bound, in a browser that has never compiled it (a new launch is a new
+// profile: no program is cached). Per theme: the print program's and the bamboo pass's link status and time (from linkProgram to the first status read),
+// the print fragment's size as three hands it over, the time from navigation to the scene's first frame (`__feedScene.ready`), and that the frame is a
+// picture (the canvas is not one colour). Bounds: ready within 8 s (3.5 s by night and 1.7 s by day on the build machine; 51 s and 35 s before run 8),
+// the print fragment under 60,000 characters (54,499 now; 70,341 before).
+async function link8({ say, errors }) {
+  const HOOK = () => {
+    const P = WebGL2RenderingContext.prototype, S = (window.__gl = { links: [] }), src = new WeakMap(), kind = new WeakMap(), att = new WeakMap(), rec = new WeakMap();
+    const cs = P.createShader; P.createShader = function (t) { const s = cs.call(this, t); kind.set(s, t); return s; };
+    const ss = P.shaderSource; P.shaderSource = function (s, x) { src.set(s, x); return ss.call(this, s, x); };
+    const at = P.attachShader; P.attachShader = function (p, s) { if (!att.has(p)) att.set(p, []); att.get(p).push(s); return at.call(this, p, s); };
+    const lp = P.linkProgram; P.linkProgram = function (p) { rec.set(p, { t0: performance.now() }); return lp.call(this, p); };
+    const gp = P.getProgramParameter; P.getProgramParameter = function (p, n) {
+      const r = gp.call(this, p, n), q = rec.get(p);
+      if (n === this.LINK_STATUS && q && q.ms === undefined) {
+        const f = (att.get(p) || []).find(s => kind.get(s) === this.FRAGMENT_SHADER), text = f ? src.get(f) : '';
+        q.ms = Math.round(performance.now() - q.t0); q.ok = r; q.chars = text.length; q.log = r ? '' : String(this.getProgramInfoLog(p)).slice(0, 300);
+        q.name = /uniform sampler2D tBam;/.test(text) && /sampleAt/.test(text) ? 'print' : /float bamboo\(vec2 w\)/.test(text) ? 'bamboo' : ''; S.links.push(q);
+      }
+      return r;
+    };
+  };
+  for (const theme of ['dark', 'light']) {
+    const fresh = await chromium.launch({ channel: 'chromium', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
+    try {
+      const p = await fresh.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1, colorScheme: 'dark' });
+      p.on('pageerror', e => errors.push(String(e))); await p.addInitScript(HOOK);
+      const t0 = Date.now(); await p.goto(`http://localhost:3000/v4-scene?labels=0&weather=clear&rm=1&theme=${theme}`);
+      const ready = await p.waitForFunction(() => window.__feedScene?.ready, null, { timeout: 180000 }).then(() => Date.now() - t0, () => null);
+      const links = await p.evaluate(() => window.__gl.links), print = links.find(l => l.name === 'print'), bam = links.find(l => l.name === 'bamboo');
+      const tones = ready === null ? 0 : await p.evaluate(() => { const c = document.querySelector('canvas'), k = document.createElement('canvas'); k.width = 96; k.height = 54; const x = k.getContext('2d'); x.drawImage(c, 0, 0, 96, 54); const d = x.getImageData(0, 0, 96, 54).data, set = new Set(); for (let i = 0; i < d.length; i += 4) set.add((d[i] << 16) | (d[i + 1] << 8) | d[i + 2]); return set.size; });
+      say(`run 8 the print pass links (${theme}, a new profile)`, !!print && print.ok && !!bam && bam.ok, print ? `print: ${print.ok ? 'linked' : 'NOT LINKED ' + print.log} in ${print.ms} ms, ${print.chars} characters; the bamboo's pass: ${bam ? (bam.ok ? 'linked' : 'NOT LINKED ' + bam.log) + ` in ${bam.ms} ms` : 'not found'}; ${links.length} programs in all` : `no print program was linked (${links.length} programs)`);
+      say(`run 8 the print fragment's size (${theme})`, !!print && print.chars < 60000, print ? `${print.chars} characters (under 60,000 asked; 70,341 before run 8)` : 'no print program');
+      say(`run 8 a frame within the bound (${theme}, a new profile)`, ready !== null && ready <= 8000 && tones > 50, ready === null ? 'no frame in 180 s' : `the first frame ${ready} ms after navigation (8,000 or less asked); ${tones} tones on its 96 px copy (over 50: a picture, not a blank canvas)`);
+    } finally { await fresh.close(); }
+  }
+}
+
+// Run 8, the jade's bake-off (brief r25 item 3; direction 04 amendment 08): `--b7 --only=jade [--letters=0,a]` -> captures/b7-jade/src-<letter>/. Per candidate of
+// `/v4-scene?jade=0|a|b|c` (scene/jade.ts: each its own variant of the print program, chosen when the scene is made): the whole frame, and the disc and the gourd
+// at 200% (nearest: no pixel invented), in MAIN and in the sleeve view (record 3 on the platter, band 1 under the stylus), by night and by day. The gourd is
+// cut only where the frame holds it whole (the sleeve view does not draw it where its lens would cut it). One line a frame says whether the candidate differs from `0`.
+async function b7() {
+  const dir = path.resolve(__dirname, '../captures/b7-jade'); fs.mkdirSync(dir, { recursive: true });
+  const arg = k => (process.argv.find(a => a.startsWith(`--${k}=`)) || '').slice(k.length + 3), only = arg('only').split(',').filter(Boolean), want = k => !only.length || only.includes(k);
+  const lines = [], say = (name, ok, note) => { const l = `${ok === null ? 'INFO' : ok ? 'PASS' : 'FAIL'} ${name}: ${note}`; lines.push(l); console.log(l); };
+  const browser = await chromium.launch({ channel: 'chromium', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] }), errors = [];
+  try {
+    if (want('jade')) {
+      const first = {}, W = 1920, H = 1080;
+      for (const letter of (arg('letters') || '0,a,b,c').split(',')) {
+        const out = path.join(dir, `src-${letter}`); fs.mkdirSync(out, { recursive: true });
+        for (const theme of ['dark', 'light']) for (const [view, q] of [['MAIN', '&rm=1'], ['SLEEVE', '&rm=1&record=2&shot=SLEEVE&band=0']]) {
+          const p = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1, colorScheme: 'dark' });
+          p.on('pageerror', e => errors.push(String(e))); p.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+          try {
+            await p.goto(`http://localhost:3000/v4-scene?labels=0&weather=clear&theme=${theme}&jade=${letter}${q}`);
+            await p.waitForFunction(() => window.__feedScene?.ready, null, { timeout: 90000 }); await sleep(900);
+            const png = Buffer.from((await p.evaluate(() => document.querySelector('canvas').toDataURL())).split(',')[1], 'base64'), tag = `${view}-${theme}`;
+            const st = await p.evaluate(() => { const s = window.__feedScene.scene, i = s.info(), o = s.anchors().objects; return { made: i.look.jade, renderer: i.renderer, j: i.jade, gMin: o.gourdMin, gMax: o.gourdMax }; });
+            fs.writeFileSync(path.join(out, `frame-${tag}.png`), png);
+            const crop = async (name, x0, y0, x1, y1) => { const l = Math.max(0, Math.round(x0)), t = Math.max(0, Math.round(y0)), w = Math.min(W, Math.round(x1)) - l, h = Math.min(H, Math.round(y1)) - t; await sharp(await sharp(png).extract({ left: l, top: t, width: w, height: h }).png().toBuffer()).resize({ width: w * 2, kernel: 'nearest' }).png().toFile(path.join(out, `${name}-${tag}-200.png`)); };
+            const c = st.j.centre, r = 1.12 * Math.max(Math.hypot(st.j.x.x - c.x, st.j.x.y - c.y), Math.hypot(st.j.z.x - c.x, st.j.z.y - c.y)) + 12; await crop('disc', c.x - r, c.y - r, c.x + r, c.y + r);
+            const whole = st.gMin && st.gMax && st.gMin.x >= 0 && st.gMin.y >= 0 && st.gMax.x <= W && st.gMax.y <= H; if (whole) await crop('gourd', st.gMin.x - 12, st.gMin.y - 12, st.gMax.x + 12, st.gMax.y + 12);
+            const raw = (await sharp(png).removeAlpha().raw().toBuffer()); let n = 0, mx = 0;
+            if (letter === '0') first[tag] = raw; else if (first[tag]) for (let i = 0; i < raw.length; i += 3) { const d = Math.max(Math.abs(raw[i] - first[tag][i]), Math.abs(raw[i + 1] - first[tag][i + 1]), Math.abs(raw[i + 2] - first[tag][i + 2])); if (d) { n++; if (d > mx) mx = d; } }
+            say(`b7 jade ${letter} ${view} ${theme}`, st.made === letter ? null : false, `the scene was made with candidate ${st.made}; src-${letter}/frame-${tag}.png, disc-${tag}-200.png${whole ? `, gourd-${tag}-200.png` : ' (no gourd: this lens does not hold it whole)'}; ${letter === '0' ? 'the present build' : !first[tag] ? 'not compared (0 was not taken in this run)' : n ? `differs from 0 in ${n} px, ${mx}/255 at most` : 'a placeholder: equal to 0 pixel for pixel'}; ${st.renderer}`);
+          } finally { await p.close(); }
+        }
+      }
+    }
   } finally { await browser.close(); }
   say('page errors', errors.length === 0, errors.length ? errors.slice(0, 4).join(' | ') : 'none');
   fs.appendFileSync(path.join(dir, 'checks.txt'), `-- ${new Date().toISOString()} --only=${only.join(',') || 'all'}\n` + lines.join('\n') + '\n');
@@ -3344,4 +3421,4 @@ async function road5(browser, dir, say, errors) {
   await p.close();
 }
 
-if (require.main === module) (process.argv.includes('--b6') ? b6() : process.argv.includes('--b5') ? b5() : process.argv.includes('--b4') ? b4() : process.argv.includes('--b2') ? b2() : process.argv.includes('--r11') ? round11() : process.argv.includes('--r10') ? round10() : process.argv.includes('--r8') ? round8() : process.argv.includes('--r7') ? round7() : process.argv.includes('--r6') ? round6() : process.argv.includes('--r5') ? round5() : process.argv.includes('--r4s') ? round3Fix(true, true) : process.argv.includes('--r4') ? round3Fix(true) : process.argv.includes('--r3fix') ? round3Fix() : process.argv.includes('--d03f') ? secondTurn() : main()).catch(error => { console.error(error); process.exitCode = 1; });
+if (require.main === module) (process.argv.includes('--b7') ? b7() : process.argv.includes('--b6') ? b6() : process.argv.includes('--b5') ? b5() : process.argv.includes('--b4') ? b4() : process.argv.includes('--b2') ? b2() : process.argv.includes('--r11') ? round11() : process.argv.includes('--r10') ? round10() : process.argv.includes('--r8') ? round8() : process.argv.includes('--r7') ? round7() : process.argv.includes('--r6') ? round6() : process.argv.includes('--r5') ? round5() : process.argv.includes('--r4s') ? round3Fix(true, true) : process.argv.includes('--r4') ? round3Fix(true) : process.argv.includes('--r3fix') ? round3Fix() : process.argv.includes('--d03f') ? secondTurn() : main()).catch(error => { console.error(error); process.exitCode = 1; });
