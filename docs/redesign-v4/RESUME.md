@@ -207,11 +207,27 @@ commits named below are shared with `redesign/v4`):**
     scene's); items 3 to 7 not started. **The Astra engineer's standing
     instructions do not let it write a PROGRESS.md: its continuation
     state comes in its report and is kept HERE.**
-  - **Stage r27 run 2 LAUNCHED 2026-11-24** with, first: (A) the gate's
-    cap checks a to e alone decide its PASS and exit code, speed lines
-    printed after as kept fails; (B) the 16.7 ms line; (C) the two unit
-    tests draft B made stale; (D) the block's clearance solved in the
-    stage; then items 3 to 7 and 8.
+  - **Stage r27 run 2 DONE IN PART (65e0348; `claude-gpt-6-astra`
+    confirmed; lint, tsc clean; unit 165 of 166, the one fail the
+    owner's approval):** the gate split from speed (caps a to e decide
+    it); the name block 340 by 284c and 27.1u clear of the crate; the
+    tea's four DOM layers with their input and `/about`'s three panes
+    (day field `glass`: a Fallback taken); the two stale unit tests
+    brought to draft B. **Kept:** cap check b FAILED on MAIN (the
+    block's lantern emblem read as a shaft; the path was split after
+    and not re-captured); the tea's liquid does not answer the layers
+    (the scene's setter is not in the contract); moves with intervals
+    over 33 ms (CRATE to SLEEVE 1, a record change 2, MAIN to ASK 4,
+    MAIN to CONTACT 1: the scene's); its "fresh ready 1,046 ms" shared
+    one browser's shader cache and is not a first visit; a black
+    ellipse with a `LEAD-IN` tag over the player in
+    `captures/r27-stage-run2b/NAME-sheet.png` (third frame), not
+    explained; brief items 4 to 7 not started.
+  - **Stage r27 run 3 LAUNCHED 2026-11-24:** close cap check b; explain
+    the ellipse; cold takes of ready on a new user-data directory each;
+    then items 4 (cartridge), 5 (projects into the scene), 6 (inert
+    objects, the sub line), 7 (ASK's plate); bind the tea's layers if
+    the contract has them; the stale tea probes.
   - ASSUMPTION (B): his "a frame within 16.7 ms" is read as "no frame
     misses a 60 Hz refresh": the check passes at a 95th percentile of
     17.0 ms or less with no interval over 33 ms after ready, raw
