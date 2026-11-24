@@ -190,12 +190,34 @@ commits named below are shared with `redesign/v4`):**
   "Order" with his sentences quoted. One writer per set of files;
   relaunch each until its items are done. SPEED before and after each
   scene run, numbers kept here.
-  - **Scene r27 run 1 LAUNCHED 2026-11-24** (after 8fac2b4). Its
-    progress file is `captures/b5-scene/PROGRESS.md`. Told first: the
-    contract additions for the stage, the counted deletions and ready.
-  - ASSUMPTION: the awning stays drawn when a view opens in rain (his
-    point 7; amendment 09 section 7 (b) names it among the long
-    things); the scene withdraws the rule that stopped drawing it.
+  - **Scene r27 run 1 = scene run 10 DONE IN PART (32f504c;
+    `claude-fable-5-2` confirmed; lint, tsc clean; unit 165 of 166):**
+    contract additions `frames()`, `objects()` and the `inert` event
+    (the tea's setter, `coverBox`, `startSleeve`, the figure's marks
+    and the water's counts are named in PROGRESS note 8, not answered);
+    0 draws at rest in the tea view and CONTACT; the print fragment
+    2,694 to 2,614 slots by night (aim 2,300); the awning kept in a
+    view. **Kept:** ready fresh 3,678, 3,679, 3,639 ms; amendment 09
+    section 7 (c) fails in 9 of 18 frames and no truck inside its 80u
+    cures one; moves with intervals over 33 ms (MAIN to CRATE 1, CRATE
+    to sleeve 1, a record change 2, MAIN to ASK 3, ASK to MAIN 1, MAIN
+    to CONTACT 1); items 2 to 10 not begun. SPEED after this run (the
+    engineer's, flagged by a hand-off hook at its end): all seven views
+    16.7 / 16.8 ms.
+  - **Scene r27 run 2 LAUNCHED 2026-11-24:** item 2 (the water) then
+    item 3 (the tea's scene half, the contract's answers first); told
+    not to run SPEED or the full suites (the orchestrator runs SPEED
+    between runs; a closing run does the suites).
+  - ASSUMPTIONS given to the scene as rulings: (1) section 7's law is
+    relaxed to his own reading, "an object may run off the frame's
+    edge": the V16 poses stand, nothing is dollied back; a side cut is
+    accepted between a quarter and three quarters of an object's box;
+    only slivers and near-whole chops are cured, by a truck of 80u at
+    V16 and 160u at V21 and V32 at most; the rest are kept fails. (2)
+    The awning stays drawn when a view opens in rain (his point 7;
+    section 7 (b) names it), EXCEPT in the tea view, where the lens is
+    under the roof (drawn, it hid the lantern and the gourd). (3) The
+    lantern's sway stays in MAIN though section 10's list omits it.
   - **Stage r27 run 1 DONE IN PART (398e1ae; `claude-gpt-6-astra`
     confirmed; lint, tsc clean; unit 158 of 161):** amendment 09 §9's
     name block with line A on MAIN, the first paint, `/summary` and
