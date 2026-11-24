@@ -27,7 +27,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" className={`${archivo.variable} ${mono.variable} ${spikeFonts}`} data-theme="dark" suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: `(function(){var t;try{t=localStorage.getItem('nd-theme')}catch(e){}document.documentElement.dataset.theme=t==='dark'||t==='light'?t:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'})()` }} />
+        <script dangerouslySetInnerHTML={{ __html: `(function(){var t;try{t=localStorage.getItem('nd-theme')}catch(e){}document.documentElement.dataset.theme=t==='dark'||t==='light'?t:'dark'})()` }} />
         <link rel="stylesheet" href="https://use.typekit.net/yoe5igz.css" />
       </head>
       <body>{children}<Analytics /></body>

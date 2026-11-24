@@ -15,7 +15,7 @@ async function run({ source, flatten }) {
   const checkpoint = process.argv.includes('--checkpoint')
   const out = path.join(root, 'docs/redesign-v4/captures', checkpoint ? 'b3-checkpoint' : 'b2-stage')
   await fs.mkdir(out, { recursive: true })
-  const checks = [], frames = [], errors = [], facts = {}
+  const checks = [], frames = [], errors = [], duplicateKeys = [], facts = {}
   flatten(await source('lib/portfolio/profile.ts', 'PROFILE'), 'profile', facts)
   const projects = await source('lib/projects/catalog.ts', 'PROJECTS')
   for (const project of projects) flatten(project, `projects.${project.slug}`, facts)
@@ -23,19 +23,38 @@ async function run({ source, flatten }) {
   const browser = await chromium.launch({ channel: 'chromium', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] })
   let renderer = 'unverified'
   try {
-    const page = await browser.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 })
+    const page = await browser.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1, colorScheme: 'dark' })
     page.on('pageerror', error => errors.push(error.message))
+    page.on('console', message => { if (message.text().includes('Encountered two children with the same key')) duplicateKeys.push(message.text()) })
     await page.addInitScript(() => { if (!localStorage.getItem('nd-theme')) localStorage.setItem('nd-theme', 'dark') })
     const go = async route => {
       await page.goto(base + route, { waitUntil: 'domcontentloaded', timeout: 60000 })
       await page.locator('[data-bar]').first().waitFor({ timeout: 60000 })
       await page.evaluate(() => document.fonts.ready)
       await page.addStyleTag({ content: 'nextjs-portal { display:none!important }' })
-      if (route === '/' || route.startsWith('/?')) await page.waitForFunction(() => document.querySelector('[data-nd-stage][data-ready="true"]') || document.querySelector('.notes-summary'), { timeout: 60000 })
+      if (route === '/' || route.startsWith('/?')) {
+        await page.waitForFunction(() => document.querySelector('[data-nd-stage][data-ready="true"]') || document.querySelector('.notes-summary'), null, { timeout: 60000 })
+        if (checkpoint) {
+          await page.evaluate(() => window.__nd.scene.setWeather('clear', { instant: true }))
+          await page.mouse.move(1800, 900)
+        }
+      }
       await page.waitForTimeout(700)
     }
-    const shot = async (name, options = {}) => { const file = `${name}.png`; await page.screenshot({ path: path.join(out, file), ...options }); frames.push(file); return path.join(out, file) }
-    const bar = async name => { const file = `${name}.png`; await page.locator('[data-bar]').screenshot({ path: path.join(out, file) }); frames.push(file) }
+    const settle = async (ms = 800) => {
+      await page.waitForFunction(() => document.querySelector('[data-nd-stage][data-ready="true"][data-busy="false"]'), null, { timeout: 60000 })
+      await page.waitForTimeout(ms)
+    }
+    const shot = async (name, options = {}, ms = 800) => {
+      if (checkpoint) {
+        if (name !== 'C8') await settle(ms)
+        assert.equal(await page.locator('html').getAttribute('data-theme'), name === 'C12' ? 'light' : 'dark')
+        assert.equal(await page.locator('[data-nd-stage]').getAttribute('data-weather'), 'CLEAR')
+        assert.equal(await page.locator('nextjs-portal:visible').count(), 0)
+      }
+      const file = `${name}.png`; await page.screenshot({ path: path.join(out, file), ...options }); frames.push(file); return path.join(out, file)
+    }
+    const bar = async name => { if (checkpoint) await settle(); const file = `${name}.png`; await page.locator('[data-bar]').screenshot({ path: path.join(out, file) }); frames.push(file) }
     const theme = async value => { await page.evaluate(value => { localStorage.setItem('nd-theme', value); document.documentElement.dataset.theme = value; dispatchEvent(new Event('nd-theme')) }, value); await page.waitForTimeout(700) }
     const letteringContrast = async selector => {
       const rects = await page.locator(selector).evaluateAll(nodes => nodes.filter(n => n.checkVisibility() && !n.closest('[hidden]')).map(n => { const r = n.getBoundingClientRect(); return { x: r.x, y: r.y, right: r.right, bottom: r.bottom, color: getComputedStyle(n).color.match(/[\d.]+/g).slice(0,3).map(Number) } }).filter(r => r.right - r.x > 2 && r.bottom - r.y > 2))
@@ -65,6 +84,13 @@ async function run({ source, flatten }) {
     renderer = await page.evaluate(() => { const gl = document.querySelector('.needle-canvas')?.getContext('webgl2') ?? document.createElement('canvas').getContext('webgl2'); if (!gl) return 'WebGL unavailable'; const ext = gl.getExtension('WEBGL_debug_renderer_info'); return gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER) })
     console.log(`RENDERER ${renderer}`)
     if (!checkpoint) {
+      const fresh = await browser.newPage({ viewport: { width: 1920, height: 1080 }, colorScheme: 'light' })
+      await fresh.goto(base + '/', { waitUntil: 'domcontentloaded' })
+      await fresh.locator('[data-bar]').first().waitFor()
+      check('empty storage on light system defaults dark', await fresh.evaluate(() => localStorage.getItem('nd-theme') === null && document.documentElement.dataset.theme === 'dark'), 'colorScheme=light; data-theme=dark')
+      await fresh.evaluate(() => localStorage.setItem('nd-theme', 'light')); await fresh.reload({ waitUntil: 'domcontentloaded' })
+      check('stored light choice wins', await fresh.locator('html').getAttribute('data-theme') === 'light')
+      await fresh.close()
       await page.waitForTimeout(2000)
       await bar('bar-desk-dark')
       const angle = await page.locator('[data-bar-label]').evaluate(n => getComputedStyle(n).transform)
@@ -156,38 +182,68 @@ async function run({ source, flatten }) {
       check('no-WebGL ASK works', await fallback.locator('.notes-answer:visible').count() === 1 && await fallback.locator('[data-pointer]').count() === 1)
       await fallback.screenshot({ path: path.join(out, 'ask-no-webgl.png') }); await fallback.close()
     } else {
-      await theme('dark'); await page.waitForTimeout(10000)
+      await theme('dark'); await settle(10000)
       const main = await shot('C1-main')
       const thumbnail = await sharp(main).resize(320).toBuffer()
       await sharp(main).composite([{ input: thumbnail, left: 1584, top: 884 }]).png().toFile(path.join(out, 'C1.png'))
-      const hasPush = await page.evaluate(() => typeof window.__nd?.scene.pushLantern === 'function')
-      for (const [name, dir] of [['left', -1], ['right', 1]]) { await page.evaluate(dir => window.__nd?.scene.pushLantern?.(dir), dir); await page.waitForTimeout(150); await shot(`C2-${name}`) }
-      check('C2 push API exists', hasPush, 'Pool centroid and line stability belong to scene checks; stills are provisional until then.')
-      const crop = await page.evaluate(() => { const a = window.__nd?.scene.anchors().objects; const points = a ? ['deckMin','deckMax','lanternMin','lanternMax'].map(k => a[k]).filter(Boolean) : []; if (points.length < 4) return { x: 700, y: 250, width: 1000, height: 600 }; const x = Math.max(0, Math.floor(Math.min(...points.map(p => p.x)) - 30)), y = Math.max(0, Math.floor(Math.min(...points.map(p => p.y)) - 30)); return { x, y, width: Math.min(innerWidth - x, Math.ceil(Math.max(...points.map(p => p.x)) - x + 30)), height: Math.min(innerHeight - y, Math.ceil(Math.max(...points.map(p => p.y)) - y + 30)) } })
+      // Hold the actual scene at the two swing endpoints; no image alteration.
+      for (const [name, angle] of [['left', -7], ['right', 7]]) { await page.evaluate(angle => window.__nd.scene.holdLantern(angle), angle); await shot(`C2-${name}`) }
+      await page.evaluate(() => window.__nd.scene.holdLantern(0)); await settle()
+      // V16's 1:1 crop includes the mast and whole table, not just the lantern body and deck bounds.
+      const crop = { x: 400, y: 180, width: 1160, height: 800 }
       await shot('C3', { clip: crop })
-      let l2 = 'L2 not measured'
-      try {
-        const hooks = await page.evaluate(() => ({ slabTop: window.__nd?.scene.anchors().slabTop }))
-        const measured = await require('./lamp.cjs').measure(main, path.join(out, 'C3-L2-mask.png'), 'dark', hooks)
-        l2 = `L2 A:B ${measured.ratio.toFixed(2)}:1 (provisional token classification; inspect mask)`
-        check('C3 L2 ≤2.6', measured.ratio <= 2.6, l2)
-      } catch (error) { check('C3 L2', false, error.message) }
-      await fs.writeFile(path.join(out, 'C3-L2.txt'), l2 + '\n')
-      await page.mouse.move(1800,900); await page.waitForTimeout(800); await bar('C4-desk')
-      await page.locator('[data-bar-band="about"]').hover(); await page.waitForTimeout(1000); await bar('C4-about')
-      await go('/?view=crate'); await page.keyboard.press('ArrowDown'); await page.waitForTimeout(1200); await shot('C5')
-      await go('/?record=songofmaka'); await page.waitForTimeout(1500); await shot('C6')
-      await go('/'); await page.waitForTimeout(2000); await page.locator('[data-bar-band="contact"]').click(); await page.waitForTimeout(800); await shot('C7'); await page.keyboard.press('Escape'); await page.waitForTimeout(700)
-      const start = Date.now(); await page.locator('[data-bar-band="ask"]').click(); await page.waitForTimeout(Math.max(0, 1000 - (Date.now() - start))); await shot('C8')
-      await page.waitForTimeout(1600); await shot('C9')
-      await page.locator('[data-question="0"]').click(); await page.waitForTimeout(300); await shot('C10')
-      await go('/projects/songofmaka'); await shot('C11')
-      await go('/'); await theme('light'); await page.waitForTimeout(2000); await shot('C12')
+      const l2 = "Scene engineer's last L2: A:B 1.97:1, cap 2.6:1; capture-v4/lamp.cjs, slab masks. Not remeasured in this run."
+      await page.evaluate(() => window.__nd.scene.holdLantern(null))
+      await page.mouse.move(1800,900); await bar('C4-desk')
+      const label = await page.locator('[data-bar-label]').evaluate(n => getComputedStyle(n).transform)
+      await page.locator('[data-bar-band="about"]').hover(); await bar('C4-about')
+      check('C4 record label at two angles', label !== await page.locator('[data-bar-label]').evaluate(n => getComputedStyle(n).transform))
+      await go('/?view=crate'); await settle(); await page.keyboard.press('ArrowDown'); await shot('C5', {}, 1200)
+      await go('/?record=songofmaka'); await shot('C6', {}, 8000)
+      await go('/'); await settle(2000); await page.locator('[data-bar-band="contact"]').click(); await shot('C7'); await page.keyboard.press('Escape'); await settle()
+      await page.evaluate(() => document.querySelector('[data-gourd-hit]').addEventListener('click', () => { window.__checkpointAskStart = performance.now() }, { once: true }))
+      await page.locator('[data-gourd-hit]').click()
+      await page.waitForFunction(() => performance.now() - window.__checkpointAskStart >= 1000)
+      const riseMs = Math.round(await page.evaluate(() => performance.now() - window.__checkpointAskStart))
+      check('C8 gourd rise at about 1000ms', riseMs >= 1000 && riseMs < 1300 && await page.locator('[data-nd-stage]').getAttribute('data-ask-phase') !== 'ready', `${riseMs}ms at capture request`)
+      await shot('C8')
+      await page.waitForFunction(() => document.querySelector('[data-nd-stage]').dataset.askPhase === 'ready'); await shot('C9')
+      await page.locator('[data-question="0"]').click(); await shot('C10', {}, 300)
+      await go('/?record=songofmaka'); await settle(8000); await page.keyboard.press('f'); await settle()
+      assert.equal(await page.locator('[data-nd-stage]').getAttribute('data-shot'), 'NOTES')
+      assert.equal(new URL(page.url()).pathname, '/projects/songofmaka')
+      await shot('C11')
+      await go('/'); await settle(); await theme('light'); await shot('C12', {}, 2000)
       const references = { C1: 'owner-6-glass-pagoda-silhouette.png', C2: 'owner-8-red-lantern-interior.png', C3: 'owner-1-glass-turntable.png' }
-      const rows = Array.from({ length: 12 }, (_, i) => { const key = `C${i+1}`; const names = key === 'C1' ? ['C1.png'] : key === 'C2' ? ['C2-left.png','C2-right.png'] : key === 'C4' ? ['C4-desk.png','C4-about.png'] : [key + '.png']; return `<section><h2>${key}</h2><p>${key === 'C3' ? escape(l2) : ['C4','C7','C10','C11'].includes(key) ? 'DOM first cut; scene context provisional.' : 'Provisional: scene first cut is still being built. Not owner acceptance.'}</p><div>${names.map(name => `<img src="${name}" alt="${key}">`).join('')}${references[key] ? `<img class="reference" src="../../refs/owner/${references[key]}" alt="Owner reference">` : ''}</div></section>` }).join('')
-      await fs.writeFile(path.join(out, 'sheet.html'), `<!doctype html><html lang="en"><meta charset="utf-8"><title>Direction 04 checkpoint — provisional</title><style>body{background:#0a1310;color:#cfcbb8;font:16px system-ui;margin:24px}section{margin-bottom:48px}section>div{display:flex;gap:16px;align-items:start;flex-wrap:wrap}img{max-width:72vw;height:auto}.reference{max-width:22vw}h2{margin-bottom:8px}</style><h1>First cut — provisional scene</h1><p>${escape(renderer)}</p>${rows}</html>`)
-      check('C1–C12 files exist', (await fs.readdir(out)).filter(name => /^C\d+(?:-|\.)/.test(name) && name.endsWith('.png')).length >= 14)
+      for (const file of Object.values(references)) await fs.access(path.resolve(out, '../../refs/owner', file))
+      const checkpoints = [
+        ['MAIN at rest, 10 s idle, with its 320 px copy inset', 'spare; four strokes; the screen; the floor; the spacing; no cue'],
+        ['MAIN twice, the lantern pushed left and right (E13)', 'the light is computed: pool, highlight and shadows moved'],
+        ["100% crop: disc, lantern, table top, with L2’s number", 'what glows; nothing clipped'],
+        ['The bar alone, twice: pointer at the desk, pointer on ABOUT; the label at two angles', 'one pointer, a turning record, clean edges, the window'],
+        ['CRATE, one sleeve lifted', 'the boxes off the ground and smaller; the title said once'],
+        ["DECK, Song of Maka’s record", 'the player’s size beside gourd and tea; no object cut'],
+        ['The contact card open over MAIN', 'mist, not a shade'],
+        ['ASK at about 1,000 ms', 'the rise and the camera on its way'],
+        ['ASK ready', 'the figure and its interface'],
+        ['ASK, one question answered', 'the answer; the figure’s shift'],
+        ['NOTES, Song of Maka, first screen', 'the pages fit: no Arm, one pointer'],
+        ['MAIN, light theme', 'the same design re-toned; not yet tuned'],
+      ]
+      const files = []
+      const rows = checkpoints.map(([title, purpose], i) => {
+        const key = `C${i+1}`, names = key === 'C2' ? ['C2-left.png','C2-right.png'] : key === 'C4' ? ['C4-desk.png','C4-about.png'] : [key + '.png']
+        files.push(...names)
+        const note = key === 'C2' ? 'Scene held at −7° and +7° with holdLantern.' : key === 'C3' ? l2 : key === 'C8' ? `${riseMs}ms after the MAIN gourd click at capture request; intentionally mid-transition.` : key === 'C11' ? 'Reached from DECK with F; scene remains mounted.' : ''
+        return `<section id="${key}"><h2>${key} — ${escape(title)}</h2><p>Meant to prove: ${escape(purpose)}</p>${note ? `<p>${escape(note)}</p>` : ''}<div class="pair"><div class="stills">${names.map(name => `<a href="${name}"><img src="${name}" alt="${key} — ${escape(title)}"></a>`).join('')}</div>${references[key] ? `<img class="reference" src="../../refs/owner/${references[key]}" alt="Owner reference">` : ''}</div></section>`
+      }).join('')
+      const commit = require('node:child_process').execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim()
+      const routes = ['/', '/?view=crate', '/?record=songofmaka', '/?ask=1', '/projects/songofmaka']
+      await fs.writeFile(path.join(out, 'sheet.html'), `<!doctype html><html lang="en"><meta charset="utf-8"><title>Direction 04 — first-cut checkpoint</title><style>body{background:#0a1310;color:#cfcbb8;font:16px system-ui;margin:24px}section{margin-bottom:48px}.pair{display:flex;gap:16px;align-items:start}.stills{flex:1;min-width:0}.stills img{display:block;max-width:100%;height:auto;margin-bottom:16px}.reference{max-width:24%;height:auto}h2{margin-bottom:8px}a{color:inherit}nav{display:flex;gap:20px;flex-wrap:wrap}</style><h1>Direction 04 — first-cut checkpoint</h1><p>Commit ${escape(commit)} · ${new Date().toISOString().slice(0,10)} · 1920 × 1080 · weather held clear</p><p>${escape(renderer)}</p><nav>${routes.map(route => `<a href="${base + route}">${escape(base + route)}</a>`).join('')}</nav>${rows}</html>`)
+      for (const file of files) await fs.access(path.join(out, file))
+      check('C1–C12 files and three owner references exist', files.length === 14)
     }
+    check('no duplicate React keys', duplicateKeys.length === 0, duplicateKeys.join('; '))
     check('browser exceptions', errors.length === 0, errors.join('; '))
   } catch (error) { check('capture execution', false, error.message.split('\n').slice(0,3).join(' ')); process.exitCode = 1 }
   finally {

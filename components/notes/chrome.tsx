@@ -136,7 +136,7 @@ export function DeskPlate() {
 
 export function ContactLinks({ section = false, tight = false, insert = false }: { section?: boolean; tight?: boolean; insert?: boolean }) {
   const rows: { title: string; href: string; fact?: string }[] = [...PROFILE.links.map((link, i) => ({ title: link.label, href: link.href, fact: `profile.links.${i}.label` })), ...(PROFILE.email ? [{ title: PROFILE.email, href: `mailto:${PROFILE.email}`, fact: 'profile.email' }] : []), ...(PROFILE.resumeUrl ? [{ title: 'RÉSUMÉ · PDF', href: PROFILE.resumeUrl }] : [])]
-  if (insert) return <div className="notes-contact-rows">{rows.map((row, i) => <a key={row.href} href={row.href}><span className="notes-han" lang="zh-Hans" aria-hidden="true">{NUMERALS[i]}</span><span data-fact={row.fact}>{row.title}</span></a>)}<button type="button" className="notes-mono" data-contact-close>ESC CLOSE</button></div>
+  if (insert) return <div className="notes-contact-rows">{rows.map((row, i) => <a key={row.fact ?? row.href} href={row.href}><span className="notes-han" lang="zh-Hans" aria-hidden="true">{NUMERALS[i]}</span><span data-fact={row.fact}>{row.title}</span></a>)}<button type="button" className="notes-mono" data-contact-close>ESC CLOSE</button></div>
   return <ListPlayer title="CONTACT" han="联系" rows={rows} section={section} compact tight={tight} />
 }
 
