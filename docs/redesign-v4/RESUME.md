@@ -359,15 +359,25 @@ commits named below are shared with `redesign/v4`):**
     reflection; distortion varied in scale and direction with smooth
     patches between; rain's rings as deformations; black scraps right
     of the trail and the day residue removed; then a third reading.
-  - **Scene run 19 LAUNCHED 2026-11-24, ordered by value because Fable
-    usage is short:** (A) jade `b` as the build with its two cures and
-    the patch behind the gourd's glyph; (B) the crate clickable again
-    in the sleeve view and EJECT's strip widened; (C) the cartridge's
-    "same shader" from probe 2 (paper faces that grade inside the
-    words' contrast, the day casing lit the right way, a seen support
-    and contact shadow, sockets); (D) the day hatched patch; (E) the
-    cartridge's plates, the side-cut cures, the day kettle and cup;
-    (F) the plates. Told NOT to run `--b5` or `--b6`.
+  - **Scene run 19 DONE IN PART (636dee2; `claude-fable-5-2`
+    confirmed; lint, tsc clean; no failed build):** jade `b` is the
+    build (the print fragment 1,428 / 872 slots; the gourd's vein and
+    the patch behind its glyph gone); the crate picks again in the
+    sleeve view; the cartridge's paper grades inside the words'
+    contrast (worst 9.11:1), its casing is lit the right way by day, a
+    cheek at each end, EJECT's strip 60k; the day patch under the
+    table gone; 14 of 14 plates. **Kept:** the contact shade hardly
+    seen by night and popping in at the landing's end; sockets by
+    shading only; the jade by day not read by a reviewer; the
+    cartridge's plates, the side-cut cures, the day kettle and cup not
+    begun.
+  - **Scene run 20 LAUNCHED 2026-11-24:** (A) the water's second pass
+    from review 28d (the lantern's trail as one irregular connected
+    reflection; calm and ruffled patches and waves off the level; rain
+    rings as waves; the black scraps; ripples seen by day), frames in
+    `captures/b9-scene/water2/` for a third cold reading; (B) if
+    context remains, the cartridge's plates, its contact shade by
+    night, the day kettle and cup.
   - ASSUMPTION: the crate is one of the sleeve view's own things
     (DESIGN.md section 9: "The crate there, Escape or `BACK TO THE
     CRATE` closes"), so his point 7 does not make it inert there.
