@@ -7,7 +7,7 @@ import * as THREE from 'three'
 
 import type { AnchorBox } from '../contract'
 
-import { FAM_FLAT, FAM_JADE, FAM_LIT, rgb } from './inks'
+import { FAM_FLAT, FAM_JADE, FAM_LIT, INK_DARK, INK_LIGHT, rgb } from './inks'
 import type { Ink } from './inks'
 import type { Kit, V3 } from './kit'
 
@@ -27,12 +27,14 @@ export const CART = {
   pip: [28, 8, 2, 492],
   /** the eject: its track (clear of the shell's chamfer), the slider's flat top at the track's head, how far it stands, its run; `sliderOut`: its thumb overhangs the left wall this far (amendment 11 section 2: the seen sidewall carries the one red part; the track itself is not cut through the wall) */
   track: [14, 132, 60, 268], trackSunk: 10, slider: [10, 133, 58, 195], sliderUp: 14, sliderOut: 10, slide: 72,
-  /** where `EJECT` stands: the level strip of the face under the track */
-  eject: [13, 272, 61, 306],
+  /** where `EJECT` stands: the strip of the face under the track (run 19: 60k wide, from 48: at 1366 by 768 it printed 38.6 px and could not carry its word. The face is level from 12 to the label window's wall at 64: its left 8k lies over the shell's chamfer) */
+  eject: [4, 272, 64, 306],
   /** the grip a thumb would find: half-round, 10k proud; and the stripe on the lower edge (the one seen in the slot), z from the face */
   bar: [80, 586, 920, 614], barUp: 10, stripe: [-66, -30],
   /** amendment 11 section 1's ladder, rung 3: a strut of its own behind it (x0, x1; where it leaves the back, y; how far behind the heel its foot stands; its thickness) */
   strut: [440, 560, 300, 150, 8],
+  /** run 19: a cheek at each end (its thickness, how far its foot stands behind the heel and before it, how far it holds the side wall up from the lower edge); and the shade laid on the surface (x0, x1; from behind the heel; to before it at x0 and at x1) */
+  cheek: [22, 34, 36, 105], shade: [-40, 1090, -10, 30, 140],
 } as const
 /** its beats, ms from the call: the latch, the pop out of the slot (55% of its depth, 6% past and back), the flight, the handoff; and the way back */
 export const CARD_MS = { latch: 200, pop: [850, 1100], flight: [1100, 1700], tip: 250, back: [120, 620], close: 900, hover: 160 }
@@ -42,6 +44,50 @@ export const CART_MS = { gap: 45, rise: 120, down: 70, up: 110, slide: 120 }
 export const CART_LAND = { cross: 0.5, touch: 0.766, rock: 1.5 }
 /** where it stands at rest (world mm and degrees): the middle of its heel (its back lower edge) on a level surface at `y`, its turn about plumb (its right edge the far one), its lean back from plumb, its width, how high it hangs before it is set down */
 export type CartRest = { x: number; y: number; z: number; yaw: number; lean: number; wide: number; lift: number }
+
+/**
+ * Run 19 (review 28c: "the new nameplate and key tops lack the gourd's tonal modeling, and day's large casing front is conspicuously uniform"): the
+ * cartridge's own shading, in its materials' bodies (the print fragment is not touched). Each vertex carries its place on the card (uv, in k) and one
+ * number, aK: on a paper face how far it lies from that face's upper right toward its lower left (0..1); on every other face how far its normal turns
+ * toward the light, which stands to the object's upper right and before it (as the lantern does where it rests); -2 on the shade it lays on the surface.
+ * uP on paper: x the grade across the whole object, y across the one face, z the shade a recess's upper and right walls lay on its floor; all three as
+ * shares of the way from the paper's token to the shade token. uP on the shell: x by day the light on it (ink carried toward topShade where it is
+ * turned to the light; by night the print pass lights its lacquer and x is 0), y the shade under the row of keys.
+ */
+export const cartBodies = (day: boolean) => {
+  const pal = day ? INK_LIGHT : INK_DARK
+  const [a, b, k] = [rgb(pal.topShade), rgb(day ? pal.ink : pal.bed), day ? 0.45 : 0.75]
+  const shade = a.map((v, i) => (v + (b[i] - v) * k).toFixed(4)).join(', ')
+  const G = 'float g = 0.65 * vUv.x / 1000.0 + 0.35 * (1.0 - vUv.y / 680.0);'
+  return {
+    shell: `if (uMir > 0.5) discard;
+  if (vK < -1.5) { col = vec3(${shade}); fam = 5.0; }
+  else {
+    ${G}
+    if (uP.x > 0.0) { float k = max(vK, 0.35); col = mix(C_INK, C_TOP_SHADE, uP.x * k * k * (0.55 + 0.9 * g)); fam = 5.0; }
+    float bed = step(57.9, vUv.x) * step(vUv.x, 942.1) * step(309.9, vUv.y) * step(vUv.y, 482.1);
+    float under = step(482.1, vUv.y) * (1.0 - smoothstep(482.0, 522.0, vUv.y)) * step(40.0, vUv.x) * step(vUv.x, 936.0);
+    col = mix(col, C_INK, max(0.7 * bed, uP.y * under));
+  }`,
+    paper: `if (uMir > 0.5) discard;
+  {
+    ${G}
+    float wall = max(max(1.0 - (vUv.y - ${CART.label[1].toFixed(1)}) / 10.0, 1.0 - (${CART.label[2].toFixed(1)} - vUv.x) / 10.0), 0.0);
+    col = mix(col, ${day ? 'C_TOP_SHADE' : 'C_ROW'}, uP.x * (1.0 - g) + uP.y * vK + uP.z * wall);
+  }`,
+  }
+}
+/** the share of the way from the paper to its shade token at which the paper is `ratio` darker (relative luminance) */
+const shareAt = (day: boolean, ratio: number) => {
+  const pal = day ? INK_LIGHT : INK_DARK
+  const lum = (c: readonly number[]) => { const l = c.map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2] }
+  const [p, q] = [rgb(pal.sheet), rgb(day ? pal.topShade : pal.row)]
+  let t = 0
+  while (t < 1 && lum(p) / lum(p.map((v, i) => v + (q[i] - v) * t)) < ratio) t += 0.005
+  return t
+}
+/** the light in the object's own space (unit; x right, y up its face, z out of it) */
+const LIGHT = [0.55, 0.6, 0.58]
 
 type P2 = [number, number]
 type P3 = [number, number, number]
@@ -60,13 +106,15 @@ export function buildCard(kit: Kit, camera: THREE.PerspectiveCamera, slot: { at:
   // (§3's rung, by the script's numbers (b9-scene/tools/cart.cjs): by night the lit paper stands in the lantern's shade, 2.52:1 under `ink` words (7 asked): rung 1,
   // its flat token, 12.36:1; by day the lit paper holds 12.76:1 and 1.000:1 evenness: rung 0)
   // (amendment 11 section 4: a rung a face: the label's floor and the legends are two draws; `noPips`: captures, the pips not drawn; `strut`: drawn while it stands on it; `cast`: it throws a shadow)
-  const st = { keys: [0, 0, 0, 0, 0], slide: 0, pips: [false, false, false, false, false], pale: false, rung: kit.look?.theme === 'light' ? 0 : 1, rungKeys: kit.look?.theme === 'light' ? 0 : 1, noPips: false, strut: false, cast: false }
+  const st = { keys: [0, 0, 0, 0, 0], slide: 0, pips: [false, false, false, false, false], pale: false, rung: 1, rungKeys: 1, noPips: false, strut: false, cast: false }
   /** how the mesh stands in its group: the shift lens's shear (see `place`) */
   const local = new THREE.Matrix4()
 
   /** Amendment 10 §6: the mesh is made after `ready` (the idle after it, or the first time it is shown), never before: one geometry, one draw a material. */
   const make = () => {
-    const buf = [0, 1, 2, 3, 4, 5].map(() => ({ p: [] as number[], n: [] as number[] }))
+    const buf = [0, 1, 2, 3, 4, 5].map(() => ({ p: [] as number[], n: [] as number[], u: [] as number[], k: [] as number[] }))
+    /** aK for the vertices being laid: a paper face's own (see cartBodies), a fixed number, or (null) the normal's turn toward the light */
+    let kOf: ((x: number, y: number) => number) | null = null
     /** a triangle: three points and their normals in k; wound counter-clockwise as seen from where its normals point */
     const put = (m: number, v: P3[], nv: P3[]) => {
       const P = v.map(([x, y, z]) => [(x - CART.w / 2) * mm, (CART.h / 2 - y) * mm, z * mm + thick / 2])
@@ -74,7 +122,7 @@ export function buildCard(kit: Kit, camera: THREE.PerspectiveCamera, slot: { at:
       const [a, b] = [[0, 1, 2].map((i) => P[1][i] - P[0][i]), [0, 1, 2].map((i) => P[2][i] - P[0][i])]
       const g = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
       const out = [0, 1, 2].reduce((s, i) => s + g[i] * (N[0][i] + N[1][i] + N[2][i]), 0)
-      for (const i of out < 0 ? [0, 2, 1] : [0, 1, 2]) { buf[m].p.push(...P[i]); buf[m].n.push(...N[i]) }
+      for (const i of out < 0 ? [0, 2, 1] : [0, 1, 2]) { buf[m].p.push(...P[i]); buf[m].n.push(...N[i]); buf[m].u.push(v[i][0], v[i][1]); buf[m].k.push(kOf ? kOf(v[i][0], v[i][1]) : N[i][0] * LIGHT[0] + N[i][1] * LIGHT[1] + N[i][2] * LIGHT[2]) }
     }
     const quad = (m: number, v: [P3, P3, P3, P3], n: [P3, P3, P3, P3]) => { put(m, [v[0], v[1], v[2]], [n[0], n[1], n[2]]); put(m, [v[0], v[2], v[3]], [n[0], n[2], n[3]]) }
     // -- loops in the face's plane (clockwise as seen) --
@@ -98,12 +146,26 @@ export function buildCard(kit: Kit, camera: THREE.PerspectiveCamera, slot: { at:
       const nn = norms(A)
       const s = inward ? -1 : 1
       const lean = (n: P2, w: number): P3 => (w === Infinity ? [0, 0, 1] : [s * n[0], s * n[1], w])
-      A.forEach((a, i) => { const j = (i + 1) % A.length; quad(m, [[...a, za], [...A[j], za], [...B[j], zb], [...B[i], zb]], [lean(nn[i][0], wa), lean(nn[i][1], wa), lean(nn[i][1], wb), lean(nn[i][0], wb)]) })
+      // (run 19: a chamfer's normals turn across it, and a number carried between its two edges would be each edge's own, never the 45 degrees between: its aK is the bisector's turn toward the light, at each end of the edge)
+      const bis = (n: P2) => (s * n[0] * LIGHT[0] - s * n[1] * LIGHT[1] + LIGHT[2]) / Math.SQRT2
+      const near = (x: number, y: number, p: P2, q: P2) => Math.min(Math.hypot(x - p[0], y - p[1]), Math.hypot(x - q[0], y - q[1]))
+      A.forEach((a, i) => {
+        const j = (i + 1) % A.length
+        if (wa !== wb) kOf = (x, y) => (near(x, y, a, B[i]) <= near(x, y, A[j], B[j]) ? bis(nn[i][0]) : bis(nn[i][1]))
+        quad(m, [[...a, za], [...A[j], za], [...B[j], zb], [...B[i], zb]], [lean(nn[i][0], wa), lean(nn[i][1], wa), lean(nn[i][1], wb), lean(nn[i][0], wb)])
+        if (wa !== wb) kOf = null
+      })
     }
     const cap = (m: number, L: P2[], z: number, holes: P2[][] = [], nz = 1) => {
       const all = [L, ...holes].flat()
       const v2 = (l: P2[]) => l.map((p) => new THREE.Vector2(p[0], p[1]))
+      if (m === M.paper || m === M.legend) {
+        const [xs, ys] = [L.map((p) => p[0]), L.map((p) => p[1])]
+        const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
+        kOf = (x, y) => (0.5 * (x1 - x)) / (x1 - x0) + (0.5 * (y - y0)) / (y1 - y0)
+      }
       for (const f of THREE.ShapeUtils.triangulateShape(v2(L), holes.map(v2))) put(m, [[...all[f[0]], z], [...all[f[1]], z], [...all[f[2]], z]], [[0, 0, nz], [0, 0, nz], [0, 0, nz]])
+      kOf = null
     }
     /** a part standing on the face: upright skirts from `z0`, a chamfer `ch` whose normals turn from the skirt's to the top's (so it takes the light as one soft edge and no line), a flat top at `z1` */
     const boss = (side: number, top: number, b: readonly number[], r: number, z0: number, z1: number, ch: number, n = 12, wa = 0) => {
@@ -162,6 +224,24 @@ export function buildCard(kit: Kit, camera: THREE.PerspectiveCamera, slot: { at:
       quad(M.ink, side(0, 1), nrm([-up[0], -up[1], -up[2]]))
       quad(M.ink, side(t, -1), nrm(up))
       for (const x of [x0, x1]) quad(M.ink, [P(x, 0, 0), P(x, 1, 0), P(x, 1, t), P(x, 0, t)], nrm([x === x0 ? -1 : 1, 0, 0]))
+      // run 19 (review 28c: "a supporting foot/backrest and convincing contact shadow are difficult to distinguish"; the strut above is behind it, unseen):
+      // a cheek at each end, a plate of the keys' aluminium standing on the surface and holding the lower part of the side wall, leaned as the object leans
+      const [sL, cL] = [Math.sin(L), Math.cos(L)]
+      /** a point `d` k before the heel along the surface it stands on and `e` k over it; and a direction there */
+      const S = (x: number, d: number, e: number): P3 => [x, CART.h + d * sL - e * cL, -CART.thick + d * cL + e * sL]
+      const way = (d: number, e: number): P3 => [0, d * sL - e * cL, d * cL + e * sL]
+      const [th, ct] = [CART.thick, CART.cheek]
+      // (its outline, round as seen from its right: a foot behind the heel, the surface, the lower front edge, up the face's plane, back to the back's plane)
+      const C: P2[] = [[-ct[1], 0], [ct[2], 0], [th * cL + 3, th * sL + 2], [th * cL - ct[3] * sL, th * sL + ct[3] * cL], [-ct[3] * 0.8 * sL - 4, ct[3] * 0.8 * cL]]
+      for (const [xa, xb] of [[-ct[0], 0], [CART.w, CART.w + ct[0]]]) {
+        for (const [x, nx] of [[xa, -1], [xb, 1]]) for (let i = 1; i + 1 < C.length; i++) put(M.alu, [S(x, ...C[0]), S(x, ...C[i]), S(x, ...C[i + 1])], [[nx, 0, 0], [nx, 0, 0], [nx, 0, 0]])
+        C.forEach((p, i) => { const q = C[(i + 1) % C.length]; quad(M.alu, [S(xa, ...p), S(xb, ...p), S(xb, ...q), S(xa, ...q)], nrm(way(q[1] - p[1], p[0] - q[0]))) })
+      }
+      // and the shade it lays on that surface, one flat shape lying on it: from behind the heel to before the lower front edge, kept inside the plinth's top at this pose
+      kOf = () => -2
+      const sd = CART.shade
+      quad(M.ink, [S(sd[0], sd[2], 1.5), S(sd[1], sd[2], 1.5), S(sd[1], sd[4], 1.5), S(sd[0], sd[3], 1.5)], nrm(way(0, 1)))
+      kOf = null
     })
     const first = buf.map((_, m) => buf.slice(0, m).reduce((s, b) => s + b.p.length / 3, 0))
     const pos = new Float32Array(buf.flatMap((b) => b.p))
@@ -169,6 +249,8 @@ export function buildCard(kit: Kit, camera: THREE.PerspectiveCamera, slot: { at:
     const geo = new THREE.BufferGeometry()
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3))
     geo.setAttribute('normal', new THREE.Float32BufferAttribute(buf.flatMap((b) => b.n), 3))
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(buf.flatMap((b) => b.u), 2))
+    geo.setAttribute('aK', new THREE.Float32BufferAttribute(buf.flatMap((b) => b.k), 1))
     geo.computeBoundingSphere()
 
     // -- materials the pass has (kit.ts MATTER rides the part's tag): the arm's (its black moulding, its satin aluminium), the printed card, the tassel's `warm`, the gourd's stone --
@@ -176,17 +258,20 @@ export function buildCard(kit: Kit, camera: THREE.PerspectiveCamera, slot: { at:
     Object.assign(kit.brush, { round: 0, warp: 0, stroke: 0 })
     kit.rim.value = kit.wash.value = 0
     const RIG = 'if (uMir > 0.5) discard;'
-    const mat = (ink: Ink) => kit.mat(ink, id, THREE.FrontSide, RIG, new THREE.Vector4())
+    const mat = (ink: Ink, body = RIG, p = new THREE.Vector4()) => kit.mat(ink, id, THREE.FrontSide, body, p)
     const day = kit.look?.theme === 'light'
+    const bodies = cartBodies(day)
+    /** the paper's grade: 1.28:1 at most across one face (1.30 is the limit under a text rect: amendment 11 section 4); on each face its shares sum to less than one at any place */
+    const tR = shareAt(day, 1.28)
     // (amendment 11 section 3: by night `ink` shows no light at all: the shell, the bed and the track take the table body's satin lacquer, `topShade` with its one sheen (kit.ts MATTER `base`); by day the headshell's moulding as built)
     kit.brush.tag = { name: day ? 'arm' : 'base', group: 0, line: false, protect: true }
-    const shell = mat(day ? kit.ink.INK : kit.ink.TOP_SHADE)
+    const shell = mat(day ? kit.ink.INK : kit.ink.TOP_SHADE, bodies.shell, new THREE.Vector4(day ? 0.6 : 0, 0.6, 0, 0))
     kit.brush.tag = { name: 'arm', group: 0, line: false, protect: true }
     // (the keys' skirts: `sheet` by night, where the shade takes them to a mid grey under the legends; by day `topShade`: day's `sheet` skirts stood 1.16:1 from their legends, 1.25 asked)
     const mats = [shell, null, mat(day ? kit.ink.TOP_SHADE : kit.ink.SHEET)] as (THREE.ShaderMaterial | null)[]
     kit.brush.tag = { name: 'cartridge', group: 0, line: false, protect: true }
-    mats[M.paper] = mat(kit.ink.SHEET)
-    mats.push(mat({ fam: FAM_LIT, weight: 0, col: rgb(pal?.warm ?? '#BE2A1F') }), mat({ fam: FAM_JADE, weight: 0, col: rgb(pal?.jade ?? '#0E9F6E') }), mat(kit.ink.SHEET), mat({ fam: FAM_LIT, weight: 0, col: rgb(pal?.rain ?? '#C3F1DD') }))
+    mats[M.paper] = mat(kit.ink.SHEET, bodies.paper, new THREE.Vector4(0, 0.8 * tR, 0.45 * tR, 0))
+    mats.push(mat({ fam: FAM_LIT, weight: 0, col: rgb(pal?.warm ?? '#BE2A1F') }), mat({ fam: FAM_JADE, weight: 0, col: rgb(pal?.jade ?? '#0E9F6E') }), mat(kit.ink.SHEET, bodies.paper, new THREE.Vector4(0.8 * tR, 0.78 * tR, 0, 0)), mat({ fam: FAM_LIT, weight: 0, col: rgb(pal?.rain ?? '#C3F1DD') }))
     kit.brush.tag = was.tag
     Object.assign(kit.brush, { round: was.round, warp: was.warp, stroke: was.stroke })
     kit.rim.value = was.rim
@@ -203,7 +288,7 @@ export function buildCard(kit: Kit, camera: THREE.PerspectiveCamera, slot: { at:
     /** one draw a material; the stone's run is cut where a pip (or the grip) prints `rain` */
     const regroup = () => {
       geo.clearGroups()
-      for (const m of [M.ink, M.paper, M.alu, M.warm, M.legend]) geo.addGroup(first[m], buf[m].p.length / 3 - (m === M.ink && !st.strut ? parts.strut[0][2] : 0), m)
+      for (const m of [M.ink, M.paper, M.alu, M.warm, M.legend]) geo.addGroup(first[m], buf[m].p.length / 3 - (st.strut ? 0 : (parts.strut.find((r) => r[0] === m)?.[2] ?? 0)), m)
       const runs = [{ r: parts.bar[0], lit: st.pale }, ...(st.noPips ? [] : st.pips.map((lit, i) => ({ r: parts[`pip${i}`][0], lit })))]
       let from = 0
       runs.forEach((run, i) => { if (i + 1 < runs.length && runs[i + 1].lit === run.lit) return; const a = first[M.stone] + runs[from].r[1]; geo.addGroup(a, first[M.stone] + run.r[1] + run.r[2] - a, run.lit ? M.rain : M.stone); from = i + 1 })

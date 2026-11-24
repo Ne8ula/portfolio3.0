@@ -1,10 +1,11 @@
 // Redesign v4, the jade's bake-off (direction 04 amendment 08; brief r25, item 3). The disc and the gourd are jade stone, lit by `stone` in the print
 // pass (light.ts). A candidate is a small set of constants or a replaced function, compiled as its own variant of the print program when the scene is
-// made (`look.jade`; the harness's `/v4-scene?jade=0|a|b|c`): never a branch at run time, and the site's program (`0`) carries none of it.
+// made (`look.jade`; the harness's `/v4-scene?jade=0|a|b|c`): never a branch at run time. Since run 19 the site builds `b` (review 28); `0` is the stone before it.
 import type { InkTheme, Palette } from './inks'
 
 export type JadeSwitch = '0' | 'a' | 'b' | 'c'
-export const jadeSwitch = (v: unknown): JadeSwitch => (v === 'a' || v === 'b' || v === 'c' ? v : '0')
+// (run 19, review 28: the bake-off's winner `b` is the build; `?jade=0` keeps the stone it replaced, for comparison)
+export const jadeSwitch = (v: unknown): JadeSwitch => (v === '0' || v === 'a' || v === 'c' ? v : 'b')
 
 /** The stone's tones, linear 0..1 rgb, as light.ts names them: BODY, UNDER, BTONE, RIMC, THRU, DARK, MILK. */
 export type JadeTones = Partial<Record<'body' | 'under' | 'tone' | 'rim' | 'thru' | 'dark' | 'milk', [number, number, number]>>
@@ -100,9 +101,11 @@ export const JADE_CANDIDATES: Record<JadeSwitch, JadeCandidate> = {
     head: /* glsl */ `// the top's tone at a place: one cosine across it, the glow where it thins (most on the arc away from the lantern), the stone's own figure turning with it
 vec3 bTop(vec2 q, float r, float tw) {
   vec3 c = BTONE * (0.86 + 0.14 * tw * r / uDisc.w);
-  c = mix(c, JADE, smoothstep(0.62 * uDisc.w, 0.62 * uDisc.w + 60.0, r) * mix(0.95, 0.4, 0.5 + 0.5 * tw));
+  // (run 19, review 28: by day the token is as dark as the body and the face read as one flat green: there the thin zone pales toward the milk)
+  c = mix(c, mix(mix(JADE, MILK, 0.50), JADE, uDark), smoothstep(0.62 * uDisc.w, 0.62 * uDisc.w + 60.0, r) * mix(0.95, 0.4, 0.5 + 0.5 * tw));
   float lobe = cos(2.0 * (atan(q.y, q.x) + uSpin)) * smoothstep(1.3 * LABEL_R, 1.3 * LABEL_R + 20.0, r) * (1.0 - smoothstep(0.5 * uDisc.w, 0.75 * uDisc.w, r));
-  return mix(c, DEEP, 0.1 * max(-lobe, 0.0)) * (1.0 + 0.03 * max(lobe, 0.0));
+  // (and by day the two lobes are deeper, so they are seen as by night)
+  return mix(mix(c, DEEP, mix(0.30, 0.1, uDark) * max(-lobe, 0.0)), MILK, mix(0.10, 0.02, uDark) * max(lobe, 0.0));
 }
 `,
     stone: /* glsl */ `${OPEN}
@@ -122,8 +125,7 @@ vec3 bTop(vec2 q, float r, float tw) {
   c = mix(c, deep * 0.8, smoothstep(0.8, 1.0, f) * smoothstep(0.0, 0.4, -nl));
   // neck, waist and stalk are thin: the token all round
   c = mix(c, JADE, 0.8 * (1.0 - smoothstep(14.0, 34.0, length(P.xz - uSpecB.xz))));
-  // one darker vein across the lower bulb
-  c *= 1.0 - 0.08 * (1.0 - smoothstep(1.0, 3.0, abs(P.y - uSpecB.y + 96.0 - 7.0 * sin(2.0 * atan(N.z, N.x)))));
+  // (run 19, review 28: the one darker vein across the lower bulb read as "an unexplained seam": removed)
   return mix(c * lvl, RAIN, fig);
 }
 `,

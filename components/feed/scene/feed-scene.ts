@@ -766,7 +766,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       // (run 4: the plinth's stroke goes with the plinth: in the tea view at rest it lay on the bare top as a black line)
       const six: Bone[] = [
         ...(neighboursOut.deck || wiping.deck ? [] : [{ name: 'plinth', group: 0, pts: run(p.min[0], p.max[0], TOP_Y + 4, p.max[2] + 1, 0.78), wide: 15, peak: 0.3, tail: 4, seed: 2.9 } as Bone]),
-        { name: 'slab', group: 0, pts: run(s.min[0] + TABLE.r, s.max[0], s.min[1] - 4, s.max[2] - TABLE.chamfer, 0.7), wide: 17, peak: 0.25, tail: 4, seed: 1.3 },
+        { name: 'slab', group: 0, pts: run(s.min[0] + TABLE.r + 110, s.max[0], s.min[1] - 4, s.max[2] - TABLE.chamfer, 0.7), wide: 17, peak: 0.25, tail: 4, seed: 1.3 },
       ]
       if (lantern?.shown) six.push({ name: 'post', group: 0, pts: lantern.path, wide: 14, peak: 0.3, tail: 4, seed: 6.1, knuckle: 1 })
       if (!wiping.crate && pickable.some((m) => m.userData.object === 'crate' && m.visible)) six.push({ name: 'crate', group: 0, pts: run(c.min[0], c.max[0], TOP_Y + 4, c.max[2] + 1, 0.78), wide: 15, peak: 0.3, tail: 4, seed: 8.4 })
@@ -1462,7 +1462,8 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     return { target: (named(other) as SceneTarget) ?? null }
   }
   /** r26, the owner's direction 13, point 7: in a view the other objects stay drawn and are "unclickable unless the user presses ESC, or navigates from the top bar": only the view's own subject answers the pointer (no hover line, no pick) */
-  const OWN: Partial<Record<ShotName, SceneTarget[]>> = { CRATE: ['crate', 'sleeve'], SLEEVE: ['deck', 'band'], TEA: [], ASK: ['gourd', 'single', 'band', 'ask'], CONTACT: ['gourd', 'slot'] }
+  // (run 19: the crate is the sleeve view's own too. DESIGN.md section 9: "The crate there, Escape or `BACK TO THE CRATE` closes"; it was left out in run 9)
+  const OWN: Partial<Record<ShotName, SceneTarget[]>> = { CRATE: ['crate', 'sleeve'], SLEEVE: ['deck', 'band', 'crate'], TEA: [], ASK: ['gourd', 'single', 'band', 'ask'], CONTACT: ['gourd', 'slot'] }
   const own = (hit: { target: SceneTarget; index?: number }): { target: SceneTarget; index?: number } => ((OWN[shot]?.includes(hit.target) ?? true) ? hit : { target: null })
   const none: [number, number] = [-1, -1]
   /** the collar's box on the frame, CSS px */
@@ -2094,7 +2095,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       stylusR: Math.hypot(tip.x - at.x, tip.z - at.z),
       look: {
         theme: look!.theme,
-        /** the jade bake-off's candidate this scene was made with (jade.ts; `0`: the site's stone) */
+        /** the jade bake-off's candidate this scene was made with (jade.ts; `b` is the site's since run 19, `0` the stone before it) */
         jade: look!.jade,
         shot,
         /** the pose the frame is drawn from, mm and degrees (贰, 肆, 伍 report 壹's this round) */

@@ -198,7 +198,9 @@ export function buildGourd(kit: Kit) {
       const yaw = (GOURD.yawDeg * Math.PI) / 180
       const glyph = kit.mesh(new THREE.PlaneGeometry(GOURD.glyph, GOURD.glyph), ink, [37 * Math.sin(yaw), 154, 37 * Math.cos(yaw)], { parent, object, id: body.userData.id as number, cast: false })
       glyph.rotation.y = yaw
-      glyph.material = kit.mat(ink, body.userData.id as number, THREE.FrontSide, GLYPH_BODY, new THREE.Vector4(), 'uniform sampler2D tMap;', { tMap: { value: tex } })
+      // (run 19, reviews 28b and 28c: "a rectangular tonal boundary around the character": the print pass drew a line where each stroke met the stone, in the
+      // line's token; the glyph is a mark now (its id negative, as a leaf's): its ink flat, no line round it, the stone under it lit as the stone beside it)
+      glyph.material = kit.mat(ink, body.userData.id as number, THREE.FrontSide, `id = -id; mirKeep = true;${GLYPH_BODY}`, new THREE.Vector4(), 'uniform sampler2D tMap;', { tMap: { value: tex } })
     }
   }
   // -- amendment 04 §1: the card slot: a moulded collar on the lower bulb's front, the gourd's third fitting ---------
