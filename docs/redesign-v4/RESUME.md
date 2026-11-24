@@ -369,6 +369,19 @@ commits named below are shared with `redesign/v4`):**
   (`card.ts`'s face) and the stage's run 5 item C (CSS depth) were
   launched before he spoke and are groundwork, not the end state.
   **No scored round before this is built.**
+- **C2c. OWNER DIRECTION 16 (2026-11-24, in session;
+  `owner-direction-16.md`):** "I have AC Shadows running. So ignore
+  the ms requirement needed, or use Modal's setup to test the ms."
+  Taken: ignore it. **From now no agent measures or chases frame time,
+  move stalls or time to ready; the orchestrator does NOT run
+  `--only=SPEED` between scene runs; a millisecond line is neither a
+  kept fail nor a pass.** The frame counter at rest (0 draws in the
+  tea view and CONTACT) is still checked. The record stands at the
+  clean run after scene run 13. Modal not taken (no setup in the
+  repository; it would send the repository to a cloud service): it
+  waits for his word. The two engineers in flight were launched before
+  he spoke: any timing they report is discounted, and their next
+  briefs say this.
 - **C3. NOT STARTED. The jade bake-off** (amendment 08 section 1): brief
   the scene engineer to fill candidates a (Film), b (Stone), c (Frost)
   and run `--b7 --only=jade`; copy the four sets to
