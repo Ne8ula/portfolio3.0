@@ -260,13 +260,27 @@ commits named below are shared with `redesign/v4`):**
     interval over 33 ms (1 long task), a record change 1, MAIN to
     CONTACT 2 (1 long task).** ASK reaches its target at 2,585 ms on
     the stage's road (2,300 ruled).
-  - **Scene r27 run 5 LAUNCHED 2026-11-24:** (A) `card.ts`'s face and a
-    blur that is seen; (B) the short bamboo and the rain's caps; (C)
-    the lantern to section 4's numbers; (D) a scene operation for the
-    deal back to `/projects`; (E) the two stalls. Told: every save
-    must compile. **Run 6 is the closing run:** the rings, the
-    side-cut cures, the bake-off's candidates (step C3), `--b5` and
-    `--b6` in full with stale lines brought to his words, the plates.
+  - **Scene r27 run 5 = scene run 14 DONE IN PART (07d6342;
+    `claude-fable-5-2` confirmed; lint, tsc clean; unit 168 of 169):**
+    the blur seen (sharp is an ellipse about the gourd; the wall 0.194
+    and the player 0.284 by night); 14 short culms in 4 groves and the
+    bamboo printed once; rain 41 to 57 streaks and 7 to 12 rings; the
+    lantern without a line (core over limb 2.29); `card.ts`'s new
+    face; `info()` no longer reads the frame back; `dealToList` typed,
+    no motion; the fragment 2,356 slots by night, 1,282 by day; 14 of
+    14 plates. **Kept:** the dev server failed to build once (four
+    minutes); by day the wall keeps 0.652 with the pass on; the
+    lantern's script numbers (0.173 against 0.15; steps 1.158:1); the
+    deal's motion, the two stalls, the rings, the side-cut cures not
+    built; `--b5`, `--b6` not run.
+  - **Scene r28 run 1 LAUNCHED 2026-11-24** on
+    `briefs/r28-scene-cartridge.md` (amendment 10): note 8 and the
+    anchors first, then the object, its tone under the words, the
+    rise and press. **Still owed by the scene after the cartridge, in
+    one closing run:** the deal's motion, the disc's tone at the
+    projects handover, the water's rings, the side-cut cures, the jade
+    bake-off's candidates (step C3), `--b5` and `--b6` in full with
+    stale lines brought to his words, the cartridge's plates.
   - ASSUMPTIONS given to the scene as rulings: (1) section 7's law is
     relaxed to his own reading, "an object may run off the frame's
     edge": the V16 poses stand, nothing is dollied back; a side cut is
