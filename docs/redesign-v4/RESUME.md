@@ -273,14 +273,33 @@ commits named below are shared with `redesign/v4`):**
     lantern's script numbers (0.173 against 0.15; steps 1.158:1); the
     deal's motion, the two stalls, the rings, the side-cut cures not
     built; `--b5`, `--b6` not run.
-  - **Scene r28 run 1 LAUNCHED 2026-11-24** on
-    `briefs/r28-scene-cartridge.md` (amendment 10): note 8 and the
-    anchors first, then the object, its tone under the words, the
-    rise and press. **Still owed by the scene after the cartridge, in
-    one closing run:** the deal's motion, the disc's tone at the
-    projects handover, the water's rings, the side-cut cures, the jade
-    bake-off's candidates (step C3), `--b5` and `--b6` in full with
-    stale lines brought to his words, the cartridge's plates.
+  - **Scene r28 run 1 = scene run 15 DONE IN PART (fb3c770;
+    `claude-fable-5-2` confirmed; lint, tsc clean; unit 168 of 169; the
+    dev server did not break):** amendment 10 sections 1 to 4, the
+    scene's half: one mesh from slot to rest (2,145 triangles), a
+    72k shell, sunk label, five keys 36k proud that rise on landing,
+    pips, the slider; `cartridge()`, `setCartridgeKey()`, the
+    `cartridge` event and the `cartLabel`, `cartKey1..5`, `cartSlider`,
+    `cartEject` anchors answer (the shell keeps the name `card`); the
+    stage switches by calling `setContact(true)` without its card box.
+    The fragment unchanged (2,356 / 1,282). **Kept:** by night the
+    paper faces are flat tokens (lit they stood at 2.52:1); the lean
+    is a shift lens, so the shell's top edge shows 3 to 4u; the
+    outline 1.6:1 at 23 of 178 points by night; the plates and
+    `cartridge-box.ts` not begun. **The orchestrator's eye: it still
+    reads close to flat against his "much stronger".**
+  - **PROBE LAUNCHED (a fresh `portfolio-reviewer`, not a scored
+    round):** the cartridge's frames read cold (flat or thick; lit by
+    what; made like the gourd or laid over), then against his two
+    sentences. Its answer goes to `reviews/28b-probe-cartridge.md` and
+    decides the cartridge's next scene run.
+  - **Scene run 16 LAUNCHED 2026-11-24** (the cartridge is NOT in it):
+    (A) the jade bake-off's candidates and the `--b7 --only=jade`
+    capture (step C3's first half); (B) the deal's motion; (C) the
+    disc's tone at the projects handover; (D) the water's rings; (E)
+    the side-cut cures; (F) the day kettle and cup. **Still owed after
+    it:** the cartridge's form by the probe, its plates, `--b5` and
+    `--b6` in full with stale lines brought to his words.
   - ASSUMPTIONS given to the scene as rulings: (1) section 7's law is
     relaxed to his own reading, "an object may run off the frame's
     edge": the V16 poses stand, nothing is dollied back; a side cut is
