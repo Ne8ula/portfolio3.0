@@ -142,6 +142,10 @@ export type FeedScene = {
   /** Direction 04 §4: push the lantern (to 7 degrees, damped over 5 s); `dir` -1 left, 1 right (default 1). Nothing under reduced motion. */
   pushLantern?(dir?: -1 | 1): void;
   setAnswering?(on: boolean): void;
+  /** Direction 04 amendment 01 §9: a question row is hovered (its index; null: none): the figure's head turns to 35 degrees toward the questions in 400 ms. */
+  setAskHover?(row: number | null): void;
+  /** Direction 04 amendment 01 §9: true while an answer is being written in: a wave of light climbs the figure every 900 ms. */
+  setAskWriting?(on: boolean): void;
   setBlankBand?(state: 'cut' | 'uncut'): void;
   /** Null returns the sleeve; optional destination is the DOM cover's canvas-relative box. */
   turnSleeve?(index: number | null, options?: { cover?: AnchorBox; instant?: boolean }): void;

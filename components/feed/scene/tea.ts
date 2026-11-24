@@ -76,7 +76,9 @@ export function buildTea(kit: Kit, yawDeg: number) {
   kit.brush.tag = { name: 'kettle', group: 2, thick: 14 * S }
   kit.brush.warp = 1
   kit.brush.round = 0
-  mesh(new THREE.TorusGeometry(36 * S, 7 * S, 16, 48, Math.PI), INK, [POT.x, y0 + 78 * S, POT.z])
+  // direction 04 amendment 01 §5: the handle is a brushed stroke (feed-scene.ts boneList), one arc from lug to lug, landing at the lug nearer the lens
+  const bail = kit.d04 ? Array.from({ length: 13 }, (_, i): V3 => [POT.x - 36 * S * Math.cos((i * Math.PI) / 12), y0 + 78 * S + 36 * S * Math.sin((i * Math.PI) / 12), POT.z]) : null
+  if (!bail) mesh(new THREE.TorusGeometry(36 * S, 7 * S, 16, 48, Math.PI), INK, [POT.x, y0 + 78 * S, POT.z])
 
   const cupId = kit.peekId()
   // teacup, paper; tea, jade
@@ -161,6 +163,8 @@ export function buildTea(kit: Kit, yawDeg: number) {
     steamBox: { min: [rise[0] - 30, rise[1], rise[2] - 30] as V3, max: [rise[0] + 30, rise[1] + STEAM.tall, rise[2] + 30] as V3 },
     /** the teapot including its spout and bail */
     all: { min: [tip[0] - 10, y0, POT.z - 62.5 * S] as V3, max: [POT.x + 62.5 * S, y0 + 119 * S, POT.z + 62.5 * S] as V3 },
+    /** amendment 01 §5: the handle's path, lug to lug (null: it is a modelled bail) */
+    bail,
     /** what was built, mm: for the box report and the stroke count */
     built: { potR: 62.5 * S, potH: 80 * S, cupR: 30 * S, cupH: 36.25 * S, strokes: STEAM.ribbons[0] + STEAM.ribbons[1], steamRise: STEAM.tall * 0.95 },
     /** §A3 Arrive: where the three steam ribbons rise from: the spout twice, the cup */

@@ -15,9 +15,9 @@
 // any more: the screens left are on undersides, backs and the ends turned from the lens.
 import * as THREE from 'three'
 
-import { RIM } from './inks'
+import { RIM, glsl } from './inks'
 import type { Ink } from './inks'
-import type { Kit } from './kit'
+import type { Kit, V3 } from './kit'
 import { FALL_Z, TOP_Y } from './path'
 
 export { TOP_Y }
@@ -34,53 +34,195 @@ export const CARRIAGE = { left: -705, right: 705, width: 100 }
 /** Direction 02 §2, ink look only: the floor under the tea table. `TOP_Y` stays 570, so deck, crate and flight maths are untouched. */
 export const FLOOR_Y = 270
 
-/** D03a E1/F3: a compact slab, two modelled end supports and a low stretcher. */
-function buildTeaTable(kit: Kit) {
-  const { span, scene } = kit
-  const { INK, TOP_FLAT, TOP_SHADE, TOP3 } = kit.ink
-  kit.rim.value = RIM.wash
-  // D03a E1: W=750; depth .60W, plinth .62W × .48W, left inset .03W, disc .42W.
-  // amendment 08 §2, night: faces toward the lantern `top` (the slab's top, one hex; the legs' fronts), faces away `topShade`
-  const dark = kit.look?.theme === 'dark'
-  const faces = { py: TOP_FLAT, nx: dark ? TOP_SHADE : TOP_FLAT, pz: TOP_SHADE, ny: INK, rest: TOP_SHADE }
-  kit.brush.tag = { name: 'slab', group: 1 }
-  kit.brush.warp = 1 // a board 24 mm thick: its wash stands 4 to 6u off its line (and the top keeps its reserves under 2%)
-  kit.brush.stroke = 211 // amendment 08 §1: each face a mass of one to three strokes; the top keeps its fill (H3)
-  kit.brush.plain = 'py'
-  // direction 04 §3: one long low table, 1,780 mm: crate, player, gourd and tea, left to right
-  const SLAB: [number, number] = [-800, 980]
-  const slab = span(SLAB, [TOP_Y - 24, TOP_Y], [-180, 270], { ...faces, py: kit.d04 ? TOP_FLAT : dark ? kit.ink.TOP : TOP3 })
-  type Bounds = { min: [number, number, number]; max: [number, number, number] }
-  // round 6: the left one stands 20 mm further in (it was x -210): its outer face stood 3 px inside amendment 06 §2's margin round the Arm
-  const supportL: Bounds = { min: [-730, FLOOR_Y, -110], max: [-670, TOP_Y - 24, 220] }
-  const supportR: Bounds = { min: [850, FLOOR_Y, -110], max: [910, TOP_Y - 24, 220] }
-  // round 6: flush with the left support (it stood 10 mm proud: a sliver of shadow and a dot of line at its corner)
-  // (direction 04: nothing of the set touches the floor but legs and post: the stretcher hangs between the legs, 90 mm up)
-  const base: Bounds = { min: [-670, FLOOR_Y + 90, 30], max: [850, FLOOR_Y + 120, 80] }
-  kit.wash.value = 1 // amendment 04 §4: the slab is drawn tight, its legs are washed
-  for (const b of [supportL, supportR, base]) {
-    kit.brush.warp = b === base ? 2 : 3
-    kit.brush.stroke = b === base ? 223 : b === supportL ? 227 : 229
-    kit.brush.plain = ''
-    kit.brush.along = b === base ? '' : 'y'
-    kit.brush.tag = { name: b === base ? 'base' : b === supportL ? 'legL' : 'legR', group: 1 }
-    span([b.min[0], b.max[0]], [b.min[1], b.max[1]], [b.min[2], b.max[2]], b === base ? faces : { ...faces, pz: TOP_FLAT, nx: TOP_SHADE })
+/**
+ * Direction 04 amendment 01 §1: the table is the player's own amplifier, built as a console. Kept exactly: its length
+ * (1,780), the top's depth and height, every object's place on it. mm.
+ */
+export const TABLE = {
+  /** the top: one slab 28 thick, plan corners r 40, both long edges chamfered 45 degrees x 14 on the underside */
+  x: [-800, 980] as [number, number], z: [-180, 270] as [number, number], thick: 28, r: 40, chamfer: 14,
+  /** the shadow gap under it: 12 high, inset 60 all round */
+  gap: 12, gapIn: 60,
+  /** the body: a closed capsule, inset 70 front and back and 110 at each end, its plan ends full half-rounds (Fallback: 150 high if its front shows under 60u in MAIN) */
+  body: 132, bodyIn: [110, 70] as [number, number],
+  /** the sleds: a loop of flat bar 40 x 14, 180 in from each end of the body, outer corners r 44 */
+  sled: { in: 180, wide: 40, bar: 14, r: 44 },
+  /** the band of detail on the body's front, 64 high at most, about the body's mid height */
+  band: 64,
+  /** the window: a glass strip 560 x 40 with half-round ends, centred on the plinth; five valves 18 x 30 at 96 pitch behind it */
+  window: { x: 7.5, w: 560, h: 40, proud: 8, valve: [18, 30] as [number, number], pitch: 96, count: 5 },
+  /** the grille: nine upright slots 4 x 64 at 12 pitch, under the crate on the front's flat run */
+  grille: { x: -480, slots: 9, slot: [4, 64] as [number, number], pitch: 12 },
+  /** two knobs under the tea: discs 30 across, 12 proud, 70 apart, a tick 8 x 2 each */
+  knobs: { x: [640, 710] as [number, number], r: 15, proud: 12, tick: [8, 2] as [number, number], turn: [-0.6, 0.9] as [number, number] },
+  /** the jade inlay that joins grille, window and knobs */
+  inlay: 3,
+}
+const BODY_Y: [number, number] = [TOP_Y - TABLE.thick - TABLE.gap - TABLE.body, TOP_Y - TABLE.thick - TABLE.gap]
+const BODY_Z: [number, number] = [TABLE.z[0] + TABLE.bodyIn[1], TABLE.z[1] - TABLE.bodyIn[1]]
+/** §2: where the five valves stand (the middle of the first and of the last), world mm: their light on the gap and in the pool */
+export const VALVES: [V3, V3] = [
+  [TABLE.window.x - 2 * TABLE.window.pitch, (BODY_Y[0] + BODY_Y[1]) / 2, BODY_Z[1] + TABLE.window.proud],
+  [TABLE.window.x + 2 * TABLE.window.pitch, (BODY_Y[0] + BODY_Y[1]) / 2, BODY_Z[1] + TABLE.window.proud],
+]
+
+type Pt = { a: number; b: number; na: number; nb: number }
+/** A rounded rectangle's outline (two plan axes), with its outward normals. */
+const outline = (a0: number, a1: number, b0: number, b1: number, r: number, seg = 12): Pt[] => {
+  const out: Pt[] = []
+  const centres = [[a1 - r, b1 - r], [a0 + r, b1 - r], [a0 + r, b0 + r], [a1 - r, b0 + r]]
+  centres.forEach(([ca, cb], q) => {
+    for (let i = 0; i <= seg; i++) {
+      const t = ((q + i / seg) * Math.PI) / 2
+      out.push({ a: ca + r * Math.cos(t), b: cb + r * Math.sin(t), na: Math.cos(t), nb: Math.sin(t) })
+    }
+  })
+  return out
+}
+/** Triangles with their own normals; a face is wound to agree with the normal it is given. */
+const shell = () => {
+  const [pos, nor, uv]: number[][] = [[], [], []]
+  const tri = (p: V3[], n: V3[], t: [number, number][]) => {
+    const [a, b, c] = p
+    const g: V3 = [(b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]), (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]), (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])]
+    const order = g[0] * n[0][0] + g[1] * n[0][1] + g[2] * n[0][2] >= 0 ? [0, 1, 2] : [0, 2, 1]
+    for (const k of order) { pos.push(...p[k]); nor.push(...n[k]); uv.push(...t[k]) }
   }
-  kit.wash.value = 0
+  const quad = (p: V3[], n: V3[], t: [number, number][] = [[0, 0], [1, 0], [1, 1], [0, 1]]) => {
+    tri([p[0], p[1], p[2]], [n[0], n[1], n[2]], [t[0], t[1], t[2]])
+    tri([p[0], p[2], p[3]], [n[0], n[2], n[3]], [t[0], t[2], t[3]])
+  }
+  const geometry = () => {
+    const geo = new THREE.BufferGeometry()
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3))
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
+    return geo
+  }
+  return { tri, quad, geometry }
+}
+const unit = (v: V3): V3 => { const l = Math.hypot(...v) || 1; return [v[0] / l, v[1] / l, v[2] / l] }
+/**
+ * A closed prism over a plan outline (x, z), from y0 to y1; `in0`, `in1`: how far the outline is drawn in at its foot and at
+ * its head (a chamfer). Its caps carry the plan as uv (0..1 over the outline's box).
+ */
+const prism = (o: Pt[], y0: number, y1: number, in0 = 0, in1 = 0) => {
+  const s = shell()
+  const [ax, bx] = [o.map((p) => p.a), o.map((p) => p.b)]
+  const [a0, a1, b0, b1] = [Math.min(...ax), Math.max(...ax), Math.min(...bx), Math.max(...bx)]
+  const at = (p: Pt, y: number, inset: number): V3 => [p.a - inset * p.na, y, p.b - inset * p.nb]
+  const st = (p: Pt): [number, number] => [(p.a - a0) / (a1 - a0), (p.b - b0) / (b1 - b0)]
+  const n = (p: Pt): V3 => unit([p.na * (y1 - y0), in1 - in0, p.nb * (y1 - y0)])
+  const mid: V3 = [(a0 + a1) / 2, 0, (b0 + b1) / 2]
+  o.forEach((p, i) => {
+    const q = o[(i + 1) % o.length]
+    s.quad([at(p, y0, in0), at(q, y0, in0), at(q, y1, in1), at(p, y1, in1)], [n(p), n(q), n(q), n(p)], [[st(p)[0], 0], [st(q)[0], 0], [st(q)[0], 1], [st(p)[0], 1]])
+    for (const [y, inset, up] of [[y0, in0, -1], [y1, in1, 1]] as const)
+      s.tri([[mid[0], y, mid[2]], at(p, y, inset), at(q, y, inset)], [[0, up, 0], [0, up, 0], [0, up, 0]], [[0.5, 0.5], st(p), st(q)])
+  })
+  return s.geometry()
+}
+/** A closed loop of flat bar standing across the table's depth: its outline in (z, y), `bar` thick, from x0 to x1. */
+const loop = (o: Pt[], bar: number, x0: number, x1: number) => {
+  const s = shell()
+  const at = (p: Pt, x: number, inset: number): V3 => [x, p.b - inset * p.nb, p.a - inset * p.na]
+  o.forEach((p, i) => {
+    const q = o[(i + 1) % o.length]
+    const [np, nq]: V3[] = [[0, p.nb, p.na], [0, q.nb, q.na]]
+    const [ip, iq]: V3[] = [[0, -p.nb, -p.na], [0, -q.nb, -q.na]]
+    s.quad([at(p, x0, 0), at(q, x0, 0), at(q, x1, 0), at(p, x1, 0)], [np, nq, nq, np])
+    s.quad([at(p, x0, bar), at(q, x0, bar), at(q, x1, bar), at(p, x1, bar)], [ip, iq, iq, ip])
+    for (const [x, nx] of [[x0, -1], [x1, 1]] as const) s.quad([at(p, x, 0), at(q, x, 0), at(q, x, bar), at(p, x, bar)], [[nx, 0, 0], [nx, 0, 0], [nx, 0, 0], [nx, 0, 0]])
+  })
+  return s.geometry()
+}
+
+/** §1: the window's face: dark glass, five valves behind it, each a steady warm lamp (§2: 0.45 of the lantern's core; by day half) */
+const windowBody = (level: number) => /* glsl */ `
+  vec2 q = vec2((vUv.x - 0.5) * ${TABLE.window.w.toFixed(1)}, (vUv.y - 0.5) * ${TABLE.window.h.toFixed(1)});
+  if (length(vec2(max(abs(q.x) - ${((TABLE.window.w - TABLE.window.h) / 2).toFixed(1)}, 0.0), q.y)) > ${(TABLE.window.h / 2 - 1).toFixed(1)}) discard;
+  col = mix(C_BED, C_GLASS_W, 0.26);
+  for (int i = 0; i < ${TABLE.window.count}; i++) {
+    vec2 o = q - vec2((float(i) - ${((TABLE.window.count - 1) / 2).toFixed(1)}) * ${TABLE.window.pitch.toFixed(1)}, 0.0);
+    // an upright capsule 18 x 30
+    float d = length(vec2(o.x, max(abs(o.y) - ${((TABLE.window.valve[1] - TABLE.window.valve[0]) / 2).toFixed(1)}, 0.0))) - ${(TABLE.window.valve[0] / 2).toFixed(1)};
+    // its halo: no wider than 0.6 of itself
+    col = mix(col, C_WARM_W, ${(0.5 * level).toFixed(3)} * (1.0 - smoothstep(0.0, ${(0.6 * TABLE.window.valve[0]).toFixed(1)}, d)));
+    col = mix(col, mix(C_WARM_W, C_VALVE_W, 1.0 - smoothstep(-8.0, -1.0, d)), ${level.toFixed(3)} * (1.0 - smoothstep(-1.0, 0.5, d)));
+  }
+  fam = 5.0;
+`
+
+/** Amendment 01 §1: a top that oversails a capsule body on two sleds; on the body's front one band of detail. */
+function buildTeaTable(kit: Kit) {
+  const { scene, mesh } = kit
+  const { INK, TOP_FLAT, TOP_SHADE, JADE } = kit.ink
+  const pal = kit.look!.pal
+  kit.rim.value = RIM.wash
+  const T = TABLE
+  const [x0, x1] = T.x
+  const [z0, z1] = T.z
+  // the top: the edge shows 14, the underside is drawn in 14 under it
+  kit.brush.tag = { name: 'slab', group: 1 }
+  const plan = outline(x0, x1, z0, z1, T.r)
+  const yEdge = TOP_Y - (T.thick - T.chamfer)
+  const slab = mesh(prism(plan, yEdge, TOP_Y), TOP_FLAT)
+  const slabId = slab.userData.id as number
+  mesh(prism(plan, TOP_Y - T.thick, yEdge, T.chamfer, 0), TOP_FLAT, [0, 0, 0], { id: slabId })
+  // the sleds, each a closed loop from the body's underside to the ground
+  const sledX = [x0 + T.bodyIn[0] + T.sled.in, x1 - T.bodyIn[0] - T.sled.in]
+  const ring = outline(BODY_Z[0], BODY_Z[1], FLOOR_Y, BODY_Y[0], T.sled.r)
+  const sleds = sledX.map((x, i) => {
+    kit.brush.tag = { name: i ? 'legR' : 'legL', group: 1 }
+    mesh(loop(ring, T.sled.bar, x - T.sled.wide / 2, x + T.sled.wide / 2), INK)
+    return { min: [x - T.sled.wide / 2, FLOOR_Y, BODY_Z[0]] as V3, max: [x + T.sled.wide / 2, BODY_Y[0], BODY_Z[1]] as V3 }
+  })
+  // the body: a capsule, its plan ends full half-rounds
+  kit.brush.tag = { name: 'base', group: 1 }
+  const bodyX: [number, number] = [x0 + T.bodyIn[0], x1 - T.bodyIn[0]]
+  const body = mesh(prism(outline(bodyX[0], bodyX[1], BODY_Z[0], BODY_Z[1], (BODY_Z[1] - BODY_Z[0]) / 2, 24), BODY_Y[0], BODY_Y[1]), TOP_SHADE)
+  // the shadow gap: unlit
+  mesh(prism(outline(x0 + T.gapIn, x1 - T.gapIn, z0 + T.gapIn, z1 - T.gapIn, T.r, 6), BODY_Y[1], TOP_Y - T.thick), INK)
+  // the band of detail on the body's front, at mid height
+  const [front, midY] = [BODY_Z[1], (BODY_Y[0] + BODY_Y[1]) / 2]
+  const day = kit.look?.theme !== 'dark'
+  // the window: a glass strip, 8 proud, the valves printed behind its face
+  const w = T.window
+  const glass = mesh(prism(outline(-w.w / 2, w.w / 2, -w.h / 2, w.h / 2, w.h / 2, 10), 0, w.proud).rotateX(Math.PI / 2), TOP_SHADE, [w.x, midY, front])
+  // 0.45 of the lantern's core (`glow`) is `glow` drawn 0.32 toward `bed`
+  const head = `const vec3 C_GLASS_W = ${glsl(pal.glass)};\nconst vec3 C_WARM_W = ${glsl(pal.warm)};\nconst vec3 C_VALVE_W = mix(${glsl(pal.bed)}, ${glsl(pal.glow)}, 0.68);`
+  const face = mesh(new THREE.PlaneGeometry(w.w, w.h), TOP_SHADE, [w.x, midY, front + w.proud + 0.4], { id: glass.userData.id as number, cast: false })
+  face.material = kit.mat(TOP_SHADE, glass.userData.id as number, THREE.FrontSide, windowBody(day ? 0.5 : 1), new THREE.Vector4(1, 0, 0, 0), head)
+  // the grille: nine upright slots (printed: no line of their own)
+  const slotMat = (id: number) => ({ id: -id, cast: false })
+  const g = T.grille
+  for (let i = 0; i < g.slots; i++)
+    mesh(new THREE.PlaneGeometry(g.slot[0], g.slot[1]), INK, [g.x + (i - (g.slots - 1) / 2) * g.pitch, midY, front + 0.6], slotMat(kit.newId()))
+  // two knobs, a tick on each at its own angle
+  const k = T.knobs
+  k.x.forEach((x, i) => {
+    const knob = mesh(new THREE.CylinderGeometry(k.r, k.r, k.proud, 32).rotateX(Math.PI / 2), TOP_FLAT, [x, midY, front + k.proud / 2])
+    const tick = mesh(new THREE.PlaneGeometry(k.tick[1], k.tick[0]).translate(0, k.r - k.tick[0] / 2 - 2, 0), INK, [x, midY, front + k.proud + 0.6], slotMat(kit.newId()))
+    tick.rotation.z = k.turn[i]
+    void knob
+  })
+  // the jade inlay joining them: three runs of one line, lit as any face (never a strip of light)
+  const grilleEnd = g.x + ((g.slots - 1) / 2) * g.pitch + g.slot[0] / 2 + 8
+  for (const [a, b] of [[grilleEnd, w.x - w.w / 2 - 6], [w.x + w.w / 2 + 6, k.x[0] - k.r - 6], [k.x[0] + k.r + 6, k.x[1] - k.r - 6]])
+    mesh(new THREE.BoxGeometry(b - a, T.inlay, 1.5), JADE, [(a + b) / 2, midY, front + 0.75], { cast: false })
   kit.brush.tag = null
-  kit.brush.warp = kit.brush.stroke = 0
-  kit.brush.along = ''
-  // The crate stands on the floor beside the compact table, not on an overhanging shelf.
   // no print bridge in this look; the scene's API still names the carriage
   const carriage = new THREE.Group()
   carriage.visible = false
   scene.add(carriage)
-  // amendment 01 §A2: what may not stand in a text zone (mm boxes: x, y, z spans)
-  const boxes: Record<string, Bounds> = {
-    slab: { min: [SLAB[0], TOP_Y - 24, -180], max: [SLAB[1], TOP_Y, 270] },
-    supportL, supportR, base,
+  type Bounds = { min: V3; max: V3 }
+  // what may not stand in a text zone, and what a frame may not cut (mm boxes)
+  const boxes: Record<'slab' | 'supportL' | 'supportR' | 'base', Bounds> = {
+    slab: { min: [x0, TOP_Y - T.thick, z0], max: [x1, TOP_Y, z1] },
+    supportL: sleds[0], supportR: sleds[1],
+    base: { min: [bodyX[0], BODY_Y[0], BODY_Z[0]], max: [bodyX[1], BODY_Y[1], BODY_Z[1]] },
   }
-  return { slabId: slab.userData.id as number, carriage, boxes }
+  return { slabId, bodyId: body.userData.id as number, carriage, boxes }
 }
 
 export function buildDesk(kit: Kit) {
@@ -131,5 +273,5 @@ export function buildDesk(kit: Kit) {
   const head = box(CARRIAGE.width, 46, GANTRY.z1 - GANTRY.z0 - 24, [0, 23, 0], INK, { parent: carriage })
   decal(60, 12, [0, 47, 0], SHEET, head.userData.id, carriage)
 
-  return { slabId: slab.userData.id as number, carriage, boxes: null }
+  return { slabId: slab.userData.id as number, bodyId: 0, carriage, boxes: null }
 }

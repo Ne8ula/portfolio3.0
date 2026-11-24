@@ -84,6 +84,8 @@ export function createKit(look?: { theme: InkTheme; pal: Palette; han?: string; 
     return { material: mat(ink, id, THREE.FrontSide, STROKE_BODY, undefined, head, { uFace: { value: new THREE.Vector4(size[0], size[1], longV ? 1 : 0, sign) }, uSk: { value: uSk }, uSm: { value: uSm }, uSe: { value: uSe }, uTide: { value: new THREE.Vector4(tide[0], tide[1], tide[2], 0) } }), strokes: list.length }
   }
   const uD0 = { value: 0 }
+  /** direction 04 amendment 01 §3: 1 while passes.ts draws the scene a second time, mirrored about the water */
+  const uMir = { value: 0 }
   const cache = new Map<string, THREE.ShaderMaterial>()
   let nextId = 1
 
@@ -123,6 +125,7 @@ export function createKit(look?: { theme: InkTheme; pal: Palette; han?: string; 
         uFlag: { value: new THREE.Vector3(flags, group, stroke) },
         uP: { value: params ?? new THREE.Vector4() },
         uD0,
+        uMir,
         ...extra,
       },
     })
@@ -207,5 +210,5 @@ export function createKit(look?: { theme: InkTheme; pal: Palette; han?: string; 
     return mesh(geo, faces.map((face) => face.ink), [0, 0, 0], opts)
   }
 
-  return { scene, uD0, d04, newId, peekId, mat, mesh, box, span, decal, quads, ink, rim, wash, brush, faces, look }
+  return { scene, uD0, uMir, d04, newId, peekId, mat, mesh, box, span, decal, quads, ink, rim, wash, brush, faces, look }
 }

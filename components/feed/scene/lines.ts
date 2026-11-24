@@ -14,8 +14,8 @@ export const GROUP_AT = [-1e6, 300, 600, 900] as const
 /** A stroke is drawn along its own path in this many steps of 1/24 s. */
 export const DRAW_STEPS = 4
 
-/** A bone stroke as its builder says it: world points along it (mm), on its mass. `wide`: its belly, u; `peak`: where (share of its length); `tail`: 0 a taper, 3 a three-slit tail; `knuckle`: the index of its corner point. */
-export type Bone = { name: string; group: number; pts: [number, number, number][]; wide: number; peak: number; tail: 0 | 3; seed: number; knuckle?: number }
+/** A bone stroke as its builder says it: world points along it (mm), on its mass. `wide`: its belly, u; `peak`: where (share of its length); `tail`: 0 a taper, 3 a three-slit tail, 4 (direction 04 amendment 01 §5) its last third runs dry in gaps of bare ground; `knuckle`: the index of its corner point. */
+export type Bone = { name: string; group: number; pts: [number, number, number][]; wide: number; peak: number; tail: 0 | 3 | 4; seed: number; knuckle?: number }
 
 /** A stroke on the frame: its points (CSS px and view depth, m). */
 export type Chain = {
@@ -111,7 +111,13 @@ void main() {
   float a = abs(vAcross);
   // pressed blunt: its start is a flat round cap
   if (s < 0.3 * w) { vec2 e = vec2(a / (0.5 * w), (0.3 * w - s) / (0.3 * w)); if (dot(e, e) > 1.0) discard; }
-  if (left < tail) {
+  if (vMore.w > 3.5) {
+    // amendment 01 §5: the last third runs dry: the brush's seven tracks give out one after another, each in its own gaps
+    float dry = clamp((t - 0.64) / 0.36, 0.0, 1.0);
+    float lane = floor((vAcross / w + 0.5) * 7.0);
+    float hold = fract(sin((lane + 1.0) * 12.9898 + vMore.y) * 43758.5453);
+    if (dry * 1.25 > hold * (0.7 + 0.3 * sin(s / 6.0 + lane * 2.3 + vMore.y)) + 0.08) discard;
+  } else if (left < tail) {
     float h = 1.0 - left / tail;
     if (vMore.w > 2.5) {
       // the brush splays: it holds its width and three slits open through its end

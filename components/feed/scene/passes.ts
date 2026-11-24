@@ -45,6 +45,8 @@ export function createPasses(
   scene: THREE.Scene,
   camera: THREE.PerspectiveCamera,
   look?: { theme: InkTheme; pal: Palette; grain?: boolean; ink?: InkSwitch | '4' },
+  /** direction 04 amendment 01 §3: the aux materials' shared mirror flag (kit.ts `uMir`): with it the scene is drawn a second time under the water */
+  uMir?: { value: number },
 ) {
   const dark = look?.theme === 'dark'
   /** direction 04: the site's picture (light.ts); the harness's `ink=0|a|c|d` keep the earlier pass */
@@ -133,6 +135,16 @@ export function createPasses(
         uDisc: { value: new THREE.Vector4() },
         uFig: { value: new THREE.Vector4() },
         uKeep: { value: new THREE.Vector4() },
+        uValA: { value: new THREE.Vector3(0, -1e6, 0) },
+        uValB: { value: new THREE.Vector3(1, -1e6, 0) },
+        uWarmer: { value: new THREE.Vector3(0, -1e6, 0) },
+        uPilot: { value: new THREE.Vector3(0, -1e6, 0) },
+        uSpecA: { value: new THREE.Vector4() },
+        uSpecB: { value: new THREE.Vector4() },
+        uArmA: { value: new THREE.Vector3(0, -1e6, 0) },
+        uArmB: { value: new THREE.Vector3(1, -1e6, 0) },
+        uFigHead: { value: new THREE.Vector4() },
+        uFigWaist: { value: new THREE.Vector4() },
         uSlitA: { value: Array.from({ length: SLITS }, () => new THREE.Vector4()) },
         uSlitB: { value: Array.from({ length: SLITS }, () => new THREE.Vector4()) },
         uBandA: { value: vec4s(4) },
@@ -187,10 +199,13 @@ export function createPasses(
       scene.overrideMaterial = null
 
       // 2. floor shadow, unoccluded and unblurred: one clean-edged shape (the print pass box-filters it)
-      camera.layers.set(1)
-      renderer.setRenderTarget(rtGround)
-      renderer.clear()
-      renderer.render(scene, camera)
+      // (direction 04 amendment 01 §3: no cast shadow lies on the water: the site's picture does not bake it)
+      if (!d04) {
+        camera.layers.set(1)
+        renderer.setRenderTarget(rtGround)
+        renderer.clear()
+        renderer.render(scene, camera)
+      }
     }
     rtAux.setSize(W * SS, H * SS)
     rtAux.scissorTest = !!part
@@ -204,6 +219,23 @@ export function createPasses(
     renderer.setRenderTarget(rtAux)
     renderer.clear()
     renderer.render(scene, camera)
+    if (d04 && uMir && mirror) {
+      // 3a. amendment 01 §3: the same meshes a second time, mirrored about the water plane (three.js flips the winding for the
+      // negative determinant); each fragment flags itself by its depth's sign. No second target, no second print.
+      scene.scale.y = -1
+      scene.position.y = 2 * FLOOR_Y
+      scene.updateMatrixWorld(true)
+      uMir.value = 1
+      camera.layers.set(0)
+      camera.layers.enable(2) // the figure's fragments have a mirror image; every other mark discards itself
+      renderer.autoClear = false
+      renderer.render(scene, camera)
+      renderer.autoClear = true
+      uMir.value = 0
+      scene.scale.y = 1
+      scene.position.y = 0
+      scene.updateMatrixWorld(true)
+    }
 
     const u = printMat.uniforms
     // 3b. ink look: the glow mask, with the shadows (a shot cut to, a caster moved), from the whole plate
@@ -234,7 +266,7 @@ export function createPasses(
    * `level` 0..1; `clock` s (the bamboo's sway); `disc`: the record's top centre and radius (0: none); `fig`: the figure's light and level;
    * `keep`: the name block on the frame, device px from the bottom-left (null: none).
    */
-  const setLight = (v: { at: [number, number, number]; axis?: [number, number, number]; screen?: number; level: number; clock: number; disc: [number, number, number, number]; fig: [number, number, number, number]; keep: [number, number, number, number] | null }) => {
+  const setLight = (v: { at: [number, number, number]; axis?: [number, number, number]; arm?: [number[], number[]]; halo?: [number[], number[]]; screen?: number; level: number; clock: number; disc: [number, number, number, number]; fig: [number, number, number, number]; keep: [number, number, number, number] | null }) => {
     const u = printMat.uniforms
     if (!u.uL) return
     if (dark) { key.position.set(...v.at); u.uL.value.set(...v.at); if (v.axis) u.uAxis.value.set(...v.axis) }
@@ -242,7 +274,23 @@ export function createPasses(
     u.uDisc.value.set(...v.disc)
     u.uFig.value.set(...v.fig)
     if (v.keep) u.uKeep.value.set(...v.keep)
+    if (v.arm) { u.uArmA.value.fromArray(v.arm[0]); u.uArmB.value.fromArray(v.arm[1]) }
+    if (v.halo) { u.uFigHead.value.fromArray(v.halo[0]); u.uFigWaist.value.fromArray(v.halo[1]) }
   }
+  /** Amendment 01 §2: where the small warm lamps stand (world mm), and the two round things that take a highlight (centre, radius). Set once. */
+  const setSmall = (v: { valves: [number[], number[]]; warmer: number[]; pilot: number[]; spec: [number[], number[]] }) => {
+    const u = printMat.uniforms
+    if (!u.uValA) return
+    u.uValA.value.fromArray(v.valves[0])
+    u.uValB.value.fromArray(v.valves[1])
+    u.uWarmer.value.fromArray(v.warmer)
+    u.uPilot.value.fromArray(v.pilot)
+    u.uSpecA.value.fromArray(v.spec[0])
+    u.uSpecB.value.fromArray(v.spec[1])
+  }
+  /** Amendment 01 §3: draw the mirror image under the water (false: the Fallback's switch, and the harness's `?mirror=0`). */
+  let mirror = true
+  const setMirror = (on: boolean) => { mirror = on }
   /** §A7: the light plate. Off: no cast-shadow tint anywhere and the light patch prints the top. */
   const setLamp = (on: boolean) => {
     printMat.uniforms.uLamp.value = on ? 1 : 0
@@ -325,9 +373,9 @@ export function createPasses(
     if (printMat.uniforms.uFloor) { printMat.uniforms.uFloor.value.x = x; printMat.uniforms.uFloor.value.y = z }
   }
   /** Ink look only, measurement: print the desk-top mask, the glass wall's or the bare field's instead of the picture; amendment 04 §4: 'runout', where a floor wash runs dry; 'line', where the brush line prints. */
-  const setOnly = (on: boolean | 'wall' | 'field' | 'slab' | 'slab-lit' | 'pool' | 'shadow' | 'room' | 'parts' | 'runout' | 'line' | 'strokes' | 'bone' | 'wash' | 'fibre', slabId = 0) => {
+  const setOnly = (on: boolean | 'wall' | 'field' | 'slab' | 'slab-lit' | 'pool' | 'shadow' | 'room' | 'parts' | 'runout' | 'line' | 'strokes' | 'bone' | 'wash' | 'fibre' | 'bamboo' | 'mirror' | 'marks', slabId = 0) => {
     if (printMat.uniforms.uOnly) {
-      printMat.uniforms.uOnly.value = on === 'fibre' ? -1 : on === 'wash' ? 14 : on === 'bone' ? 13 : on === 'strokes' ? 12 : on === 'line' ? 11 : on === 'runout' ? 10 : on === 'parts' ? 9 : on === 'room' ? 8 : on === 'shadow' ? 7 : on === 'pool' ? 6 : on === 'slab-lit' ? 5 : on === 'slab' ? 4 : on === 'field' ? 3 : on === 'wall' ? 2 : on ? 1 : 0
+      printMat.uniforms.uOnly.value = on === 'marks' ? 17 : on === 'mirror' ? 16 : on === 'bamboo' ? 15 : on === 'fibre' ? -1 : on === 'wash' ? 14 : on === 'bone' ? 13 : on === 'strokes' ? 12 : on === 'line' ? 11 : on === 'runout' ? 10 : on === 'parts' ? 9 : on === 'room' ? 8 : on === 'shadow' ? 7 : on === 'pool' ? 6 : on === 'slab-lit' ? 5 : on === 'slab' ? 4 : on === 'field' ? 3 : on === 'wall' ? 2 : on ? 1 : 0
       printMat.uniforms.uMeasureId.value = slabId
     }
   }
@@ -378,5 +426,5 @@ export function createPasses(
     ground.geometry.dispose()
   }
 
-  return { render, lines, setLight, d04, setStrokes, setDry, setStage, setLamp, setHot, setInk, setBreaks, setOnly, setFlat, setWall, setPool, measureWall, uniformNames, dispose }
+  return { render, lines, setLight, setSmall, setMirror, d04, setStrokes, setDry, setStage, setLamp, setHot, setInk, setBreaks, setOnly, setFlat, setWall, setPool, measureWall, uniformNames, dispose }
 }

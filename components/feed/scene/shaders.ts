@@ -46,6 +46,7 @@ uniform vec3 uCol;
 uniform vec3 uAux; // family, line weight, part id
 uniform vec4 uP;   // per-material parameters for procedural bodies
 uniform float uD0;
+uniform float uMir; // direction 04 amendment 01 §3: 1 while the scene is drawn a second time, mirrored under the water
 in vec3 vN;
 in float vD;
 in vec2 vUv;
@@ -70,8 +71,11 @@ void main() {
   float stk = uFlag.z; // amendment 08 §1: the strokes that lie on this fragment (bits 1, 2, 4), 8 a lap, 16 a load
   float tv = 0.0; // amendment 10 §1(a): the travel t of the wash that lies here (0 where the brush lands, 1 where it leaves)
   float gv = 0.0; // its grade: -1 the load token, 0 the body, 1 the lift token
+  bool mirKeep = false; // a mark that has a mirror image in the pool (the gourd's figure)
   ${body}
-  oND = vec4(n.xy, (vD - uD0) * 0.001, id);
+  // a mirrored fragment is flagged by its depth's sign (the print pass lights it at its true point); marks and the old wall have no mirror image
+  if (uMir > 0.5 && ((id < 0.0 && !mirKeep) || fam > 5.5)) discard;
+  oND = vec4(n.xy, (uMir > 0.5 ? -1.0 : 1.0) * (vD - uD0) * 0.001, id);
   oCol = vec4(col, (fam + 8.0 * wt) / 255.0);
   oFlag = vec4((uFlag.x + 32.0 * uFlag.y) / 255.0, floor(127.5 + 127.0 * clamp(gv, -1.0, 1.0)) / 255.0, stk / 255.0, clamp(tv, 0.0, 1.0));
 }`

@@ -2008,6 +2008,57 @@ async function round11() {
 }
 
 
+// The vinyl road on the site's own `/`, real inputs (keys and a click on the canvas), frames into <dir>/road/ (b2 run 2; b4 runs it after items 2 and 6 and at the end).
+async function road(browser, dir, say, errors) {
+  const rawOf = async file => sharp(file).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    // Run 2: the vinyl road on the site's own `/`, real inputs (keys and a click on the canvas), frames into road/.
+    const rd = path.join(dir, 'road'); fs.mkdirSync(rd, { recursive: true });
+    // the site takes its theme from the system when nothing is stored (app/layout.tsx): the road is run by night
+    const p = await browser.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1, colorScheme: 'dark' });
+    p.on('pageerror', e => errors.push(String(e))); p.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    const st = () => p.evaluate(() => { const r = document.querySelector('[data-nd-stage]'); return { shot: r.dataset.shot, busy: r.dataset.busy, url: location.pathname + location.search, notes: r.dataset.notes ?? '' }; });
+    const rest = async (ms = 250) => { await p.waitForFunction(() => document.querySelector('[data-nd-stage]').dataset.busy !== 'true', null, { timeout: 15000 }).catch(() => {}); await sleep(ms); };
+    const shotTo = async name => { await p.screenshot({ path: path.join(rd, name) }); return path.join(rd, name); };
+    const NAMES = ['crate', 'deck', 'gourd', 'tea', 'lantern'];
+    const cutOf = () => p.evaluate(names => { const o = window.__nd.scene.anchors().objects, drawn = window.__nd.scene.info?.().crateDrawn !== false; return names.map(n => { const a = o[n + 'Min'], b = o[n + 'Max']; if (!a || !b) return n + ':?'; if (n === 'crate' && !drawn) return n + ':not drawn'; const inX = b.x > 0 && a.x < innerWidth, inY = b.y > 0 && a.y < innerHeight; return !(inX && inY) ? n + ':out' : a.x < 0 || b.x > innerWidth || a.y < 0 || b.y > innerHeight ? n + ':CUT' : n + ':whole'; }).join(' '); }, NAMES);
+    const step = async (name, wantShot, wantUrl, file) => { await rest(); const s = await st(), c = await cutOf(); if (file) await shotTo(file); say(`road ${name}`, s.shot === wantShot && (!wantUrl || wantUrl.test(s.url)) && !c.includes('CUT'), `shot ${s.shot}, url ${s.url}, busy ${s.busy}; ${c}`); return s; };
+    await p.goto('http://localhost:3000/');
+    await p.waitForFunction(() => window.__nd?.scene, null, { timeout: 90000 });
+    await sleep(350); await shotTo('01-arrive-350ms.png');
+    await sleep(3200); await step('MAIN after Arrive', 'MAIN', /^\/$/, '02-MAIN.png');
+    const crate = await p.evaluate(() => window.__nd.scene.anchors().objects.crate);
+    await p.mouse.move(crate.x, crate.y); await sleep(200); await p.mouse.click(crate.x, crate.y);
+    await step('click on the crate', 'CRATE', /view=crate/, '03-CRATE.png');
+    await p.keyboard.press('ArrowDown'); await sleep(500); await p.keyboard.press('ArrowDown');
+    await step('two arrows down', 'CRATE', /view=crate/, '04-CRATE-raised.png');
+    await p.keyboard.press('ArrowUp'); await sleep(300); await p.keyboard.press('ArrowUp'); await rest(400);
+    await p.keyboard.press('Enter'); await sleep(280); await shotTo('05-flight-280ms.png');
+    const deck = await step('Enter: the flight to the platter', 'DECK', /record=/, '06-DECK.png');
+    const loaded = await p.evaluate(() => window.__nd.scene.info?.().loaded ?? window.__nd.scene.info?.().record ?? null);
+    say('road disc on the platter', null, `info().loaded ${JSON.stringify(loaded)}`);
+    await p.keyboard.press('ArrowDown'); await sleep(400); await p.keyboard.press('ArrowUp'); await rest(300);
+    await p.keyboard.press('Enter');
+    for (let n = 1; n <= 5; n++) { await step(`T${n}`, `T${n}`, new RegExp(`track=${n}`), `07-T${n}.png`); if (n < 5) await p.keyboard.press('ArrowRight'); }
+    await p.keyboard.press('Escape'); await step('Escape: back to the deck', 'DECK', /record=/, null);
+    const before = await shotTo('08-DECK-before-notes.png');
+    await p.keyboard.press('f'); await sleep(450); await shotTo('09-notes-opening-450ms.png');
+    await p.waitForFunction(() => document.querySelector('[data-nd-stage]').dataset.notes === 'open', null, { timeout: 15000 }).catch(() => {}); await sleep(500);
+    const ns = await st(); await shotTo('10-NOTES.png');
+    say('road F: the notes', ns.shot === 'NOTES' && /^\/projects\//.test(ns.url), `shot ${ns.shot}, url ${ns.url}, notes ${ns.notes}; handoff error ${await p.evaluate(() => window.__nd.handoff?.error ?? 'none')} px`);
+    await p.keyboard.press('Escape'); await sleep(1800); await step('Escape: the deck restored', 'DECK', /record=/, null);
+    const after = await shotTo('11-DECK-after-notes.png');
+    { const [a, b] = [await rawOf(before), await rawOf(after)]; let n = 0; for (let i = 0; i < a.data.length; i += 3) if (Math.abs(a.data[i] - b.data[i]) + Math.abs(a.data[i + 1] - b.data[i + 1]) + Math.abs(a.data[i + 2] - b.data[i + 2]) > 24) n++; say('road deck before and after the notes', null, `${n} px differ (the disc, the steam and the lantern's light move; no test is ruled on this number: the handoff error above is the measure)`); }
+    await p.keyboard.press('Escape'); await step('Escape: the crate', 'CRATE', /view=crate/, null);
+    await p.keyboard.press('Escape'); await step('Escape: MAIN', 'MAIN', /^\/$/, '12-MAIN-return.png');
+    await p.goto('http://localhost:3000/?ask=1'); await p.waitForFunction(() => window.__nd?.scene, null, { timeout: 90000 }); await sleep(2500);
+    await step('/?ask=1 loaded', 'ASK', /ask=1/, '13-ASK-direct.png');
+    await p.keyboard.press('Escape'); await sleep(1500); await step('Escape from ASK', 'MAIN', /^\/$/, '14-MAIN-after-ask.png');
+    const g = await p.evaluate(() => window.__nd.scene.anchors().objects.gourd);
+    await p.mouse.move(g.x, g.y); await sleep(200); await p.mouse.click(g.x, g.y); await sleep(2800);
+    await step('click on the gourd', 'ASK', /ask=1/, '15-ASK-click.png');
+    await p.close();
+}
+
 // Run B, step B2 (direction 04, the first cut's scene): `--b2 [--only=main,push,crop,crate,deck,ask,ratios]` -> captures/b2-scene/.
 // Harness frames (canvas only, `labels=0&weather=clear`), 1920 x 1080. One line per test, appended to checks.txt.
 async function b2() {
@@ -2158,57 +2209,202 @@ async function b2() {
         for (let y = 0; y < a.info.height; y++) for (let x = 0; x < a.info.width; x++) { if (x > o.lanternMin.x - 70 && x < o.lanternMax.x + 70 && y > o.lanternMin.y - 200 && y < o.lanternMax.y + 40) continue; const i = (y * a.info.width + x) * 3; if (is(a.data, i)) { n++; if (!is(b.data, i)) moved++; } }
         say('E13 line pixels', n > 0 && moved / n <= 0.01, `${moved} of ${n} line px (hex row, outside the lantern's swept box) are not line px in the other push frame`); }
     }
-    if (want('road')) {
-      // Run 2: the vinyl road on the site's own `/`, real inputs (keys and a click on the canvas), frames into road/.
-      const rd = path.join(dir, 'road'); fs.mkdirSync(rd, { recursive: true });
-      // the site takes its theme from the system when nothing is stored (app/layout.tsx): the road is run by night
-      const p = await browser.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1, colorScheme: 'dark' });
-      p.on('pageerror', e => errors.push(String(e))); p.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
-      const st = () => p.evaluate(() => { const r = document.querySelector('[data-nd-stage]'); return { shot: r.dataset.shot, busy: r.dataset.busy, url: location.pathname + location.search, notes: r.dataset.notes ?? '' }; });
-      const rest = async (ms = 250) => { await p.waitForFunction(() => document.querySelector('[data-nd-stage]').dataset.busy !== 'true', null, { timeout: 15000 }).catch(() => {}); await sleep(ms); };
-      const shotTo = async name => { await p.screenshot({ path: path.join(rd, name) }); return path.join(rd, name); };
-      const NAMES = ['crate', 'deck', 'gourd', 'tea', 'lantern'];
-      const cutOf = () => p.evaluate(names => { const o = window.__nd.scene.anchors().objects, drawn = window.__nd.scene.info?.().crateDrawn !== false; return names.map(n => { const a = o[n + 'Min'], b = o[n + 'Max']; if (!a || !b) return n + ':?'; if (n === 'crate' && !drawn) return n + ':not drawn'; const inX = b.x > 0 && a.x < innerWidth, inY = b.y > 0 && a.y < innerHeight; return !(inX && inY) ? n + ':out' : a.x < 0 || b.x > innerWidth || a.y < 0 || b.y > innerHeight ? n + ':CUT' : n + ':whole'; }).join(' '); }, NAMES);
-      const step = async (name, wantShot, wantUrl, file) => { await rest(); const s = await st(), c = await cutOf(); if (file) await shotTo(file); say(`road ${name}`, s.shot === wantShot && (!wantUrl || wantUrl.test(s.url)) && !c.includes('CUT'), `shot ${s.shot}, url ${s.url}, busy ${s.busy}; ${c}`); return s; };
-      await p.goto('http://localhost:3000/');
-      await p.waitForFunction(() => window.__nd?.scene, null, { timeout: 90000 });
-      await sleep(350); await shotTo('01-arrive-350ms.png');
-      await sleep(3200); await step('MAIN after Arrive', 'MAIN', /^\/$/, '02-MAIN.png');
-      const crate = await p.evaluate(() => window.__nd.scene.anchors().objects.crate);
-      await p.mouse.move(crate.x, crate.y); await sleep(200); await p.mouse.click(crate.x, crate.y);
-      await step('click on the crate', 'CRATE', /view=crate/, '03-CRATE.png');
-      await p.keyboard.press('ArrowDown'); await sleep(500); await p.keyboard.press('ArrowDown');
-      await step('two arrows down', 'CRATE', /view=crate/, '04-CRATE-raised.png');
-      await p.keyboard.press('ArrowUp'); await sleep(300); await p.keyboard.press('ArrowUp'); await rest(400);
-      await p.keyboard.press('Enter'); await sleep(280); await shotTo('05-flight-280ms.png');
-      const deck = await step('Enter: the flight to the platter', 'DECK', /record=/, '06-DECK.png');
-      const loaded = await p.evaluate(() => window.__nd.scene.info?.().loaded ?? window.__nd.scene.info?.().record ?? null);
-      say('road disc on the platter', null, `info().loaded ${JSON.stringify(loaded)}`);
-      await p.keyboard.press('ArrowDown'); await sleep(400); await p.keyboard.press('ArrowUp'); await rest(300);
-      await p.keyboard.press('Enter');
-      for (let n = 1; n <= 5; n++) { await step(`T${n}`, `T${n}`, new RegExp(`track=${n}`), `07-T${n}.png`); if (n < 5) await p.keyboard.press('ArrowRight'); }
-      await p.keyboard.press('Escape'); await step('Escape: back to the deck', 'DECK', /record=/, null);
-      const before = await shotTo('08-DECK-before-notes.png');
-      await p.keyboard.press('f'); await sleep(450); await shotTo('09-notes-opening-450ms.png');
-      await p.waitForFunction(() => document.querySelector('[data-nd-stage]').dataset.notes === 'open', null, { timeout: 15000 }).catch(() => {}); await sleep(500);
-      const ns = await st(); await shotTo('10-NOTES.png');
-      say('road F: the notes', ns.shot === 'NOTES' && /^\/projects\//.test(ns.url), `shot ${ns.shot}, url ${ns.url}, notes ${ns.notes}; handoff error ${await p.evaluate(() => window.__nd.handoff?.error ?? 'none')} px`);
-      await p.keyboard.press('Escape'); await sleep(1800); await step('Escape: the deck restored', 'DECK', /record=/, null);
-      const after = await shotTo('11-DECK-after-notes.png');
-      { const [a, b] = [await rawOf(before), await rawOf(after)]; let n = 0; for (let i = 0; i < a.data.length; i += 3) if (Math.abs(a.data[i] - b.data[i]) + Math.abs(a.data[i + 1] - b.data[i + 1]) + Math.abs(a.data[i + 2] - b.data[i + 2]) > 24) n++; say('road deck before and after the notes', null, `${n} px differ (the disc, the steam and the lantern's light move; no test is ruled on this number: the handoff error above is the measure)`); }
-      await p.keyboard.press('Escape'); await step('Escape: the crate', 'CRATE', /view=crate/, null);
-      await p.keyboard.press('Escape'); await step('Escape: MAIN', 'MAIN', /^\/$/, '12-MAIN-return.png');
-      await p.goto('http://localhost:3000/?ask=1'); await p.waitForFunction(() => window.__nd?.scene, null, { timeout: 90000 }); await sleep(2500);
-      await step('/?ask=1 loaded', 'ASK', /ask=1/, '13-ASK-direct.png');
-      await p.keyboard.press('Escape'); await sleep(1500); await step('Escape from ASK', 'MAIN', /^\/$/, '14-MAIN-after-ask.png');
-      const g = await p.evaluate(() => window.__nd.scene.anchors().objects.gourd);
-      await p.mouse.move(g.x, g.y); await sleep(200); await p.mouse.click(g.x, g.y); await sleep(2800);
-      await step('click on the gourd', 'ASK', /ask=1/, '15-ASK-click.png');
-      await p.close();
-    }
+    if (want('road')) await road(browser, dir, say, errors);
   } finally { await browser.close(); }
   for (const e of [...new Set(errors)]) say('page error', false, e.slice(0, 300));
   fs.appendFileSync(path.join(dir, 'checks.txt'), `-- ${new Date().toISOString()} --only=${only.join(',') || 'all'}\n` + lines.join('\n') + '\n');
 }
 
-if (require.main === module) (process.argv.includes('--b2') ? b2() : process.argv.includes('--r11') ? round11() : process.argv.includes('--r10') ? round10() : process.argv.includes('--r8') ? round8() : process.argv.includes('--r7') ? round7() : process.argv.includes('--r6') ? round6() : process.argv.includes('--r5') ? round5() : process.argv.includes('--r4s') ? round3Fix(true, true) : process.argv.includes('--r4') ? round3Fix(true) : process.argv.includes('--r3fix') ? round3Fix() : process.argv.includes('--d03f') ? secondTurn() : main()).catch(error => { console.error(error); process.exitCode = 1; });
+// Run B, step B4 (direction 04 amendment 01, scene side): `--b4 [--only=main,wide,room,table,light,pool,push,...]` -> captures/b4-scene/.
+// Harness frames (canvas only, `labels=0&weather=clear`) unless a part says otherwise. One line per test, appended to checks.txt.
+async function b4() {
+  const dir = path.resolve(__dirname, '../captures/b4-scene'); fs.mkdirSync(dir, { recursive: true });
+  const arg = k => (process.argv.find(a => a.startsWith(`--${k}=`)) || '').slice(k.length + 3), only = arg('only').split(',').filter(Boolean), want = k => !only.length || only.includes(k);
+  const lines = [], say = (name, ok, note) => { const l = `${ok === null ? 'INFO' : ok ? 'PASS' : 'FAIL'} ${name}: ${note}`; lines.push(l); console.log(l); };
+  const browser = await chromium.launch({ channel: 'chromium', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
+  const errors = [];
+  const open = async (theme, q = '', w = 1920, h = 1080, weather = 'clear') => {
+    const p = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 1, colorScheme: 'dark' });
+    p.on('pageerror', e => errors.push(String(e))); p.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    await p.goto(`http://localhost:3000/v4-scene?labels=0&weather=${weather}&theme=${theme}${q}`);
+    await p.waitForFunction(() => window.__feedScene?.ready, null, { timeout: 90000 });
+    await sleep(900);
+    return p;
+  };
+  const grabTo = async (p, file) => { const url = await p.evaluate(() => document.querySelector('canvas').toDataURL()); fs.writeFileSync(path.join(dir, file), Buffer.from(url.split(',')[1], 'base64')); return path.join(dir, file); };
+  const sc = (p, fn, a) => p.evaluate(`(${fn})(window.__feedScene.scene, ${JSON.stringify(a ?? null)})`);
+  const rawOf = async file => sharp(file).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const maskOf = async (p, k) => { const u = await p.evaluate(k => { const s = window.__feedScene.scene; s.mask(k); const d = document.querySelector('canvas').toDataURL(); s.mask(false); return d; }, k); return sharp(Buffer.from(u.split(',')[1], 'base64')).removeAlpha().raw().toBuffer({ resolveWithObject: true }); };
+  const lin = v => { const c = v / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }, lum = (d, i) => 0.2126 * lin(d[i]) + 0.7152 * lin(d[i + 1]) + 0.0722 * lin(d[i + 2]);
+  const ratio = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05), BED = lum([0x0A, 0x13, 0x10], 0);
+  const NAMES = ['crate', 'deck', 'gourd', 'tea', 'lantern'];
+  const cutOf = p => p.evaluate(names => { const s = window.__feedScene.scene, o = s.anchors().objects, i = s.info(), drawn = i.crateDrawn !== false, hid = i.hidden ?? []; return names.map(n => { const a = o[n + 'Min'], b = o[n + 'Max']; if ((n === 'crate' && !drawn) || hid.includes(n)) return n + ':not drawn'; const inX = b.x > 0 && a.x < innerWidth, inY = b.y > 0 && a.y < innerHeight; return !(inX && inY) ? n + ':out' : a.x < 0 || b.x > innerWidth || a.y < 0 || b.y > innerHeight ? n + ':CUT' : n + ':whole'; }).join(' '); }, NAMES);
+  try {
+    if (want('main')) {
+      for (const theme of ['dark', 'light']) {
+        const p = await open(theme, '&rm=1');
+        const file = await grabTo(p, `MAIN-V16-${theme}.png`);
+        if (theme === 'dark') { say('renderer', null, await sc(p, s => s.info().renderer)); await sharp(file).resize(320).png().toFile(path.join(dir, 'MAIN-320-dark.png')); }
+        // L2 (rubric H3) by capture-v4/lamp.cjs on the scene's own slab and slab-lit masks; clipping
+        const [slab, lit] = [await p.evaluate(() => { const s = window.__feedScene.scene; s.mask('slab'); const d = document.querySelector('canvas').toDataURL(); s.mask(false); return d; }), await p.evaluate(() => { const s = window.__feedScene.scene; s.mask('slab-lit'); const d = document.querySelector('canvas').toDataURL(); s.mask(false); return d; })];
+        fs.writeFileSync(path.join(dir, `L2-slab-${theme}.png`), Buffer.from(slab.split(',')[1], 'base64')); fs.writeFileSync(path.join(dir, `L2-slab-lit-${theme}.png`), Buffer.from(lit.split(',')[1], 'base64'));
+        const lamp = await require('../capture-v4/lamp.cjs').measure(file, path.join(dir, `L2-mask-${theme}.png`), theme, { masks: { slab: path.join(dir, `L2-slab-${theme}.png`), 'slab-lit': path.join(dir, `L2-slab-lit-${theme}.png`) } });
+        say(`L2 (${theme}, MAIN)`, theme === 'dark' ? lamp.ratio >= 2.4 && lamp.ratio <= 2.8 : lamp.ratio <= 3, `A:B ${lamp.ratio.toFixed(2)} by capture-v4/lamp.cjs on the scene's slab and slab-lit masks (${theme === 'dark' ? '2.4 to 2.8 asked' : 'day: constants only'}; cap 3:1)`);
+        const f = await rawOf(file); let clip = 0; const o = await sc(p, s => s.anchors().objects);
+        for (let y = 0; y < f.info.height; y++) for (let x = 0; x < f.info.width; x++) { const i = (y * f.info.width + x) * 3; if (Math.max(f.data[i], f.data[i + 1], f.data[i + 2]) >= 250 && !(x > o.lanternMin.x - 8 && x < o.lanternMax.x + 8 && y > o.lanternMin.y - 8 && y < o.lanternMax.y + 8)) clip++; }
+        say(`clipping (${theme}, MAIN)`, clip / (f.info.width * f.info.height) <= 0.001, `${clip} px within 5/255 of clipping outside the lantern's box (0.1% of the frame is ${Math.round(f.info.width * f.info.height / 1000)})`);
+        if (theme === 'dark') {
+          // §2 the eye: of the frame's brightest 1% of pixels, 80% lie in the box from the lantern's top to the plinth's foot, widened by 0.1 T each side
+          const T = Math.hypot(o.tableR.x - o.tableL.x, o.tableR.y - o.tableL.y), n = f.info.width * f.info.height, L = new Float32Array(n); for (let i = 0; i < n; i++) L[i] = lum(f.data, i * 3);
+          const cutL = Float32Array.from(L).sort()[Math.floor(n * 0.99)]; let [inB, all] = [0, 0];
+          const bx0 = Math.min(o.lanternMin.x, o.deckMin.x) - 0.1 * T, bx1 = Math.max(o.lanternMax.x, o.deckMax.x) + 0.1 * T;
+          for (let i = 0; i < n; i++) if (L[i] >= cutL) { all++; const x = i % f.info.width, y = (i / f.info.width) | 0; if (x >= bx0 && x <= bx1 && y >= o.lanternMin.y && y <= o.deckMax.y) inB++; }
+          say('§2 the eye lands on the player', inB / all >= 0.8, `${(100 * inB / all).toFixed(1)}% of the brightest 1% of pixels lie in the box lantern top to plinth foot, 0.1 T each side (80% asked)`);
+          // §2 three planes: the mean of the bottom 12% of the frame within 1.3:1 of bed
+          let s = 0, c = 0; for (let y = Math.floor(f.info.height * 0.88); y < f.info.height; y++) for (let x = 0; x < f.info.width; x++) { s += L[y * f.info.width + x]; c++; }
+          say('§2 the frame\'s foot', ratio(s / c, BED) <= 1.3, `the mean of the bottom 12% of the frame is ${ratio(s / c, BED).toFixed(2)}:1 against bed (1.3 or less)`);
+          // §2 the screen at the frame's edges and top corners: within 1.5:1 of bed
+          const wall = await maskOf(p, 'wall'), W = f.info.width, at = (x0, y0, w, h) => { let s2 = 0, c2 = 0; for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) if (wall.data[(y * W + x) * 3] > 127) { s2 += L[y * W + x]; c2++; } return c2 ? ratio(s2 / c2, BED) : 0; };
+          let foot = 0; for (let y = 0; y < f.info.height; y++) if (wall.data[(y * W + 2) * 3] > 127) foot = y;
+          const edges = [at(0, Math.max(0, foot - 40), 12, 40), at(W - 12, Math.max(0, foot - 40), 12, 40), at(0, 0, 40, 40), at(W - 40, 0, 40, 40)];
+          say('§2 the screen at the frame edges and top corners', edges.every(r => r > 0 && r <= 1.5), `${edges.map(r => r.toFixed(2)).join(', ')}:1 against bed (left and right edge at the wall's foot, top-left and top-right corners; 1.5 or less)`);
+          // §4 the bamboo: its cover of the wall in view; its contrast against the wall beside it (the same frame printed without it is not to hand: the worst darkening inside the mask against the wall's row median outside it)
+          const bam = await maskOf(p, 'bamboo'); let [wn, bn] = [0, 0]; for (let i = 0; i < n; i++) { if (wall.data[i * 3] > 127) wn++; if (bam.data[i * 3] > 127) bn++; }
+          say('§4 bamboo cover', bn / wn >= 0.12 && bn / wn <= 0.22, `${(100 * bn / wn).toFixed(1)}% of the wall in view (12 to 22%)`);
+          const boxes = ['crate', 'deck', 'gourd', 'tea', 'lantern'].map(k => [o[k + 'Min'].x - 60, o[k + 'Min'].y - 220, o[k + 'Max'].x + 60, o[k + 'Max'].y + 20]);
+          let worst = 1; for (let y = 4; y < f.info.height; y += 3) { for (let x = 30; x < W - 30; x++) { const i = y * W + x; if (bam.data[i * 3] < 128 || wall.data[i * 3] < 128 || boxes.some(b => x > b[0] - 30 && x < b[2] + 30 && y > b[1] && y < b[3])) continue; if (f.data[i * 3] > f.data[i * 3 + 1]) continue; let ref = 0; for (const dx of [-28, -20, 20, 28]) { const j = i + dx; if (wall.data[j * 3] > 127 && bam.data[j * 3] < 128 && f.data[j * 3] <= f.data[j * 3 + 1] - 4) ref = Math.max(ref, L[j]); } if (ref > 0) worst = Math.max(worst, ratio(ref, L[i])); } }
+          say('§4 bamboo tone', worst <= 1.5, `the darkest bamboo pixel stands ${worst.toFixed(2)}:1 against bare wall 20 to 28 px beside it (1.5 or less; 1.45 asked of the nearest sprays)`);
+          // §4 no pane: along the rows of the wall no step of 1.08:1 or more within 2 px outside the objects' boxes
+          let steps = 0;
+          for (let y = 2; y < f.info.height; y += 4) for (let x = 2; x < W - 2; x++) { const i = y * W + x; if (wall.data[i * 3] < 128 || wall.data[(i + 2) * 3] < 128 || wall.data[(i - 2) * 3] < 128 || bam.data[i * 3] > 127 || bam.data[(i + 2) * 3] > 127 || bam.data[(i - 3) * 3] > 127 || bam.data[(i + 5) * 3] > 127) continue; if (boxes.some(b => x > b[0] && x < b[2] && y > b[1] && y < b[3])) continue; if (f.data[i * 3] > f.data[i * 3 + 1] - 4 || f.data[(i + 2) * 3] > f.data[(i + 2) * 3 + 1] - 4) continue; if (ratio(L[i], L[i + 2]) >= 1.08) steps++; }
+          say('§4 no pane', steps === 0, `${steps} steps of 1.08:1 or more within 2 px along the wall's rows, outside the objects' boxes, the bamboo's own mask (a near spray's 8 mm ramp is a step of its own) and the far lamps' warm discs`);
+        }
+        await p.close();
+      }
+    }
+    if (want('wide')) {
+      for (const [vp, w] of [['V21', 2520], ['V32', 3840]]) { const p = await open('dark', '&rm=1', w, 1080); await grabTo(p, `MAIN-${vp}-dark.png`); say(`${vp} MAIN: nothing cut`, !(await cutOf(p)).includes('CUT'), await cutOf(p)); await p.close(); }
+    }
+    if (want('frame')) {
+      // a frame at V16 inside 16.7 ms: the scene's own clock over the frames of a few seconds at rest (the lantern sways: every frame is baked and printed)
+      const p = await open('dark', ''); await sleep(4000);
+      const m = await sc(p, s => { const f = s.info().frameMs; return { mean: f.mean, p95: f.p95, gap: f.interval.mean, gap95: f.interval.p95, n: f.frames, calls: s.info().calls }; });
+      // the frame's whole cost: a baked print (shadow map, masks, aux with the mirror image, lines, print) and a 1 px read-back, which waits for the GPU; 40 of them
+      const time = on => p.evaluate(on => { const s = window.__feedScene.scene, gl = document.querySelector('canvas').getContext('webgl2'), t = [], px = new Uint8Array(4); for (let i = 0; i < 40; i++) { const t0 = performance.now(); s.mirror(on); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); t.push(performance.now() - t0); } t.sort((a, b) => a - b); return { med: t[20], p95: t[37] }; }, on);
+      const [off, on] = [await time(false), await time(true)];
+      say('frame at V16 (MAIN, dark)', on.p95 <= 16.7, `a baked print with a 1 px read-back: median ${on.med.toFixed(2)} ms, p95 ${on.p95.toFixed(2)} with the mirror image (16.7 or less); ${off.med.toFixed(2)} and ${off.p95.toFixed(2)} without it; ${JSON.stringify(m.calls)} draw calls; the scene's own clock (script and GL calls, no GPU wait) ${m.mean.toFixed(2)} ms mean, ${m.p95.toFixed(2)} p95`);
+      say('frame interval in this headless run', null, `${m.gap.toFixed(1)} ms mean, ${m.gap95.toFixed(1)} p95 over ${m.n} frames (requestAnimationFrame under a headless browser with another capture run on the same GPU: not the frame's cost)`);
+      await p.close();
+    }
+    if (want('push') || want('pool')) {
+      // E13: the lantern held at -7 and +7 degrees: the pool of light's centroid on the table top moves 24 px or more; its reflection in the water moves
+      const p = await open('dark', '');
+      const hold = async (deg, file) => {
+        await sc(p, (s, d) => s.holdLantern(d), deg); await sleep(500);
+        const f = await grabTo(p, file), d = await rawOf(f), m = await maskOf(p, 'slab');
+        const v = []; for (let i = 0, n = d.info.width * d.info.height; i < n; i++) if (m.data[i * 3] > 127) v.push([lum(d.data, i * 3), i % d.info.width]);
+        const med = v.map(q => q[0]).sort((a, b) => a - b)[Math.floor(v.length / 2)]; let [sw, sx] = [0, 0];
+        for (const [l, x] of v) { const k = Math.max(0, l - med); sw += k; sx += k * x; }
+        return { x: sx / Math.max(1e-9, sw), d, mir: await maskOf(p, 'mirror') };
+      };
+      const [a, b] = [await hold(-7, 'MAIN-push-left.png'), await hold(7, 'MAIN-push-right.png')];
+      say('E13 pool centroid', Math.abs(b.x - a.x) >= 24, `${Math.abs(b.x - a.x).toFixed(1)} px between -7 and +7 degrees (24 or more)`);
+      let [mn, moved, warm] = [0, 0, 0]; for (let i = 0, n = a.d.info.width * a.d.info.height; i < n; i++) { if (a.mir.data[i * 3] > 127 || b.mir.data[i * 3] > 127) { mn++; if (a.mir.data[i * 3] !== b.mir.data[i * 3] || Math.abs(a.d.data[i * 3] - b.d.data[i * 3]) > 3) moved++; if (a.d.data[i * 3] > a.d.data[i * 3 + 1] + 6) warm++; } }
+      say('§3 the lantern\'s reflection moves in E13', moved > 0, `${moved} of ${mn} mirrored px differ between the two push frames (${warm} mirrored px are warm in the first)`);
+      await sc(p, s => s.holdLantern(0)); await sleep(400);
+      // §3: the mirror image exists; the floor's foot is bed; no reflection brighter than 0.45 of the brightest thing above the water
+      const f = await rawOf(await grabTo(p, 'tmp-pool.png')), mir = await maskOf(p, 'mirror'), field = await maskOf(p, 'field'), W = f.info.width, H = f.info.height; fs.unlinkSync(path.join(dir, 'tmp-pool.png'));
+      let [mirN, mirMax, srcMax, footN, footOff, edge] = [0, 0, 0, 0, 0, 0];
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x, l = lum(f.data, i * 3); if (mir.data[i * 3] > 127) { mirN++; mirMax = Math.max(mirMax, l); } else if (field.data[i * 3] < 128) srcMax = Math.max(srcMax, l); if (field.data[i * 3] > 127 && mir.data[i * 3] < 128 && y > H * 0.94) { footN++; if (Math.max(Math.abs(f.data[i * 3] - 0x0A), Math.abs(f.data[i * 3 + 1] - 0x13), Math.abs(f.data[i * 3 + 2] - 0x10)) > 2) footOff++; } }
+      // the floor's mask has no edge inside the frame: it reaches the left, right and bottom edges
+      for (const [x, y] of [[0, H - 1], [W - 1, H - 1], [W >> 1, H - 1], [0, H - 80], [W - 1, H - 80]]) if (field.data[(y * W + x) * 3] > 127 || mir.data[(y * W + x) * 3] > 127) edge++;
+      say('§3 the mirror image', mirN > 2000, `${mirN} px of the frame are mirrored fragments (the scene drawn a second time under the water)`);
+      say('§3 no reflection over 0.45 of its source', mirMax <= 0.45 * srcMax, `the brightest mirrored px has luminance ${mirMax.toFixed(4)}, the brightest thing over the water ${srcMax.toFixed(4)} (ratio ${(mirMax / srcMax).toFixed(2)}; the mirror's strength is 0.42 at most by construction)`);
+      say('§3 the floor outside reflections (the frame\'s bottom 6%)', footOff / Math.max(1, footN) <= 0.01, `${footOff} of ${footN} floor px in the bottom 6% of the frame are over 2/255 from bed (the wall's own mirrored glow fades by height: this replaces the one-hex floor)`);
+      say('§3 the floor runs off the frame', edge === 5, `${edge} of 5 probes on the left, right and bottom edges are floor (no rim, bank or edge inside the frame)`);
+      await sc(p, s => s.holdLantern(null)); await p.close();
+    }
+    if (want('strokes')) {
+      // §5: ink forms wider than 6u number six, each 12u or more at its widest (the brushed strokes' own mask; connected forms; a form's width = the widest of its narrower runs, row or column)
+      const p = await open('dark', '&rm=1'), m = await maskOf(p, 'strokes'), W = m.info.width, H = m.info.height, seen = new Uint8Array(W * H), forms = [];
+      const on = i => m.data[i * 3] > 127;
+      for (let s0 = 0; s0 < W * H; s0++) { if (!on(s0) || seen[s0]) continue; const stack = [s0]; seen[s0] = 1; let [n, wide] = [0, 0];
+        while (stack.length) { const i = stack.pop(), x = i % W, y = (i / W) | 0; n++; let [a, b, c, d] = [x, x, y, y]; while (a > 0 && on(i - (x - a) - 1)) a--; while (b < W - 1 && on(i + (b - x) + 1)) b++; while (c > 0 && on(i - (y - c + 1) * W)) c--; while (d < H - 1 && on(i + (d - y + 1) * W)) d++; wide = Math.max(wide, Math.min(b - a + 1, d - c + 1));
+          for (const j of [i - 1, i + 1, i - W, i + W, i - W - 1, i - W + 1, i + W - 1, i + W + 1]) if (j >= 0 && j < W * H && on(j) && !seen[j] && Math.abs((j % W) - x) <= 1) { seen[j] = 1; stack.push(j); } }
+        if (n > 120) forms.push([n, wide]); }
+      const big = forms.filter(f => f[1] > 6);
+      say('§5 strokes', big.length === 6 && big.every(f => f[1] >= 12), `${big.length} ink forms wider than 6u in MAIN (six asked), widths ${big.map(f => f[1]).join(', ')} u by the narrower run (12 or more asked; a slanted stroke reads wider this way); ${forms.length - big.length} further pieces of dry tail`);
+      await p.close();
+    }
+    if (want('crop')) {
+      const p = await open('dark', '&rm=1'), f = await grabTo(p, 'tmp-crop.png'), o = await sc(p, s => s.anchors().objects);
+      const x0 = Math.max(0, Math.round(o.tableL.x - 60)), y0 = Math.max(0, Math.round(o.deckMin.y + 60)), x1 = Math.min(1920, Math.round(o.tableR.x + 40)), y1 = Math.min(1080, Math.round(o.tableL.y + 260));
+      await sharp(f).extract({ left: x0, top: y0, width: x1 - x0, height: y1 - y0 }).png().toFile(path.join(dir, 'crop-table-front.png')); fs.unlinkSync(f);
+      say('crop', null, `crop-table-front.png ${x1 - x0} x ${y1 - y0} at 100% (the table's front with the valves, its sleds and their mirror image)`); await p.close();
+    }
+    if (want('deck')) {
+      const p = await open('dark', '&rm=1&shot=DECK&record=2'); await sleep(400);
+      const f = await rawOf(await grabTo(p, 'DECK.png')), field = await maskOf(p, 'field'), mir = await maskOf(p, 'mirror'); let [n, over] = [0, 0];
+      for (let i = 0; i < f.info.width * f.info.height; i++) if (field.data[i * 3] > 127 && mir.data[i * 3] < 128) { n++; if (ratio(lum(f.data, i * 3), BED) > 1.3) over++; }
+      say('§3 DECK: the floor a plain field', over / Math.max(1, n) <= 0.002, `${over} of ${n} floor px stand over 1.3:1 against bed (the lines that stand on the floor are among them)`);
+      say('DECK: nothing cut', !(await cutOf(p)).includes('CUT'), await cutOf(p)); await p.close();
+    }
+    if (want('ask')) {
+      const p = await open('dark', '');
+      const t0 = Date.now();
+      await sc(p, s => { window.__ask = []; const t = performance.now(); s.setShot('ASK'); s.setAsk(true, { over: null }); const poll = () => { if (s.askReady()) window.__ask.push(performance.now() - t); else requestAnimationFrame(poll); }; poll(); });
+      await sleep(Math.max(0, 1000 - (Date.now() - t0))); await grabTo(p, 'ASK-1000ms.png');
+      await p.waitForFunction(() => window.__ask.length > 0, null, { timeout: 8000 }); const ms = await p.evaluate(() => window.__ask[0]);
+      say('§9 ASK ready', ms + 400 <= 2300 + 60, `the figure stands ${ms.toFixed(0)} ms after the call (1,900 asked; the questions' 400 ms are the stage's: 2,300)`);
+      await sleep(900); const file = await grabTo(p, 'ASK-ready.png'); await sharp(file).resize(320).png().toFile(path.join(dir, 'ASK-ready-320.png'));
+      const i = await sc(p, s => { const o = s.anchors().objects, f = s.info().figure; return { f, min: o.figureMin, max: o.figureMax, hMin: o.figureHeadMin, hMax: o.figureHeadMax, mouth: o.gourdMouth, cut: ['figure', 'figureHead', 'gourd'].filter(n => o[n + 'Min'].x < 0 || o[n + 'Min'].y < 0 || o[n + 'Max'].x > innerWidth || o[n + 'Max'].y > innerHeight) }; });
+      say('§9 fragments', i.f.fragments >= 7000 && i.f.fragments <= 12000 && i.f.motes >= 30 && i.f.motes <= 50, `${i.f.fragments} fragments (7,000 to 12,000), ${i.f.head} of them the head; ${i.f.motes} free motes (30 to 50)`);
+      say('§9 ASK pose', Math.abs(i.mouth.x / 1920 - 0.6) < 0.02 && Math.abs(i.mouth.y / 1080 - 0.72) < 0.02 && !i.cut.length, `the mouth at ${(100 * i.mouth.x / 1920).toFixed(1)}% / ${(100 * i.mouth.y / 1080).toFixed(1)}% (60, 72); figure box y ${i.min.y.toFixed(0)} to ${i.max.y.toFixed(0)}; cut by the frame: ${i.cut.join(', ') || 'nothing'}`);
+      // from the figure's own mask (the marks inside its box): row widths at the head's middle, the neck and the shoulders; cover inside its rows; contrast of its lit fragments on the field beside it
+      const f = await rawOf(file), m = await maskOf(p, 'marks'), W = f.info.width, Hh = (i.max.y - i.min.y) / 4.6;
+      const row = y => { const xs = [], x0 = Math.round(i.min.x - 60), x1 = Math.round(i.max.x + 60), on = x => m.data[(Math.round(y) * W + x) * 3] > 127; for (let x = x0; x < x1; x++) { let c = 0; for (let k = -6; k <= 6; k++) if (on(x + k)) c++; if (c >= 7) xs.push(x); } if (xs.length < 4) return { w: 0, cover: 0, a: 0, b: 0 }; const a = xs[0], b = xs[xs.length - 1]; /* the row's span: where over half of a 13 px window is fragment */ let c = 0, n = 0; for (let x = a + Math.round(0.12 * Hh); x <= b - Math.round(0.12 * Hh); x++) { n++; if (m.data[(Math.round(y) * W + x) * 3] > 127) c++; } return { w: b - a, cover: n ? c / n : 0, a, b }; };
+      const avg = (y0, y1) => { const r = []; for (let y = y0; y <= y1; y += 2) r.push(row(y)); return { w: r.reduce((s2, q) => s2 + q.w, 0) / r.length, cover: r.reduce((s2, q) => s2 + q.cover, 0) / r.length }; };
+      const top = i.min.y, head = avg(top + 0.35 * Hh, top + 0.6 * Hh), neck = avg(top + 1.08 * Hh, top + 1.22 * Hh), sh = avg(top + 1.55 * Hh, top + 1.7 * Hh), chest = avg(top + 1.9 * Hh, top + 2.7 * Hh);
+      say('§9 neck : head', neck.w / head.w <= 0.6, `${(neck.w / head.w).toFixed(2)} (0.6 or less; head ${head.w.toFixed(0)} px, neck ${neck.w.toFixed(0)} px across, from the fragments' mask)`);
+      say('§9 shoulders : head', sh.w / head.w >= 1.9, `${(sh.w / head.w).toFixed(2)} (1.9 or more; shoulders ${sh.w.toFixed(0)} px)`);
+      say('§9 cover in the core', Math.min(head.cover, chest.cover) >= 0.85, `head ${(100 * head.cover).toFixed(0)}%, chest and arms ${(100 * chest.cover).toFixed(0)}% of the pixels more than 0.12 H inside each row (85% or more; the holes are among the chest's)`);
+      // the field: the wall beside the head, within 1.6:1 of bed; the lit fragments 6:1 or more on it
+      const fl = []; for (let y = Math.round(top + 0.2 * Hh); y < top + 1.2 * Hh; y += 3) for (const x of [Math.round(i.min.x - 1.4 * Hh), Math.round(i.max.x + 1.4 * Hh)]) if (x > 0 && x < W) fl.push(lum(f.data, (y * W + x) * 3)); fl.sort((a, b) => a - b); const field = fl[fl.length >> 1];
+      const fr = []; for (let y = Math.round(top + 0.3 * Hh); y < top + 0.7 * Hh; y++) { const r = row(y); for (let x = r.a; x <= r.b; x++) if (m.data[(y * W + x) * 3] > 127) fr.push(lum(f.data, (y * W + x) * 3)); } fr.sort((a, b) => a - b);
+      say('§9 the field', ratio(field, BED) <= 1.6, `the wall 1.4 H beside the head stands ${ratio(field, BED).toFixed(2)}:1 against bed (1.6 or less)`);
+      say('§9 fragments on the field', ratio(fr[fr.length >> 1] ?? 0, field) >= 6, `the head's median fragment stands ${ratio(fr[fr.length >> 1] ?? 0, field).toFixed(1)}:1 on the field (6 or more)`);
+      await sc(p, s => s.setAskHover(1)); await sleep(700); await grabTo(p, 'ASK-hover.png');
+      await sc(p, s => { s.setAskHover(null); s.setQuestion(1); }); await sleep(250); await grabTo(p, 'ASK-answered.png');
+      await sc(p, s => { s.setAsk(false); s.setShot('MAIN'); }); await sleep(1500);
+      await sc(p, s => { s.setShot('ASK'); s.setAsk(true, { over: null }); }); await sleep(300);
+      const cutNow = await sc(p, s => { s.setAsk(true, { over: null, instant: true }); return s.askReady(); });
+      say('§9 ASK cut to ready', cutNow === true, `askReady() ${cutNow} in the same task as the instant call, 300 ms into the rise`);
+      // the frame's cost with the figure held (9,000 fragments placed in script every frame)
+      await sleep(1200); const fm = await sc(p, s => s.info().frameMs);
+      say('§9 frame with the figure held', fm.p95 <= 16.7, `script and GL calls ${fm.mean.toFixed(2)} ms mean, ${fm.p95.toFixed(2)} p95 over ${fm.frames} frames (no GPU wait)`);
+      await p.close();
+      const r = await open('dark', '&rm=1&shot=ASK'); await sc(r, s => s.setAsk(true, { over: null, instant: true })); await sleep(500); await grabTo(r, 'ASK-reduced.png');
+      say('§9 reduced motion', await sc(r, s => s.askReady()), 'formed and still at once (ASK-reduced.png)'); await r.close();
+    }
+    if (want('cuts')) {
+      // nothing cut at V16, V21, V32 in MAIN, CRATE, DECK and ASK (from the anchors; the figure's box in ASK)
+      for (const [vp, w] of [['V16', 1920], ['V21', 2520], ['V32', 3840]]) for (const shot of ['MAIN', 'CRATE', 'DECK', 'ASK']) {
+        const p = await open('dark', `&rm=1&shot=${shot}${shot === 'DECK' ? '&record=0' : ''}`, w, 1080);
+        if (shot === 'CRATE') await sc(p, s => { s.setFan(true); s.setHighlight(5); });
+        if (shot === 'ASK') await sc(p, s => s.setAsk(true, { over: null, instant: true }));
+        await sleep(600);
+        let c = await cutOf(p);
+        if (shot === 'ASK') c += await sc(p, s => { const o = s.anchors().objects; return ' figure:' + (o.figureMin.x < 0 || o.figureMin.y < 0 || o.figureMax.x > innerWidth || o.figureMax.y > innerHeight ? 'CUT' : 'whole'); });
+        say(`${vp} ${shot}: nothing cut`, !c.includes('CUT'), c);
+        if (vp !== 'V16' && shot !== 'MAIN') await grabTo(p, `${shot}-${vp}.png`);
+        await p.close();
+      }
+    }
+    if (want('road')) await road(browser, dir, say, errors);
+  } finally { await browser.close(); }
+  for (const e of [...new Set(errors)]) say('page error', false, e.slice(0, 300));
+  fs.appendFileSync(path.join(dir, 'checks.txt'), `-- ${new Date().toISOString()} --only=${only.join(',') || 'all'}\n` + lines.join('\n') + '\n');
+}
+
+
+if (require.main === module) (process.argv.includes('--b4') ? b4() : process.argv.includes('--b2') ? b2() : process.argv.includes('--r11') ? round11() : process.argv.includes('--r10') ? round10() : process.argv.includes('--r8') ? round8() : process.argv.includes('--r7') ? round7() : process.argv.includes('--r6') ? round6() : process.argv.includes('--r5') ? round5() : process.argv.includes('--r4s') ? round3Fix(true, true) : process.argv.includes('--r4') ? round3Fix(true) : process.argv.includes('--r3fix') ? round3Fix() : process.argv.includes('--d03f') ? secondTurn() : main()).catch(error => { console.error(error); process.exitCode = 1; });

@@ -2,7 +2,7 @@
 // Same buffers as the earlier pass (shaders.ts `inkPrintFrag`, kept for the harness's `?ink=0|a|c|d`): normals, depth
 // and part ids, each part's token, the lantern's shadow mask on the frame and on the floor, the four brushed strokes.
 // The lantern is a point light that moves; the disc and the figure are small lights without shadow; the screen (the
-// back wall, two free panes, the bamboo's shadow) is computed from the ray, lit from behind. No three.js here.
+// back wall and the bamboo's leaf shadow on it; amendment 01 §4: the two free panes are gone) is computed from the ray, lit from behind. No three.js here.
 import { RECORD } from './deck'
 import { glsl } from './inks'
 import type { InkTheme, Palette } from './inks'
@@ -13,18 +13,55 @@ import { SS } from './shaders'
  * line: `yawDeg` about the plumb line, `z` its place along its own normal, mm.
  */
 export const SCREEN = { yawDeg: 15, z: -1200 }
-/** §2: the two free panes before the wall, in the wall's own axes, mm: z, x0, x1, top (widths 3:5, 320 mm apart in depth). */
-export const PANES = [
-  [-560, -700, -220, 1330],
-  [-880, -400, 400, 1040],
-] as const
 /** §4: the lantern's reach, mm: where the light its mouth throws under it is half (`half`), and the glow of its paper all round (`far`). */
 export const REACH = { half: 380, far: 700 }
-/** §2: the bamboo behind the back pane: its culms' feet along the wall, mm (dense at the left, thinning to the right). */
-const CULMS = [-1420, -1210, -1040, -850, -640, -400, -90, 380]
-const LEAVES = 11
+/**
+ * Amendment 01 §4: the bamboo is leaf shadow on frosted glass. Sprays of three to six slender blades hang from one node, in
+ * loose hanging clusters with bare glass between, densest at the upper left; a spray's depth behind the glass (20 to 400 mm)
+ * sets its edge's ramp and its tone. In the wall's own axes, mm: a cluster's top (x, height over the floor), its sprays, its length.
+ */
+const CLUSTERS = [
+  // (MAIN sees the wall from its foot to about 1,100 mm up, x -2,070 to 2,250; the name block holds x -2,000 to -1,000 above 350 mm: the dense part hangs just right of it)
+  [-850, 1260, 12, 900], [-520, 1300, 11, 820], [-170, 1240, 9, 640], [800, 1280, 8, 540], [1250, 1240, 6, 430], [1750, 1270, 5, 360], [2120, 1220, 3, 300],
+] as const
+const rnd = (n: number) => { const x = Math.sin(n * 12.9898) * 43758.5453; return x - Math.floor(x) }
+/** each spray: its node (x, height), its depth behind the glass, its seed */
+export const SPRAYS: [number, number, number, number][] = CLUSTERS.flatMap(([x, top, n, len], c) =>
+  Array.from({ length: n }, (_, i): [number, number, number, number] => {
+    const k = c * 31 + i * 7 + 1
+    const t = (i + 0.2 + 0.6 * rnd(k)) / n
+    // a third of the sprays near the glass, a third far
+    const depth = [20 + 60 * rnd(k + 3), 110 + 150 * rnd(k + 3), 290 + 110 * rnd(k + 3)][(i + c) % 3]
+    return [x + (rnd(k + 1) - 0.5) * 280 + 90 * t * (rnd(c + 0.5) - 0.5), top - t * len + (rnd(k + 2) - 0.5) * 90, depth, 1 + c * 13 + i]
+  }),
+)
+/** three to five culms, hardly there: foot (x), lean (mm a mm: 2 to 5 degrees, not parallel), half width (14 to 22 mm wide) */
+const CULMS = [[-700, 0.07, 9], [-330, -0.045, 8], [950, 0.085, 10], [1600, -0.06, 7]] as const
+
+/**
+ * Amendment 01 §2: the far lamps behind the back pane, in the wall's own axes, mm: x, height over the waterline (150 to 700,
+ * unequal), radius (36 to 80u across on MAIN's frame), and how far `glow` is drawn from `bed` at its middle (a peak of 0.2
+ * to 0.3 of the lantern's core). None behind the name block, none within 0.08 T of the lantern on MAIN's frame.
+ * (Fallback, if L2 passes 2.8 or they read as busy at 320 px: three, at 0.2.)
+ */
+export const FAR_LAMPS = [[-1650, 195, 55, 0.47], [-420, 610, 45, 0.5], [1520, 300, 85, 0.45], [1760, 640, 55, 0.5]] as const
+/** §2 the screen, the fill: its peak, as `glass` drawn from `bed` (0.3 of the lantern's core) */
+const WALL_PEAK = 0.66
+/** §3 the pool: a mirror's strength by the view ray's angle to the water (0.42 at 10 degrees or less, 0.30 at MAIN's, 0.08 at 45 and steeper), and the height over which a reflection fades, mm */
+export const POOL = { k: [0.42, 0.08] as [number, number], fade: 700 }
 
 const f1 = (n: number) => n.toFixed(1)
+const lin = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+const lumOf = (c: number[]) => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2])
+const hexOf = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+const mixOf = (a: number[], b: number[], k: number) => a.map((v, i) => v + (b[i] - v) * k)
+/** §4: how far a spray 20 mm behind the glass moves the wall toward `bed` so that it stands `ratio`:1 on the wall at its peak */
+const bamK = (pal: Palette, ratio: number) => {
+  const [bed, wall] = [hexOf(pal.bed), mixOf(hexOf(pal.bed), hexOf(pal.glass), WALL_PEAK)]
+  let k = 0
+  while (k < 1 && (lumOf(wall) + 0.05) / (lumOf(mixOf(wall, bed, k)) + 0.05) < ratio) k += 0.005
+  return k
+}
 
 export const lightPrintFrag = (pal: Palette, theme: InkTheme, floorY: number): string => /* glsl */ `
 precision highp float;
@@ -53,6 +90,16 @@ uniform vec4 uLk;     // the lantern's level (0..1), the clock (s), the bamboo's
 uniform vec4 uDisc;   // the record on the platter: its top's centre (world mm) and its radius (0: none)
 uniform vec4 uFig;    // the figure's light: its place (world mm) and its level
 uniform vec4 uKeep;   // the name block on the frame, device px from the bottom-left: x0, y0, x1, y1
+uniform vec3 uValA;   // amendment 01 §2: the row of valves, its two ends (world mm)
+uniform vec3 uValB;
+uniform vec3 uWarmer; // the tea warmer's slot
+uniform vec3 uPilot;  // the pilot lamp on the plinth
+uniform vec4 uSpecA;  // the kettle's shoulder and the gourd's upper bulb (centre, radius): each takes one small highlight
+uniform vec4 uSpecB;
+uniform vec3 uArmA;   // the deck arm's tube, its two ends
+uniform vec3 uArmB;
+uniform vec4 uFigHead;  // amendment 01 §9: the figure's halo round its head: centre and radius (device px from the bottom-left), level
+uniform vec4 uFigWaist; // and the smaller one at its waist
 
 const int SS = ${SS};
 const vec3 BED = ${glsl(pal.bed)};
@@ -67,11 +114,19 @@ const vec3 GLOW = ${glsl(pal.glow)};
 const vec3 RAIN = ${glsl(pal.rain)};
 const vec3 LINE = ${glsl(theme === 'dark' ? pal.row : pal.ink)};
 const float MARK = -4000.0;
+// how far a spray 20 mm behind the glass moves the wall toward bed (1.45:1 asked; set from a measured frame)
+const float BAM_K = ${bamK(pal, 1.42).toFixed(3)};
+const float WALL_PEAK = ${WALL_PEAK.toFixed(2)};
+// §2 the small lamps' levels: valves, tea warmer, pilot lamp, far lamps (day constants: half, half, on, off)
+const vec4 SMALL = ${theme === 'dark' ? 'vec4(1.0, 1.0, 1.0, 1.0)' : 'vec4(0.5, 0.5, 1.0, 0.0)'};
+const vec4 FAR[${FAR_LAMPS.length}] = vec4[${FAR_LAMPS.length}](${FAR_LAMPS.map((l) => `vec4(${l[0].toFixed(1)}, ${l[1].toFixed(1)}, ${l[2].toFixed(1)}, ${l[3].toFixed(2)})`).join(', ')});
+// how far the lantern's cone draws the top toward glow (set from L2: 2.4 to 2.8)
+const float POOL_K = 1.5;
 const float FLOOR_Y = ${f1(floorY)};
 const float WALL_Z = ${f1(SCREEN.z)};
 const vec2 WALL_CS = vec2(${Math.cos((SCREEN.yawDeg * Math.PI) / 180).toFixed(5)}, ${Math.sin((SCREEN.yawDeg * Math.PI) / 180).toFixed(5)});
-const vec4 PANE[2] = vec4[2](${PANES.map((p) => `vec4(${p.map(f1).join(', ')})`).join(', ')});
-const float CULM[${CULMS.length}] = float[${CULMS.length}](${CULMS.map(f1).join(', ')});
+const vec3 CULM[${CULMS.length}] = vec3[${CULMS.length}](${CULMS.map((c) => `vec3(${c[0].toFixed(1)}, ${c[1].toFixed(3)}, ${c[2].toFixed(1)})`).join(', ')});
+const vec4 SPRAY[${SPRAYS.length}] = vec4[${SPRAYS.length}](${SPRAYS.map((p) => `vec4(${p.map(f1).join(', ')})`).join(', ')});
 
 float hash(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
 vec3 rayOf(vec2 fc) { return uRay0 + uRayX * fc.x + uRayY * fc.y; }
@@ -85,31 +140,40 @@ bool hot(float id) { float a = abs(id); return (a >= uHot.x && a <= uHot.y) || (
 int kindOf(vec4 nd, float fam) { return nd.w < -0.5 ? 2 : nd.w < 0.5 || fam > 5.5 ? 0 : 1; }
 float famOf(vec4 cc) { return mod(floor(cc.a * 255.0 + 0.5), 8.0); }
 
-// §2 the bamboo's shadow on the back pane at a place of the wall (mm): soft, the only soft thing in the room
+// amendment 01 §4: the bamboo's shadow on the frosted glass at a place of the wall (mm): how far the wall there falls toward bed (1: a spray 20 mm behind the glass)
 float bamboo(vec2 w) {
   float b = 0.0;
   float h = w.y - FLOOR_Y;
   for (int i = 0; i < ${CULMS.length}; i++) {
-    float fi = float(i);
-    float lean = (hash(fi + 3.0) - 0.5) * 0.16;
-    float cx = CULM[i] + lean * h + 24.0 * sin(h / 620.0 + fi);
-    float hw = 9.0 + 6.0 * hash(fi + 9.0);
-    // the culm, with a hair of light at each node
-    float node = smoothstep(0.0, 5.0, abs(mod(h + 90.0 * fi, 260.0) - 130.0) - 1.0);
-    b = max(b, (1.0 - smoothstep(hw - 4.0, hw + 5.0, abs(w.x - cx))) * (0.55 + 0.45 * node));
-    for (int j = 0; j < ${LEAVES}; j++) {
-      float k = fi * 17.0 + float(j);
-      float ly = 330.0 + 1150.0 * hash(k + 1.0);
-      float side = hash(k + 2.0) < 0.5 ? -1.0 : 1.0;
-      vec2 a = vec2(CULM[i] + lean * ly + 24.0 * sin(ly / 620.0 + fi), FLOOR_Y + ly);
-      float ang = -(0.25 + 0.75 * hash(k + 4.0)) + 0.05 * sin(uLk.y * 0.9 + k);
-      float len = 190.0 + 170.0 * hash(k + 5.0);
-      vec2 d = vec2(side * cos(ang), sin(ang));
-      vec2 q = w - a;
-      float t = dot(q, d) / len;
-      if (t < 0.0 || t > 1.0) continue;
-      float wide = (20.0 + 14.0 * hash(k + 6.0)) * 4.0 * t * pow(1.0 - t, 0.8);
-      b = max(b, 1.0 - smoothstep(wide - 5.0, wide + 5.0, abs(q.x * d.y - q.y * d.x)));
+    vec3 c = CULM[i];
+    // a node is a 2 mm gap
+    float node = smoothstep(0.0, 2.0, abs(mod(h + 97.0 * float(i), 330.0) - 165.0) - 1.0);
+    b = max(b, 0.24 * node * (1.0 - smoothstep(c.z - 6.0, c.z + 6.0, abs(w.x - c.x - c.y * h))));
+  }
+  for (int i = 0; i < ${SPRAYS.length}; i++) {
+    vec4 s = SPRAY[i];
+    float ramp = 6.0 + 0.12 * s.z;
+    // each spray sways 6 mm at most, on its own period (5 to 9 s) and phase
+    vec2 q0 = w - vec2(s.x + 6.0 * sin(uLk.y * 6.2832 / (5.0 + 4.0 * hash(s.w)) + s.w * 2.4), FLOOR_Y + s.y);
+    if (dot(q0, q0) > (130.0 + ramp) * (130.0 + ramp)) continue;
+    // 1.45:1 on the wall at 20 mm behind the glass, 1.1:1 at 400
+    float tone = mix(1.0, 0.22, clamp((s.z - 20.0) / 380.0, 0.0, 1.0));
+    float n = 3.0 + floor(3.99 * pow(hash(s.w + 1.0), 0.7));
+    float mid = -1.5708 + (hash(s.w + 2.0) - 0.5) * 0.8;
+    for (int j = 0; j < 6; j++) {
+      if (float(j) >= n) break;
+      float k = s.w + float(j) * 3.7;
+      // the blades fan from the node within 100 degrees, hanging
+      float ang = mid + ((float(j) + 0.2 + 0.6 * hash(k)) / n - 0.5) * 1.745;
+      float len = 82.0 + 38.0 * hash(k + 5.0);
+      vec2 d = vec2(cos(ang), sin(ang));
+      float t = dot(q0, d) / len;
+      float tc = clamp(t, 0.0, 1.0);
+      float lens = 4.0 * tc * (1.0 - tc);
+      // a slender blade (7:1 to 10:1), pointed at both ends, slightly curved
+      float side = q0.x * d.y - q0.y * d.x - (hash(k + 8.0) - 0.5) * 0.18 * len * lens;
+      float sd = max(abs(side) - 0.5 * len / (7.0 + 2.0 * hash(k + 6.0)) * lens, (abs(t - 0.5) - 0.5) * len);
+      b = max(b, tone * (1.0 - smoothstep(-0.5 * ramp, 0.5 * ramp, sd)));
     }
   }
   return b;
@@ -120,56 +184,48 @@ float bamboo(vec2 w) {
 vec2 lamp(vec3 P) {
   vec3 L = P - uL;
   float dist = length(L);
-  float cone = smoothstep(0.45, 0.95, dot(L / dist, uAxis)) / (1.0 + pow(dist / ${f1(REACH.half)}, 2.0));
+  // amendment 01 §2: a smaller, brighter pool: nothing of it left 0.22 T from its middle
+  float cone = smoothstep(0.72, 0.97, dot(L / dist, uAxis)) / (1.0 + pow(dist / ${f1(REACH.half)}, 2.0));
   return uLk.x * vec2(1.0 / (1.0 + pow(dist / ${f1(REACH.far)}, 2.0)), cone);
 }
 
-// how many free panes a ray (in the wall's axes) passes before it meets the ground at tHit
-float panes(vec3 ew, vec3 dw, float tHit) {
-  float n = 0.0;
-  if (dw.z < -1e-5) {
-    for (int i = 0; i < 2; i++) {
-      float t = (PANE[i].x - ew.z) / dw.z;
-      vec3 P = ew + t * dw;
-      if (t > 0.0 && t < tHit && P.x > PANE[i].y && P.x < PANE[i].z && P.y > FLOOR_Y && P.y < PANE[i].w) n += 1.0;
-    }
+// the screen at a place of itself (x along it, world y): lit from behind, brightest low behind the table; the far lamps; the bamboo's shadow
+vec3 wallAt(vec2 w, float bam) {
+  float h = max(w.y - FLOOR_Y, 0.0);
+  if (uDark < 0.5) {
+    float g = 0.35 + 0.65 * exp(-pow((w.x - 60.0) / 2600.0, 2.0)) * exp(-pow(h / 1500.0, 2.0));
+    return mix(BED, mix(mix(BED, GLASS, g), SHADE, 0.3 * bam), uLk.w);
   }
-  return n;
+  float g = uLk.w * exp(-pow((w.x - 60.0) / 1700.0, 2.0)) * exp(-pow(h / 760.0, 2.0));
+  vec3 c = mix(BED, GLASS, clamp(WALL_PEAK * g, 0.0, 1.0));
+  // the far lamps, seen through the frosted glass: soft discs, each edge a ramp of half its radius
+  for (int i = 0; i < ${FAR_LAMPS.length}; i++)
+    c = mix(c, mix(BED, GLOW, FAR[i].w), SMALL.w * uLk.w * (1.0 - smoothstep(0.5 * FAR[i].z, FAR[i].z, length(w - vec2(FAR[i].x, FLOOR_Y + FAR[i].y)))));
+  // one hue: the wall's own, moved toward bed
+  return mix(c, BED, BAM_K * bam);
 }
+// amendment 01 §3: how strongly the water mirrors along a view ray, by the ray's angle to it (by day halved)
+float poolK(vec3 d) { return (uDark > 0.5 ? 1.0 : 0.5) * mix(${POOL.k[0].toFixed(2)}, ${POOL.k[1].toFixed(2)}, smoothstep(0.174, 0.707, -normalize(d).y)); }
 
-// the ground a ray meets: the one floor, or the screen behind it; and the free panes it passes on the way. sh: the floor's cast shadow there
-vec3 ground(vec3 d, float bam, float sh) {
+// the ground a ray meets: the pool (still water: it mirrors the screen along the reflected ray, mixed toward bed), or the screen behind it
+vec3 ground(vec3 d, float bam) {
   vec3 e = eye();
   vec3 ew = toWall(e);
   vec3 dw = toWall(d);
   float tF = d.y < -1e-5 ? -uCam.y / d.y : 1e9;
   float tW = dw.z < -1e-5 ? (WALL_Z - ew.z) / dw.z : 1e9;
-  vec3 c;
-  float tHit = min(tF, tW);
-  if (tF < tW) {
-    vec3 P = e + tF * d;
-    if (uDark > 0.5) {
-      // run 2 (owner: "the floor is all weirdly colored and shadowed"): one hex by night. The lantern hangs over the table,
-      // which hides the floor under it; what light passed the table's edges lay as a brown patch far from the lantern.
-      c = BED;
-      vec3 F = uFig.xyz - P;
-      c = mix(c, RAIN, 0.22 * uFig.w * max(F.y, 0.0) / length(F) / (1.0 + dot(F, F) / 160000.0));
-    } else c = mix(BED, ROW, 0.9 * sh);
-  } else {
-    vec3 P = ew + tW * dw;
-    float h = max(P.y - FLOOR_Y, 0.0);
-    if (uDark > 0.5) {
-      // lit from behind: brightest low behind the table, falling to bed at the top and the far ends
-      float g = uLk.w * exp(-pow((P.x - 60.0) / 1700.0, 2.0)) * exp(-pow(h / 760.0, 2.0));
-      c = mix(BED, GLASS, clamp(0.92 * g * (1.0 - 0.82 * bam), 0.0, 1.0));
-    } else {
-      float g = 0.35 + 0.65 * exp(-pow((P.x - 60.0) / 2600.0, 2.0)) * exp(-pow(h / 1500.0, 2.0));
-      c = mix(BED, mix(mix(BED, GLASS, g), SHADE, 0.42 * bam), uLk.w);
-    }
+  if (tF >= tW) return wallAt((ew + tW * dw).xy, bam);
+  vec3 P = e + tF * d;
+  vec3 c = BED;
+  // the reflected ray: the same ray from the lens's mirror image under the water
+  if (dw.z < -1e-5) {
+    vec3 Q = vec3(ew.x, 2.0 * FLOOR_Y - ew.y, ew.z) + ((WALL_Z - ew.z) / dw.z) * vec3(dw.x, -dw.y, dw.z);
+    c = mix(BED, wallAt(Q.xy, bam), poolK(d) * exp(-max(Q.y - FLOOR_Y, 0.0) / ${f1(POOL.fade)}));
   }
-  float through = panes(ew, dw, tHit);
-  if (through > 0.5) c = uDark > 0.5 ? mix(c, GLASS, 0.2 * uLk.w) : mix(c, TOP, 0.3 * uLk.w);
-  if (through > 1.5) c = uDark > 0.5 ? mix(c, GLASS, 0.2 * uLk.w) : mix(c, TOP, 0.3 * uLk.w);
+  if (uDark > 0.5) {
+    vec3 F = uFig.xyz - P;
+    c = mix(c, RAIN, 0.22 * uFig.w * max(F.y, 0.0) / length(F) / (1.0 + dot(F, F) / 160000.0));
+  }
   return c;
 }
 
@@ -182,7 +238,22 @@ vec3 lit(vec3 tok, vec3 P, vec3 N, float sh, float fam) {
     vec2 k = lamp(P) * ndl * (1.0 - sh);
     // unlit (a cast shadow, a face turned away, far from the lantern): well toward bed, so the light and its shadows read
     c = mix(mix(BED, tok, 0.3), tok, clamp(0.1 * uLk.w + 1.9 * k.x + k.y, 0.0, 1.0));
-    c = mix(c, GLOW, min(0.85 * k.y + 0.04 * k.x, 0.5));
+    // amendment 01 §2: warm light, never brown paint: toward glow under the cone, and a pale token is never darkened by it
+    float pale = 1.0 - smoothstep(0.2, 0.45, dot(c, vec3(0.2126, 0.7152, 0.0722)));
+    c = mix(c, GLOW, pale * min(POOL_K * k.y + 0.03 * k.x, 0.62));
+    // one small highlight on the kettle's shoulder and on the gourd's upper bulb: it moves with the lantern
+    vec3 H = normalize(normalize(uL - P) + normalize(eye() - P));
+    float round2 = min(step(length(P - uSpecA.xyz), uSpecA.w) + step(length(P - uSpecB.xyz), uSpecB.w), 1.0);
+    c = mix(c, GLOW, round2 * 0.85 * uLk.x * (1.0 - sh) * pow(max(dot(N, H), 0.0), 140.0));
+    // and on the deck arm's tube: where the lantern mirrors along it
+    vec3 ab = uArmB - uArmA;
+    float ta = clamp(dot(P - uArmA, ab) / dot(ab, ab), 0.0, 1.0);
+    if (N.y > 0.7 && length(P - uArmA - ab * ta) < 9.0) {
+      vec3 E = eye();
+      vec2 M = (E.xz * (uL.y - P.y) + uL.xz * (E.y - P.y)) / (uL.y + E.y - 2.0 * P.y);
+      float tm = clamp(dot(vec3(M.x, P.y, M.y) - uArmA, ab) / dot(ab, ab), 0.08, 0.92);
+      c = mix(c, GLOW, 0.8 * uLk.x * exp(-pow((ta - tm) * length(ab) / 12.0, 2.0)));
+    }
     vec3 F = uFig.xyz - P;
     float fd = length(F);
     c = mix(c, RAIN, 0.3 * uFig.w * clamp((dot(N, F / fd) + 0.3) / 1.3, 0.0, 1.0) / (1.0 + fd * fd / 160000.0));
@@ -190,6 +261,16 @@ vec3 lit(vec3 tok, vec3 P, vec3 N, float sh, float fam) {
     float ndl = clamp((dot(N, normalize(uL - P)) + 0.15) / 1.15, 0.0, 1.0);
     c = mix(mix(tok, SHADE, 0.45), tok, clamp(0.45 + 0.75 * ndl * (1.0 - sh), 0.0, 1.0));
   }
+  // amendment 01 §2: the small warm lamps, steady, no shadow. The valves: the shadow gap and the top's underside over them, within 160 mm
+  vec3 vb = uValB - uValA;
+  float dv = length(P - uValA - vb * clamp(dot(P - uValA, vb) / dot(vb, vb), 0.0, 1.0));
+  if (P.y > uValA.y + 30.0) c = mix(c, mix(WARM, GLOW, 0.5), 0.5 * SMALL.x * (1.0 - smoothstep(40.0, 160.0, dv)));
+  // the tea warmer: the tray's edge and the kettle's belly within 110 mm
+  vec3 Wm = uWarmer - P;
+  float dw = length(Wm);
+  c = mix(c, mix(WARM, GLOW, 0.5), 0.32 * SMALL.y * clamp((dot(N, Wm / dw) + 0.5) / 1.5, 0.0, 1.0) * (1.0 - smoothstep(20.0, 110.0, dw)));
+  // the pilot lamp: the plinth within 30 mm
+  c = mix(c, GLOW, 0.5 * SMALL.z * step(0.5, N.y) * (1.0 - smoothstep(4.0, 30.0, length(uPilot - P))));
   // the disc's own small light on what lies round it (no shadow)
   if (uDisc.w > 0.0 && N.y > 0.5) {
     float r = length(P.xz - uDisc.xz);
@@ -206,18 +287,27 @@ vec3 sampleAt(vec2 uv, float bam, out float isLine) {
   isLine = 0.0;
   vec3 d = rayOf(uv * uRes);
   if (kind == 0) {
-    // the one line where an object's silhouette stands on the ground
+    // the one line where an object's silhouette stands on the ground; a mirrored object's line is in the water with it
     bool jade = false;
+    float real = 0.0;
+    float deep = 0.0;
     for (int i = 0; i < 8; i++) {
       float ang = float(i) * 0.7853982;
       vec2 at = uv + vec2(cos(ang), sin(ang)) * (0.75 * uU / uRes);
       vec4 s = textureLod(tND, at, 0.0);
-      if (kindOf(s, famOf(textureLod(tCol, at, 0.0))) == 1) { isLine = 1.0; jade = jade || hot(s.w); }
+      if (kindOf(s, famOf(textureLod(tCol, at, 0.0))) == 1) { isLine = 1.0; jade = jade || hot(s.w); if (s.z > 0.0) real = 1.0; else deep = -s.z; }
     }
-    if (isLine > 0.5) return jade ? JADE : LINE;
-    return ground(d, bam, textureLod(tGround, uv, 0.0).a);
+    if (isLine > 0.5 && real > 0.5) return jade ? JADE : LINE;
+    vec3 g = ground(d, bam);
+    if (isLine > 0.5) {
+      isLine = 0.0;
+      float h = FLOOR_Y - (eye() + d * (deep * 1000.0 / uFocal)).y;
+      return mix(g, LINE, 0.6 * poolK(d) * exp(-max(h, 0.0) / ${f1(POOL.fade)}));
+    }
+    return g;
   }
-  if (kind == 2) return cc.rgb;
+  // a mark: its colour flat; the figure's mirror image in the pool is mixed toward the water as any reflection
+  if (kind == 2) return nd.z < 0.0 ? mix(ground(d, bam), cc.rgb, poolK(d) * exp(-max(FLOOR_Y - (eye() + d * (-nd.z * 1000.0 / uFocal)).y, 0.0) / ${f1(POOL.fade)})) : cc.rgb;
   vec3 N0 = viewN(nd);
   bool jade = hot(nd.w);
   for (int i = 0; i < 8; i++) {
@@ -233,6 +323,17 @@ vec3 sampleAt(vec2 uv, float bam, out float isLine) {
       if (edge && hot(s.w)) jade = true;
     }
     if (edge) isLine = 1.0;
+  }
+  if (nd.z < 0.0) {
+    // amendment 01 §3: a mirrored fragment (the scene drawn a second time under the water): lit at its true point with the
+    // same lights (no cast shadow is looked up for it), its line included, then mixed toward the water by 1 - k x fade
+    vec3 Pm = eye() + d * (-nd.z * 1000.0 / uFocal);
+    vec3 Nm = worldN(nd);
+    // (its line at three fifths: a reflection is tone before it is drawing)
+    float km = (isLine > 0.5 ? 0.6 : 1.0) * poolK(d) * exp(-max(FLOOR_Y - Pm.y, 0.0) / ${f1(POOL.fade)});
+    vec3 c = isLine > 0.5 ? LINE : lit(cc.rgb, vec3(Pm.x, 2.0 * FLOOR_Y - Pm.y, Pm.z), vec3(Nm.x, -Nm.y, Nm.z), 0.0, fam);
+    isLine = 0.0;
+    return mix(ground(d, bam), c, km);
   }
   if (isLine > 0.5) return jade ? JADE : LINE;
   vec3 P = eye() + d * (nd.z * 1000.0 / uFocal);
@@ -256,11 +357,60 @@ vec3 sampleAt(vec2 uv, float bam, out float isLine) {
     // dimmed (§8 beat 1: 40%) it falls toward a dark red, plainly
     if (dot(o, o) < 2.2) return mix(mix(BED, WARM, 0.45), mix(WARM, GLOW, uLk.x * (1.0 - smoothstep(0.1, 1.25, length(o)))), uLk.x);
   }
-  return lit(tok, P, N, sh, fam);
+  vec3 c = lit(tok, P, N, sh, fam);
+  // amendment 01 §2: a rim from the wall: an edge that stands against what is farther up the frame takes glass, 3u wide
+  if (uDark > 0.5 && fam < 4.5) {
+    vec2 up = uv + vec2(0.0, 3.0 * uU / uRes.y);
+    vec4 s = textureLod(tND, up, 0.0);
+    int sk = kindOf(s, famOf(textureLod(tCol, up, 0.0)));
+    if (sk == 0 || (sk == 1 && (s.z < 0.0 || s.z > nd.z + 0.03))) c = mix(c, GLASS, 0.55 * uLk.w);
+  }
+  return c;
 }
 
 void main() {
   vec2 p = gl_FragCoord.xy;
+  // the bamboo once a pixel (it is soft), kept off the name block
+  float bam = 0.0;
+  vec3 d0 = toWall(rayOf(p));
+  if (d0.z < -1e-5) {
+    vec3 e = toWall(eye());
+    float tW = (WALL_Z - e.z) / d0.z;
+    if (d0.y < -1e-5 && tW >= -uCam.y / d0.y) {
+      // the pool mirrors the bamboo with the wall: the same ray from the lens's mirror image
+      bam = bamboo((vec3(e.x, 2.0 * FLOOR_Y - e.y, e.z) + tW * vec3(d0.x, -d0.y, d0.z)).xy);
+    } else {
+      bam = bamboo((e + tW * d0).xy);
+      if (uLk.z > 0.5) {
+        vec2 o = max(max(uKeep.xy - p, p - uKeep.zw), vec2(0.0));
+        bam *= smoothstep(48.0 * uU, 130.0 * uU, length(o));
+      }
+      // none within half the lantern's height of the lantern
+      if (uHalo.w > 0.0) bam *= smoothstep(2.0, 3.0, length((p - uHalo.xy + vec2(0.0, 0.6 * uHalo.w)) / uHalo.zw));
+    }
+  }
+  if (uOnly > 11.5 && uOnly < 13.5) {
+    // measurement: the brushed strokes alone, white
+    gl_FragColor = vec4(vec3(step(0.5, textureLod(tLine, p / uRes, 0.0).r)), 1.0);
+    return;
+  }
+  if (uOnly > 16.5) {
+    // measurement: the marks alone (the figure's fragments, steam), not their mirror image, white
+    vec4 nd = textureLod(tND, p / uRes, 0.0);
+    gl_FragColor = vec4(vec3(nd.w < -0.5 && nd.z > 0.0 ? 1.0 : 0.0), 1.0);
+    return;
+  }
+  if (uOnly > 15.5) {
+    // measurement: where a mirrored fragment shows (the scene's second draw under the water), white
+    vec4 nd = textureLod(tND, p / uRes, 0.0);
+    gl_FragColor = vec4(vec3(nd.z < 0.0 && kindOf(nd, famOf(textureLod(tCol, p / uRes, 0.0))) == 1 ? 1.0 : 0.0), 1.0);
+    return;
+  }
+  if (uOnly > 14.5 && uOnly < 15.5) {
+    // measurement: where the bamboo's shadow lies on the wall in view (the ground alone), white
+    gl_FragColor = vec4(vec3(kindOf(textureLod(tND, p / uRes, 0.0), famOf(textureLod(tCol, p / uRes, 0.0))) == 0 && bam > 0.06 && (d0.y >= -1e-5 || (WALL_Z - toWall(eye()).z) / d0.z < -uCam.y / d0.y) ? 1.0 : 0.0), 1.0);
+    return;
+  }
   if (uOnly > 1.5 && uOnly < 3.5) {
     // measurement: the screen (2) or the floor (3) where the ground shows, white (make-plate.cjs F-1: the screen meets both frame edges)
     float m = 0.0;
@@ -270,32 +420,17 @@ void main() {
       float tF = d.y < -1e-5 ? -uCam.y / d.y : 1e9;
       float tW = dw.z < -1e-5 ? (WALL_Z - toWall(eye()).z) / dw.z : 1e9;
       m = (tW < tF) == (uOnly < 2.5) ? 1.0 : 0.0;
-      // the floor seen through a free pane is the pane, not bare floor
-      if (uOnly > 2.5 && panes(toWall(eye()), dw, min(tF, tW)) > 0.5) m = 0.0;
     }
     gl_FragColor = vec4(vec3(m), 1.0);
     return;
   }
   if (uOnly > 0.5) {
     // measurement: the part named by uMeasureId alone, white (the desk top mask); slab-lit (5): outside the lantern's cast shadows
-    float hit = abs(textureLod(tND, p / uRes, 0.0).w - uMeasureId) < 0.5 ? 1.0 : 0.0;
+    vec4 at = textureLod(tND, p / uRes, 0.0);
+    float hit = abs(at.w - uMeasureId) < 0.5 && at.z > 0.0 ? 1.0 : 0.0; // (its mirror image in the pool is not the part)
     if (uOnly > 4.5) hit *= step(textureLod(tLit, p / uRes, 0.0).a, 0.5);
     gl_FragColor = vec4(vec3(uOnly > 3.5 && uOnly < 5.5 ? hit : 0.0), 1.0);
     return;
-  }
-  // the bamboo once a pixel (it is soft), kept off the name block
-  float bam = 0.0;
-  vec3 d0 = toWall(rayOf(p));
-  if (d0.z < -1e-5) {
-    vec3 e = toWall(eye());
-    float tW = (WALL_Z - e.z) / d0.z;
-    if (d0.y >= -1e-5 || tW < -uCam.y / d0.y) {
-      bam = bamboo((e + tW * d0).xy);
-      if (uLk.z > 0.5) {
-        vec2 o = max(max(uKeep.xy - p, p - uKeep.zw), vec2(0.0));
-        bam *= smoothstep(48.0 * uU, 130.0 * uU, length(o));
-      }
-    }
   }
   vec3 sum = vec3(0.0);
   float line = 0.0;
@@ -310,7 +445,12 @@ void main() {
     float r = length((p - uHalo.xy) / (2.4 * uHalo.w));
     c = mix(c, GLOW, 0.34 * uLk.x * uLk.x * pow(1.0 - smoothstep(0.3, 1.0, r), 2.0) * (1.0 - line / float(SS * SS)));
   }
-  // the four brushed strokes: ink, over everything, answering to no light
+  // amendment 01 §9: the figure's halo: 0.9 H round its head, 0.3 H at its waist, none on the tail
+  if (uFigHead.w > 0.0) {
+    c = mix(c, RAIN, 0.36 * uFigHead.w * pow(1.0 - smoothstep(0.25, 1.0, length(p - uFigHead.xy) / uFigHead.z), 2.0));
+    c = mix(c, RAIN, 0.16 * uFigHead.w * pow(1.0 - smoothstep(0.0, 1.0, length(p - uFigWaist.xy) / uFigWaist.z), 2.0));
+  }
+  // the brushed strokes: ink, over everything, answering to no light
   float ln = textureLod(tLine, p / uRes, 0.0).r;
   if (ln > 0.0) c = mix(c, INK, ln);
   gl_FragColor = vec4(c, 1.0);
