@@ -45,7 +45,8 @@ function args(argv) {
     else if (a.startsWith('--') || out.name) throw new Error(`usage: unknown argument ${a}`);
     else out.name = a;
   }
-  if (out.only && (!out.only.length || out.only.some((t) => !interactions.groups.includes(t) && !amendments.ids().includes(t) && !/^(E([1-9]|1[0-3])|E5[a-d]|L[1-5]|T17|SEQ|EX|GATE)$/.test(t)))) throw new Error('usage: --only expects GATE, evidence groups E1..E13, E5a..E5d, L1..L5, T17, SEQ, EX or a named EX-focus/EX-scroll group');
+  if (out.only && (!out.only.length || out.only.some((t) => !interactions.groups.includes(t) && !amendments.ids().includes(t) && !/^(E([1-9]|1[0-3])|E5[a-d]|L[1-5]|T17|SEQ|EX|GATE|SPEED)$/.test(t)))) throw new Error('usage: --only expects SPEED, GATE, evidence groups E1..E13, E5a..E5d, L1..L5, T17, SEQ, EX or a named EX-focus/EX-scroll group');
+  if (out.only?.includes('SPEED') && out.only.length !== 1) throw new Error('usage: SPEED must run alone');
   let base;
   try { base = new URL(out.base); } catch { throw new Error('usage: --base must be an HTTP(S) origin'); }
   if (!/^https?:$/.test(base.protocol) || base.username || base.password || base.pathname !== '/' || base.search || base.hash) throw new Error('usage: --base must be an HTTP(S) origin without credentials, path, query or hash');
@@ -62,6 +63,12 @@ async function main() {
   amendments.selfCheck();
   const options = args(process.argv.slice(2));
   const run = createRun(options.name, options);
+  if (options.only?.includes('SPEED')) {
+    const browser = await launch();
+    try { await require('./capture-v4/speed.cjs').capture(run, browser); }
+    finally { await browser.close(); console.log('CLOSED speed browser; connected=' + browser.isConnected()); }
+    return;
+  }
   const t0 = Date.now();
   Object.assign(run, (({ strings, slugs, titles, profileName }) => ({ facts: strings, slugs, titles, profileName }))(facts.readFacts()));
   const ROAD = run.slugs[2];

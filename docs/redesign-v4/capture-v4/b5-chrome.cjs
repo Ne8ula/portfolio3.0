@@ -2,8 +2,7 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs/promises')
 const path = require('node:path')
 const { chromium } = require('playwright')
-const out = path.resolve(__dirname, '../captures/b5-stage-run7')
-exports.run = async () => {
+exports.run = async (out = path.resolve(__dirname, '../captures/b5-stage-run7')) => {
   await fs.mkdir(out, { recursive: true })
   const lines = []
   const check = async (id, fn) => { try { await fn(); lines.push(`PASS ${id}`) } catch (e) { lines.push(`FAIL ${id} ${e.message.split('\n')[0]}`) } console.log(lines.at(-1)) }
@@ -31,18 +30,23 @@ exports.run = async () => {
             })
           }); assert(ok)
         })
-        if (route === '/summary') await check(`03.6 summary-sheet ${theme}`, async () => assert(await page.evaluate(() => [...document.querySelectorAll('.notes-summary > *')].every(el => getComputedStyle(el).backgroundColor === getComputedStyle(document.querySelector('.cartridge-sheet')).backgroundColor))))
+        if (route === '/summary') await check(`03.6 summary-sheet ${theme}`, async () => assert(await page.evaluate(theme => {
+          const sheet = document.querySelector('.notes-summary'), probe = document.createElement('span')
+          probe.style.backgroundColor = `var(${theme === 'dark' ? '--nd-topShade' : '--nd-sheet'})`; sheet.append(probe)
+          const ground = getComputedStyle(probe).backgroundColor; probe.remove()
+          return sheet.children.length > 0 && [...sheet.children].every(el => getComputedStyle(el).backgroundColor === ground)
+        }, theme)))
         await page.screenshot({ path: path.join(out, `chrome-${route.split('/').at(-1)}-${theme}-scrolled.png`) })
       }
     }
     await go('/about')
-    for (const step of [19, 18, 17]) await check(`06 plain-about measured ${step}c step`, async () => {
+    for (const step of [20, 18, 17]) await check(`06 plain-about measured ${step}c step`, async () => {
       const m = await page.locator('[data-about-round] .tea-text').evaluate((node, step) => {
         const before = node.dataset.type; node.dataset.type = String(step)
-        const c = node.getBoundingClientRect().width / 480, css = getComputedStyle(node.querySelector('[data-tea-body] p'))
+        const c = Math.min(1, innerHeight / 1080, innerWidth / 1500), css = getComputedStyle(node.querySelector('[data-tea-body] p'))
         const result = [parseFloat(css.fontSize) / c, parseFloat(css.lineHeight) / c]; node.dataset.type = before; return result
       }, step)
-      assert(Math.abs(m[0] - step) < .02); assert(Math.abs(m[1] - ({ 19: 29, 18: 27, 17: 26 })[step]) < .02)
+      assert(Math.abs(m[0] - step) < .02); assert(Math.abs(m[1] - ({ 20: 30, 18: 27, 17: 26 })[step]) < .02)
     })
     await page.setViewportSize({ width: 1366, height: 768 }); await go('/projects/tencentgames')
     await check('02.1 scroll padding clears the 240c bar', async () => {
@@ -53,6 +57,10 @@ exports.run = async () => {
     await page.setViewportSize({ width: 1920, height: 1080 })
     await go('/?record=tencentgames&track=3')
     await page.waitForSelector('[data-sleeve-insert][data-home="true"]')
+    lines.push('renderer=' + await page.locator('.needle-canvas').evaluate(canvas => {
+      const gl = canvas.getContext('webgl2'), ext = gl.getExtension('WEBGL_debug_renderer_info')
+      return ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)
+    }))
     await check('D sleeve rows and whole-line box', async () => {
       const rows = await page.evaluate(() => {
         const tabs = [...document.querySelectorAll('[role="tab"]')]
