@@ -312,14 +312,15 @@ commits named below are shared with `redesign/v4`):**
     63/255 to 0). **Kept:** the dev server broke once (40 s); the deal
     is the plainest form; the handover's label does not match; the
     rings, the side-cut cures and the day kettle and cup not begun.
-  - **STEP C3 RUNNING: the jade probe.** The four sets were copied to
-    `captures/b7-jade-probe/set-P|Q|R|S` in a shuffled order; the key
-    is outside the repository
-    (`...\scratchpad\JADE-bakeoff.key.txt` of this session; the
-    orchestrator has not read it). One fresh `portfolio-reviewer` is
-    reading them cold beside `refs/owner/d09-2`; its answer goes to
-    `reviews/28-probe-jade.md`; the highest-ranked column that passes
-    becomes the build (`0` may win).
+  - **STEP C3 PROBE DONE (`reviews/28-probe-jade.md`;
+    `claude-gpt-6.1-sol` confirmed; not a scored round):** key P=0,
+    Q=c, R=b, S=a, read after the answer. Ranked R, S, P, Q: **`b`
+    "Stone" is kept**; the present build was third. All four were
+    named painted somewhere (b in its day disc), so the jade stays a
+    kept fail, not relabelled. **Owed by the scene:** make `b` the
+    build (the day disc's groove field not one flat green; the
+    gourd's vein softened or removed), then the plates and `--b6`'s
+    jade lines.
   - **Scene run 17 LAUNCHED 2026-11-24** on amendment 11: the corner
     points first, then the turned, grounded, deeper, lit object and
     the frames for a second cold probe (`captures/b9-scene/run17/`).
@@ -460,7 +461,7 @@ commits named below are shared with `redesign/v4`):**
   waits for his word. The two engineers in flight were launched before
   he spoke: any timing they report is discounted, and their next
   briefs say this.
-- **C3. NOT STARTED. The jade bake-off** (amendment 08 section 1): brief
+- **C3. PROBE DONE, WINNER NOT YET THE BUILD (see C2 below: `b`). The jade bake-off** (amendment 08 section 1): brief
   the scene engineer to fill candidates a (Film), b (Stone), c (Frost)
   and run `--b7 --only=jade`; copy the four sets to
   `captures/b7-jade-probe/set-<random letter>/` with the key kept
