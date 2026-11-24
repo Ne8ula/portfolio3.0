@@ -108,22 +108,20 @@ commits named below are shared with `redesign/v4`):**
 
 **Steps (mark each DONE with its commit as it lands):**
 
-- **C0. NOT DONE: the proof of the branch cleanup. Needs the owner's dev
-  server, which was NOT running on 2026-11-24** (nothing answered on
-  port 3000; an agent's attempt to start one was refused; nobody
-  started one). The code removal (96250ec) is proved by lint, 159 unit
-  tests and one production build only: no frame was taken. Before C1,
-  with the server up: `npx tsc --noEmit` (it fails on three lines of the
-  stale generated `.next/dev/types/validator.ts` until a dev server has
-  started once); `node docs/redesign-v4/capture-v4.cjs gate --only=GATE`
-  (90 views passed at 82c4a4f); open `/`, `/?view=crate`, a sleeve
-  (slugs are `songofmaka`, `chuyuhong`, `tencentgames` and three more),
-  `/projects`, `/summary` yourself in one capture. Then the r26 scene
-  brief's item 0 and both engineers' suites are the rest of the proof:
-  their baselines are scene `--b6` 76 PASS, 10 FAIL; scene `--b5` 102
-  PASS, 5 FAIL; the road on `/` 14 PASS; stage `--b5` 4 FAIL (below). A
-  NEW fail is suspected of the cleanup first; 96250ec reverts alone.
-- **C1. NOT STARTED.** Three agents in one message, disjoint files:
+- **C0. DONE 2026-11-24 (the orchestrator's part), with the owner's dev
+  server up:** `npx tsc --noEmit` exit 0; `capture-v4.cjs gate
+  --only=GATE` PASS at 90 views (plate edges 18 of 18, maximum 0/255);
+  `/`, `/?view=crate`, `/?record=songofmaka`, `/projects`, `/summary`
+  opened in one capture at V16 by night: all five render, no page or
+  console error, ready on `/` 4.1 s in that fresh profile. Seen there
+  and kept: on `/summary` the plate shows a dark disc lying over the
+  front sleeve's cover (the scene's or the plate's; the scene brief
+  re-makes the plates). The rest of the proof is the r26 scene brief's
+  item 0 and both engineers' suites: their baselines are scene `--b6`
+  76 PASS, 10 FAIL; scene `--b5` 102 PASS, 5 FAIL; the road on `/` 14
+  PASS; stage `--b5` 4 FAIL (below). A NEW fail is suspected of the
+  cleanup first; 96250ec reverts alone.
+- **C1. LAUNCHED 2026-11-24.** Three agents in one message, disjoint files:
   `portfolio-design` on `briefs/r26-design-amendment-09.md` (writes
   `direction-04-amendment-09.md`); `portfolio-engineer-astra` on
   `briefs/r26-stage-about-text-and-speed-astra.md` (draft B, the about
