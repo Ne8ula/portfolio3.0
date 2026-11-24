@@ -96,7 +96,9 @@ async function renderPlates(browser, evidence=path.resolve(__dirname,'../capture
     const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:dpr}),errors=[]
     page.on('pageerror',e=>errors.push(e.message))
     try {
-      const response=await page.goto(`http://localhost:3000/v4-scene?look=ink&labels=0&rm=1&grain=0&weather=clear&record=0&shot=${shot}&theme=${theme}`,{waitUntil:'networkidle',timeout:120000})
+      // r26: no record is asked for (it was `record=0`): with one loaded the front sleeve stands emptied, its die-cut window a dark disc over the cover's title
+      // (the orchestrator saw it on /summary); the table is photographed as `/` rests, the front cover whole
+      const response=await page.goto(`http://localhost:3000/v4-scene?look=ink&labels=0&rm=1&grain=0&weather=clear&shot=${shot}&theme=${theme}`,{waitUntil:'networkidle',timeout:120000})
       assert.equal(response.status(),200);await page.waitForFunction(()=>window.__feedScene?.ready);await page.evaluate(()=>document.fonts.ready)
       const info=await page.evaluate(()=>window.__feedScene.info())
       assert(!/swiftshader|software|llvmpipe/i.test(info.renderer),`Real GPU required: ${info.renderer}`)

@@ -53,8 +53,20 @@ export const TWIGS: Twig[] = MASSES.flatMap((_, m) => {
  */
 export const CROWN_AT: [number, number] = (() => { const h = 1130 - 120 * rnd(3 + 2.3); return [CULMS[3][0] + CULMS[3][1] * h, h] })()
 
+/**
+ * r26 (speed): the shadow was worked out for every twig and every leaf at every pixel of the frame: 16 ms of a 20 ms frame at 1920 x 1080 (a test inside the
+ * loop saves nothing: the compiler works every twig out and then chooses). So each twig is drawn only over its own box on the frame (passes.ts lays the
+ * boxes; the brightest wins, as `max` did). This is a twig's whole reach in the wall's axes: its foot (x, height over the floor), and a radius that holds
+ * its branch, its leaves (175 mm past its tip), its ramp, its 6 mm of sway and 1 mm for the rounding of the shader's tables; and whether it stands in the
+ * tea view's crown (which is laid on the water by another rule: such a twig is drawn over the whole frame there).
+ */
+export const TWIG_REACH: [number, number, number, boolean][] = TWIGS.map((t) => {
+  const r = Math.max(t.len + 175, Math.hypot(t.from[0] - t.at[0], t.from[1] - t.at[1])) + 6 + 0.12 * t.depth + 7
+  return [t.at[0], t.at[1], r, Math.abs(t.at[0] - CROWN_AT[0]) <= 330 + r && t.at[1] >= CROWN_AT[1] - 150 - r && t.at[1] <= CROWN_AT[1] + 700 + r]
+})
+
 const f1 = (n: number) => n.toFixed(1)
-/** the GLSL of the shadow: `bamboo(w)`: how far the wall at a place of itself (mm) falls toward bed (1: a leaf 20 mm behind the glass). Needs `hash`, `FLOOR_Y`, `uLk`. */
+/** the GLSL of the shadow: `culms(w)` and `twig(i, w)`: how far the wall at a place of itself (mm) falls toward bed (1: a leaf 20 mm behind the glass); the shadow is the larger of the culms' and every twig's. Needs `hash`, `FLOOR_Y`, `uLk`. */
 export const BAMBOO_GLSL = /* glsl */ `
 const vec3 CULM[${CULMS.length}] = vec3[${CULMS.length}](${CULMS.map((c) => `vec3(${f1(c[0])}, ${c[1].toFixed(3)}, ${f1(c[2])})`).join(', ')});
 const vec4 TWA[${TWIGS.length}] = vec4[${TWIGS.length}](${TWIGS.map((t) => `vec4(${f1(t.at[0])}, ${f1(t.at[1])}, ${t.ang.toFixed(3)}, ${f1(t.len)})`).join(', ')});
@@ -62,7 +74,7 @@ const vec4 TWB[${TWIGS.length}] = vec4[${TWIGS.length}](${TWIGS.map((t) => `vec4
 const vec2 TWC[${TWIGS.length}] = vec2[${TWIGS.length}](${TWIGS.map((t) => `vec2(${f1(t.from[0] - t.at[0])}, ${f1(t.from[1] - t.at[1])})`).join(', ')});
 // 0: the culms are left out (the tea view's crown on the water is sprays alone)
 float gCulm = 1.0;
-float bamboo(vec2 w) {
+float culms(vec2 w) {
   float b = 0.0;
   float h = w.y - FLOOR_Y;
   for (int i = 0; i < ${CULMS.length}; i++) {
@@ -72,7 +84,11 @@ float bamboo(vec2 w) {
     float node = smoothstep(0.0, 2.0, abs(abs(m) - 5.0) - 1.2);
     b = max(b, 0.3 * gCulm * node * (1.0 - smoothstep(c.z - 6.0, c.z + 6.0, abs(w.x - c.x - c.y * h))));
   }
-  for (int i = 0; i < ${TWIGS.length}; i++) {
+  return b;
+}
+float twig(int i, vec2 w) {
+  float b = 0.0;
+  {
     vec4 A = TWA[i];
     vec4 B = TWB[i];
     vec2 e = TWC[i];
@@ -80,7 +96,7 @@ float bamboo(vec2 w) {
     // each twig sways 6 mm at most, on its own period (5 to 9 s) and phase
     vec2 q0 = w - vec2(A.x + 6.0 * sin(uLk.y * 6.2832 / (5.0 + 4.0 * hash(B.y)) + B.y * 2.4), FLOOR_Y + A.y);
     float reach = max(A.w + 175.0, length(e)) + ramp;
-    if (dot(q0, q0) > reach * reach) continue;
+    if (dot(q0, q0) > reach * reach) return b;
     // 1.45:1 on the wall at 20 mm behind the glass, 1.1:1 at 400
     float tone = mix(1.0, 0.22, clamp((B.x - 20.0) / 380.0, 0.0, 1.0));
     // the branch's run from the twig before it (5 mm), and the twig (3 mm)

@@ -278,9 +278,18 @@ float famOf(vec4 cc) { return mod(floor(cc.a * 255.0 + 0.5), 8.0); }
  * pixel (r: after the name block's, the subject's, the figure's and the lantern's keep-outs; the pool mirrors it along the same ray), or, in the tea
  * view, the crown on the far water (g). passes.ts draws it into a float target the size of the frame before each print; the print pass reads its texel.
  */
-export const bamPassFrag = (pal: Palette, theme: InkTheme, floorY: number): string => /* glsl */ `${head(pal, theme, floorY)}
+/** r26: the twigs' pass: a quad for each twig, laid over the twig's own box on the frame (passes.ts `layTwigs`) */
+export const TWIG_VERT = /* glsl */ `
+attribute vec4 aRect;
+attribute float aTwig;
+varying float vTwig;
+void main() { vTwig = aTwig; gl_Position = vec4(mix(aRect.xy, aRect.zw, position.xy), 0.0, 1.0); }`
+
+/** r26 (speed): two programs of this: the culms over the whole frame, then (`twigs`) one twig a quad, the brighter winning (bamboo.ts TWIG_REACH says why) */
+export const bamPassFrag = (pal: Palette, theme: InkTheme, floorY: number, twigs = false): string => /* glsl */ `${head(pal, theme, floorY)}
 // amendment 03 §5 (changes amendment 01 §4's sprays): the bamboo's shadow on the frosted glass, grown as culm, branch, twig and leaf (bamboo.ts)
 ${BAMBOO_GLSL}
+${twigs ? 'varying float vTwig;' : ''}
 void main() {
   vec2 p = gl_FragCoord.xy;
   // the bamboo once a pixel (it is soft), kept off the name block
@@ -310,7 +319,7 @@ void main() {
   }
   if (bk > 0) {
     gCulm = bk == 3 ? 0.0 : 1.0;
-    float bv = bamboo(bw);
+    float bv = ${twigs ? 'twig(int(vTwig + 0.5), bw)' : 'culms(bw)'};
     gCulm = 1.0;
     if (bk == 3) crown = bv * (1.0 - smoothstep(250.0, 330.0, abs(wq.x)));
     else bam = bv;

@@ -2601,11 +2601,11 @@ async function b5() {
       { const f = await rawOf(file), at = (x, y) => { const i = (Math.round(y) * f.info.width + Math.round(x)) * 3; return [f.data[i], f.data[i + 1], f.data[i + 2]]; }; const hex = c => '#' + c.map(v => v.toString(16).padStart(2, '0')).join('').toUpperCase();
         const pts = [[o.insertMin.x + 8, o.insertMin.y + 8], [o.insertMax.x - 8, o.insertMax.y - 8], [(o.insertMin.x + o.insertMax.x) / 2, (o.insertMin.y + o.insertMax.y) / 2], [o.insertMin.x + 8, o.insertMax.y - 8]].map(q => hex(at(...q)));
         say('§1 the insert is one flat hex', pts.every(h => h === inf.sleeve.sheetHex.toUpperCase()), `four points inside insertMin/Max read ${[...new Set(pts)].join(', ')}; the sheet's hex is ${inf.sleeve.sheetHex}`); }
-      say('§1 R at part 1 (V16)', !(await cutOf(p)).includes('CUT'), `${await cutOf(p)}; arc ${inf.sleeve.arc} degrees; plinth ${(o.plinthR.x - o.plinthL.x).toFixed(0)}u wide (355 to 375 asked); crate's left edge ${o.crateMin.x.toFixed(0)}u (1,000 or more asked)`);
+      say('§1 R at part 1 (V16)', !(await cutOf(p)).includes('not drawn'), `(r26, his point 7: every object drawn, one may run off the frame's edge; none cut was asked before) ${await cutOf(p)}; arc ${inf.sleeve.arc} degrees; plinth ${(o.plinthR.x - o.plinthL.x).toFixed(0)}u wide (355 to 375 asked); crate's left edge ${o.crateMin.x.toFixed(0)}u (1,000 or more asked)`);
       await sc(p, s => s.setBand(4)); await sleep(300);
       await grabTo(p, 'SLEEVE-V16-dark-part5.png');
       const i5 = await sc(p, s => s.info());
-      say('§1 R at part 5 (V16)', !(await cutOf(p)).includes('CUT'), `${await cutOf(p)}; arc ${i5.sleeve.arc} degrees`);
+      say('§1 R at part 5 (V16)', !(await cutOf(p)).includes('not drawn'), `(r26, his point 7: every object drawn) ${await cutOf(p)}; arc ${i5.sleeve.arc} degrees`);
       await sc(p, s => s.setBand(2)); await sleep(300); await grabTo(p, 'SLEEVE-V16-dark-part3.png');
       await p.close();
       for (const [theme, w, tag] of [['light', 1920, 'V16-light'], ['dark', 2560, 'V21-dark'], ['dark', 3840, 'V32-dark'], ['light', 2560, 'V21-light'], ['light', 3840, 'V32-light']]) {
@@ -2613,7 +2613,7 @@ async function b5() {
         await grabTo(q, `SLEEVE-${tag}.png`);
         const c1 = await cutOf(q); await sc(q, s => s.setBand(4)); await sleep(300); const c5 = await cutOf(q);
         const oo = await sc(q, s => s.anchors().objects);
-        say(`§1 nothing cut in R (${tag})`, !c1.includes('CUT') && !c5.includes('CUT'), `part 1: ${c1}; part 5: ${c5}; crate to the insert ${(oo.crateMin.x - oo.insertMax.x).toFixed(0)}u (64 asked past V16)`);
+        say(`§1 nothing cut in R (${tag})`, !c1.includes('not drawn') && !c5.includes('not drawn'), `(r26, his point 7: nothing is removed: every object drawn, one may run off the frame's edge) part 1: ${c1}; part 5: ${c5}; crate to the insert ${(oo.crateMin.x - oo.insertMax.x).toFixed(0)}u (64 asked past V16)`);
         await q.close();
       }
     }
@@ -2676,9 +2676,9 @@ async function b5() {
         const o = await sc(p, s => s.anchors().objects);
         const disc = await cut(file, { x: o.platter.x - 150, y: o.platter.y - 70 }, { x: o.platter.x + 150, y: o.platter.y + 70 }, 16), gourd = await cut(file, o.gourdMin, o.gourdMax, 14);
         await row([disc, gourd, path.resolve(__dirname, '../refs/owner/d09-2-jade-vinyl-material.png')], path.join(dir, `LOOK-jade-${theme}.png`), 520);
-        const stems = await cut(file, { x: o.stemsMin.x, y: 300 }, { x: Math.min(1900, o.stemsMax.x), y: 1060 }, 20), water = await cut(file, { x: 560, y: 760 }, { x: 1500, y: 1070 }, 0);
+        const water = await cut(file, { x: 560, y: 760 }, { x: 1500, y: 1070 }, 0);
         await row([file, await sharp(file).resize(320).resize(960, null, { kernel: 'nearest' }).png().toBuffer()], path.join(dir, `LOOK-main-${theme}.png`), 760);
-        await row([stems, water], path.join(dir, `LOOK-stems-water-${theme}.png`), 760);
+        await row([water], path.join(dir, `LOOK-water-${theme}.png`), 760); // (r26: the three real stems are removed by the owner's direction 13, point 9: the sheet was LOOK-stems-water)
         // run 3: L2 on the scene's own masks (the slab's top by part id, and its unshadowed part), not on token classification, which took its brightest window on the wall
         await sc(p, s => s.mask('slab')); const mSlab = await grabTo(p, `L2-slab-${theme}.png`); await sc(p, s => s.mask('slab-lit')); const mLit = await grabTo(p, `L2-slab-lit-${theme}.png`); await sc(p, s => s.mask(false));
         await p.close();
@@ -2711,7 +2711,7 @@ async function b5() {
       const file = await grabTo(p, 'R4-MAIN-V16-dark.png'); await small(file);
       const o = await sc(p, s => s.anchors().objects), f = await rawOf(file), at = (x, y) => { const i = (Math.round(y) * f.info.width + Math.round(x)) * 3; return [f.data[i], f.data[i + 1], f.data[i + 2]]; };
       const lan = await lanternOf(file, o);
-      say('02 §3 the lantern (MAIN): core to limb, ribs', lan.ratio >= 1.8 && lan.ribs >= 7, `core mean to limb-ring mean ${lan.ratio.toFixed(2)}:1 (1.8 or more asked); ${lan.ribs} rib crossings found inside its middle row (seven asked on the near face; run 5: twenty-four meridians are built, twelve ruled: of sixteen two of the seven stood in the limb's dark red); shade ${lan.box.join(', ')}`);
+      say('02 §3 the lantern (MAIN): core to limb, ribs', lan.ratio >= 1.8 && lan.ribs === 0, `core mean to limb-ring mean ${lan.ratio.toFixed(2)}:1 (1.8 or more asked: not a flat shape); ${lan.ribs} rib crossings found inside its middle row (r26, the owner's direction 13, point 4, "the lines on the lantern make it less realistic": none asked; seven were asked on the near face before; run 5: twenty-four meridians are built, twelve ruled: of sixteen two of the seven stood in the limb's dark red); shade ${lan.box.join(', ')}`);
       // the front cover: its paper (the palest tenth of its face) against the painter's sheet, and its lettering (the darkest twentieth)
       { const xs = [o.sleeveL.x, o.sleeveR.x], top = o['sleeveTop-0'].y, foot = Math.min(o.sleeveL.y, o.sleeveR.y), px = []; for (let y = Math.round(top + 30); y < foot - 12; y += 2) for (let x = Math.round(xs[0] + 14); x < xs[1] - 14; x += 2) px.push(at(x, y)); px.sort((m, n) => L(m) - L(n));
         const paper = px[Math.floor(px.length * 0.9)], ink = px[Math.floor(px.length * 0.05)], sheet = [0xCF, 0xCB, 0xB8], bed = [0x0A, 0x13, 0x10], lvl = paper.reduce((m, v, k) => m + (v - bed[k]) / (sheet[k] - bed[k]), 0) / 3, cr = (L(paper) + 0.05) / (L(ink) + 0.05);
@@ -2873,7 +2873,7 @@ async function tea6(browser, dir, say, errors) {
   say('06 T8 the opening', falls === 0 && rFalls === 0 && !!homeAt && homeAt.t >= 1380 && homeAt.t <= 1460, `${rows.length} samples every 50 ms of the scene's clock: the pitch fell in ${falls}; the cup's radius fell in ${rFalls} before the last 100 ms; pitch at 150, 450, 900: ${[150, 450, 900].map(t => rows.find(r => r.t >= t).pitch).join(', ')}; the cup's radius at 700, 1,000, 1,300, 1,400: ${[700, 1000, 1300, 1400].map(t => rows.find(r => r.t >= t).r.toFixed(0)).join(', ')}u; roundHome at ${homeAt ? homeAt.t : '?'} ms, busy fell at ${busyEnd ? busyEnd.t : '?'} ms (1,400 asked)`);
   // run 5: from 1,100 ms to the landing nothing of the player or the crate shows beside the cup, and their ink strokes are gone with them (R5-tea-open.png: 1,150, 1,250, 1,350 ms)
   { const late = rows.filter(r => r.left !== null && r.t >= 1090 && r.t < 1400);
-    say('run 5: the tea view, its opening from 1,100 to 1,400 ms', late.length >= 4 && late.every(r => r.left === 0 && r.wiping.deck && r.wiping.crate), `px of the player and the crate left on the frame (their part ids on the id target) at ${late.map(r => `${r.t} ms: ${r.left}`).join(', ')}; before the round opens, at ${rows.filter(r => r.left !== null && r.t < 900).map(r => `${r.t} ms: ${r.left}`).join(', ')}; the plinth's and the crate's ink strokes are not laid while the round stands over them (info().tea.wiping ${JSON.stringify(late[0]?.wiping)})`);
+    say('run 5: the tea view, its opening from 1,100 to 1,400 ms', late.length >= 4 && late.every(r => r.left > 0 && !r.wiping.deck && !r.wiping.crate), `(r26, his point 7: the round's wipe of the player and the crate is withdrawn: they stay drawn beside the cup; nothing of them was asked before) px of the player and the crate left on the frame (their part ids on the id target) at ${late.map(r => `${r.t} ms: ${r.left}`).join(', ')}; before the round opens, at ${rows.filter(r => r.left !== null && r.t < 900).map(r => `${r.t} ms: ${r.left}`).join(', ')}; the plinth's and the crate's ink strokes are not laid while the round stands over them (info().tea.wiping ${JSON.stringify(late[0]?.wiping)})`);
     const three = await Promise.all([1150, 1250, 1350].map(ms => sharp(tiles.find(t => t[0] === ms)[1]).resize(960, 540).png().toBuffer()));
     await sharp({ create: { width: 3 * 960 + 16, height: 540, channels: 3, background: '#303030' } }).composite(three.map((input, k) => ({ input, left: k * 968, top: 0 }))).png().toFile(path.join(dir, 'R5-tea-open.png')); }
   // the return at 400, then at rest in MAIN
@@ -3086,7 +3086,7 @@ async function link8({ say, errors }) {
       if (n === this.LINK_STATUS && q && q.ms === undefined) {
         const f = (att.get(p) || []).find(s => kind.get(s) === this.FRAGMENT_SHADER), text = f ? src.get(f) : '';
         q.ms = Math.round(performance.now() - q.t0); q.ok = r; q.chars = text.length; q.log = r ? '' : String(this.getProgramInfoLog(p)).slice(0, 300);
-        q.name = /uniform sampler2D tBam;/.test(text) && /sampleAt/.test(text) ? 'print' : /float bamboo\(vec2 w\)/.test(text) ? 'bamboo' : ''; S.links.push(q);
+        q.name = /uniform sampler2D tBam;/.test(text) && /sampleAt/.test(text) ? 'print' : /float twig\(int i, vec2 w\)/.test(text) ? (/float vTwig;/.test(text) ? 'twigs' : 'bamboo') : ''; S.links.push(q);
       }
       return r;
     };
@@ -3098,9 +3098,9 @@ async function link8({ say, errors }) {
       p.on('pageerror', e => errors.push(String(e))); await p.addInitScript(HOOK);
       const t0 = Date.now(); await p.goto(`http://localhost:3000/v4-scene?labels=0&weather=clear&rm=1&theme=${theme}`);
       const ready = await p.waitForFunction(() => window.__feedScene?.ready, null, { timeout: 180000 }).then(() => Date.now() - t0, () => null);
-      const links = await p.evaluate(() => window.__gl.links), print = links.find(l => l.name === 'print'), bam = links.find(l => l.name === 'bamboo');
+      const links = await p.evaluate(() => window.__gl.links), print = links.find(l => l.name === 'print'), bams = links.filter(l => l.name === 'bamboo' || l.name === 'twigs'), bam = bams.length === 2 ? { ok: bams.every(l => l.ok), ms: Math.max(...bams.map(l => l.ms)), log: bams.map(l => l.log).join(' ') } : null;
       const tones = ready === null ? 0 : await p.evaluate(() => { const c = document.querySelector('canvas'), k = document.createElement('canvas'); k.width = 96; k.height = 54; const x = k.getContext('2d'); x.drawImage(c, 0, 0, 96, 54); const d = x.getImageData(0, 0, 96, 54).data, set = new Set(); for (let i = 0; i < d.length; i += 4) set.add((d[i] << 16) | (d[i + 1] << 8) | d[i + 2]); return set.size; });
-      say(`run 8 the print pass links (${theme}, a new profile)`, !!print && print.ok && !!bam && bam.ok, print ? `print: ${print.ok ? 'linked' : 'NOT LINKED ' + print.log} in ${print.ms} ms, ${print.chars} characters; the bamboo's pass: ${bam ? (bam.ok ? 'linked' : 'NOT LINKED ' + bam.log) + ` in ${bam.ms} ms` : 'not found'}; ${links.length} programs in all` : `no print program was linked (${links.length} programs)`);
+      say(`run 8 the print pass links (${theme}, a new profile)`, !!print && print.ok && !!bam && bam.ok, print ? `print: ${print.ok ? 'linked' : 'NOT LINKED ' + print.log} in ${print.ms} ms, ${print.chars} characters; the bamboo's two programs (r26: the culms, and a quad a twig): ${bam ? (bam.ok ? 'linked' : 'NOT LINKED ' + bam.log) + ` in ${bam.ms} ms` : `${bams.length} found (2 asked)`}; ${links.length} programs in all` : `no print program was linked (${links.length} programs)`);
       say(`run 8 the print fragment's size (${theme})`, !!print && print.chars < 60000, print ? `${print.chars} characters (under 60,000 asked; 70,341 before run 8)` : 'no print program');
       say(`run 8 a frame within the bound (${theme}, a new profile)`, ready !== null && ready <= 8000 && tones > 50, ready === null ? 'no frame in 180 s' : `the first frame ${ready} ms after navigation (8,000 or less asked); ${tones} tones on its 96 px copy (over 50: a picture, not a blank canvas)`);
     } finally { await fresh.close(); }
@@ -3268,7 +3268,7 @@ async function field7({ dir, say, open, grabTo, sc, rawOf, row }) {
       const dist = (q, b) => Math.hypot(Math.max(b[0] - q.x, 0, q.x - b[2]), Math.max(b[1] - q.y, 0, q.y - b[3])), leafD = f.leaves.map(q => Math.min(...[...boxes, sb].map(b => dist(q, b))) / u);
       say('07 §4 the leaves afloat', f.leaves.length === 2 && leafD.every(d => d >= 160) && f.leaves.every(q => q.x > 0 && q.x < w && q.y < 1080), `${f.leaves.length} (two asked), at ${f.leaves.map(q => `${Math.round(q.x)}, ${Math.round(q.y)}`).join(' and ')}; ${leafD.map(d => Math.round(d)).join(' and ')}u from the nearest object's box, the table's included (160 or more asked); no ring, no outline`);
       const tea = boxes[3], litD = f.stemsLit.map(q => dist(q, tea) / u), inW = f.stemsLit.every(q => q.x >= o.stemsMin.x - 60 * u && q.x <= o.stemsMax.x + 60 * u);
-      say('07 §4 the stems\' lit leaves', f.stemsLit.length >= 4 && f.stemsLit.length <= 6 && litD.every(d => d >= 120) && inW, `${f.stemsLit.length} lit (4 to 6 asked), springing at ${f.stemsLit.map(q => `${Math.round(q.x)}, ${Math.round(q.y)}`).join('; ')}; ${litD.map(d => Math.round(d)).join(', ')}u from the tea's box (120 or more asked); ${inW ? 'within' : 'NOT within'} the stems' own width grown 60u`);
+      say('07 §4 the stems\' lit leaves', f.stemsLit.length === 0 && !o.stemsMin && inW && litD.length === 0, `(r26: the owner's direction 13, point 9: the three real stems are removed, so none is asked; 4 to 6 before) ${f.stemsLit.length} lit, ${o.stemsMin ? 'and the stems still have a box in the anchors' : 'no stems in the anchors'}, springing at ${f.stemsLit.map(q => `${Math.round(q.x)}, ${Math.round(q.y)}`).join('; ')}; ${litD.map(d => Math.round(d)).join(', ')}u from the tea's box (120 or more asked); ${inW ? 'within' : 'NOT within'} the stems' own width grown 60u`);
       const o6 = await sharp(own).resize({ height: 760 }).png().toBuffer();
       await row([file, await sharp(file).resize(320).resize(960, null, { kernel: 'nearest' }).png().toBuffer(), ...(fs.existsSync(r12) ? [await sharp(r12).resize(320).resize(960, null, { kernel: 'nearest' }).png().toBuffer()] : []), o6], path.join(dir, 'FIELD-main-sheet.png'), 620);
     }
@@ -3348,7 +3348,7 @@ async function figure7({ dir, say, open, grabTo, sc, rawOf, row, cut }) {
       await sc(p2, s => s.holdFigureLight(0)); await sleep(400); const off = await rawOf(await grabTo(p2, 'ASK-ready-V16-dark-nolight.png')); await sc(p2, s => s.holdFigureLight(null)); await sleep(300);
       await sc(p2, s => s.mask('slab')); const ms = await rawOf(await grabTo(p2, 'ASK-mask-slab.png')); await sc(p2, s => s.mask(false));
       const gw = o.gourdMax.x - o.gourdMin.x, box = (n, g = 6) => o[n + 'Min'] && [o[n + 'Min'].x - g, o[n + 'Min'].y - g, o[n + 'Max'].x + g, o[n + 'Max'].y + g];
-      const places = { 'the gourd (its shoulders and stopper)': [box('gourd'), false], 'the top within 1.2 W of the gourd': [[o.gourd.x - 1.7 * gw, o.gourdMax.y - 0.5 * gw, o.gourd.x + 1.7 * gw, o.gourdMax.y + 0.9 * gw], true], 'the lantern (its flank toward the figure)': [box('lantern'), false], 'the kettle (lid and shoulder)': [box('kettle') || box('tea'), false], 'the stems (canes and nearest leaves)': [box('stems', 80), false] };
+      const places = { 'the gourd (its shoulders and stopper)': [box('gourd'), false], 'the top within 1.2 W of the gourd': [[o.gourd.x - 1.7 * gw, o.gourdMax.y - 0.5 * gw, o.gourd.x + 1.7 * gw, o.gourdMax.y + 0.9 * gw], true], 'the lantern (its flank toward the figure)': [box('lantern'), false], 'the kettle (lid and shoulder)': [box('kettle') || box('tea'), false] } /* (r26: the stems, the fifth place, are removed by the owner's direction 13, point 9) */;
       for (const [name, [bx, top]] of Object.entries(places)) {
         if (!bx) { say(`07 §3 thrown light on ${name}`, false, 'no box in the anchors'); continue; }
         let n = 0, a1 = 0, b1 = 0; const gb = box('gourd');

@@ -4,15 +4,16 @@
 // the two masks made from it are baked only when a caster or the camera moved.
 import * as THREE from 'three'
 
+import { TWIG_REACH } from './bamboo'
 import { candidate } from './bakeoff'
 import type { InkSwitch } from './bakeoff'
 import { FLOOR_Y } from './desk'
 import type { InkTheme, Palette } from './inks'
 import type { JadeSwitch } from './jade'
 import { LANTERN } from './lantern'
-import { bamPassFrag, lightMaskFrag, lightPrintFrag } from './light'
+import { SCREEN, TWIG_VERT, bamPassFrag, lightMaskFrag, lightPrintFrag } from './light'
 import { createLines } from './lines'
-import { DRY, GLOW_FRAG, PRINT_FRAG, PRINT_VERT, SLITS, SS, STROKES, WALL_MEASURE_FRAG, inkPrintFrag } from './shaders'
+import { DRY, PRINT_FRAG, PRINT_VERT, SLITS, SS, STROKES, WALL_MEASURE_FRAG, inkPrintFrag } from './shaders'
 
 /** Toward the key light (§5): upper left front. Shadows fall to +X and -Z. */
 export const KEY = new THREE.Vector3(-0.55, 0.75, 0.37).normalize()
@@ -65,10 +66,9 @@ export function createPasses(
   const rtGround = new THREE.WebGLRenderTarget(4, 4, { ...linear, depthBuffer: false })
   // run 8: the bamboo's own pass (light.ts bamPassFrag), the size of the frame: r the wall's leaf shadow at each pixel, g the tea view's crown. Whole
   // floats where the context draws to them (the print pass took these numbers straight from the function until now), half floats elsewhere
-  const rtBam = d04 ? new THREE.WebGLRenderTarget(4, 4, { ...nearest, depthBuffer: false, format: THREE.RGFormat, type: renderer.extensions.has('EXT_color_buffer_float') ? THREE.FloatType : THREE.HalfFloatType }) : null
-  // ink look, direction-02.md §1 glow: the one small mask the glazes are read from
+  const rtBam = d04 ? new THREE.WebGLRenderTarget(4, 4, { ...nearest, depthBuffer: false, format: THREE.RGFormat, type: renderer.extensions.has('EXT_color_buffer_float') && renderer.extensions.has('EXT_float_blend') ? THREE.FloatType : THREE.HalfFloatType }) : null // (r26: the twigs are blended into it, the brighter winning: whole floats only where they blend)
+  // the measure target's size (r26: the glow mask of this size is gone: nothing had read it since direction 04, and its 289 taps a pixel were most of a baked frame)
   const GLOW = { w: 480, h: 270 }
-  const rtGlow = look ? new THREE.WebGLRenderTarget(GLOW.w, GLOW.h, { ...linear, depthBuffer: false }) : null
   // amendment 01 §A7 `info().wall`: the wall's zones, read on demand into a target of the glow mask's size
   const rtMeasure = look ? new THREE.WebGLRenderTarget(GLOW.w, GLOW.h, { ...nearest, depthBuffer: false }) : null
 
@@ -180,9 +180,44 @@ export function createPasses(
     : fsMat(PRINT_FRAG, { ...shared, uPeriod: { value: 4 } })
   // the bamboo's pass reads the print pass's own uniform objects: the lens, the clock, the keep-outs, the tea view's crown
   const bamMat = rtBam && look ? fsMat(bamPassFrag(look.pal, look.theme, FLOOR_Y), Object.fromEntries(['uU', 'uCam', 'uRay0', 'uRayX', 'uRayY', 'uLk', 'uKeep', 'uS', 'uFigHead', 'uHalo', 'uTea', 'uTeaC'].map((k) => [k, printMat.uniforms[k]]))) : null
+  // r26 (speed): the twigs, each a quad over its own box on the frame and over its mirror image's (bamboo.ts TWIG_REACH): 2 ms where the one pass took 16
+  const twigRect = new THREE.InstancedBufferAttribute(new Float32Array(TWIG_REACH.length * 8), 4)
+  const twigGeo = new THREE.InstancedBufferGeometry()
+  twigGeo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0], 3))
+  twigGeo.setIndex([0, 1, 2, 2, 1, 3])
+  twigGeo.setAttribute('aRect', twigRect)
+  twigGeo.setAttribute('aTwig', new THREE.InstancedBufferAttribute(Float32Array.from({ length: TWIG_REACH.length * 2 }, (_, k) => k % TWIG_REACH.length), 1))
+  twigGeo.instanceCount = TWIG_REACH.length * 2
+  const twigMat = bamMat && look
+    ? new THREE.ShaderMaterial({ vertexShader: TWIG_VERT, fragmentShader: bamPassFrag(look.pal, look.theme, FLOOR_Y, true), uniforms: bamMat.uniforms, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor })
+    : null
+  const twigs = new THREE.Mesh(twigGeo, twigMat ?? undefined)
+  twigs.frustumCulled = false
+  const twigScene = new THREE.Scene()
+  twigScene.add(twigs)
+  const [wallCs, wallSn] = [Math.cos((SCREEN.yawDeg * Math.PI) / 180), Math.sin((SCREEN.yawDeg * Math.PI) / 180)]
+  const twigAt = new THREE.Vector4()
+  const lensNow = new THREE.Matrix4()
+  /** each twig's box on the frame as the lens stands (clip space, 2 px let out), and its mirror image's in the water; the whole frame where the lens cuts the box, and in the tea view for a twig of the crown */
+  const layTwigs = (W: number, H: number) => {
+    lensNow.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+    const tea = (printMat.uniforms.uTea.value as THREE.Vector4).z > 0
+    TWIG_REACH.forEach(([x, h, r, crown], i) => {
+      for (const mirror of [0, 1]) {
+        let box = [1, 1, -1, -1]
+        let whole = !mirror && tea && crown
+        for (const dx of [-r, r]) for (const dh of [-r, r]) {
+          twigAt.set(wallCs * (x + dx) - wallSn * SCREEN.z, FLOOR_Y + (mirror ? -1 : 1) * (h + dh), wallSn * (x + dx) + wallCs * SCREEN.z, 1).applyMatrix4(lensNow)
+          if (twigAt.w <= camera.near) whole = true
+          else box = [Math.min(box[0], twigAt.x / twigAt.w), Math.min(box[1], twigAt.y / twigAt.w), Math.max(box[2], twigAt.x / twigAt.w), Math.max(box[3], twigAt.y / twigAt.w)]
+        }
+        twigRect.array.set(whole ? [-1, -1, 1, 1] : [Math.max(-1, box[0] - 4 / W), Math.max(-1, box[1] - 4 / H), Math.min(1, box[2] + 4 / W), Math.min(1, box[3] + 4 / H)], (mirror * TWIG_REACH.length + i) * 4)
+      }
+    })
+    twigRect.needsUpdate = true
+  }
   // run 8: the capture tooling's masks (`setOnly`) are a program of their own (light.ts lightMaskFrag), built when the first is asked for
   let maskMat: THREE.ShaderMaterial | null = null
-  const glowMat = look ? fsMat(GLOW_FRAG, { tCol: shared.tCol, uRes: { value: new THREE.Vector2(GLOW.w, GLOW.h) }, uTap: { value: new THREE.Vector2() } }) : null
   const measureMat = look
     ? fsMat(WALL_MEASURE_FRAG, { tCol: shared.tCol, uRes: { value: new THREE.Vector2(GLOW.w, GLOW.h) } })
     : null
@@ -197,13 +232,14 @@ export function createPasses(
     quad.material = bamMat
     renderer.setRenderTarget(rtBam)
     renderer.compile(fsScene, fsCam)
+    renderer.compile(twigScene, fsCam)
     renderer.setRenderTarget(null)
     quad.material = printMat
     renderer.compile(fsScene, fsCam)
   }
   /** Both programs are linked (true as well where the context cannot say without waiting, and for the harness's earlier pass) */
   const linked = () =>
-    !bamMat || !renderer.extensions.has('KHR_parallel_shader_compile') || [printMat, bamMat].every((m) => (renderer.properties.get(m) as { currentProgram?: { isReady(): boolean } }).currentProgram?.isReady() ?? true)
+    !bamMat || !renderer.extensions.has('KHR_parallel_shader_compile') || [printMat, bamMat, twigMat!].every((m) => (renderer.properties.get(m) as { currentProgram?: { isReady(): boolean } }).currentProgram?.isReady() ?? true)
 
   const fullscreen = (material: THREE.ShaderMaterial, target: THREE.WebGLRenderTarget | null) => {
     quad.material = material
@@ -273,13 +309,6 @@ export function createPasses(
     }
 
     const u = printMat.uniforms
-    // 3b. ink look: the glow mask, with the shadows (a shot cut to, a caster moved), from the whole plate
-    if (bake && glowMat && rtGlow) {
-      const tap = 10 * (u.uU.value as number)
-      glowMat.uniforms.uTap.value.set(tap / W, tap / H)
-      fullscreen(glowMat, rtGlow)
-    }
-
     // 3c. ink look: the brush line's ribbons over the whole plate (they read the depth just drawn); the turning platter's own box re-prints over the ones laid
     u.uRes.value.set(W, H)
     if (look && !part) {
@@ -295,6 +324,10 @@ export function createPasses(
       rtBam.scissorTest = !!part
       if (part) rtBam.scissor.set(part.x, part.y, part.w, part.h)
       fullscreen(bamMat, rtBam)
+      layTwigs(W, H)
+      renderer.autoClear = false
+      renderer.render(twigScene, fsCam)
+      renderer.autoClear = true
     }
 
     // 4. print
@@ -480,12 +513,12 @@ export function createPasses(
   const dispose = () => {
     for (const rt of [rtLit, rtAux, rtGround, rtLine]) rt.dispose()
     lines.dispose()
-    rtGlow?.dispose()
     rtMeasure?.dispose()
     rtBam?.dispose()
     bamMat?.dispose()
+    twigMat?.dispose()
+    twigGeo.dispose()
     maskMat?.dispose()
-    glowMat?.dispose()
     measureMat?.dispose()
     for (const m of [litMat, printMat, ground.material]) m.dispose()
     tri.dispose()

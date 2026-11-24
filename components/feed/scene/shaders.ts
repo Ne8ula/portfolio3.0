@@ -417,9 +417,10 @@ export const SHADE_BODY = /* glsl */ `
   if (uP.x > 0.5 && abs(vUv.x - uP.y) < 0.01) col = C_SHEET;
   // run 4 (amendment 02 §3): paper over ribs. Twenty-four meridians cap to cap (one faces MAIN's lens: uP.z), each a line two
   // samples wide (run 5: sixteen stood two of the near face's seven in the limb's dark red, where a rib cannot show: five showed; of twenty-four, seven stand within 0.71 of the radius); between two ribs the paper swells: gv -1 on a rib, else 0 at the rib .. 1 at mid gore. tv: the height along the shade
+  // (r26, the owner's direction 13, point 4: "the lines on the lantern make it less realistic": no rib is drawn: gv is never -1. The gores stay as soft tone
+  // only, 0 where a rib stood .. 1 at mid gore, with the glow core, the warm body and the red limb as they were: light.ts)
   float gore = vUv.x * 24.0 + uP.z;
-  float rib = abs(fract(gore + 0.5) - 0.5);
-  gv = rib < max(fwidth(gore), 0.02) ? -1.0 : sin(3.14159 * fract(gore));
+  gv = sin(3.14159 * fract(gore));
   tv = vUv.y;
   if (vUv.y < 0.09 || vUv.y > 0.91) { col = C_INK; fam = 2.0; wt = 0.0; gv = 0.0; }
 `
