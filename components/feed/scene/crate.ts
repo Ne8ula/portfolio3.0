@@ -276,6 +276,8 @@ export function buildCrate(kit: Kit, anisotropy: number, dx = 0, dy = 0, dz = 0)
     /** the block the sleeves cast as (ink look): hidden with the crate */
     caster,
     repaint,
+    /** amendment 03 §1: the cover painter itself (the sleeve at the lens is painted at its own size) */
+    paint,
     /** each cover as painted, catalogue order: the deck uses them as record labels */
     textures,
     /** the callout's dot: middle of the tray's outer left wall */

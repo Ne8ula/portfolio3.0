@@ -5,7 +5,7 @@
 import { add, cross, dot, unit } from './camera'
 
 export type V3 = [number, number, number]
-export type ShotName = 'MAIN' | 'CRATE' | 'DECK' | 'T1' | 'T2' | 'T3' | 'T4' | 'T5' | 'ASK' | 'PLATE' | 'PLATE-P'
+export type ShotName = 'MAIN' | 'CRATE' | 'DECK' | 'T1' | 'T2' | 'T3' | 'T4' | 'T5' | 'ASK' | 'PLATE' | 'PLATE-P' | 'SLEEVE' | 'TEA' | 'CONTACT'
 /** Block points: x0, y0, x1, y1. */
 export type Zone = [number, number, number, number]
 
@@ -52,7 +52,7 @@ export const NAME_CLEAR = 16
  * every width (the block points above are the round 5 stage's and move with the frame's centre). The narrow layout's
  * zone is L+48 to L+468 and starts 50u lower (its top band is two rows). The plates carry no lettering.
  */
-const TEXT: Partial<Record<ShotName, Zone>> = { MAIN: [48, 150, 680, 480], CRATE: [48, 110, 860, 970], DECK: [48, 110, 640, 970], ASK: [48, 110, 640, 970], T3: [48, 110, 780, 970], PLATE: [0, 0, 0, 0], 'PLATE-P': [0, 0, 0, 0] }
+const TEXT: Partial<Record<ShotName, Zone>> = { MAIN: [48, 150, 680, 480], CRATE: [48, 110, 860, 970], DECK: [48, 110, 640, 970], ASK: [48, 110, 640, 970], T3: [48, 110, 780, 970], SLEEVE: [40, 164, 912, 1036], TEA: [44, 162, 932, 1050], CONTACT: [48, 110, 1100, 970], PLATE: [0, 0, 0, 0], 'PLATE-P': [0, 0, 0, 0] }
 export const zoneOf = (name: ShotName, narrow = false): Zone => {
   const z = TEXT[name] ?? [48, 110, 700, 930]
   return narrow && z[2] ? [48, z[1] + 50, 468, z[3] + 50] : z
@@ -93,6 +93,10 @@ export const SHOTS: Record<ShotName, Shot> = {
   // and distance), so the floor line is level in them as it is in MAIN.
   PLATE: shot([-166.2, 899, 958.6], [80, 590, 40], 30, [0, 0, 0, 0]),
   'PLATE-P': shot([-156.4, 997, 922.4], [80, 590, 40], 30, [0, 0, 0, 0]),
+  // direction 04 amendments 03 and 04: each is solved from MAIN's own pose in feed-scene.ts (`viewPose`; these seeds are never drawn)
+  SLEEVE: MAIN,
+  TEA: MAIN,
+  CONTACT: MAIN,
 }
 
 /**
@@ -146,6 +150,23 @@ export const shotPose = (name: ShotName): Shot => SHOTS[name]
  * the name block there). Solved from the points (the constraints are linear in the lens's place), not by hand; the
  * shot's own pose if it holds.
  */
+/**
+ * Direction 04 amendment 04 §2: the contact pose, solved from the slot (its middle and outward normal, mm): the lens stands
+ * on the slot's normal, `pitch` degrees down, at the distance where the gourd (`tall` mm) stands `gourd` u tall; the slot's
+ * middle at `x` of the frame's width (`w`, u; the offset stops growing at 2,400u) and `y` of its 1080u. No lens change.
+ */
+export const CONTACT_VIEW = { pitch: 8, x: 0.77, y: 0.66, gourd: 600 }
+export function contactPose(seed: Shot, at: V3, n: V3, tall: number, w: number): Shot {
+  const pitch = (CONTACT_VIEW.pitch * Math.PI) / 180
+  const fwd: V3 = [-n[0] * Math.cos(pitch), -Math.sin(pitch), -n[2] * Math.cos(pitch)]
+  const right = unit(cross(fwd, [0, 1, 0]))
+  const up = cross(right, fwd)
+  const scale = CONTACT_VIEW.gourd / tall
+  const dist = 540 / Math.tan((seed.fov * Math.PI) / 360) / scale
+  const c = add(add(add(at, fwd, -dist), right, -((CONTACT_VIEW.x - 0.5) * Math.min(w, 2400)) / scale), up, ((CONTACT_VIEW.y - 0.5) * BLOCK.h) / scale)
+  return { ...seed, c, t: add(c, fwd, dist), zone: zoneOf('CONTACT'), rect: zoneOf('CONTACT') }
+}
+
 export function fitPose(shot: Shot, points: { p: V3; m: number; left?: number; top?: number; bottom?: number }[], w: number, minY: number): Shot {
   const fwd = unit(add(shot.t, shot.c, -1))
   const right = unit(cross(fwd, shot.up ?? [0, 1, 0]))
@@ -190,10 +211,21 @@ export type Device = 'riffle' | 'flight' | 'drop' | 'slip' | 'leaf' | 'travel'
 export type Cut = { kind: Device; back: boolean; ms: number; pre: number }
 /** §A3's two rows that are not a change of shot, by the same names: Arrive (`arrive()`) and Arm cursor (`setBand`). */
 export const DEVICES = { arrive: 'light', arm: 'sweep' } as const
-const rank = (s: ShotName) => (s === 'MAIN' || s === 'PLATE' || s === 'PLATE-P' ? 0 : s === 'CRATE' ? 1 : s === 'DECK' ? 2 : s === 'ASK' ? 4 : 3)
+const rank = (s: ShotName) => (s === 'MAIN' || s === 'PLATE' || s === 'PLATE-P' || s === 'TEA' || s === 'CONTACT' ? 0 : s === 'CRATE' ? 1 : s === 'DECK' || s === 'SLEEVE' ? 2 : s === 'ASK' ? 4 : 3)
+/** Direction 04 amendment 03 §1, §2: the new views' own times, ms: the sleeve's one camera move, its whole opening (the insert home), its return; the tea's rise over the cup, its whole opening, its return. */
+export const VIEW_MS = { sleeve: 900, sleeveOpen: 2020, sleeveBack: 700, sleeveChange: 1600, teaOver: 700, teaOpen: 1500, teaBack: 700 }
 export function cutFor(from: ShotName, to: ShotName): Cut {
   const [a, b] = [rank(from), rank(to)]
   const cut = (kind: Device, ms: number, back = false, pre = 0): Cut => ({ kind, back, ms, pre })
+  // amendment 03 §1: one camera move to the sleeve view (the disc's flight under it from CRATE), and one back
+  if (to === 'SLEEVE') return cut(a === 1 ? 'flight' : 'travel', VIEW_MS.sleeve)
+  if (from === 'SLEEVE') return cut(b === 1 ? 'flight' : 'travel', VIEW_MS.sleeveBack, true)
+  // amendment 03 §2: over the cup and down to the tea view; one move back
+  // amendment 04 §2: one eased dolly to the gourd's slot (the lens lands at 1,000 ms; the card's own beats run to 1,700), and back in 900
+  if (to === 'CONTACT') return cut('travel', 1000)
+  if (from === 'CONTACT') return cut('travel', 900, true)
+  if (to === 'TEA') return cut('travel', VIEW_MS.teaOpen)
+  if (from === 'TEA') return cut('travel', VIEW_MS.teaBack, true)
   if (a === 1 && b === 2) return cut('flight', 700) // Choose
   if (b === 4) return cut('leaf', 1350) // Ask (direction 04 §8: the one camera move ends at 1,350 ms)
   if (a === 4) return cut('leaf', 600, true) // Back: ASK to the shot it left

@@ -2552,4 +2552,178 @@ async function b4() {
 }
 
 
-if (require.main === module) (process.argv.includes('--b4') ? b4() : process.argv.includes('--b2') ? b2() : process.argv.includes('--r11') ? round11() : process.argv.includes('--r10') ? round10() : process.argv.includes('--r8') ? round8() : process.argv.includes('--r7') ? round7() : process.argv.includes('--r6') ? round6() : process.argv.includes('--r5') ? round5() : process.argv.includes('--r4s') ? round3Fix(true, true) : process.argv.includes('--r4') ? round3Fix(true) : process.argv.includes('--r3fix') ? round3Fix() : process.argv.includes('--d03f') ? secondTurn() : main()).catch(error => { console.error(error); process.exitCode = 1; });
+// Run B, step B5 (direction 04 amendments 03 and 04, scene side): `--b5 [--only=sleeve,jade,tea,water,bamboo,panda,contact,road,...]` -> captures/b5-scene/.
+// Harness frames (canvas only, `labels=0&weather=clear`) unless a part says otherwise. One line per test, appended to checks.txt.
+async function b5() {
+  const dir = path.resolve(__dirname, '../captures/b5-scene'); fs.mkdirSync(dir, { recursive: true });
+  const arg = k => (process.argv.find(a => a.startsWith(`--${k}=`)) || '').slice(k.length + 3), only = arg('only').split(',').filter(Boolean), want = k => !only.length || only.includes(k);
+  const lines = [], say = (name, ok, note) => { const l = `${ok === null ? 'INFO' : ok ? 'PASS' : 'FAIL'} ${name}: ${note}`; lines.push(l); console.log(l); };
+  const browser = await chromium.launch({ channel: 'chromium', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
+  const errors = [];
+  const open = async (theme, q = '', w = 1920, h = 1080, weather = 'clear') => {
+    const p = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 1, colorScheme: 'dark' });
+    p.on('pageerror', e => errors.push(String(e))); p.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    await p.goto(`http://localhost:3000/v4-scene?labels=0&weather=${weather}&theme=${theme}${q}`);
+    await p.waitForFunction(() => window.__feedScene?.ready, null, { timeout: 90000 });
+    await sleep(900);
+    return p;
+  };
+  const grabTo = async (p, file) => { const url = await p.evaluate(() => document.querySelector('canvas').toDataURL()); fs.writeFileSync(path.join(dir, file), Buffer.from(url.split(',')[1], 'base64')); return path.join(dir, file); };
+  const small = file => sharp(file).resize(320).png().toFile(file.replace(/\.png$/, '-320.png'));
+  const sc = (p, fn, a) => p.evaluate(`(${fn})(window.__feedScene.scene, ${JSON.stringify(a ?? null)})`);
+  const rawOf = async file => sharp(file).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const NAMES = ['crate', 'deck', 'gourd', 'tea', 'lantern'];
+  const cutOf = p => p.evaluate(names => { const s = window.__feedScene.scene, o = s.anchors().objects, i = s.info(), drawn = i.crateDrawn !== false, hid = i.hidden ?? []; return names.map(n => { const a = o[n + 'Min'], b = o[n + 'Max']; if ((n === 'crate' && !drawn) || hid.includes(n)) return n + ':not drawn'; const inX = b.x > 0 && a.x < innerWidth, inY = b.y > 0 && a.y < innerHeight; return !(inX && inY) ? n + ':out' : a.x < 0 || b.x > innerWidth || a.y < 0 || b.y > innerHeight ? n + ':CUT' : n + ':whole'; }).join(' '); }, NAMES);
+  // frames of a change in flight, by the wall clock: each named by the ms it was taken at
+  const seq = async (p, name, start, ms, every) => {
+    const sub = path.join(dir, name); fs.mkdirSync(sub, { recursive: true });
+    await p.evaluate(`(${start})(window.__feedScene.scene); window.__t0 = performance.now()`);
+    const got = [];
+    for (let k = 0; ; k++) {
+      const r = await p.evaluate(async at => { while (performance.now() - window.__t0 < at) await new Promise(f => requestAnimationFrame(f)); await new Promise(f => requestAnimationFrame(f)); return { t: Math.round(performance.now() - window.__t0), url: document.querySelector('canvas').toDataURL() }; }, k * every);
+      fs.writeFileSync(path.join(sub, `${String(r.t).padStart(4, '0')}ms.png`), Buffer.from(r.url.split(',')[1], 'base64')); got.push(r.t);
+      if (r.t >= ms) break;
+    }
+    return got;
+  };
+  try {
+    if (want('sleeve')) {
+      // §1: the sleeve view at rest (part 1), V16 dark; its 320 px copy; the two squares from the anchors
+      const p = await open('dark', '&rm=1&record=2&shot=SLEEVE&band=0');
+      say('renderer', null, await sc(p, s => s.info().renderer));
+      const file = await grabTo(p, 'SLEEVE-V16-dark.png'); await small(file);
+      const o = await sc(p, s => s.anchors().objects), inf = await sc(p, s => s.info());
+      const sq = (a, b) => `${(b.x - a.x).toFixed(1)} x ${(b.y - a.y).toFixed(1)} at ${a.x.toFixed(0)}, ${a.y.toFixed(0)}`;
+      const lTop = o.insertMin.y - o.sleeveMin.y, lLeft = o.insertMin.x - o.sleeveMin.x;
+      say('§1 squares from the anchors', Math.abs((o.sleeveMax.x - o.sleeveMin.x) - (o.sleeveMax.y - o.sleeveMin.y)) < 0.5 && Math.abs((o.insertMax.x - o.insertMin.x) - (o.insertMax.y - o.insertMin.y)) < 0.5 && lTop >= 90 && lLeft >= 90, `sleeve ${sq(o.sleeveMin, o.sleeveMax)}; insert ${sq(o.insertMin, o.insertMax)}; the L's strips ${lTop.toFixed(0)}u over, ${lLeft.toFixed(0)}u left (90 asked); both ride the lens (0 degrees by construction)`);
+      // the drawn squares against the anchors: the insert's flat hex inside its box, the cover inside the sleeve's
+      { const f = await rawOf(file), at = (x, y) => { const i = (Math.round(y) * f.info.width + Math.round(x)) * 3; return [f.data[i], f.data[i + 1], f.data[i + 2]]; }; const hex = c => '#' + c.map(v => v.toString(16).padStart(2, '0')).join('').toUpperCase();
+        const pts = [[o.insertMin.x + 8, o.insertMin.y + 8], [o.insertMax.x - 8, o.insertMax.y - 8], [(o.insertMin.x + o.insertMax.x) / 2, (o.insertMin.y + o.insertMax.y) / 2], [o.insertMin.x + 8, o.insertMax.y - 8]].map(q => hex(at(...q)));
+        say('§1 the insert is one flat hex', pts.every(h => h === inf.sleeve.sheetHex.toUpperCase()), `four points inside insertMin/Max read ${[...new Set(pts)].join(', ')}; the sheet's hex is ${inf.sleeve.sheetHex}`); }
+      say('§1 R at part 1 (V16)', !(await cutOf(p)).includes('CUT'), `${await cutOf(p)}; arc ${inf.sleeve.arc} degrees; plinth ${(o.plinthR.x - o.plinthL.x).toFixed(0)}u wide (355 to 375 asked); crate's left edge ${o.crateMin.x.toFixed(0)}u (1,000 or more asked)`);
+      await sc(p, s => s.setBand(4)); await sleep(300);
+      await grabTo(p, 'SLEEVE-V16-dark-part5.png');
+      const i5 = await sc(p, s => s.info());
+      say('§1 R at part 5 (V16)', !(await cutOf(p)).includes('CUT'), `${await cutOf(p)}; arc ${i5.sleeve.arc} degrees`);
+      await sc(p, s => s.setBand(2)); await sleep(300); await grabTo(p, 'SLEEVE-V16-dark-part3.png');
+      await p.close();
+      for (const [theme, w, tag] of [['light', 1920, 'V16-light'], ['dark', 2560, 'V21-dark'], ['dark', 3840, 'V32-dark'], ['light', 2560, 'V21-light'], ['light', 3840, 'V32-light']]) {
+        const q = await open(theme, '&rm=1&record=2&shot=SLEEVE&band=0', w, 1080);
+        await grabTo(q, `SLEEVE-${tag}.png`);
+        const c1 = await cutOf(q); await sc(q, s => s.setBand(4)); await sleep(300); const c5 = await cutOf(q);
+        const oo = await sc(q, s => s.anchors().objects);
+        say(`§1 nothing cut in R (${tag})`, !c1.includes('CUT') && !c5.includes('CUT'), `part 1: ${c1}; part 5: ${c5}; crate to the insert ${(oo.crateMin.x - oo.insertMax.x).toFixed(0)}u (64 asked past V16)`);
+        await q.close();
+      }
+    }
+    if (want('sleeveseq')) {
+      // the opening from CRATE, frame by frame; the insert's box always touches the sleeve's
+      const p = await open('dark', '&shot=CRATE');
+      await sc(p, s => { s.setFan(true); s.setHighlight(2); }); await sleep(900);
+      const boxes = [];
+      const got = await seq(p, 'SEQ-sleeve-open', s => { s.setState({ view: 'desk', record: 2 }); s.setFan(false); s.setHighlight(null); s.setBand(0); s.setShot('SLEEVE'); }, 2400, 100);
+      say('SEQ-sleeve-open', null, `${got.length} frames at ${got.join(', ')} ms (wall clock)`);
+      const busy = await sc(p, s => ({ busy: s.busy(), home: s.insertHome(), info: s.info().sleeve }));
+      say('§1 the opening ends at rest', !busy.busy && busy.home && busy.info.phase === 'home', `busy ${busy.busy}, insertHome ${busy.home}, phase ${busy.info.phase} after ${got[got.length - 1]} ms`);
+      // the slide alone, sampled without a frame: every 20 ms the two boxes
+      await sc(p, s => { s.setShot('CRATE'); s.setFan(true); s.setHighlight(2); s.setState({ view: 'crate', record: null }); }); await sleep(1600);
+      const tr = await p.evaluate(async () => { const s = window.__feedScene.scene; s.setState({ view: 'desk', record: 2 }); s.setFan(false); s.setHighlight(null); s.setBand(0); s.setShot('SLEEVE'); const t0 = performance.now(), out = []; let done = null; while (performance.now() - t0 < 2600) { await new Promise(f => requestAnimationFrame(f)); const i = s.info().sleeve; out.push([Math.round(performance.now() - t0), i.phase, ...i.boxU.sleeve.map(Math.round), ...i.boxU.insert.map(Math.round)]); if (done === null && !s.busy()) done = Math.round(performance.now() - t0); } return { out, done }; });
+      const apart = tr.out.filter(r => r[1] === 'slide' && (r[5] > r[2] + r[4] || r[5] + r[7] < r[2] || r[6] > r[3] + r[4] || r[6] + r[7] < r[3]));
+      say('§1 the insert always touches the sleeve in the slide', apart.length === 0, `${tr.out.filter(r => r[1] === 'slide').length} sampled frames of the slide, ${apart.length} with the two boxes apart; busy fell at ${tr.done} ms (2,020 asked)`);
+      await sleep(300);
+      const part = await seq(p, 'SEQ-part', s => s.setBand(2), 600, 120);
+      say('SEQ-part (1 to 3)', null, `${part.length} frames at ${part.join(', ')} ms; arc now ${(await sc(p, s => s.info().sleeve.arc)).toFixed(2)} degrees (0 asked at part 3)`);
+      const nxt = await seq(p, 'SEQ-record-next', s => { s.setState({ view: 'desk', record: 3 }); s.setBand(0); }, 1800, 150);
+      const after = await sc(p, s => ({ busy: s.busy(), i: s.info().sleeve, front: s.info().crateFront }));
+      say('§1 next record', !after.busy && after.i.record === 3 && after.i.phase === 'home', `${nxt.length} frames to ${nxt[nxt.length - 1]} ms; record ${after.i.record}, phase ${after.i.phase}, the crate's front sleeve ${after.front} (1,400 asked; built at 1,600: PROGRESS)`);
+      const back = await seq(p, 'SEQ-sleeve-crate', s => { s.setState({ view: 'crate', record: null }); s.setFan(true); s.setHighlight(3); s.setShot('CRATE'); }, 1000, 120);
+      const home = await sc(p, s => ({ shot: s.info().shot, i: s.info().sleeve, front: s.info().crateFront, busy: s.busy() }));
+      say('§1 back to the crate', home.shot === 'CRATE' && home.i.phase === 'none' && home.front === 3, `${back.length} frames; shot ${home.shot}, phase ${home.i.phase}, front ${home.front}, busy ${home.busy}`);
+      await p.close();
+      // reduced motion: one cut each way
+      const q = await open('dark', '&rm=1&shot=CRATE');
+      const cut = await q.evaluate(() => { const s = window.__feedScene.scene; s.setState({ view: 'desk', record: 1 }); s.setBand(0); s.setShot('SLEEVE'); return { busy: s.busy(), home: s.insertHome(), phase: s.info().sleeve.phase }; });
+      say('§1 reduced motion: a cut', !cut.busy && cut.home && cut.phase === 'home', `in the same task: busy ${cut.busy}, insertHome ${cut.home}, phase ${cut.phase}`);
+      await q.close();
+    }
+    if (want('tea')) {
+      // §2: the tea view at rest; the round whole in frame; R's objects whole; the field's hue; the opening and the return
+      const hue = hex => { const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255), mx = Math.max(r, g, b), mn = Math.min(r, g, b); return mx === mn ? 0 : (60 * (mx === r ? ((g - b) / (mx - mn)) % 6 : mx === g ? (b - r) / (mx - mn) + 2 : (r - g) / (mx - mn) + 4) + 360) % 360; };
+      for (const [theme, w, tag] of [['dark', 1920, 'V16-dark'], ['light', 1920, 'V16-light'], ['dark', 2560, 'V21-dark'], ['dark', 3840, 'V32-dark'], ['light', 2560, 'V21-light'], ['light', 3840, 'V32-light']]) {
+        const p = await open(theme, '&rm=1&shot=TEA', w, 1080);
+        const file = await grabTo(p, `TEA-${tag}.png`); if (tag === 'V16-dark') await small(file);
+        const o = await sc(p, s => s.anchors().objects), inf = await sc(p, s => s.info());
+        const whole = o.roundCentre.x - o.roundRadius.y >= 0 && o.roundCentre.y - o.roundRadius.y >= 0 && o.roundCentre.y + o.roundRadius.y <= 1080;
+        const inR = n => { const a = o[n + 'Min'], b = o[n + 'Max']; return a.x > o.roundCentre.x + o.roundRadius.y && b.x < w && a.y > 0 && b.y < 1080; };
+        const r = ['lantern', 'gourd', 'kettle', 'cupRim'].map(n => `${n} ${inR(n) ? 'whole' : 'NOT whole in R'}`);
+        say(`§2 the round and R (${tag})`, whole && !r.join().includes('NOT') && !inf.hidden.includes('tea') && !inf.hidden.includes('gourd'), `round at ${o.roundCentre.x.toFixed(0)}, ${o.roundCentre.y.toFixed(0)}, tea ${o.roundRadius.x.toFixed(0)}u, whole ${o.roundRadius.y.toFixed(0)}u (432 asked: the rim is the Fallback's 32u); ${r.join(', ')}; table's end ${(w - o.tableR.x).toFixed(0)}u inside the right edge (180 asked); not drawn: ${inf.hidden.join(' ') || 'none'}`);
+        if (tag.startsWith('V16')) say(`§2 the field's hex (${theme})`, hue(inf.tea.fieldHex) >= 110 && hue(inf.tea.fieldHex) <= 170, `${inf.tea.fieldHex}, hue ${hue(inf.tea.fieldHex).toFixed(0)} degrees (110 to 170 asked)${theme === 'dark' ? '; the Fallback: no jade token is green and 7:1 under the pale words, the field is the insert\'s hex, the meniscus 6u' : ''}`);
+        await p.close();
+      }
+      const p = await open('dark', '');
+      const got = await seq(p, 'SEQ-tea-open', s => s.setShot('TEA'), 1700, 100);
+      say('SEQ-tea-open', null, `${got.length} frames at ${got.join(', ')} ms (wall clock)`);
+      await sc(p, s => s.setShot('MAIN')); await sleep(1500);
+      const tr = await p.evaluate(async () => { const s = window.__feedScene.scene; const o = s.anchors().objects; s.setShot('TEA'); const t0 = performance.now(), out = []; let done = null; while (performance.now() - t0 < 1900) { await new Promise(f => requestAnimationFrame(f)); const i = s.info().tea, c = s.anchors().objects.cupRim; if (i.phase !== 'none') out.push([Math.round(performance.now() - t0), i.boxU.at[0], i.boxU.at[1], i.boxU.r, c.x, c.y]); if (done === null && !s.busy()) done = Math.round(performance.now() - t0); } return { out, done, home: s.roundHome() }; });
+      const first = tr.out[0], falls = tr.out.filter((r, i) => i > 0 && r[3] < tr.out[i - 1][3] - 0.01 && tr.out[i - 1][3] <= 444.01).length;
+      say('§2 the round grows from the cup', !!first && Math.hypot(first[1] - first[4], first[2] - first[5]) <= 20 && tr.home, `first box ${first ? Math.hypot(first[1] - first[4], first[2] - first[5]).toFixed(1) : '?'}u from the cup's rim (20 asked), radius ${first ? first[3].toFixed(0) : '?'}u; ${falls} frames where the radius fell before the overshoot; busy fell at ${tr.done} ms (1,500 asked); roundHome ${tr.home}`);
+      const back = await seq(p, 'SEQ-tea-close', s => s.setShot('MAIN'), 800, 120);
+      const end = await sc(p, s => ({ shot: s.info().shot, phase: s.info().tea.phase, busy: s.busy() }));
+      say('§2 the return', end.shot === 'MAIN' && end.phase === 'none' && !end.busy, `${back.length} frames; shot ${end.shot}, phase ${end.phase}, busy ${end.busy}`);
+      await p.close();
+      const q = await open('dark', '&rm=1');
+      const cut = await q.evaluate(() => { const s = window.__feedScene.scene; s.setShot('TEA'); return { busy: s.busy(), home: s.roundHome() }; });
+      say('§2 reduced motion: a cut', !cut.busy && cut.home, `in the same task: busy ${cut.busy}, roundHome ${cut.home}`);
+      // the cup and the kettle are a target in MAIN
+      await q.evaluate(() => window.__feedScene.scene.setShot('MAIN'));
+      const k = await sc(q, s => s.anchors().objects.kettleFoot); await q.mouse.move(k.x, k.y - 30); await sleep(300);
+      say('§2 the kettle is a target in MAIN', (await q.evaluate(() => document.querySelector('canvas').style.cursor)) === 'pointer', `cursor over the kettle: ${await q.evaluate(() => document.querySelector('canvas').style.cursor) || 'default'}`);
+      await grabTo(q, 'TEA-hover-kettle-MAIN.png');
+      await q.close();
+    }
+    if (want('road')) await road5(browser, dir, say, errors);
+  } finally { await browser.close(); }
+  if (errors.length) say('page errors', false, [...new Set(errors)].slice(0, 4).join(' | ').slice(0, 400));
+  fs.appendFileSync(path.join(dir, 'checks.txt'), `-- ${new Date().toISOString()} --only=${only.join(',') || 'all'}\n` + lines.join('\n') + '\n');
+}
+
+// The vinyl road on the site's own `/` after amendments 03 and 04, real inputs; frames into <dir>/road/. Each step reports what the stage shows; a step the stage has not built yet FAILS and is kept.
+async function road5(browser, dir, say, errors) {
+  const rd = path.join(dir, 'road'); fs.mkdirSync(rd, { recursive: true });
+  const p = await browser.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1, colorScheme: 'dark' });
+  p.on('pageerror', e => errors.push(String(e))); p.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  const st = () => p.evaluate(() => { const r = document.querySelector('[data-nd-stage]'); return { shot: r.dataset.shot, busy: r.dataset.busy, url: location.pathname + location.search, scene: window.__nd?.scene?.info?.().shot }; });
+  const rest = async (ms = 250) => { await p.waitForFunction(() => document.querySelector('[data-nd-stage]').dataset.busy !== 'true', null, { timeout: 15000 }).catch(() => {}); await sleep(ms); };
+  const step = async (name, wantShot, wantUrl, file) => { await rest(); const s = await st(); if (file) await p.screenshot({ path: path.join(rd, file) }); say(`road ${name}`, wantShot.test(s.shot) && (!wantUrl || wantUrl.test(s.url)), `data-shot ${s.shot}, the scene's shot ${s.scene}, url ${s.url}, busy ${s.busy}`); return s; };
+  await p.goto('http://localhost:3000/');
+  await p.waitForFunction(() => window.__nd?.scene, null, { timeout: 90000 });
+  await sleep(3500); await step('MAIN after Arrive', /^MAIN$/, /^\/$/, '01-MAIN.png');
+  const crate = await p.evaluate(() => window.__nd.scene.anchors().objects.crate);
+  await p.mouse.move(crate.x, crate.y); await sleep(200); await p.mouse.click(crate.x, crate.y);
+  await step('click on the crate', /^CRATE$/, /view=crate/, '02-CRATE.png');
+  await p.keyboard.press('ArrowDown'); await rest(500);
+  await p.keyboard.press('Enter'); await sleep(1200); await p.screenshot({ path: path.join(rd, '03-cover-alone-1200ms.png') });
+  await sleep(1600); await step('Enter: the disc flies, the sleeve view opens', /^(SLEEVE|DECK)$/i, /record=/, '04-SLEEVE.png');
+  for (const n of [2, 3, 4, 5]) { await p.keyboard.press(String(n)); await sleep(700); }
+  await step('keys 2 to 5: the five parts by the needle', /^(SLEEVE|DECK)$/i, /record=/, '05-SLEEVE-part5.png');
+  say('road part 5 in the scene', (await p.evaluate(() => window.__nd.scene.part?.())) === 4, `scene.part() ${await p.evaluate(() => window.__nd.scene.part?.())} (4 asked), url ${(await st()).url}`);
+  await p.keyboard.press('ArrowRight'); await sleep(2200); await step('Right: the next record', /^(SLEEVE|DECK)$/i, /record=/, '06-SLEEVE-next.png');
+  await p.keyboard.press('Escape'); await step('Escape: back to the crate', /^CRATE$/, /view=crate|record=/, '07-CRATE-back.png');
+  await p.keyboard.press('Escape'); await step('Escape: MAIN', /^MAIN$/, /^\/$/, '08-MAIN-return.png');
+  await p.goto('http://localhost:3000/?ask=1'); await p.waitForFunction(() => window.__nd?.scene, null, { timeout: 90000 }); await sleep(2500);
+  await step('/?ask=1 loaded', /^ASK$/, /ask=1/, '09-ASK-direct.png');
+  await p.keyboard.press('Escape'); await sleep(1500); await step('Escape from ASK', /^MAIN$/, /^\/$/, null);
+  const g = await p.evaluate(() => window.__nd.scene.anchors().objects.gourdTop);
+  await p.mouse.move(g.x, g.y + 20); await sleep(200); await p.mouse.click(g.x, g.y + 20); await sleep(2800);
+  await step('click on the gourd', /^ASK$/, /ask=1/, '10-ASK-click.png');
+  await p.keyboard.press('Escape'); await sleep(1500);
+  await p.goto('http://localhost:3000/?about=1'); await p.waitForFunction(() => window.__nd?.scene, null, { timeout: 90000 }).catch(() => {}); await sleep(3000);
+  await step('/?about=1 loaded', /^(TEA|ABOUT)$/i, /about=1/, '11-TEA-direct.png');
+  await p.goto('http://localhost:3000/?contact=1'); await p.waitForFunction(() => window.__nd?.scene, null, { timeout: 90000 }).catch(() => {}); await sleep(3000);
+  await step('/?contact=1 loaded', /^CONTACT$/i, /contact=1/, '12-CONTACT-direct.png');
+  await p.goto('http://localhost:3000/?record=songofmaka'); await p.waitForFunction(() => window.__nd?.scene, null, { timeout: 90000 }); await sleep(3500);
+  await step('/?record=songofmaka loaded', /^(SLEEVE|DECK)$/i, /record=songofmaka/, '13-SLEEVE-direct.png');
+  await p.close();
+}
+
+if (require.main === module) (process.argv.includes('--b5') ? b5() : process.argv.includes('--b4') ? b4() : process.argv.includes('--b2') ? b2() : process.argv.includes('--r11') ? round11() : process.argv.includes('--r10') ? round10() : process.argv.includes('--r8') ? round8() : process.argv.includes('--r7') ? round7() : process.argv.includes('--r6') ? round6() : process.argv.includes('--r5') ? round5() : process.argv.includes('--r4s') ? round3Fix(true, true) : process.argv.includes('--r4') ? round3Fix(true) : process.argv.includes('--r3fix') ? round3Fix() : process.argv.includes('--d03f') ? secondTurn() : main()).catch(error => { console.error(error); process.exitCode = 1; });

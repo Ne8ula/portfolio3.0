@@ -6,7 +6,7 @@
 // a head and shoulders on a body that narrows to a tail, and nothing else.
 import * as THREE from 'three'
 
-import { rgb } from './inks'
+import { FAM_JADE, rgb } from './inks'
 import type { Ink } from './inks'
 import type { Kit, V3 } from './kit'
 import { TOP_Y } from './path'
@@ -30,44 +30,57 @@ const smooth = (a: number, b: number, v: number) => {
   return t * t * (3 - 2 * t)
 }
 /**
- * Amendment 01 §9, the form, in head heights H (the figure is 4.6 H), mm from the mouth, x across (the questions stand
- * toward -x): a tail 1.7 H long that leaves the mouth in one S-curve of 0.35 H; a chest 1.5 H wide at its foot; upper arms
- * inside the shoulders' width, ending at 2 H; shoulders 2.2 H wide at 3.3 H, sloping 18 degrees; a neck 0.3 H long and 0.42
- * wide; a head 1 H tall and 0.78 wide with a smaller ovoid for the jaw. This site's own: no face, hands, hair, clothing, legs.
+ * Direction 04 amendment 04 §6 (the owner: "the gourd figure should resemble a panda"): the form "sat up", in head
+ * heights H, mm. From the mouth up: a tail 1.15 H in one S-curve; the seat (the belly's foot, where the tail begins); a
+ * round belly 1.7 H wide, closed 1.25 H under the shoulder line; a yoke 1.5 H wide over the shoulders running on as two
+ * arms 0.38 H wide down the body's sides; no neck: a head 1 H tall and 1.15 H wide sat 0.10 H into the shoulders; two
+ * round ears 0.36 H across on its corners, standing 0.08 H over the crown (3.38 H: the figure's top). Two tones laid by
+ * marking, as a carver cuts a panda from jade of two colours. This site's own: no eye, mouth, nose, outline, hands, legs.
  */
-const H = FIGURE.h / 4.6
-// (run 3: `tips` is where the shoulder's slope runs into the round of the upper arm (it was 3.01 H: the arms' caps stood over the
-// slope and the top read as a flat bar); `arms`: where the last of the arms' crumble ends (they thin from 2.45 H; half gone at 2 H);
-// `arm`: an upper arm's middle line and its half width at its top and at its end: it hangs clear of the chest, which narrows under it)
-const FORM = { chest: 1.7 * H, arms: 1.85 * H, tips: 2.92 * H, shoulders: 3.3 * H, neck: 3.6 * H, head: 4.1 * H, lean: 0.85 * H, arm: [0.99 * H, 0.13 * H, 0.1 * H] }
-const SLOPE = Math.tan((18 * Math.PI) / 180)
-/**
- * The body's middle line: the tail leaves the mouth in one S-curve and carries the body `lean` to the right of the mouth
- * (away from the questions and clear of the lantern, which hangs 140 mm to the mouth's left: at no lean the left arm stood on it).
- */
-const tailX = (y: number) => (y >= FORM.chest ? FORM.lean : FORM.lean * smooth(0, 1, y / FORM.chest) + 0.175 * H * Math.sin((2 * Math.PI * y) / FORM.chest) * (1 - 0.35 * (y / FORM.chest)))
-/** how far a point stands outside the body's silhouette, mm (negative: inside); head and jaw are apart (they turn) */
-const bodySd = (x: number, y: number) => {
-  let d = 1e9
-  if (y < FORM.chest) d = Math.abs(x - tailX(y)) - (GOURD.mouth * 0.55 + (0.75 * H - GOURD.mouth * 0.55) * smooth(0, 1, y / FORM.chest) ** 1.25)
-  // the chest: 1.5 H wide at its foot, a little wider at the armpit: the arms hang clear of it
-  else if (y < FORM.tips) d = Math.abs(x - FORM.lean) - (0.75 * H + 0.07 * H * ((y - FORM.chest) / (FORM.tips - FORM.chest)))
-  // the shoulders: falling 18 degrees from the neck's foot to the arm's round
-  else if (y < FORM.shoulders) d = Math.abs(x - FORM.lean) - Math.min(0.21 * H + (FORM.shoulders - y) / SLOPE, FORM.arm[0] + 0.01 * H)
-  else if (y < FORM.neck + 0.1 * H) d = Math.abs(x - FORM.lean) - 0.21 * H
-  // the upper arms: a capsule each, its round under the shoulder's slope, narrowing to its end
-  const ax = Math.abs(x - FORM.lean) - FORM.arm[0]
-  const ay = Math.max(FORM.arms - y, y - FORM.tips, 0)
-  const ar = FORM.arm[2] + (FORM.arm[1] - FORM.arm[2]) * Math.min(1, Math.max(0, (y - FORM.arms) / (FORM.tips - FORM.arms)))
-  return Math.min(d, Math.hypot(ax, ay) - ar)
+const H = FIGURE.h / 3.38
+/** `seat`: over the mouth; `lean`: the body's middle line right of the mouth (away from the questions, clear of the lantern); over the seat: the shoulder line, the head's middle */
+const FORM = { seat: 1.15 * H, lean: 0.9 * H, shoulders: 1.25 * H, head: 1.65 * H }
+const capsule = (x: number, y: number, ax: number, ay: number, bx: number, by: number) => {
+  const t = Math.min(1, Math.max(0, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2)))
+  return Math.hypot(x - ax - (bx - ax) * t, y - ay - (by - ay) * t)
 }
-/** the head about its own middle: an ovoid 0.78 x 1 H, and a smaller one for the jaw, forward and low */
-const HEAD = { r: [0.43 * H, 0.5 * H, 0.42 * H], jaw: { at: [0, -0.3 * H, 0.2 * H], r: [0.27 * H, 0.26 * H, 0.26 * H] } }
+/** how far a point stands outside the belly and shoulders (mm from the seat; negative: inside) */
+const bodySd = (x: number, y: number) => Math.min((Math.hypot(x / (0.85 * H), (y - 0.6 * H) / (0.6 * H)) - 1) * 0.6 * H, capsule(x, y, -0.5 * H, 1.01 * H, 0.5 * H, 1.01 * H) - 0.24 * H)
+/** and outside an arm (`side` -1 the questions' side, 1 the far one): from the shoulder down the body's side to a rounded end 0.95 H under the shoulder line */
+const armSd = (x: number, y: number, side: number) => capsule(x, y, side * 0.62 * H, 1.03 * H, side * 0.76 * H, 0.3 * H) - 0.19 * H
+/** the head about its own middle: an ellipsoid 1.15 x 1 H; the ears and the patches in its own plane */
+const HEAD = { r: [0.575 * H, 0.5 * H, 0.45 * H], ear: [0.46 * H, 0.4 * H, 0.18 * H], patch: [0.25 * H, -0.04 * H, 0.12 * H, 0.16 * H] }
+/** inside a patch (a leaning oval, its top toward the centre line): under 1 */
+const inPatch = (x: number, y: number) => {
+  const [px, py] = [Math.abs(x) - HEAD.patch[0], y - HEAD.patch[1]]
+  const [c, sn] = [Math.cos((25 * Math.PI) / 180), Math.sin((25 * Math.PI) / 180)]
+  return Math.hypot((px * c + py * sn) / HEAD.patch[2], (-px * sn + py * c) / HEAD.patch[3])
+}
+/**
+ * Amendment 04 §6, the hold: it moves around and sits lazily. A pose, from the form: the seat's travel (H: away from the
+ * questions, up), the body's roll away and pitch back from the lens (degrees), the head sunk into the shoulders (H), its
+ * tilt away, tip up and turn away (degrees), each arm's end moved (H: across, up; -1 the questions' side arm first).
+ */
+type Pose = { seat: [number, number]; roll: number; pitch: number; sink: number; tilt: number; tip: number; turn: number; arms: [[number, number], [number, number]] }
+const POSES: Record<'form' | 'slumped' | 'arm' | 'up' | 'rolled', Pose> = {
+  form: { seat: [0, 0], roll: 0, pitch: 0, sink: 0, tilt: 0, tip: 0, turn: 0, arms: [[0, 0], [0, 0]] },
+  // (a) slumped: the belly forward, the shoulders round, both arms' ends lying on the belly
+  slumped: { seat: [0, -0.3], roll: 0, pitch: 10, sink: 0.18, tilt: 0, tip: 0, turn: 0, arms: [[0.25, 0.04], [-0.25, 0.04]] },
+  // (b) on one arm: leaning away, the far arm straight down with the weight on it, the other across the belly
+  arm: { seat: [0.35, -0.15], roll: 14, pitch: 0, sink: 0, tilt: -8, tip: 0, turn: 0, arms: [[0.5, 0.1], [0.24, -0.3]] },
+  // (d) looking up
+  up: { seat: [0, -0.1], roll: 0, pitch: 6, sink: 0, tilt: 0, tip: 15, turn: 15, arms: [[0, 0], [0, 0]] },
+  // (c) rolled toward the questions about its seat, the head lolling further
+  rolled: { seat: [0.25, -0.25], roll: -20, pitch: 0, sink: 0, tilt: -10, tip: 0, turn: 0, arms: [[0.25, 0.04], [-0.25, 0.04]] },
+}
+export type FigurePose = keyof typeof POSES
+/** the clock: the form for 2 s, then round and round, never by chance: each pose's name and its rest, s (a move's 2.4 s is its first part) */
+const ROUND: [FigurePose, number][] = [['slumped', 10], ['arm', 9], ['up', 8], ['rolled', 11]]
+const MOVE = { ms: 2400, long: 3000, sit: 600, stay: 4000 }
 
 export function buildGourd(kit: Kit) {
-  const dark = kit.look?.theme === 'dark'
   const pal = kit.look!.pal
-  const { INK, TOP_FLAT, SHEET } = kit.ink
+  const { INK } = kit.ink
   const object = 'gourd'
   const { x, z, h } = GOURD
   /** the profile below is drawn 216 high */
@@ -82,9 +95,15 @@ export function buildGourd(kit: Kit) {
   // the stand
   kit.mesh(new THREE.CylinderGeometry(36, 40, 8, 48), INK, [0, 4, 0], { parent, object })
   // the body: `top` by night, `sheet` by day
-  const BODY = dark ? TOP_FLAT : SHEET
+  // (direction 04 amendment 03 §4: the gourd is carved of the disc's jade: family 7, lit as stone by light.ts `stone`)
+  const BODY: Ink = { fam: FAM_JADE, weight: 0, col: rgb(pal.jade) }
   const profile = [[0, 8], [30, 9], [48, 22], [56, 44], [57, 62], [52, 84], [38, 104], [24, 118], [20, 124], [27, 134], [35, 148], [36, 160], [30, 176], [17, 190], [11, 198], [11, 203]]
-  const body = kit.mesh(new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 64), BODY, [0, 0, 0], { parent, object, side: THREE.DoubleSide })
+  // amendment 04 §2 (a): no chord off the curve at the contact pose: the profile is a spline through its sixteen points, 96 of it, turned in 128
+  const curve = new THREE.SplineCurve(profile.slice(1).map(([r, y]) => new THREE.Vector2(r, y)))
+  const outline = [new THREE.Vector2(0, 8), ...curve.getPoints(95)]
+  /** the body's radius at a height of the profile */
+  const radiusAt = (y: number) => { let best = outline[1]; for (const q of outline) if (Math.abs(q.y - y) < Math.abs(best.y - y)) best = q; return best.x }
+  const body = kit.mesh(new THREE.LatheGeometry(outline, 128), BODY, [0, 0, 0], { parent, object, side: THREE.DoubleSide })
   // the cord at the waist: a line
   const cord = kit.mesh(new THREE.TorusGeometry(21.5, 1.6, 8, 48).rotateX(Math.PI / 2), INK, [0, 122, 0], { parent, object, cast: false })
   // the stopper (it lifts and hangs by its cord when the gourd opens)
@@ -93,22 +112,53 @@ export function buildGourd(kit: Kit) {
   let tex: THREE.CanvasTexture | null = null
   if (kit.look?.han) {
     const canvas = document.createElement('canvas')
-    canvas.width = canvas.height = 128
+    canvas.width = canvas.height = 1024 // (amendment 04 §2 (b): half a device px a texel at the contact pose)
     const ctx = canvas.getContext('2d')
     if (ctx) {
       ctx.fillStyle = '#fff'
       ctx.textAlign = 'center'
       ctx.textBaseline = 'middle'
-      ctx.font = `104px ${kit.look.han}`
-      ctx.fillText('问', 64, 68)
+      ctx.font = `832px ${kit.look.han}`
+      ctx.fillText('问', 512, 544)
       tex = new THREE.CanvasTexture(canvas)
-      const ink: Ink = { fam: 5, weight: 0, col: rgb(dark ? pal.letter : pal.ink) }
+      tex.anisotropy = 16
+      // (amendment 03 §4: 问 in `ink` on the stone, in both themes)
+      const ink: Ink = { fam: 5, weight: 0, col: rgb(pal.ink) }
       const yaw = (GOURD.yawDeg * Math.PI) / 180
       const glyph = kit.mesh(new THREE.PlaneGeometry(GOURD.glyph, GOURD.glyph), ink, [37 * Math.sin(yaw), 154, 37 * Math.cos(yaw)], { parent, object, id: body.userData.id as number, cast: false })
       glyph.rotation.y = yaw
       glyph.material = kit.mat(ink, body.userData.id as number, THREE.FrontSide, GLYPH_BODY, new THREE.Vector4(), 'uniform sampler2D tMap;', { tMap: { value: tex } })
     }
   }
+  // -- amendment 04 §1: the card slot: a moulded collar on the lower bulb's front, the gourd's third fitting ---------
+  // W: the lower bulb at its widest; the slot's middle 12 degrees round from the meridian that faces MAIN's lens, toward the lantern, 0.46 of the lower bulb's height up
+  const W = 114
+  const SLOT = { yaw: ((GOURD.yawDeg - 12) * Math.PI) / 180, y: 8 + 0.46 * 114 }
+  /** a strip bent to the bulb's curve, its ends full half-rounds: `wide` and `tall` mm, standing `proud` of the stone */
+  const strip = (wide: number, tall: number, proud: number, ink: Ink, id: number) => {
+    const [n, pos, idx] = [56, [] as number[], [] as number[]]
+    const r0 = radiusAt(SLOT.y)
+    for (let i = 0; i <= n; i++) {
+      const u = (i / n - 0.5) * wide
+      // the half-rounds at the two ends
+      const e = Math.max(0, Math.abs(u) - (wide - tall) / 2)
+      const hh = Math.sqrt(Math.max(0, (tall / 2) ** 2 - e * e))
+      const a = SLOT.yaw + u / r0
+      for (const y of [SLOT.y - hh, SLOT.y + hh]) { const r = radiusAt(y) + proud; pos.push(r * Math.sin(a), y, r * Math.cos(a)) }
+      if (i < n) idx.push(i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 1, i * 2 + 2, i * 2 + 3)
+    }
+    const geo = new THREE.BufferGeometry()
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((pos.length / 3) * 2), 2))
+    geo.setIndex(idx)
+    geo.computeVertexNormals()
+    return kit.mesh(geo, ink, [0, 0, 0], { parent, object, id, cast: false, side: THREE.DoubleSide })
+  }
+  const collarId = kit.newId()
+  strip(0.5 * W, 0.13 * W, 0.012 * W, INK, collarId)
+  strip(0.44 * W, 0.045 * W, 0.016 * W, { fam: 5, weight: 0, col: rgb(pal.bed) }, collarId)
+  // at rest the card is seated: its grip edge, one jade stripe carrying the gourd's own light (the stone's family)
+  const stripe = strip(0.42 * W, 0.035 * W, 0.026 * W, BODY, collarId)
   ids[1] = kit.peekId() - 1
   kit.brush.tag = null
 
@@ -120,49 +170,69 @@ export function buildGourd(kit: Kit) {
   const info = new Float32Array(N * 6)
   const part = new Uint8Array(N)
   const tone = new Float32Array(N * 4)
-  const light = new Float32Array(N)
-  let made = 0
+    let made = 0
   const put = (p: number, sx: number, sy: number, sz: number, k: number, deep: number, lit: number) => {
     seat.set([sx, sy, sz], made * 3)
     info.set([FIGURE.size[0] + (FIGURE.size[1] - FIGURE.size[0]) * hash(k * 2.3 + 8.8), hash(k + 0.11), hash(k + 0.37), hash(k + 0.73), deep, 0], made * 6)
-    part[made] = p
-    light[made++] = lit
+    part[made++] = p
+    void lit
   }
-  // the head: a seventh of the fragments, in and on its two ovoids (dense: no hole opens in it)
+  // parts: 0 belly and shoulders, 1 head (ears and patches ride it), 2 mote, 3 and 4 the arms (questions' side, far side), 5 tail.
+  // tones: 0 pale, 1 `jade` (the tail's third at the mouth, motes), 2 yoke and arms, 3 patches, 4 ears (the dark tone, turned on in that order)
+  const mark = (p: number, t: number) => { part[made - 1] = p; tone.fill(t, (made - 1) * 4, made * 4) }
+  // the head: dense, no hole opens in it; a patch is a marking of its front, crumbled at its border over 0.04 H
   const headN = Math.round(FIGURE.count * 0.15)
   for (let k = 0; made < headN; k++) {
-    const jaw = hash(k * 3.3 + 0.2) < 0.3
     const [a, c, r] = [hash(k * 1.9 + 4.1) * Math.PI * 2, 2 * hash(k * 6.1 + 1.7) - 1, hash(k * 5.3 + 2.9) ** 0.3]
     const n: V3 = [Math.sqrt(1 - c * c) * Math.cos(a), c, Math.sqrt(1 - c * c) * Math.sin(a)]
-    const [o, rr] = jaw ? [HEAD.jaw.at, HEAD.jaw.r] : [[0, 0, 0], HEAD.r]
-    put(1, o[0] + n[0] * rr[0] * r, o[1] + n[1] * rr[1] * r, o[2] + n[2] * rr[2] * r, k + 0.5, (1 - r) * rr[0], 2)
+    // (widest below its middle)
+    const [hx, hy, hz] = [n[0] * HEAD.r[0] * r * (1 - 0.1 * n[1]), n[1] * HEAD.r[1] * r, n[2] * HEAD.r[2] * r]
+    put(1, hx, hy, hz, k + 0.5, (1 - r) * HEAD.r[0], 2)
+    mark(1, hz > 0 && inPatch(hx, hy) + 0.25 * (hash(k * 2.7 + 5.5) - 0.5) < 1 ? 3 : 0)
   }
-  // the body: by area inside the silhouette; outside it the fragments thin to nothing over 0.15 H; the tail thins to 40% at the mouth
+  // the patches and the ears are filled (85% cover or more), never holes: 150 more a patch on the head's front, 270 an ear
+  for (let k = 0; k < 840; k++) {
+    const [side, a, r] = [k % 2 ? 1 : -1, hash(k * 3.1 + 0.4) * Math.PI * 2, Math.sqrt(hash(k * 7.3 + 2.2))]
+    if (k < 300) {
+      const [ox, oy] = [HEAD.patch[2] * r * Math.cos(a), HEAD.patch[3] * r * Math.sin(a)]
+      const [c, sn] = [Math.cos((25 * Math.PI) / 180), Math.sin((25 * Math.PI) / 180)]
+      const [hx, hy] = [side * (HEAD.patch[0] + ox * c - oy * sn), HEAD.patch[1] + ox * sn + oy * c]
+      put(1, hx, hy, HEAD.r[2] * Math.sqrt(Math.max(0.05, 1 - (hx / HEAD.r[0]) ** 2 - (hy / HEAD.r[1]) ** 2)) + 2, k + 0.6, 0.2 * H, 2)
+      mark(1, 3)
+    } else {
+      put(1, side * HEAD.ear[0] + HEAD.ear[2] * r * Math.cos(a), HEAD.ear[1] + HEAD.ear[2] * r * Math.sin(a), (hash(k * 1.3) - 0.5) * 0.12 * H, k + 0.6, (1 - r) * HEAD.ear[2], 2)
+      mark(1, 4)
+    }
+  }
+  // the tail: one S-curve from the seat to the mouth (seat: across it, mm; along it, 0 at the mouth; depth); it thins to 40% at the mouth
+  const tailN = made + Math.round(FIGURE.count * 0.09)
+  for (let k = 0; made < tailN; k++) {
+    const v = hash(k * 7.7 + 1.3)
+    if (hash(k * 5.9 + 3.3) > 0.4 + 0.6 * v) continue
+    const half = GOURD.mouth * 0.55 + (0.32 * H - GOURD.mouth * 0.55) * smooth(0, 1, v) ** 1.25
+    put(5, (2 * hash(k * 3.1 + 0.7) - 1) * half, v, 0.2 * H * (hash(k * 1.9 + 4.1) - 0.5) * v, k, 0.3 * half, 0)
+    mark(5, v < 1 / 3 ? 1 : 0)
+  }
+  // the body: by area inside the silhouette; light inside a tone is density (95% on the questions' side, 70% on the far one)
   for (let k = 0; made < FIGURE.count && k < FIGURE.count * 60; k++) {
-    const [px, py] = [FORM.lean * 0.5 + (hash(k * 3.1 + 0.7) - 0.5) * 3.6 * H, hash(k * 7.7 + 1.3) * (FORM.neck + 0.1 * H)]
-    const d = bodySd(px, py)
-    // (round the neck the falloff is 0.05 H: at 0.15 H the neck would be as wide as the head)
-    // (run 3: so along the shoulders' slope, or it fills to a level bar; and between an arm and the chest, or the gap closes)
-    const off = Math.abs(px - FORM.lean)
-    const fall = py > FORM.shoulders ? 0.03 * H : py > FORM.tips - 0.15 * H ? 0.05 * H : py > FORM.arms && off < FORM.arm[0] ? 0.03 * H : 0.15 * H
-    // the arms end in crumble: thinning from 2.45 H to nothing at their end
-    const crumble = off > 0.84 * H && py < FORM.tips ? smooth(FORM.arms, 2.45 * H, py) : 1
-    const keep = (d < 0 ? 1 : Math.max(0, 1 - d / fall) ** 2) * (py < FORM.chest ? 0.4 + 0.6 * (py / FORM.chest) : 1) * crumble
+    const [px, py] = [(hash(k * 3.1 + 0.7) - 0.5) * 2.3 * H, hash(k * 7.7 + 1.3) * 1.32 * H]
+    const [db, dl, dr] = [bodySd(px, py), armSd(px, py, -1), armSd(px, py, 1)]
+    const d = Math.min(db, dl, dr)
+    const keep = (d < 0 ? 1 : Math.max(0, 1 - d / (0.05 * H)) ** 2) * (px < 0 ? 0.95 : 0.7)
     if (hash(k * 5.9 + 3.3) > keep) continue
-    // its side under one key from the upper left (the questions' side): a solid's turn, a little broken
-    const wide = Math.max(8, -Math.min(d, 0) + Math.abs(px - (py < FORM.chest ? tailX(py) : FORM.lean)))
-    const lit = -(px - (py < FORM.chest ? tailX(py) : FORM.lean)) / wide + 0.5 * (hash(k * 4.9 + 6.1) - 0.5) + (py > FORM.tips - 0.05 * H ? 2 : 0)
-    put(0, px, py, 0.3 * H * (hash(k * 1.9 + 4.1) - 0.5) * Math.min(1, wide / (0.5 * H)), k, -d, lit)
+    // (an arm's own fringe is the arm's: left to the body it stood as a dotted outline where the arm had been)
+    const arm = Math.min(dl, dr) < 0.05 * H && Math.min(dl, dr) <= db + 0.3 * H
+    const side = dl < dr ? -1 : 1
+    put(0, px, py, arm ? 0.16 * H + 0.1 * H * (hash(k * 1.9 + 4.1) - 0.5) : 0.34 * H * (hash(k * 1.9 + 4.1) - 0.5) * Math.min(1, Math.max(0.2, -db / (0.4 * H))), k, -d, 0)
+    // the yoke: a band 0.45 H deep over the shoulders; its border a crumbled zone 0.04 H wide
+    const yoke = py + 0.04 * H * (hash(k * 4.9 + 6.1) - 0.5) > FORM.shoulders - 0.45 * H
+    mark(arm ? (side < 0 ? 3 : 4) : 0, arm || yoke ? 2 : 0)
+    // (an arm's fragment keeps how far down the arm it lies: 0 at the shoulder, 1 at the end)
+    if (arm) info[(made - 1) * 6 + 5] = Math.min(1, Math.max(0, (1.03 * H - py) / (0.73 * H)))
   }
   const bodyN = made
-  // three tokens by the form's shading, never by chance: `rain` lit (half), `jade` (15%), `glass` (35%); head and shoulder line all `rain`.
-  // (The amendment names `glass` the mid and `jade` the shade; by night `jade` is the lighter of the two, so as the amendment's
-  // order it lit the side turned from the key. The shares stand; `jade` is the turn and `glass` the shade: a solid lit from one side.)
-  const order = Array.from({ length: bodyN }, (_, i) => i).sort((p, q) => light[q] - light[p])
-  order.forEach((i, rank) => tone.fill(rank < 0.5 * bodyN ? 0 : rank < 0.65 * bodyN ? 1 : 2, i * 4, i * 4 + 4))
   // the free motes: within 1.2 figure heights, rising at 20 mm a second
-  for (let k = 0; made < N; k++) put(2, FORM.lean + (hash(k * 3.7 + 0.9) - 0.5) * 3.4 * H, hash(k * 9.1 + 0.4) * 1.2 * FIGURE.h, (hash(k * 2.9) - 0.5) * 60, k + 0.25, 0, 0)
-  for (let i = bodyN; i < N; i++) tone.fill(hash(i) < 0.6 ? 0 : 2, i * 4, i * 4 + 4)
+  for (let k = 0; made < N; k++) { put(2, FORM.lean + (hash(k * 3.7 + 0.9) - 0.5) * 3.4 * H, hash(k * 9.1 + 0.4) * 1.2 * FIGURE.h, (hash(k * 2.9) - 0.5) * 60, k + 0.25, 0, 0); mark(2, hash(made) < 0.6 ? 0 : 1) }
   const pos = new Float32Array(N * 12)
   const geo = new THREE.BufferGeometry()
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage))
@@ -171,10 +241,12 @@ export function buildGourd(kit: Kit) {
   geo.setAttribute('aK', new THREE.BufferAttribute(tone, 1))
   geo.setIndex(Array.from({ length: N }, (_, i) => [0, 1, 2, 0, 2, 3].map((v) => i * 4 + v)).flat())
   const LIT: Ink = { fam: 5, weight: 0, col: rgb(pal.rain) }
+  /** x: how far the markings have turned from pale to the dark tone (0..1: yoke and arms, then patches, then ears) */
+  const marks = new THREE.Vector4(0)
   const vec = (hex: string) => new THREE.Vector3(...rgb(hex))
   const shards = kit.mesh(geo, LIT, mouth, { id: -kit.newId(), cast: false })
   // (`mirKeep`: the figure has a mirror image in the pool, unlike the other marks)
-  shards.material = kit.mat(LIT, shards.userData.id as number, THREE.DoubleSide, 'col = vK < 0.5 ? uT0 : vK < 1.5 ? uT1 : uT2; mirKeep = true;', new THREE.Vector4(), 'uniform vec3 uT0; uniform vec3 uT1; uniform vec3 uT2;', {
+  shards.material = kit.mat(LIT, shards.userData.id as number, THREE.DoubleSide, 'col = vK < 0.5 ? uT0 : vK < 1.5 ? uT1 : mix(uT0, uT2, clamp((uP.x - (vK - 2.0) * 0.3) / 0.4, 0.0, 1.0)); mirKeep = true;', marks, 'uniform vec3 uT0; uniform vec3 uT1; uniform vec3 uT2;', {
     uT0: { value: vec(pal.rain) }, uT1: { value: vec(pal.jade) }, uT2: { value: vec(pal.glass) },
   })
   shards.layers.set(2) // drawn, but in no shadow pass (as the steam)
@@ -184,13 +256,45 @@ export function buildGourd(kit: Kit) {
   let at = 0
   let shake: { t0: number; kind: 'scatter' | 'cloud'; pick: number } | null = null
   /** the head's turn toward the questions, rad (25 to 10 degrees over 6 s; 35 while a row is hovered), and the lens's right and up (the fragments face the lens) */
-  let turn = (25 * Math.PI) / 180
+  let turn = (10 * Math.PI) / 180
+  /** the head's tilt toward a hovered row, degrees */
+  let nod = 0
   let hovered = false
   let writing = false
   let lastNow: number | null = null
   const facing = { right: [1, 0, 0] as V3, up: [0, 1, 0] as V3 }
-  /** the holes: two to four, 0.2 to 0.45 H across, in chest and arms; each wanders and closes over 3 to 5 s */
-  const HOLES = [[-0.35, 2.55, 3.4], [0.42, 2.2, 4.3], [-0.92, 2.6, 3.9], [0.1, 2.95, 4.8]] as const
+  /** the holes: one or two, in the belly's lower half only; each wanders and closes over 3 to 5 s (from the seat: across, up, period) */
+  const HOLES = [[-0.3, 0.38, 3.4], [0.34, 0.3, 4.3]] as const
+  // -- the hold's clock and the pose in hand ------------------------------------------------------------------
+  const mixPose = (a: Pose, b: Pose, e: number): Pose => {
+    const m = (p: number, q: number) => p + (q - p) * e
+    return { seat: [m(a.seat[0], b.seat[0]), m(a.seat[1], b.seat[1])], roll: m(a.roll, b.roll), pitch: m(a.pitch, b.pitch), sink: m(a.sink, b.sink), tilt: m(a.tilt, b.tilt), tip: m(a.tip, b.tip), turn: m(a.turn, b.turn), arms: [[m(a.arms[0][0], b.arms[0][0]), m(a.arms[0][1], b.arms[0][1])], [m(a.arms[1][0], b.arms[1][0]), m(a.arms[1][1], b.arms[1][1])]] }
+  }
+  /** the heavy part first (cubic 0.5, 0, 0.2, 1, near enough) */
+  const heavy = (k: number) => 1 - (1 - Math.min(1, Math.max(0, k))) ** 2.6
+  let pose: FigurePose = 'form'
+  /** the move in hand: from where the figure lay, to `pose`, since `t0` (ms), over `ms` */
+  let move = { from: POSES.form, t0: -1e9, ms: 1 }
+  /** the hold's own clock, s (it stands while a row is hovered and while it sits up for an answer), and until when it sits up, ms */
+  let clock = 0
+  let sitUntil = 0
+  let held: number | null = null
+  /** reduced motion: formed, it lies slumped and still (the rise's own frames are placed without a clock too: they keep the form) */
+  let still = false
+  /** the pose as it lies now, the fragments' lag apart (the anchors and the halo read it) */
+  let lying: Pose = POSES.form
+  const go = (next: FigurePose, now: number, ms: number) => {
+    if (next === pose) return
+    move = { from: lying, t0: now, ms }
+    pose = next
+  }
+  /** which pose the clock asks for at `c` seconds into the hold */
+  const due = (c: number): FigurePose => {
+    if (c < 2) return 'form'
+    let r = (c - 2) % ROUND.reduce((n, p) => n + p[1], 0)
+    for (const [name, rest] of ROUND) { if (r < rest) return name; r -= rest }
+    return 'slumped'
+  }
   /**
    * Place every fragment for `ms` into the rise (FIGURE.ready or more: formed) at wall-clock `now` (the hold's motion; null: still).
    * Draining is the rise run backward over FIGURE.drain (the head, placed last, goes first).
@@ -200,38 +304,82 @@ export function buildGourd(kit: Kit) {
     shards.visible = ms > FIGURE.leave[0]
     stopper.position.set(26 * smooth(0, FIGURE.stopper, ms), 209.5 + 26 * Math.sin(Math.PI * Math.min(1, ms / FIGURE.stopper)) - 30 * smooth(0, FIGURE.stopper, ms), 0)
     stopper.rotation.z = -1.1 * smooth(0, FIGURE.stopper, ms)
+    // the markings turn from pale to the dark tone in the rise's last 300 ms (yoke and arms, then patches, then ears): the moment it becomes a panda
+    marks.x = smooth(FIGURE.ready - FIGURE.halo, FIGURE.ready, ms)
     if (!shards.visible) return
     const s = now === null ? null : now / 1000
     const sk = shake && now !== null ? (now - shake.t0) / (shake.kind === 'cloud' ? FIGURE.cloud : FIGURE.scatter) : 2
     if (sk >= 1) shake = null
-    // the head's turn: eased toward where it is due
-    const due = ((hovered ? 35 : s === null ? 25 : 17.5 + 7.5 * Math.cos((2 * Math.PI * s) / 6)) * Math.PI) / 180
     const dt = now !== null && lastNow !== null ? Math.min(100, now - lastNow) : 0
     lastNow = now
-    turn = s === null ? due : turn + (due - turn) * Math.min(1, dt / (hovered ? 130 : 400))
-    const [ct, st] = [Math.cos(turn), Math.sin(turn)]
-    // a breath of 1.5% over 4.5 s, about the chest
+    const formed = ms >= FIGURE.ready
+    // the clock: reduced motion lies slumped, still; rising or draining it is the form as it stands; an answer sits it up (600 ms) while it writes and 4 s more
+    if (now === null) { pose = formed && still ? 'slumped' : 'form'; move = { from: POSES[pose], t0: -1e9, ms: 1 }; clock = 0 }
+    else if (!formed) { pose = 'form'; move = { from: lying, t0: now - 1e6, ms: 1 }; clock = 0 }
+    else {
+      if (writing) sitUntil = now + MOVE.stay
+      if (now < sitUntil) { go('form', now, MOVE.sit); clock = 2 }
+      else {
+        if (held === null && !hovered) clock += dt / 1000
+        const next = due(held ?? clock)
+        go(next, now, pose === 'arm' && next === 'up' ? MOVE.long : MOVE.ms)
+      }
+    }
+    const moved = now === null ? 1e9 : now - move.t0
+    // the seat leads; the shoulders start 150 ms after it, the head 300 ms after and lolls behind; each fragment trails its place by 80 to 240 ms
+    const poseAt = (late: number) => mixPose(move.from, POSES[pose], heavy((moved - late) / move.ms))
+    lying = poseAt(150)
+    // the head's turn toward the questions (22 degrees while a row is hovered, with a tilt of 6; else 10, drifting 3 either way over 6 s)
+    const want = ((hovered ? 22 : s === null ? 10 : 10 + 3 * Math.sin((2 * Math.PI * s) / 6)) * Math.PI) / 180
+    turn = s === null ? want : turn + (want - turn) * Math.min(1, dt / (hovered ? 130 : 400))
+    nod = s === null ? 0 : nod + ((hovered ? 6 : 0) - nod) * Math.min(1, dt / 130)
+    // a breath of 1.5% over 4.5 s, about the belly
     const breath = s === null ? 1 : 1 + 0.015 * Math.sin((2 * Math.PI * s) / 4.5)
     const holes = HOLES.map(([hx, hy, period], j) => {
       const ph = s === null ? 0.5 : (s / period + 0.31 * j) % 1
-      const life = Math.sin(Math.PI * ph)
       const seed = s === null ? j : j + 7.3 * Math.floor(s / period + 0.31 * j)
-      return [FORM.lean + hx * H + 0.25 * H * (hash(seed) - 0.5) + 0.1 * H * ph, hy * H + 0.3 * H * (hash(seed + 0.5) - 0.5), (0.1 + 0.125 * hash(seed + 0.9)) * H * life * (j < 2 || s !== null ? 1 : 0)]
+      return [hx * H + 0.2 * H * (hash(seed) - 0.5), hy * H + 0.12 * H * (hash(seed + 0.5) - 0.5), (0.08 + 0.1 * hash(seed + 0.9)) * H * Math.sin(Math.PI * ph) * (s !== null ? 1 : 0)]
     })
-    // while the answer writes in, a wave of light climbs from tail to head every 900 ms
+    // while the answer writes in, a wave of light climbs from tail to head every 900 ms (it lifts the pale tone only)
     const wave = writing && s !== null ? ((s * 1000) % 900) / 900 : -1
     const [rt, up] = [facing.right, facing.up]
+    const rad = Math.PI / 180
+    // the three leads: seat and belly, shoulders and arms, head
+    const lead = [poseAt(0), poseAt(150), poseAt(300)]
     for (let i = 0; i < N; i++) {
       const [size, r1, r2, r3, deep] = [info[i * 6], info[i * 6 + 1], info[i * 6 + 2], info[i * 6 + 3], info[i * 6 + 4]]
       let [sx, sy, sz] = [seat[i * 3], seat[i * 3 + 1], seat[i * 3 + 2]]
       let grow = 1
-      if (part[i] === 1) {
-        // the head turns about its own plumb line, toward the questions (-x)
-        ;[sx, sy, sz] = [FORM.lean + sx * ct - sz * st - 0.04 * H * st, FORM.head + sy, sx * st + sz * ct]
-      } else if (part[i] === 0) {
-        sx = FORM.lean + (sx - FORM.lean) * breath
-        for (const h of holes) if (h[2] > 1 && (sx - h[0]) ** 2 + (sy - h[1]) ** 2 < h[2] * h[2]) grow = 0
-      } else if (s !== null) sy = (sy + 20 * s) % (1.2 * FIGURE.h)
+      const kind = part[i]
+      // (a fragment's own lag: its place is the pose as it lay 80 to 240 ms ago; the three leads stand in for it by part)
+      const P = kind === 1 ? lead[2] : kind === 0 && sy < 0.7 * H ? lead[0] : lead[1]
+      if (kind === 2) { if (s !== null) sy = (sy + 20 * s) % (1.2 * FIGURE.h) }
+      else if (kind === 5) {
+        // the tail: one S-curve from the mouth to the seat as it lies
+        const [tx, ty] = [FORM.lean + lead[0].seat[0] * H, FORM.seat + lead[0].seat[1] * H]
+        ;[sx, sy] = [tx * smooth(0, 1, sy) + 0.175 * H * Math.sin(2 * Math.PI * sy) * (1 - 0.35 * sy) + sx, sy * ty]
+      } else {
+        // from the seat: the head about its own middle first (its turn, tilt and tip), then the body's pitch back and its roll
+        let [bx, by, bz] = [sx, sy, sz]
+        if (kind === 1) {
+          const [ct, st] = [Math.cos(turn - P.turn * rad), Math.sin(turn - P.turn * rad)]
+          ;[bx, bz] = [sx * ct - sz * st, sx * st + sz * ct]
+          const [cp, sp] = [Math.cos(P.tip * rad), Math.sin(P.tip * rad)]
+          ;[by, bz] = [by * cp + bz * sp, bz * cp - by * sp]
+          const [cl, sl] = [Math.cos((P.tilt - nod) * rad), Math.sin((P.tilt - nod) * rad)]
+          ;[bx, by] = [bx * cl + by * sl, by * cl - bx * sl]
+          by += FORM.head - P.sink * H
+        } else {
+          bx *= breath
+          if (kind === 0) for (const h of holes) if (h[2] > 1 && (bx - h[0]) ** 2 + (by - h[1]) ** 2 < h[2] * h[2]) grow = 0
+          // an arm's end is moved by the pose (its fragments by the square of how far down the arm they lie)
+          if (kind > 2) { const [e, u] = [P.arms[kind - 3], info[i * 6 + 5] ** 2]; bx += e[0] * H * u; by += e[1] * H * u; bz += 0.1 * H * u * Math.abs(e[0]) }
+        }
+        const [cq, sq] = [Math.cos(P.pitch * rad), Math.sin(P.pitch * rad)]
+        ;[by, bz] = [by * cq + bz * sq * 0.5, bz * cq - by * sq]
+        const [cr, sr] = [Math.cos(P.roll * rad), Math.sin(P.roll * rad)]
+        ;[sx, sy, sz] = [FORM.lean + P.seat[0] * H + bx * cr + by * sr, FORM.seat + P.seat[1] * H + by * cr - bx * sr, bz]
+      }
       const t = sy / FIGURE.h
       // it leaves between 300 and 900 ms and is in its place between 900 and 1,750, the tail first; it overshoots its place by 10 mm and settles
       const leave = FIGURE.leave[0] + (FIGURE.leave[1] - FIGURE.leave[0]) * (0.8 * t + 0.2 * r1)
@@ -244,29 +392,36 @@ export function buildGourd(kit: Kit) {
       let px = col * (1 - e) + sx * e * e
       let py = sy * (0.25 * k + 0.75 * e) + over
       let pz = 1.5 * GOURD.mouth * (r2 - 0.5) * (1 - e) + sz * e
-      if (s !== null && k >= 1 && part[i] !== 2) {
-        // held: the rim crumbles and returns: 5% of the fragments are loose at any time, 60 mm out at most, back within 1.6 s
+      if (s !== null && k >= 1 && kind !== 2) {
+        // held: the rim crumbles and returns: about 5% of the fragments are loose (10% in a move), 60 mm out at most, back within 1.6 s; none from ears or patches
         const cycle = s / 1.6 + r3
-        if (deep < 0.12 * H && (part[i] === 1 || sy < FORM.shoulders - 0.1 * H) && hash(i + Math.floor(cycle) * 0.618) < 0.05 * (part[i] === 1 ? 0.5 : 1.6)) {
+        const marked = tone[i * 4] > 2.5
+        if (deep < 0.12 * H && !marked && kind !== 1 && hash(i + Math.floor(cycle) * 0.618) < (moved < move.ms ? 0.16 : 0.08)) {
           const out = 60 * r1 * Math.sin(Math.PI * (cycle - Math.floor(cycle)))
           px += out * Math.cos(r2 * 6.28)
           py += out * Math.sin(r2 * 6.28)
         }
-        // an answer: head and chest hold; a third, from arms and tail, scatter 120 mm at most and re-form in 500 ms (the unavailable row: all of it, a loose cloud)
-        if (shake && sk < 1 && (shake.kind === 'cloud' || (part[i] === 0 && (i + shake.pick) % 3 === 0 && (sy < FORM.chest || Math.abs(sx - FORM.lean) > 0.7 * H)))) {
+        // an answer: head, ears, patches and yoke hold; a third of the lower belly and the tail scatter 120 mm at most and re-form in 500 ms (the unavailable row: all of it, a loose cloud)
+        if (shake && sk < 1 && (shake.kind === 'cloud' || ((i + shake.pick) % 3 === 0 && (kind === 5 || (kind === 0 && tone[i * 4] < 0.5 && sy < FORM.seat + 0.6 * H))))) {
           const out = 120 * Math.sin(Math.PI * sk) * (0.4 + 0.6 * r3)
           px += out * Math.cos(r1 * 6.28)
           py += out * Math.sin(r1 * 6.28)
           pz += 0.4 * out * Math.cos(r2 * 6.28)
         }
-        if (wave >= 0 && Math.abs(t - wave) < 0.06) grow *= 1.7
+        if (wave >= 0 && tone[i * 4] < 0.5 && Math.abs(t - wave) < 0.06) grow *= 1.7
       }
       // a flat square facing the lens; nothing of it until it has left
       const w = (k <= 0 ? 0 : size * grow * Math.min(1, 0.3 + k)) / 2
-      const [ax, ay, az, bx, by, bz] = [rt[0] * w, rt[1] * w, rt[2] * w, up[0] * w, up[1] * w, up[2] * w]
-      pos.set([px - ax - bx, py - ay - by, pz - az - bz, px + ax - bx, py + ay - by, pz + az - bz, px + ax + bx, py + ay + by, pz + az + bz, px - ax + bx, py - ay + by, pz - az + bz], i * 12)
+      const [ax, ay, az, bx2, by2, bz2] = [rt[0] * w, rt[1] * w, rt[2] * w, up[0] * w, up[1] * w, up[2] * w]
+      pos.set([px - ax - bx2, py - ay - by2, pz - az - bz2, px + ax - bx2, py + ay - by2, pz + az - bz2, px + ax + bx2, py + ay + by2, pz + az + bz2, px - ax + bx2, py - ay + by2, pz - az + bz2], i * 12)
     }
     geo.attributes.position.needsUpdate = true
+  }
+  /** the head's middle as the figure lies now (from the mouth, mm) */
+  const headAt = (): V3 => {
+    const [cr, sr] = [Math.cos((lying.roll * Math.PI) / 180), Math.sin((lying.roll * Math.PI) / 180)]
+    const by = (FORM.head - lying.sink * H) * Math.cos((lying.pitch * Math.PI) / 180)
+    return [FORM.lean + lying.seat[0] * H + by * sr, FORM.seat + lying.seat[1] * H + by * cr, 0]
   }
   place(0, null)
   const box = { min: [x - 58 * K, TOP_Y, z - 58 * K] as V3, max: [x + 58 * K, TOP_Y + h, z + 58 * K] as V3 }
@@ -276,12 +431,29 @@ export function buildGourd(kit: Kit) {
     box,
     mouth,
     cordId: cord.userData.id as number,
-    /** the figure's box when formed (world mm) */
-    figure: { min: [mouth[0] - 0.3 * H, mouth[1], mouth[2] - 45] as V3, max: [mouth[0] + FORM.lean + 1.25 * H, mouth[1] + FIGURE.h, mouth[2] + 45] as V3 },
-    /** amendment 01 §9: the head's box (world mm): where its halo stands */
-    head: { min: [mouth[0] + FORM.lean - 0.5 * H, mouth[1] + FORM.neck, mouth[2] - 40] as V3, max: [mouth[0] + FORM.lean + 0.45 * H, mouth[1] + FIGURE.h, mouth[2] + 40] as V3 },
-    /** the waist (where the chest meets the tail), world mm: a smaller halo */
-    waist: [mouth[0] + FORM.lean, mouth[1] + FORM.chest, mouth[2]] as V3,
+    /** amendment 04 §6 "the room": the form's box grown 0.15 H toward the questions and 0.70 H away, nothing above: the figure is inside it in every pose (world mm) */
+    figure: { min: [mouth[0] + FORM.lean - 1.1 * H, mouth[1], mouth[2] - 60] as V3, max: [mouth[0] + FORM.lean + 1.65 * H, mouth[1] + FIGURE.h, mouth[2] + 60] as V3 },
+    /** the head's box as the figure lies now (world mm): where its halo stands */
+    get head() { const c = headAt(); return { min: [mouth[0] + c[0] - 0.6 * H, mouth[1] + c[1] - 0.5 * H, mouth[2] - 40] as V3, max: [mouth[0] + c[0] + 0.6 * H, mouth[1] + c[1] + 0.6 * H, mouth[2] + 40] as V3 } },
+    /** the belly's middle as it lies (world mm): a smaller halo */
+    get waist(): V3 { return [mouth[0] + FORM.lean + lying.seat[0] * H, mouth[1] + FORM.seat + lying.seat[1] * H + 0.55 * H, mouth[2]] },
+    /** the pose in hand (the clock's, or the one a capture holds), and the clock itself, s */
+    get pose() { return pose },
+    get clock() { return held ?? clock },
+    /** captures: hold the clock at `sec` into the hold (null: it runs again) */
+    hold(sec: number | null) { held = sec },
+    still(on: boolean) { still = on },
+    /** amendment 04 §1: the slot: its middle on the stone and its outward normal (world), the lower bulb's width W (mm), the collar's corners (world), and the seated card's stripe (hidden while the card itself is out) */
+    slot: (() => {
+      const n: V3 = [Math.sin(SLOT.yaw), 0, Math.cos(SLOT.yaw)]
+      const r = (radiusAt(SLOT.y) + 0.012 * W) * K
+      const at: V3 = [x + n[0] * r, TOP_Y + SLOT.y * K, z + n[2] * r]
+      const t: V3 = [n[2], 0, -n[0]]
+      const [hw, hh] = [0.25 * W * K, 0.065 * W * K]
+      return { at, n, W: W * K, corners: [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]].map(([a, b]): V3 => [at[0] + t[0] * a, at[1] + b, at[2] + t[2] * a]), collarId, seated(on: boolean) { stripe.visible = on } }
+    })(),
+    /** amendment 04 §2 (a), (b): what was built: the lathe's segments and the glyph's cell */
+    built: { radial: 128, profile: 96, glyphCell: 1024 },
     /** head heights, mm */
     H,
     /** where the figure's own light stands, and how much of it has formed (0..1) */
@@ -294,7 +466,7 @@ export function buildGourd(kit: Kit) {
     hover(on: boolean) { hovered = on },
     /** the answer is being written in: the wave of light climbs */
     writing(on: boolean) { writing = on },
-    counts: { fragments: FIGURE.count, motes: FIGURE.motes, head: headN },
+    counts: { fragments: FIGURE.count, motes: FIGURE.motes, head: headN + 840, body: bodyN },
     place,
     /** a third scatter (a question chosen), or all of it breaks to a loose cloud (the unavailable row) */
     shake(kind: 'scatter' | 'cloud', now: number, pick = 0) { shake = { t0: now, kind, pick } },

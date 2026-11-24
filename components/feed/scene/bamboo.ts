@@ -1,0 +1,111 @@
+// Direction 04 amendment 03 §5: the bamboo's shadow on the frosted glass, grown. A culm, its nodes, two or three arching
+// branches from a node, two to five twigs on a branch, three to seven leaves standing alternately along a twig, the end
+// leaf the longest: never rays from one point. Every twig is grown from its own seed and none is drawn twice. In the
+// wall's own axes, mm (x along it, height over the floor). No three.js here: the print pass (light.ts) draws it.
+
+const rnd = (n: number) => { const x = Math.sin(n * 12.9898) * 43758.5453; return x - Math.floor(x) }
+/** the masses: each culm's foot (x). Six, 640 to 700 mm apart: each mass is 400 mm wide at most, so 250 mm or more of bare glass lies between two */
+const MASSES = [-1560, -860, -200, 480, 1140, 1780]
+/** a culm's shadow: its foot (x), its lean (mm a mm: 2 to 6 degrees, no two alike), its half width (20 to 45 mm wide) */
+export const CULMS: [number, number, number][] = MASSES.map((x, m) => [x + (rnd(m + 0.3) - 0.5) * 60, (m % 2 ? -1 : 1) * (0.035 + 0.07 * rnd(m + 0.7)), 10 + 12 * rnd(m + 1.1)])
+/**
+ * A twig: its base (x, height), its bearing (rad), its length (80 to 200 mm); its depth behind the glass (20 to 400 mm:
+ * the edge's ramp and the tone), its seed, its leaves (3 to 7); and where the branch comes from (the twig before it, or the node).
+ */
+export type Twig = { at: [number, number]; ang: number; len: number; depth: number; seed: number; leaves: number; from: [number, number] }
+export const TWIGS: Twig[] = MASSES.flatMap((_, m) => {
+  const [x0, lean] = CULMS[m]
+  const out: Twig[] = []
+  // two or three nodes of the culm bear branches, 180 to 300 mm apart, in the band the lens sees (to 1,150 mm)
+  const nodes = 2 + (m % 2)
+  let h = 1130 - 120 * rnd(m + 2.3)
+  for (let n = 0; n < nodes; n++) {
+    const node: [number, number] = [x0 + lean * h, h]
+    const branches = 2 + Math.floor(1.99 * rnd(m * 7 + n + 0.5))
+    for (let b = 0; b < branches; b++) {
+      const k = m * 131 + n * 17 + b * 5 + 1
+      const side = (b + n) % 2 ? -1 : 1
+      // it leaves the node steeply and arches over: 300 to 520 mm long, never more than 200 mm from the culm
+      const [len, a0] = [300 + 220 * rnd(k), ((52 + 22 * rnd(k + 1)) * Math.PI) / 180]
+      const on = (t: number): [number, number] => [node[0] + side * len * Math.cos(a0) * t * (1 - 0.25 * t), node[1] + len * (Math.sin(a0) * t - 0.7 * t * t)] // (0.7: at 1.15 the branches hung like a willow's)
+      const twigs = 2 + Math.floor(2.99 * rnd(k + 2)) // (two to four: five gave 22.6% of the wall in view; 14 to 22 asked)
+      // a third of the masses near the glass, a third far
+      const depth = [20 + 60 * rnd(k + 3), 150 + 110 * rnd(k + 3), 330 + 70 * rnd(k + 3)][(m + n + b) % 3]
+      let from = node
+      for (let i = 0; i < twigs; i++) {
+        const t = (i + 0.7 + 0.3 * rnd(k + i * 3 + 4)) / twigs
+        const at = on(t)
+        const ahead = on(Math.min(1.05, t + 0.05))
+        // along the branch's own run there, turned 10 to 35 degrees outward and down
+        const ang = Math.atan2(ahead[1] - at[1], ahead[0] - at[0]) - side * (0.17 + 0.44 * rnd(k + i * 3 + 5)) * (i % 2 ? -0.6 : 1)
+        out.push({ at, ang, len: 80 + 120 * rnd(k + i * 3 + 6), depth, seed: 1 + out.length * 7.31 + m * 101, leaves: 3 + Math.floor(4.99 * rnd(k + i * 3 + 7)), from })
+        from = at
+      }
+    }
+    h -= 180 + 120 * rnd(m * 3 + n + 5.1)
+  }
+  return out
+})
+
+const f1 = (n: number) => n.toFixed(1)
+/** the GLSL of the shadow: `bamboo(w)`: how far the wall at a place of itself (mm) falls toward bed (1: a leaf 20 mm behind the glass). Needs `hash`, `FLOOR_Y`, `uLk`. */
+export const BAMBOO_GLSL = /* glsl */ `
+const vec3 CULM[${CULMS.length}] = vec3[${CULMS.length}](${CULMS.map((c) => `vec3(${f1(c[0])}, ${c[1].toFixed(3)}, ${f1(c[2])})`).join(', ')});
+const vec4 TWA[${TWIGS.length}] = vec4[${TWIGS.length}](${TWIGS.map((t) => `vec4(${f1(t.at[0])}, ${f1(t.at[1])}, ${t.ang.toFixed(3)}, ${f1(t.len)})`).join(', ')});
+const vec4 TWB[${TWIGS.length}] = vec4[${TWIGS.length}](${TWIGS.map((t) => `vec4(${f1(t.depth)}, ${t.seed.toFixed(2)}, ${f1(t.leaves)}, 0.0)`).join(', ')});
+const vec2 TWC[${TWIGS.length}] = vec2[${TWIGS.length}](${TWIGS.map((t) => `vec2(${f1(t.from[0] - t.at[0])}, ${f1(t.from[1] - t.at[1])})`).join(', ')});
+float bamboo(vec2 w) {
+  float b = 0.0;
+  float h = w.y - FLOOR_Y;
+  for (int i = 0; i < ${CULMS.length}; i++) {
+    vec3 c = CULM[i];
+    // a node: two close lines every 180 to 300 mm
+    float m = mod(h + 97.0 * float(i), 210.0 + 23.0 * float(i)) - 100.0;
+    float node = smoothstep(0.0, 2.0, abs(abs(m) - 5.0) - 1.2);
+    b = max(b, 0.3 * node * (1.0 - smoothstep(c.z - 6.0, c.z + 6.0, abs(w.x - c.x - c.y * h))));
+  }
+  for (int i = 0; i < ${TWIGS.length}; i++) {
+    vec4 A = TWA[i];
+    vec4 B = TWB[i];
+    vec2 e = TWC[i];
+    float ramp = 6.0 + 0.12 * B.x;
+    // each twig sways 6 mm at most, on its own period (5 to 9 s) and phase
+    vec2 q0 = w - vec2(A.x + 6.0 * sin(uLk.y * 6.2832 / (5.0 + 4.0 * hash(B.y)) + B.y * 2.4), FLOOR_Y + A.y);
+    float reach = max(A.w + 175.0, length(e)) + ramp;
+    if (dot(q0, q0) > reach * reach) continue;
+    // 1.45:1 on the wall at 20 mm behind the glass, 1.1:1 at 400
+    float tone = mix(1.0, 0.22, clamp((B.x - 20.0) / 380.0, 0.0, 1.0));
+    // the branch's run from the twig before it (5 mm), and the twig (3 mm)
+    vec2 dT = vec2(cos(A.z), sin(A.z));
+    float sdB = length(q0 - e * clamp(dot(q0, e) / dot(e, e), 0.0, 1.0)) - 2.5;
+    float sdT = length(q0 - dT * clamp(dot(q0, dT), 0.0, A.w)) - 1.5;
+    b = max(b, 0.85 * tone * (1.0 - smoothstep(-0.5 * ramp, 0.5 * ramp, min(sdB, sdT))));
+    for (int j = 0; j < 7; j++) {
+      if (float(j) >= B.z) break;
+      float k = B.y + float(j) * 3.7;
+      bool last = float(j) > B.z - 1.5;
+      // alternately along the twig; the end leaf at its tip, the longest, along the twig
+      float sgn = mod(float(j), 2.0) < 0.5 ? 1.0 : -1.0;
+      float ang = last ? A.z + (hash(k + 2.0) - 0.5) * 0.3 : A.z + sgn * (0.35 + 0.52 * hash(k + 2.0));
+      // drooping 10 to 30 degrees toward the ground
+      float dd = atan(sin(-1.5708 - ang), cos(-1.5708 - ang));
+      ang += sign(dd) * min(abs(dd), 0.17 + 0.35 * hash(k + 4.0));
+      // 70 to 160 mm; one in four is turned toward the lens (40 to 70% of its length)
+      float len = (last ? 125.0 + 35.0 * hash(k + 5.0) : 70.0 + 70.0 * hash(k + 5.0)) * (hash(k + 9.0) < 0.25 ? 0.4 + 0.3 * hash(k + 10.0) : 1.0);
+      vec2 d = vec2(cos(ang), sin(ang));
+      // (its stalk, 6 mm, stands between the twig and the blade)
+      vec2 o = q0 - dT * A.w * (last ? 1.0 : (float(j) + 0.35 + 0.3 * hash(k)) / B.z) - d * 6.0;
+      float s = dot(o, d) / len;
+      float sc = clamp(s, 0.0, 1.0);
+      // bent 5 to 15 degrees along its midrib
+      float side = o.x * d.y - o.y * d.x - (hash(k + 8.0) < 0.5 ? -1.0 : 1.0) * (0.045 + 0.085 * hash(k + 11.0)) * len * sc * sc;
+      // lance-shaped and lopsided: widest 32% from its rounded base, the last two thirds a long point; 7:1 to 11:1
+      float prof = sc < 0.32 ? sqrt(1.0 - (1.0 - sc / 0.32) * (1.0 - sc / 0.32)) : pow(1.0 - (sc - 0.32) / 0.68, 1.25);
+      float sd = max(abs(side) - 0.5 * len / (7.0 + 4.0 * hash(k + 6.0)) * prof * (side > 0.0 ? 1.18 : 0.82), max(-s, s - 1.0) * len);
+      if (s < 0.0 && s > -6.0 / len) sd = min(sd, abs(side) - 0.8);
+      b = max(b, tone * (1.0 - smoothstep(-0.5 * ramp, 0.5 * ramp, sd)));
+    }
+  }
+  return b;
+}
+`

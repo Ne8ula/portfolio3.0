@@ -128,6 +128,7 @@ export function createPasses(
         uFocal: { value: 1 },
         uHalo: { value: new THREE.Vector4() },
         uHaloD: { value: 0 },
+        uRig: { value: 0 },
         uVP: { value: new THREE.Matrix4() },
         uKey: { value: new THREE.Vector2() },
         uMm: { value: new THREE.Vector2(1, 1) },
@@ -143,6 +144,8 @@ export function createPasses(
         uWarmer: { value: new THREE.Vector3(0, -1e6, 0) },
         uPilot: { value: new THREE.Vector3(0, -1e6, 0) },
         uSpecA: { value: new THREE.Vector4() },
+        uLeafA: { value: new THREE.Vector3(0, 1e6, 0) },
+        uLeafB: { value: new THREE.Vector3(0, 1e6, 0) },
         uSpecB: { value: new THREE.Vector4() },
         uArmA: { value: new THREE.Vector3(0, -1e6, 0) },
         uArmB: { value: new THREE.Vector3(1, -1e6, 0) },
@@ -269,19 +272,20 @@ export function createPasses(
    * `level` 0..1; `clock` s (the bamboo's sway); `disc`: the record's top centre and radius (0: none); `fig`: the figure's light and level;
    * `keep`: the name block on the frame, device px from the bottom-left (null: none).
    */
-  const setLight = (v: { at: [number, number, number]; axis?: [number, number, number]; arm?: [number[], number[]]; halo?: [number[], number[]]; screen?: number; level: number; clock: number; disc: [number, number, number, number]; fig: [number, number, number, number]; keep: [number, number, number, number] | null }) => {
+  const setLight = (v: { at: [number, number, number]; axis?: [number, number, number]; arm?: [number[], number[]]; halo?: [number[], number[]]; screen?: number; level: number; clock: number; disc: [number, number, number, number]; fig: [number, number, number, number]; keep: [number, number, number, number] | null; rig?: number }) => {
     const u = printMat.uniforms
     if (!u.uL) return
     if (dark) { key.position.set(...v.at); u.uL.value.set(...v.at); if (v.axis) u.uAxis.value.set(...v.axis) }
     u.uLk.value.set(dark ? v.level : 0, v.clock, v.keep ? 1 : 0, v.screen ?? 1)
     u.uDisc.value.set(...v.disc)
+    if (u.uRig) u.uRig.value = v.rig ?? 0
     u.uFig.value.set(...v.fig)
     if (v.keep) u.uKeep.value.set(...v.keep)
     if (v.arm) { u.uArmA.value.fromArray(v.arm[0]); u.uArmB.value.fromArray(v.arm[1]) }
     if (v.halo) { u.uFigHead.value.fromArray(v.halo[0]); u.uFigWaist.value.fromArray(v.halo[1]) }
   }
   /** Amendment 01 §2: where the small warm lamps stand (world mm), and the two round things that take a highlight (centre, radius). Set once. */
-  const setSmall = (v: { valves: [number[], number[]]; warmer: number[]; pilot: number[]; spec: [number[], number[]] }) => {
+  const setSmall = (v: { valves: [number[], number[]]; warmer: number[]; pilot: number[]; spec: [number[], number[]]; leaves?: [number[], number[]] }) => {
     const u = printMat.uniforms
     if (!u.uValA) return
     u.uValA.value.fromArray(v.valves[0])
@@ -290,6 +294,7 @@ export function createPasses(
     u.uPilot.value.fromArray(v.pilot)
     u.uSpecA.value.fromArray(v.spec[0])
     u.uSpecB.value.fromArray(v.spec[1])
+    if (v.leaves && u.uLeafA) { u.uLeafA.value.fromArray(v.leaves[0]); u.uLeafB.value.fromArray(v.leaves[1]) }
   }
   /** Amendment 01 §3: draw the mirror image under the water (false: the Fallback's switch, and the harness's `?mirror=0`). */
   let mirror = true

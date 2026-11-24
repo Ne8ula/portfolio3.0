@@ -7,6 +7,7 @@ import * as THREE from 'three'
 import { PROFILE } from '@/lib/portfolio/profile'
 import { PROJECTS } from '@/lib/projects/catalog'
 
+import { FAM_JADE } from './inks'
 import type { Palette } from './inks'
 import type { Kit, V3 } from './kit'
 import { TOP_Y } from './path'
@@ -140,9 +141,10 @@ export function buildDeck(kit: Kit, dx = 0, dz = 0) {
     const disc = mesh(new THREE.CylinderGeometry(RECORD.r, RECORD.r, RECORD.h, 96), INK, [0, RECORD.h / 2, 0], { parent: group, object, id })
     // ink look: the top is the menu (§5), five bands; x = the lit band, -1 none
     const band = new THREE.Vector4(-1)
-    if (kit.look) disc.material = [disc.material as THREE.ShaderMaterial, mat(INK, id, THREE.FrontSide, RECORD_BODY, band), disc.material as THREE.ShaderMaterial]
-    // ink look (direction-02.md §5): the ring round the label is ink, so the band under the stylus is the record's only jade
-    mesh(new THREE.CircleGeometry(RECORD.label, 48).rotateX(-Math.PI / 2), kit.look ? INK : kit.ink.JADE, [0, RECORD.h + 0.3, 0], { parent: group, object, id, cast: false })
+    // direction 04 amendment 03 §4: the disc is jade stone all through: its rim and the ring round its label too
+    const STONE = { fam: FAM_JADE, weight: 0, col: kit.ink.JADE_DEEP.col }
+    if (kit.look) disc.material = [mat(STONE, id), mat(INK, id, THREE.FrontSide, RECORD_BODY, band), mat(STONE, id)]
+    mesh(new THREE.CircleGeometry(RECORD.label, 48).rotateX(-Math.PI / 2), kit.look ? STONE : kit.ink.JADE, [0, RECORD.h + 0.3, 0], { parent: group, object, id, cast: false })
     const label = mesh(new THREE.CircleGeometry(RECORD.label - 7, 48).rotateX(-Math.PI / 2), SHEET, [0, RECORD.h + 0.6, 0], {
       parent: group,
       object,

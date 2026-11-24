@@ -74,7 +74,7 @@ void main() {
   bool mirKeep = false; // a mark that has a mirror image in the pool (the gourd's figure)
   ${body}
   // a mirrored fragment is flagged by its depth's sign (the print pass lights it at its true point); marks and the old wall have no mirror image
-  if (uMir > 0.5 && ((id < 0.0 && !mirKeep) || fam > 5.5)) discard;
+  if (uMir > 0.5 && ((id < 0.0 && !mirKeep) || (fam > 5.5 && fam < 6.5))) discard;
   oND = vec4(n.xy, (uMir > 0.5 ? -1.0 : 1.0) * (vD - uD0) * 0.001, id);
   oCol = vec4(col, (fam + 8.0 * wt) / 255.0);
   oFlag = vec4((uFlag.x + 32.0 * uFlag.y) / 255.0, floor(127.5 + 127.0 * clamp(gv, -1.0, 1.0)) / 255.0, stk / 255.0, clamp(tv, 0.0, 1.0));
@@ -390,8 +390,9 @@ export const PANEL_BODY = /* glsl */ `
 export const RECORD_BODY = /* glsl */ `
   float r = length(vUv - 0.5) * 315.0;
   float k = (146.0 - r) / 16.0;
-  if (k > 0.0 && k < 5.0) { col = uP.x < -0.5 || abs(floor(k) - uP.x) < 0.5 ? C_JADE : C_JADE_DEEP; fam = 5.0; }
-  if (k > -0.04 && k < 5.04 && abs(fract(k + 0.5) - 0.5) * 16.0 < 0.5) { col = C_INK; fam = 2.0; }
+  // direction 04 amendment 03 §4: the whole top is jade stone (family 7: the stone function of light.ts lays its bands, gaps, middle, edge and sheen); C_JADE marks the playing band
+  col = k > 0.0 && k < 5.0 && (uP.x < -0.5 || abs(floor(k) - uP.x) < 0.5) ? C_JADE : C_JADE_DEEP;
+  fam = 7.0;
 `
 /**
  * The lantern's shade. Light theme: one 12 mm paper stripe down a meridian (uP.x on, uP.y where around). Round 5: the

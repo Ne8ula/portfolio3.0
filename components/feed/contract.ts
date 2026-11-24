@@ -9,11 +9,13 @@
 export type FeedState = { view: 'desk' | 'crate'; record: number | null };
 
 /** Direction 03 §9, §11: `PLATE` and `PLATE-P` are the stills' shots (spikes/make-plate.cjs); no state of the site stands in them. */
-export type ShotName = 'MAIN' | 'CRATE' | 'DECK' | 'T1' | 'T2' | 'T3' | 'T4' | 'T5' | 'ASK' | 'PLATE' | 'PLATE-P';
+/** Direction 04 amendments 03 and 04: `SLEEVE` (one view for a project: the sleeve and its insert at the lens), `TEA` (about: the round of tea) and `CONTACT` (the lens at the gourd's slot; entered by `setContact`, not `setShot`). */
+export type ShotName = 'MAIN' | 'CRATE' | 'DECK' | 'T1' | 'T2' | 'T3' | 'T4' | 'T5' | 'ASK' | 'PLATE' | 'PLATE-P' | 'SLEEVE' | 'TEA' | 'CONTACT';
 
 /** Direction 03 §14: `single` is the jade single (it replaces `ask`), `tassel` the lantern's tassel (it will replace `lamp`). */
 /** Direction 04 §4, §8: `gourd` is the 问 gourd (it replaces `single`; `single` and `ask` are no longer sent), `lantern` the lantern's body (the scene pushes it itself; `lamp` is no longer sent), `tassel` switches the theme. */
-export type SceneTarget = 'crate' | 'sleeve' | 'deck' | 'lamp' | 'sheet' | 'band' | 'ask' | 'single' | 'tassel' | 'gourd' | 'lantern' | null;
+/** Direction 04 amendment 03 §2: `tea` is the cup and the kettle (About). Amendment 04 §1: `slot` is the card slot in the gourd's side (Contact); it takes the pointer before `gourd` does. */
+export type SceneTarget = 'crate' | 'sleeve' | 'deck' | 'lamp' | 'sheet' | 'band' | 'ask' | 'single' | 'tassel' | 'gourd' | 'lantern' | 'tea' | 'slot' | null;
 
 /** Scene → stage. `index` is a catalogue index for sleeves, or 0–4 for band hover/pick. */
 export type SceneEvent =
@@ -23,7 +25,9 @@ export type SceneEvent =
   /** Direction 02 amendment 01 §A5, §A7: the weather's state and whether it is held, on every change. */
   | { type: 'weather'; state: WeatherState | WeatherPhase; held: boolean }
   /** Direction 04 §8: the gourd's figure: `rise` when `setAsk(true)` starts it, `ready` when it stands (1,900 ms later, or at once on an instant call), `closed` when it has drained (600 ms after `setAsk(false)`). */
-  | { type: 'ask'; phase: 'rise' | 'ready' | 'closed' };
+  | { type: 'ask'; phase: 'rise' | 'ready' | 'closed' }
+  /** Direction 04 amendment 04 §2: the contact card: `open` at `setContact(true)`, `handoff` in the frame the mesh stands on the DOM card's box with flat faces and is no longer drawn (1,700 ms; at once when instant), `closed` when the card is seated again and the lens is back. */
+  | { type: 'contact'; phase: 'open' | 'handoff' | 'closed' };
 
 /** Direction 02 amendment 01 §A5: `auto` is the cycle; a named state holds. Round 5 (owner, final direction): fog is removed. */
 export type WeatherState = 'auto' | 'clear' | 'rain';
@@ -206,6 +210,16 @@ export type FeedScene = {
   setHighlight(index: number | null): void;
   /** Direction 04 amendment 01 §6: the catalogue index of the sleeve that stands in front of the crate now. */
   crateFront?(): number;
+  /** Direction 04 amendment 03 §1: in `SLEEVE`, true while the insert rests in its box over the cover (`insertMin` / `insertMax`): the DOM face may be shown. */
+  insertHome?(): boolean;
+  /** Direction 04 amendment 03 §1: the open part (the band the needle is on), 0 to 4; null while the arm is parked. Set by `setBand`. */
+  part?(): number | null;
+  /** Direction 04 amendment 03 §1: the leader's DOM end (the open emblem's right edge), CSS px of the canvas; the scene draws the jade line from there to the stylus, behind the crate. Null: no leader. */
+  setLeader?(from: { x: number; y: number } | null): void;
+  /** Direction 04 amendment 03 §2: in `TEA`, true while the round rests at full size (`roundCentre`, `roundRadius`): the DOM text may be shown. */
+  roundHome?(): boolean;
+  /** Direction 04 amendment 04 §2: open or close contact. Open: the lens goes to the gourd's slot, the card pops, flies to `card` (the DOM card's shell box, CSS px of the canvas) and is handed over (`contact` events). Close: the mesh appears on `card`, flies back and seats; the lens returns to the shot it left. */
+  setContact?(on: boolean, options?: { card?: AnchorBox; instant?: boolean }): void;
   /** §A7: print (true) or drop (false) the light plate. */
   setLamp(on: boolean): void;
   /** Re-upload `options.printed` after the stage has repainted it. */

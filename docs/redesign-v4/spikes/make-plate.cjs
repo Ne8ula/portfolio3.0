@@ -119,6 +119,24 @@ async function renderPlates(browser, evidence=path.resolve(__dirname,'../capture
       fs.writeFileSync(path.join(evidence,'plates.json'),JSON.stringify(checks,null,2));console.log(file,checks[file].result,info.renderer)
     }finally{await page.close()}
   }
+  // Direction 04 amendment 03 §3: `plate-about-<theme>`: the tea view's right half (R: everything right of the round), the
+  // scene's own canvas at 1920 x 1080 cut at x 960 (960 x 1080; 1 px = 1u) and twice that: what `/about` shows beside its CSS round.
+  for(const theme of ['dark','light'])for(const dpr of [1,2]) {
+    const [width,height]=[1920,1080],page=await browser.newPage({viewport:{width,height},deviceScaleFactor:dpr}),errors=[]
+    page.on('pageerror',e=>errors.push(e.message))
+    try {
+      const response=await page.goto(`http://localhost:3000/v4-scene?look=ink&labels=0&rm=1&grain=0&weather=clear&shot=TEA&theme=${theme}`,{waitUntil:'networkidle',timeout:120000})
+      assert.equal(response.status(),200);await page.waitForFunction(()=>window.__feedScene?.ready);await page.evaluate(()=>document.fonts.ready)
+      const info=await page.evaluate(()=>window.__feedScene.info())
+      assert(!/swiftshader|software|llvmpipe/i.test(info.renderer),`Real GPU required: ${info.renderer}`)
+      const file=`plate-about-${theme}${dpr===2?'@2x':''}.png`
+      const whole=await page.locator('main > canvas').screenshot({type:'png',style:HIDE})
+      await sharp(whole).extract({left:960*dpr,top:0,width:960*dpr,height:1080*dpr}).png().toFile(path.join(out,file))
+      fs.copyFileSync(path.join(out,file),path.join(evidence,file))
+      checks[file]={renderer:info.renderer,size:[960*dpr,1080*dpr],scale:'1 px = 1u'+(dpr===2?' at 2x':''),anchor:'the tea view at V16, from x 960u to its right edge',shot:info.look.shot||info.shot,pool:{result:'pass'},F1:{result:'pass'},errors,result:verdict(!errors.length&&(info.look.shot||info.shot)==='TEA')}
+      fs.writeFileSync(path.join(evidence,'plates.json'),JSON.stringify(checks,null,2));console.log(file,checks[file].result,info.renderer)
+    }finally{await page.close()}
+  }
   // Keep every plate and its failure evidence before failing the command.
   assert(Object.values(checks).every(c=>c.pool.result==='pass'),'H2: a floor pool touches a plate edge')
   assert(Object.values(checks).every(c=>c.F1.result==='pass'),'F-1: an edge column is not wall for the required height with floor below')

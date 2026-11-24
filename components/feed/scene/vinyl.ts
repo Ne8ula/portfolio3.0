@@ -92,6 +92,8 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
   /** amendment 01 §6: the ring: each sleeve's place in the row (0 the front) once every move has landed, and the sleeve in front */
   const slots = sleeves.map((s) => s.slot)
   let front = 0
+  /** amendment 03 §1: the sleeve drawn out to the lens (the sleeve view): it is out of the row and the next one stands in front */
+  let drawn: number | null = null
   const ringTo = (to: number) => {
     front = to
     sleeves.forEach((_, k) => (slots[k] = (k - to + sleeves.length) % sleeves.length))
@@ -296,7 +298,7 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
     setRecord,
     setPlayed(index: number | null) {
       played = index !== null && index >= 0 && index < sleeves.length ? Math.floor(index) : null
-      ringTo(played ?? 0)
+      ringTo(drawn !== null ? (drawn + 1) % sleeves.length : played ?? 0)
       if (loaded === null && !timeline.active('move')) settle()
       retarget(false, true)
     },
@@ -321,6 +323,13 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
       // amendment 01 §6: in the open crate the chosen sleeve is always the front one: the ring turns to it
       if (needle && fan && next !== null && next !== front) turnRing(next)
       else retarget(false)
+    },
+    /** amendment 03 §1: sleeve `k` is at the lens (null: it is home): the ring steps until the next one stands in front, and back */
+    setDrawn(k: number | null, instant = false) {
+      const to = k !== null ? (k + 1) % sleeves.length : drawn ?? front
+      drawn = k
+      if (to === front) return
+      if (instant || reduced) { ringTo(to); retarget(false, true) } else turnRing(to)
     },
     /** the catalogue index of the sleeve in front (amendment 01 §6) */
     get front() {
