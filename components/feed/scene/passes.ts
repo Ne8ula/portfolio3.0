@@ -11,7 +11,7 @@ import { FLOOR_Y } from './desk'
 import type { InkTheme, Palette } from './inks'
 import type { JadeSwitch } from './jade'
 import { LANTERN } from './lantern'
-import { SCREEN, TWIG_VERT, bamPassFrag, lightMaskFrag, lightPrintFrag } from './light'
+import { SCREEN, TWIG_VERT, bamPassFrag, lightMaskFrag, lightPrintFrag, waterPassFrag } from './light'
 import { createLines } from './lines'
 import { DRY, PRINT_FRAG, PRINT_VERT, SLITS, SS, STROKES, WALL_MEASURE_FRAG, inkPrintFrag } from './shaders'
 
@@ -300,6 +300,11 @@ void main() {
   vec4 soft = textureLod(tSoft, uv, 0.0);
   gl_FragColor = vec4(mix(sharp.rgb, soft.rgb / max(soft.a, 0.001), softAt(uv) * uFocus.y * step(0.004, soft.a)), sharp.a);
 }`, { tPrint, tSoft: { value: rtSoft[0].texture }, tND: shared.tND, uFocus, uFocusAt, uFocusB, uRes: shared.uRes })
+  // owner direction 17: the water's pass. The printed frame is copied off the canvas (as the focus pass takes it: never printed into a target) and the
+  // water's pixels are drawn again from that copy; every other pixel is left as printed. It reads the print pass's own uniform objects.
+  let mirrored: THREE.FramebufferTexture | null = null
+  const tMirror = { value: null as THREE.Texture | null }
+  const waterMat = d04 && look ? fsMat(waterPassFrag(look.pal, look.theme, FLOOR_Y, look.jade), { ...Object.fromEntries(['tND', 'tCol', 'tLine', 'uRes', 'uHot', 'uU', 'uCam', 'uRay0', 'uRayX', 'uRayY', 'uFocal', 'uL', 'uLk', 'uLeafA', 'uLeafB', 'uLeafC', 'uLeafD', 'uTea', 'uEdge'].map((k) => [k, printMat.uniforms[k]])), tPrint: tMirror }) : null
   const quad = new THREE.Mesh(tri, printMat)
   quad.frustumCulled = false
   const fsScene = new THREE.Scene()
@@ -315,6 +320,7 @@ void main() {
     renderer.setRenderTarget(null)
     quad.material = printMat
     renderer.compile(fsScene, fsCam)
+    if (waterMat) { quad.material = waterMat; renderer.compile(fsScene, fsCam); quad.material = printMat }
   }
   // (the focus pass's three, each a few lines: with the others, so contact's dolly links nothing)
   if (focusDown && focusBlur && focusMix && rtSoft) {
@@ -324,7 +330,7 @@ void main() {
   }
   /** Both programs are linked (true as well where the context cannot say without waiting, and for the harness's earlier pass) */
   const linked = () =>
-    !bamMat || !renderer.extensions.has('KHR_parallel_shader_compile') || [printMat, bamMat, twigMat!].every((m) => (renderer.properties.get(m) as { currentProgram?: { isReady(): boolean } }).currentProgram?.isReady() ?? true)
+    !bamMat || !renderer.extensions.has('KHR_parallel_shader_compile') || [printMat, bamMat, twigMat!, ...(waterMat ? [waterMat] : [])].every((m) => (renderer.properties.get(m) as { currentProgram?: { isReady(): boolean } }).currentProgram?.isReady() ?? true)
 
   /**
    * r27 run 3, speed (the owner: "the website currently runs laggy"). `compileAll`: every material of the scene goes to the compiler as the build ends
@@ -468,6 +474,27 @@ void main() {
     if (masked) maskMat ??= fsMat(lightMaskFrag(look.pal, look.theme, FLOOR_Y), printMat.uniforms)
     fullscreen((masked && maskMat) || printMat, null)
     renderer.setScissorTest(false)
+    if (waterMat && !masked) {
+      // 4a. owner direction 17: the water, from the frame as printed. A part's print (the turning platter's box) leaves the copy as it stands: the
+      // water is drawn whole from it again, so it moves with the platter's turns and no print is spent on it
+      const fits = !!mirrored && mirrored.image.width === W && mirrored.image.height === H
+      if (!part) {
+        if (!mirrored || !fits) {
+          mirrored?.dispose()
+          mirrored = new THREE.FramebufferTexture(W, H)
+          mirrored.minFilter = mirrored.magFilter = THREE.LinearFilter
+          tMirror.value = mirrored
+        }
+        renderer.copyFramebufferToTexture(mirrored)
+      }
+      if (!part || fits) {
+        quad.material = waterMat
+        renderer.setRenderTarget(null)
+        renderer.autoClear = false
+        renderer.render(fsScene, fsCam)
+        renderer.autoClear = true
+      }
+    }
     if (focus.k > 0 && rtSoft && focusDown && focusBlur && focusMix) {
       // 5. amendment 09 §6: the room out of focus: the printed frame copied off the canvas, a quarter size, nine taps each way, mixed back by depth
       if (!printed || printed.image.width !== W || printed.image.height !== H) {
@@ -545,6 +572,8 @@ void main() {
     if (v.crown) u.uTeaC.value.set(...v.crown)
     if (v.leaves) { u.uLeafC.value.fromArray(v.leaves[0]); u.uLeafD.value.fromArray(v.leaves[1]) }
   }
+  /** owner direction 17: the water's clock alone, s (a part's print moves the water without the light being laid again: the print pass itself reads no clock but the bamboo's own) */
+  const setClock = (t: number) => { if (waterMat) printMat.uniforms.uLk.value.y = t }
   /** Amendment 01 §3: draw the mirror image under the water (false: the Fallback's switch, and the harness's `?mirror=0`). */
   let mirror = true
   const setMirror = (on: boolean) => { mirror = on }
@@ -689,6 +718,8 @@ void main() {
     for (const m of [litMat, printMat, ground.material]) m.dispose()
     tri.dispose()
     printed?.dispose()
+    mirrored?.dispose()
+    waterMat?.dispose()
     rtSoft?.forEach((t) => t.dispose())
     rtWarm.dispose()
     ground.geometry.dispose()
@@ -718,5 +749,5 @@ void main() {
     }
     return { w, h, data }
   }
-  return { idMask, render, linked, warm, compileAll, setFocus, bamPrints: () => bamPrints, setEdge, lines, setLight, setSmall, setTea, setMirror, d04, setStrokes, setDry, setStage, setLamp, setHot, setInk, setBreaks, setOnly, setFlat, setWall, setPool, measureWall, uniformNames, dispose }
+  return { idMask, render, linked, warm, compileAll, setFocus, setClock, bamPrints: () => bamPrints, setEdge, lines, setLight, setSmall, setTea, setMirror, d04, setStrokes, setDry, setStage, setLamp, setHot, setInk, setBreaks, setOnly, setFlat, setWall, setPool, measureWall, uniformNames, dispose }
 }
