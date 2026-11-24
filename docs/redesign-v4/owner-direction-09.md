@@ -7,8 +7,9 @@ agent's reading, and it adds to the earlier owner-direction files; where it
 and they differ, this one wins.
 
 **He asked for questions first: "Ask multiple choice clarifying questions
-before implementing this change." Nothing of this change is designed or
-built until he has answered. His answers are appended below when given.**
+before implementing this change." Nine were put to him and he answered
+all nine the same day; they are below. With that the change is his to
+build and the run is unattended again.**
 
 ## The images he attached (kept locally in `refs/owner/`, not tracked)
 
@@ -56,6 +57,129 @@ visuals first."
   filling half the screen, with the player and the crate still in view;
   the about paragraph by the tea cup, on the left half.
 
-## Questions put to him (2026-11-23)
+## The nine questions and his answers (2026-11-23), in his words
 
-Listed in the session's reply; his answers go here.
+Each question was multiple choice with a marked default. The options are
+given as they were put to him; his answer follows, unedited.
+
+**1. What does the half-screen sleeve replace?** A the deck's band list
+only (the full project page behind `F` stays); B the full project page
+only (`F` opens the sleeve); C both: choosing a record puts the disc on
+the platter and opens the sleeve over half the screen, that one view
+tells the whole project, no separate page.
+
+> C (yes, because the right side's view of the crate should be the user
+> to click on to view all of the projects).
+
+**2. What is on the half screen?** A the inner insert, all text, a column
+per part of the project, each with a small emblem and its title; B a
+gatefold, cover art on one panel and text on the other; C the cover
+first, then it turns or slides to show the insert.
+
+> C. Still retain the classic ATLUS UI inspiration from Metaphor and
+> Persona (the camera movement, the different interactions of UI and the
+> objects, etc.)
+
+**3. Paper and ink.** A cream paper with one ink colour in both themes;
+B follow the theme: a dark sheet with pale and jade ink at night, cream
+with dark ink by day; C cream always, dimmed at night.
+
+> B
+
+**4. How much text, and how you move through it.** A everything the
+project page holds, scrolling inside the sheet; B everything, one part
+at a time: dropping the needle on a band turns the sheet to that part;
+C a short version only.
+
+> B (but also an easy to read inside the insert, to quickly navigate
+> through the sections). If one section is more than the ppage, then
+> scrolling is allowed
+
+**5. What does "the tea cup expands" look like?** A the surface of the
+tea: the camera goes over the cup, the round of jade tea grows to fill
+the left half and the text stands on it; B the pour, spreading as a
+wash; C the cup as an object grown large with the text beside it.
+
+> A, but ensure the view is aesthetic for the right half.
+
+**6. The plain pages** (`/about`, `/projects/<slug>`, `/summary` loaded
+directly or without WebGL). A keep them as the fallback, restyled to
+match the new sleeve and tea views; B keep them exactly as they are;
+C remove them.
+
+> A
+
+**7. Colour of the disc and the gourd.** A the pale milky sage of his
+photo on the disc and gourd only; B change the site's jade everywhere to
+that sage; C keep today's brighter green but give it the milky,
+translucent stone feel.
+
+> C. I think its the inherent material being lacking, keep everything we
+> have, but I think we need to make the materials feel more realistic
+> and translucent matte glass or jade stone rather than blender default
+> graybox objects with lighting and shaders on it.
+
+**8. Does the disc still glow?** A no, lit stone only; B yes, a little:
+jade stone with a faint inner light; C keep today's glow and change only
+the surface. (The gourd follows the same answer; he was asked to say if
+the record in the top bar should not.)
+
+> B
+
+**9. "More realistic leaves" means** A still shadows behind the frosted
+glass, with real leaf shapes; B real bamboo standing in the room in
+front of the glass, lit; C both: a few real stems in front, shadows
+behind.
+
+> C
+
+## What it settles (the orchestrator's reading)
+
+- **One project view.** Choosing a record flies the disc to the platter
+  and opens that record's sleeve over half the screen: the cover first,
+  then it turns or slides to show the insert. The insert tells the whole
+  project, one part at a time; the needle on a band turns it to that
+  part; inside the insert there is also a plain, easy way to jump
+  between parts; a part longer than the sheet scrolls. The other half
+  shows the player and the crate, and the crate there is what the
+  visitor clicks to see all the projects. No separate project page is
+  opened from the scene (the twelve-step liner-notes opening and `F` as
+  a second step go). The sheet is dark with pale and jade ink at night
+  and cream with dark ink by day.
+- **The manner of it:** "the classic ATLUS UI inspiration from Metaphor
+  and Persona (the camera movement, the different interactions of UI and
+  the objects, etc.)": camera moves and the interface and the objects
+  answering each other, as his earlier directions already asked. A
+  manner, never a copy of those games' screens.
+- **About:** the camera goes over the cup, the round of tea grows to
+  fill the left half and the about text stands on it; the right half
+  must be a good picture in its own right.
+- **The plain pages stay** as the fallback for direct loads and no
+  WebGL, restyled to match the sleeve and the tea views.
+- **Material, not colour.** Today's green stays. What is lacking is "the
+  inherent material": things are to feel like "translucent matte glass
+  or jade stone", not "blender default graybox objects with lighting and
+  shaders on it". Read as: the disc and the gourd first (jade stone,
+  after `d09-2`), with a faint inner light; and no object in the scene
+  may read as an untextured grey-box solid: each gets a material a
+  viewer could name. The ink line and strokes stay ("keep everything we
+  have").
+- **Bamboo:** the present direction, with a few real stems standing in
+  front of the glass and the shadows behind it, the leaves real in
+  shape.
+
+## Assumptions taken (he is not asked again; the run is unattended)
+
+- The record in the top bar follows the disc's material (he did not say
+  otherwise).
+- "Keep everything we have" covers the scene's objects, layout, light,
+  line and strokes: the material work changes how surfaces answer the
+  light, not what stands where.
+- The sleeve view uses the same half for every record and both themes;
+  which half (the insert at the left, the scene at the right, as his
+  "the right side's view of the crate" implies) is as he said.
+- Amendment 02's rulings that direction 09 does not touch (the bar's
+  ground on scrolled content, the lantern's shape, the table top's
+  light, dark detail, the pool's slits, the figure's finer fragments,
+  the contact card's place) carry into the combined ruling; its bamboo
+  reduction and its glass record do not.
