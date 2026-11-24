@@ -1,7 +1,8 @@
 # Prompt for a new conversation: build owner direction 13, then score
 
-Written 2026-11-24. The owner asked for this prompt because the
-conversation that took his direction 13 had grown too large. Paste the
+Written 2026-11-24, on branch `redesign/v5-jazz-bar`. The owner asked
+for this prompt because the conversation that took his direction 13 had
+grown too large. Paste the
 block below into a new orchestrator session. If that session ends early,
 paste it again: it resumes from the resume file. Earlier prompts are in
 Git history.
@@ -10,13 +11,19 @@ Git history.
 Continue Redesign v4: build my direction 13, unattended, then go back to
 scored rounds until every axis is at 9 or above.
 
-Read, in this order: docs/redesign-v4/RESUME.md, only the section "Run C:
-direction 13 (START HERE)" (everything else in that file is history; do
-not read it through); docs/redesign-v4/owner-direction-13.md, all of it
+The work now lives on branch redesign/v5-jazz-bar: I had it cut from
+redesign/v4 and cleaned of earlier iterations
+(docs/redesign-v4/owner-direction-14.md). Wherever your profile or an
+older file says redesign/v4, use redesign/v5-jazz-bar; never commit to
+redesign/v4. Do not go looking for the cockpit or the print concept:
+they are off this branch on purpose.
+
+Read, in this order: docs/redesign-v4/RESUME.md (short: "This branch"
+and "Run C: direction 13 (START HERE)"); docs/redesign-v4/owner-direction-13.md, all of it
 (my ten points, the twelve questions and my answers, the seven pictures
 in docs/redesign-v4/refs/owner/d13-*; my words win over every amendment,
 reviewer and agent); AGENTS.md "Active task override — Redesign v4";
-CLAUDE.md. Check git status and the last ten commits. You are the
+CLAUDE.md; DESIGN.md. Check git status and the last ten commits. You are the
 orchestrator: you never author product code, and you keep your own
 context small (agents report short; never print a long log or a JSON;
 open only the frames an agent names).
@@ -45,7 +52,7 @@ claude-gpt-6-astra, a reviewer claude-gpt-6.1-sol); run npm run lint,
 npx tsc --noEmit and the unit tests yourself (the unit run only from a
 capital-C directory: cmd.exe //c "cd /d C:\Users\alexx\Documents\portfolio3.0 && npm run test:unit");
 open the frames it names; look for capture browsers it left running and
-stop only those; commit that lane's own files only, on redesign/v4,
+stop only those; commit that lane's own files only, on redesign/v5-jazz-bar,
 with every measured fail kept as a fail in the message. Never stage
 docs/agent-handoff.md. Keep RESUME.md's Run C section current after
 every step and commit it.

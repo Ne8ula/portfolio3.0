@@ -16,7 +16,9 @@ layout/content contract reference: `docs/responsive-system.md`. Full plan:
 ## Active task override — Redesign v4 (owner, 2026-11-18)
 
 Owner-directed in session on 2026-11-18. Applies to the Redesign v4 task
-only, on branch `redesign/v4`; it ends when the owner accepts or cancels
+only, on branch `redesign/v5-jazz-bar` (cut from `redesign/v4` on 2026-11-24
+by the owner's order, `docs/redesign-v4/owner-direction-14.md`; `redesign/v4`
+is the untouched archive); it ends when the owner accepts or cancels
 that task, after which the standing policy below resumes unchanged.
 
 **Scope.** A complete redesign of the site flow, the visual system, the 3D
@@ -57,7 +59,13 @@ replaces "Design system hard rules" below.
   against the captures for hallucination, change the approach, try again.
   A permission denial still stops the affected step; no workaround.
 - Commits: the orchestrator makes local checkpoint commits on
-  `redesign/v4` without a separate request.
+  `redesign/v5-jazz-bar` without a separate request.
+- Branch cleanup (owner, 2026-11-24): on this branch the earlier
+  iterations' documents and code, the phase runner and `docs/baselines/`
+  were removed by his word; all of it stands on `redesign/v4`. The sections
+  below that name them are the standing policy for after this task and
+  require nothing of this task. `content/portfolio-approvals.json` and
+  `scripts/record-approvals.ts` remain and remain the owner's alone.
 - Gates: the five gates, the layout and content contracts and the
   "Mandatory workflow" section below are not required. Obsolete tests and
   contracts are deleted and CI is trimmed to lint and build in the same
