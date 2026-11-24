@@ -198,6 +198,7 @@ figure, and E13. Reviewers are also given the owner's quoted words in
 |---|---|---|---|---|---|---|---|---|---|---|
 | **Round 11** (two reviewers by axis; `20d0682`) | `captures/round-11/` | 7 (raw 8) | 9 | 8 | 9 | 10 | 7 | 8 | **7** | H11 (a wavering edge on the recruiter page's picture) |
 | **Round 12** (two reviewers by axis; `452f421`) | `captures/round-12/` | 7 (raw 8) | 10 | 9 | 9 | 9 | 7 | 10 | **7** | H11 (a second tonearm in the chrome: THE WORK's emblem) |
+| **Round 13** (two reviewers by axis; `e72556a`) | `captures/round-13/` | 6 (raw 8) | 10 | 9 | 8 | 9 | 6 (raw 7) | 6 (raw 8) | **6** | H2 (the recruiter page's picture ends in a visible edge at V21 and V32); H11 now passes |
 
 ## Round 11 — 2026-11-23
 
@@ -235,3 +236,19 @@ capture taken during the answer's write-in, kept as unverified; the
 flush text, the jade and Song's interior upheld on the frames. Next:
 direct fixes, a design ruling for the jade, the tea view, the figure and
 E3's field, then round 13.
+
+## Round 13 — 2026-11-24
+
+Review: `reviews/27-round-13.md`. Both reviewers `claude-gpt-6.1-sol`
+(session log). Raw 8, 10, 9, 8, 9, 7, 8; capped 6, 10, 9, 8, 9, 6, 6. No axis
+improved on round 12 and four fell: the first such round under rubric 3
+(count 1 of 6). H11 is cleared; H2 trips on the summary plate, whose
+water is now lighter than the page so its lower edge shows at V21 and
+V32 (a side effect of the scene's mirrored wall). Interaction fell to 8
+on the mist read as "an essentially opaque green masking panel": the
+frame is identical to round 12's, which passed it; consistency fell
+from 10 to 8 on the recruiter page's cream panels, which round 12's
+reviewer accepted: two differences between reviewers, recorded as
+given. The jade is marked opaque for the fourth build. Change of
+approach: a cap gate before every scored capture; the jade by bake-off;
+the light theme tuned now; shader headroom first.
