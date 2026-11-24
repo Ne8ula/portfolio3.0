@@ -31,7 +31,7 @@ export function NameBlock() {
     <div className="name-block-heading">
       <span className="name-block-han" lang="zh-Hans" data-fact="profile.chineseName">{PROFILE.chineseName}</span>
       <h1 data-fact="profile.name">{PROFILE.name}</h1>
-      <svg className="name-block-lantern" viewBox="0 0 34 58" aria-hidden="true"><path d="M17 0V14" /><path d="M12 14h10M12 52h10M17 52v6" /><ellipse cx="17" cy="33" rx="16" ry="19" /></svg>
+      <svg className="name-block-lantern" viewBox="0 0 34 58" aria-hidden="true"><path d="M17 0V14" /><path d="M12 14h10" /><path d="M12 52h10M17 52v6" /><ellipse cx="17" cy="33" rx="16" ry="19" /></svg>
     </div>
     <div className="name-block-rule" aria-hidden="true">
       <svg className="name-block-leaf" viewBox="0 0 28 16"><path d="M1 14Q4 0 27 2Q18 15 1 14Z" /></svg>

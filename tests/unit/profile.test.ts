@@ -53,12 +53,11 @@ describe('PROFILE export (owner-approved in Phase 0A)', () => {
     expect(PROFILE.resumeUrl).toBe('/AlexXiong_Resume26.pdf')
   })
 
-  it('contains the four owner-approved about paragraphs in order', () => {
+  it('contains the three owner-approved draft B about paragraphs in order', () => {
     expect(PROFILE.about).toEqual([
-      'Hello! I\'m Alex Xiong, a creative technologist specializing in product design and UX research, based in New York City.',
-      'I started in games because I wanted to make people feel something. At NYU I studied game design, co-founded Silverjay Studio, and co-directed Song of Maka, an award-winning narrative adventure now in post-production. As I sat through playtests, I realized the thing I couldn\'t stop watching was the players. Why they hesitated, where they got lost, what made them stay. That curiosity slowly became the catalyst to pivot.',
-      'Now I\'m at Cornell Tech studying HCI and Information Science, and I build NPCs in the Game Assemblies Lab that hold a conversation instead of reciting one: LLM-driven characters in Unreal Engine 5 with emotional states, real voices, and no scripted lines. Lately I\'ve been distilling that system into a small local model, and building a desktop companion that lives on your screen and talks back with context.',
-      'The through-line is simple. Play stopped being a separate place a long time ago; the systems behind our apps, feeds, and tools all borrow from games. I love continuing to learn about the human side of interactive media and create more projects not just for impact, but also for beauty.',
+      'I\'m Alex, a creative technologist and product designer based in New York City.',
+      'Games taught me to watch people. At NYU I co-founded Silverjay Studio and co-directed Song of Maka, and the playtests hooked me more than the game did.',
+      'Today, at Cornell Tech, I build AI characters that talk back instead of reciting lines. I make things for impact, and for beauty.',
     ])
   })
 })

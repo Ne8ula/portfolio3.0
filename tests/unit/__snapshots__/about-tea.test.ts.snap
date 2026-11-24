@@ -1,6 +1,6 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`b5 tea: the pre-build about page fact set > retains every fact key and its unmodified text 1`] = `
+exports[`direction 13 tea layers > renders three plain panes, without the retired round, fit ladder or page controls 1`] = `
 [
   "profile.about.0=I&#x27;m Alex, a creative technologist and product designer based in New York City.",
   "profile.about.1=Games",

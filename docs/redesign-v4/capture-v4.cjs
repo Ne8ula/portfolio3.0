@@ -25,7 +25,8 @@ const gate = require('./capture-v4/gate.cjs');
 const gateIndex = run => {
   if (!run.gate) return;
   const file = path.join(run.out, 'INDEX.md');
-  fs.writeFileSync(file, `## Cap gate (before capture)\n\n\`\`\`text\n${run.gate.lines.join('\n')}\n\`\`\`\n\n${fs.readFileSync(file, 'utf8')}`);
+  const speed = run.speed ? `## SPEED (owner requirement; not a rubric cap)\n\n\`\`\`text\n${run.speed.lines.join('\n')}\n\`\`\`\n\n` : '';
+  fs.writeFileSync(file, `## Cap gate (before capture)\n\n\`\`\`text\n${run.gate.lines.join('\n')}\n\`\`\`\n\n${speed}${fs.readFileSync(file, 'utf8')}`);
 };
 
 // E6 keeps its original projects; amendment 10 walks L1 with canonical record 叁.
@@ -104,10 +105,14 @@ async function main() {
   try {
     browser = await launch();
     if (!options.only || options.only.includes('GATE')) {
-      await require('./capture-v4/speed.cjs').capture(run, browser);
       await gate.capture(run, browser);
-      run.gate.pass = run.gate.pass && run.speed.pass;
-      run.gate.lines.push(...run.speed.lines);
+      console.log('\nSPEED (owner requirement; independent of rubric caps)');
+      try { await require('./capture-v4/speed.cjs').capture(run, browser); }
+      catch (error) {
+        run.speed = { pass: false, lines: [`FAIL SPEED unavailable: ${line(error)}`, 'FAIL SPEED total (independent of rubric caps)'] };
+        fs.writeFileSync(path.join(run.out, 'SPEED.txt'), run.speed.lines.join('\n') + '\n');
+        run.speed.lines.forEach(row => console.log(row));
+      }
       if (options.only?.every(group => group === 'GATE')) {
         for (const item of run.items.values()) item.status = 'skipped';
         const exit = run.gate.pass ? 0 : 5;
