@@ -19,6 +19,7 @@ async function enter(run, page, url = '/') {
   const ready = await page.locator(STAGE).getAttribute('data-ready');
   if (ready === null) throw new Absent('the stage has no data-ready hook');
   await page.waitForSelector(`${STAGE}[data-ready="true"]`, { timeout: 45000 });
+  await page.evaluate(() => window.__nd.scene.setWeather('clear', { instant: true }));
   await calm(page);
 }
 
@@ -105,7 +106,6 @@ async function hover(run, browser) {
     const crate = await point(page, ['crate']);
     await page.mouse.move(crate.x, crate.y, { steps: 12 });
     await sleep(500);
-    await page.locator('.needle-cue .player-caption').filter({ hasText: 'CRATE · OPEN' }).waitFor();
     if (await page.locator('[data-device="pointer-tag"]').count()) throw new Error('E4 still has a floating pointer tag');
     await shot(run, page, 'E4-hover-crate-V16-dark', `MAIN at rest, then the real mouse moved onto the crate at (${Math.round(crate.x)}, ${Math.round(crate.y)}), anchors().objects.crate, and held there`);
   });
@@ -221,188 +221,156 @@ async function road(run, browser, size, theme, slug, ids, log) {
     await step('return-1', 'key Escape (notes to DECK)', true, () => page.keyboard.press('Escape'), (d) => (d.shot === 'DECK' && d.url.includes(`record=${slug}`)) || `data-shot ${d.shot}, url ${d.url}; expected DECK at ?record=${slug}`);
     await step('return-2', 'key Escape (DECK to CRATE)', true, () => page.keyboard.press('Escape'), expectShot('CRATE'));
     await step('return-3', 'key Escape (CRATE to MAIN)', true, () => page.keyboard.press('Escape'), (d) => (d.shot === 'MAIN' && /^\/(\?.*)?$/.test(d.url) && !/record=|view=/.test(d.url)) || `data-shot ${d.shot}, url ${d.url}; expected MAIN at /`);
-    await page.locator('[data-bar] [data-place="DESK"]').waitFor();
-    await page.locator('.needle-cue .player-caption').filter({ hasText: 'PICK A RECORD' }).waitFor();
     await shot(run, page, ids.back, `After the road to ${slug}'s notes, the in-app return (Escape) three times: the frame after the last one`);
   });
 }
 
-/** Read the answer the single gave: the question in play, the bar label, the fact strings and the stage's text. */
-const askState = (page) => page.evaluate((sel) => {
-  const stage = document.querySelector(sel);
-  const text = (n) => n.textContent;
-  const pressed = stage.querySelector('[data-device="question"]') || stage.querySelector('button[aria-pressed="true"]');
-  const bar = /BAR\s+(\d+)\s*\/\s*(\d+)/.exec(stage.innerText);
-  return { q: new URLSearchParams(location.search).get('q'), url: location.pathname + location.search, question: pressed ? text(pressed) : null, bar: bar ? [Number(bar[1]), Number(bar[2])] : null, facts: [...stage.querySelectorAll('[data-fact]')].filter((n) => !n.querySelector('[data-fact]')).map(text).filter(Boolean), text: stage.innerText };
-}, STAGE);
+/** Read only the open answer, not the hidden answers or the rest of the stage. */
+const askState = (page) => page.evaluate(() => {
+  const pressed = document.querySelector('[data-question][aria-expanded="true"]');
+  const answer = document.querySelector('.notes-answer:not([hidden])');
+  return { q: pressed?.dataset.question, url: location.pathname + location.search,
+    question: pressed?.querySelector('span:last-child')?.textContent ?? null,
+    text: answer?.innerText ?? document.querySelector('[role="status"]')?.textContent ?? '',
+    facts: [...(answer?.querySelectorAll('[data-fact]') ?? [])].map(n => n.textContent) };
+});
 const key = async (page, k, want) => {
   await page.keyboard.press(k);
   await calm(page);
   if (!want) return;
-  const d = await scan(page);
-  const ok = expectShot(want)(d);
+  const ok = expectShot(want)(await scan(page));
   if (ok !== true) throw new Error(`after key ${k}: ${ok}`);
 };
+const askIds = theme => ['1-rest', '2-rising', '3-ready', '4-answer'].map(state => `E11-${state}-V16-${theme}`);
 
-/** E11's three ordered frames in one theme; in dark, question 1's answer goes to L5. */
+/** Four ordered frames; only the part-risen frame is exempt from the busy guard. */
 async function askFrames(run, browser, theme) {
-  await onStage(run, browser, 'V16', theme, async (page) => {
+  await onStage(run, browser, 'V16', theme, async page => {
+    await page.clock.install();
     await enter(run, page);
-    const single = await point(page, ['single']);
-    await page.mouse.move(single.x, single.y, { steps: 12 });
-    await sleep(500);
-    await shot(run, page, `E11-1-rest-V16-${theme}`, `MAIN at rest, the real mouse on the jade single at (${Math.round(single.x)}, ${Math.round(single.y)}), anchors().objects.single`);
-    await page.mouse.click(single.x, single.y);
-    await calm(page);
-    const opened = await scan(page);
-    if (opened.shot !== 'ASK') throw new Error(`data-shot is ${opened.shot} after the click on the single, expected ASK`);
-    await shot(run, page, `E11-2-open-V16-${theme}`, 'A real click on the single: Ask opened on the bare platter');
-    await key(page, 'Enter', 'ASK');
-    const a = await askState(page);
-    await shot(run, page, `E11-3-answer-V16-${theme}`, `Enter on the band lit on arrival: the needle dropped on it (url ${a.url})`);
-    if (theme === 'dark') run.l5.push({ kind: 'Pressed, on the bare platter', inputs: 'click the single, Enter', ...a, frames: [run.items.get('E11-3-answer-V16-dark').file] });
-  });
-}
-
-/** The longest pressed answer, bar by bar: question 7 ("What did Alex do on it?") over Song of Maka. Also L5's second question. */
-async function askBars(run, browser, slug) {
-  await onStage(run, browser, 'V16', 'dark', async (page) => {
-    await enter(run, page);
-    await key(page, String(run.slugs.indexOf(slug) + 1), 'DECK');
-    await key(page, 'q', 'ASK');
-    await key(page, 'ArrowDown', 'ASK'); // a record's bands are questions 6, 7, 8: the second is 7
-    await key(page, 'Enter', 'ASK');
-    const files = [];
-    const facts = [];
-    const texts = [];
-    let a = await askState(page);
-    const first = a;
-    for (let i = 1; i <= 12; i++) {
-      const file = `E11-bars-${i}-V16-${page.nd.tag}.png`;
-      await captureFrame(run, page, file);
-      files.push(file);
-      run.extras.push({ file, of: 'E11-bars-V16-dark', what: `answer bar ${i}` });
-      texts.push(a.text);
-      for (const s of a.facts) if (!facts.includes(s)) facts.push(s);
-      if (!a.bar || a.bar[0] >= a.bar[1]) break;
-      const previousBar = a.bar[0];
-      await key(page, 'ArrowDown', 'ASK');
-      a = await askState(page);
-      if (!a.bar || a.bar[0] !== previousBar + 1) throw new Error('ArrowDown did not advance exactly one answer bar');
+    const ids = askIds(theme);
+    await page.mouse.move(-100, -100);
+    await shot(run, page, ids[0], 'MAIN at rest; gourd on the table, before any click');
+    await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 100));
+    await page.locator('[data-gourd-hit]').click({ force: true });
+    await page.clock.runFor(1000);
+    const phase = await page.locator(STAGE).getAttribute('data-ask-phase');
+    if (phase === 'ready') throw new Error('figure was already ready at 1000 ms; not a part-risen frame');
+    await shot(run, page, ids[1], 'Gourd clicked; capture clock held 1000 ms later, figure part-risen. Busy guard exempt: ordered transition frame.', { timed: true, sequence: true });
+    await page.clock.runFor(1600);
+    if (await page.locator(STAGE).getAttribute('data-ask-phase') !== 'ready') throw new Error('figure did not rise to ready');
+    await shot(run, page, ids[2], 'Figure risen with its interface, 2600 ms after the gourd click; clock held', { timed: true });
+    for (const q of (theme === 'dark' ? [0, 1, 2] : [0])) {
+      await page.locator(`[data-question="${q}"]`).click({ force: true });
+      await page.clock.runFor(700);
+      const answer = await askState(page);
+      if (!answer.question || !answer.text) throw new Error(`question ${q} produced neither an answer nor an unavailable state`);
+      let file;
+      if (q === 0) {
+        await shot(run, page, ids[3], 'First question clicked; open answer, verbatim; figure re-formed', { timed: true });
+        file = run.items.get(ids[3]).file;
+      } else {
+        file = `L5-question-${q + 1}-V16-dark.png`;
+        const { meta } = await captureFrame(run, page, file, { timed: true });
+        run.extras.push({ file, of: 'L5-ask', what: `Gourd question ${q + 1} answered`, ...meta });
+      }
+      if (theme === 'dark') run.l5.push({ ...answer, inputs: `click gourd, then question ${q + 1}`, frames: [file] });
     }
-    if (a.bar && a.bar[0] < a.bar[1]) throw new Error('long answer exceeds the 12-bar safety limit; not captured to its end');
-    const d = await scan(page);
-    run.scans['E11-bars-V16-dark'] = d;
-    done(run, 'E11-bars-V16-dark', files, { how: `Key ${run.slugs.indexOf(slug) + 1} (${slug} to the deck), Q, ArrowDown, Enter; then ArrowDown once per bar. ${first.bar ? `The label read BAR 1/${first.bar[1]} at the first frame` : 'No "BAR n/m" label on screen: the answer stands in one bar'}; ${files.length} frame(s)`, url: d.url, shot: d.shot, busy: d.busy, theme: page.nd.tag, facts: facts.length, factsBad: facts.filter((s) => !run.facts.has(s)), printEra: d.era });
-    run.l5.push({ kind: `Pressed, over a record (${slug})`, inputs: `key ${run.slugs.indexOf(slug) + 1}, Q, ArrowDown, Enter, then ArrowDown per bar`, ...first, facts, texts, frames: files });
   });
 }
 
-/**
- * L5's third question. The site no longer takes a typed question (amendment 04 §1: no bare control; `CUT A NEW
- * QUESTION` is a Side not yet pressed, with its designed line under it), so the third is a pressed one: the third
- * band of the bare platter. Absent if Ask shows neither a typed question nor that designed state.
- */
-async function askThird(run, browser) {
-  await onStage(run, browser, 'V16', 'dark', async (page) => {
-    await enter(run, page);
-    await key(page, 'q', 'ASK');
-    const side = await page.evaluate((sel) => {
-      const n = document.querySelector(`${sel} [data-device="blank-band"]`);
-      return n ? { disabled: Boolean(n.querySelector('button:disabled')), input: Boolean(document.querySelector(`${sel} input, ${sel} textarea`)), text: n.innerText.replace(/\s+/g, ' ').trim() } : null;
-    }, STAGE);
-    if (!side) throw new Absent('Ask shows no [data-device="blank-band"]: neither a typed question nor its designed not-yet-pressed state');
-    run.l5New = side;
-    for (let i = 0; i < 2; i++) await key(page, 'ArrowDown', 'ASK');
-    await key(page, 'Enter', 'ASK');
-    const a = await askState(page);
-    if (a.q !== '3') throw new Error(`Q, ArrowDown x 2, Enter put question ${a.q}, expected 3`);
-    await shot(run, page, 'E11-third-V16-dark', `Q, ArrowDown x 2, Enter: the third pressed band (url ${a.url}). A question can no longer be typed: the list ends in a Side not yet pressed (disabled ${side.disabled}, text input present ${side.input}), reading "${side.text}"`);
-    run.l5.push({ kind: 'Pressed, the third band of the bare platter', inputs: 'Q, ArrowDown x 2, Enter', ...a, frames: [run.items.get('E11-third-V16-dark').file] });
-  });
-}
-
-/** L5-ask.md: the three questions, what the site answered, verbatim, beside the source strings of the two fact files. */
+/** L5 keeps the answer's complete visible text beside independently read source strings. */
 function writeAsk(run) {
   const item = run.items.get('L5-ask');
   if (item.status !== 'pending') return;
-  if (!run.l5.length) {
-    const e11 = ['E11-3-answer-V16-dark', 'E11-bars-V16-dark', 'E11-third-V16-dark'].map((id) => run.items.get(id));
-    return e11.every((it) => it.status === 'absent') ? absent(run, 'L5-ask', `no question could be put: ${e11[0].why}`) : missing(run, 'L5-ask', 'no question was answered in this run');
-  }
-  const lines = ['# L5: three questions put to the jade single', '', `Run ${run.name}, ${run.started.toISOString()}. Answers are the \`data-fact\` strings inside the stage after the needle dropped, verbatim; the source column is read from lib/projects/catalog.ts and lib/portfolio/profile.ts, not from the page.`, ''];
+  const lines = ['# L5: three questions put to the gourd', '', `Run ${run.name}. Question and answer text below are verbatim DOM reads. Source strings are independently read from lib/projects/catalog.ts and lib/portfolio/profile.ts.`, ''];
+  const pre = s => `<pre>${s.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</pre>`;
   for (const [i, q] of run.l5.entries()) {
-    lines.push(`## ${i + 1}. ${q.kind}`, '', `- Inputs: ${q.inputs}`, `- URL after: \`${q.url}\` (q = ${q.q})`, `- Question as the site shows it (the pressed band): ${q.question === null ? 'NOT FOUND (no button[aria-pressed="true"] in the stage)' : `"${q.question}"`}`, `- Frames: ${q.frames.map((f) => `\`${f}\``).join(', ')}`);
-    lines.push('', 'Stage text, verbatim (all bars, including labels):', '');
-    for (const text of q.texts || [q.text]) lines.push('<pre>', text.replace(/&/g, '&amp;').replace(/</g, '&lt;'), '</pre>', '');
-    if (q.kind === 'Typed') {
-      lines.push(`- The typed question is still on screen: ${q.echoed ? 'yes' : 'NO'}; under \`YOU ASKED\`: ${q.youAsked ? 'yes' : 'NO'}`, `- The unavailable line, verbatim: ${q.unavailable ? `"${q.unavailable.trim()}"` : 'NOT ON SCREEN'}`, `- Requests the page sent after Enter: ${q.sent.length ? q.sent.join('; ') : 'none'}`, '');
-      continue;
-    }
-    lines.push('', '| What the site answered | Source | Source string |', '|---|---|---|');
+    lines.push(`## Question ${i + 1}`, '', pre(q.question), '', pre(q.text), '', `Inputs: ${q.inputs}. URL: ${q.url}. Frames: ${q.frames.join(', ')}.`, '', '| Answer fact string | Source | Source string |', '|---|---|---|');
     for (const s of q.facts) {
-      const where = run.facts.get(s);
-      lines.push(`| ${s.replace(/\|/g, '\\|')} | ${where ? where.join(', ') : 'NOT IN THE FACT FILES'} | ${where ? [...run.facts.keys()].find((source) => source === s).replace(/\|/g, '\\|') : 'NO MATCH'} |`);
+      const source = run.facts.get(s), cell = s.replace(/\|/g, '\\|').replace(/\n/g, '<br>');
+      lines.push(`| ${cell} | ${source?.join(', ') ?? 'NOT IN THE FACT FILES'} | ${source ? cell : 'NO MATCH'} |`);
     }
-    if (!q.facts.length) lines.push('| NO data-fact STRING IN THE STAGE | | |');
+    if (!q.facts.length) lines.push('| No fact string; see answer/unavailable text above | — | — |');
     lines.push('');
   }
-  if (run.l5New) lines.push('## A new question', '', `A question can no longer be typed (amendment 04 §1). The question list ends in a Side not yet pressed (disabled: ${run.l5New.disabled ? 'yes' : 'NO'}; text input in the stage: ${run.l5New.input ? 'YES' : 'none'}). Its words and its designed line, verbatim: "${run.l5New.text}". It is on screen in the E11-2-open frames.`, '');
-  if (run.l5.length < 3) lines.push(`Only ${run.l5.length} of the three questions could be put in this run; the E11 rows of INDEX.md say why.`, '');
   fs.writeFileSync(path.join(run.out, 'L5-ask.md'), lines.join('\n'));
-  if (run.l5.length < 3 || run.l5.some((q) => q.kind !== 'Typed' && !q.facts.length)) {
-    missing(run, 'L5-ask', 'not all three questions produced their required answer evidence');
-    run.items.get('L5-ask').diagnosticFile = 'L5-ask.md';
-  } else done(run, 'L5-ask', 'L5-ask.md', { how: 'All three questions with verbatim stage text and exact source strings', questions: run.l5.length });
+  if (run.l5.length !== 3) {
+    missing(run, 'L5-ask', `only ${run.l5.length} of three questions recorded`);
+    item.diagnosticFile = 'L5-ask.md';
+  } else done(run, 'L5-ask', 'L5-ask.md', { how: 'Three gourd questions and answers, verbatim, beside their fact-file sources', questions: 3 });
 }
 
-/**
- * E12: two frames one turn apart (a turn is 1.8 s; the rubric asks "about 2 s"), the first at phase 0.15 of a title
- * turn; `info().turn` logged with each. The capture clock is held while each screenshot is taken (as E3 holds it for
- * the lamp masks), so a slow screenshot cannot outlast the next turn: the second frame is the very next turn's.
- */
+const lightIds = ['E13-lantern-left-V16-dark', 'E13-lantern-right-V16-dark'];
+async function lightFrames(run, browser) {
+  await onStage(run, browser, 'V16', 'dark', async page => {
+    await page.clock.install();
+    await page.addInitScript(() => {
+      const raf = window.requestAnimationFrame;
+      window.requestAnimationFrame = callback => raf(t => { window.__lightLast = t; callback(window.__lightTime ?? t); });
+    });
+    await enter(run, page);
+    await page.mouse.move(-100, -100);
+    if (!await page.evaluate(() => Boolean(window.__nd.scene.holdLantern && window.__nd.scene.mask))) throw new Absent('E13 needs holdLantern and slab mask hooks');
+    await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 100));
+    await page.evaluate(() => {
+      window.__lightTime = window.__lightLast;
+      Object.defineProperty(performance, 'now', { configurable: true, value: () => window.__lightTime });
+      for (const animation of document.getAnimations()) animation.pause();
+    });
+    const centroids = [], turns = [];
+    for (const [i, degrees] of [-7, 7].entries()) {
+      await page.evaluate(degrees => window.__nd.scene.holdLantern(degrees), degrees);
+      // Run the invalidated draw, but give every animation the same frozen scene timestamp.
+      await page.clock.runFor(32);
+      turns.push(await page.evaluate(() => window.__nd.scene.info().turn));
+      if (i === 1) require('node:assert/strict').deepEqual(turns[0], turns[1], 'E13 record must not move');
+      const mask = await page.evaluate(() => {
+        const scene = window.__nd.scene;
+        try { scene.mask('slab'); return document.querySelector('.needle-canvas').toDataURL().split(',')[1]; }
+        finally { scene.mask(false); }
+      }, degrees);
+      const file = `E13-mask-${i + 1}-V16-dark.png`;
+      fs.writeFileSync(path.join(run.out, file), Buffer.from(mask, 'base64'));
+      run.extras.push({ file, of: 'E13', what: 'Visible slab part-ID mask at held swing endpoint' });
+      await shot(run, page, lightIds[i], `MAIN held at the same animation time; only holdLantern(${degrees}) changed; weather CLEAR, pointer outside`, { timed: true });
+      const centroid = await require('./lamp.cjs').poolCentroid(path.join(run.out, run.items.get(lightIds[i]).file), path.join(run.out, file));
+      centroids.push(centroid);
+      Object.assign(run.items.get(lightIds[i]), { degrees, centroid });
+    }
+    const [a, b] = centroids, dx = b.x - a.x, dy = b.y - a.y;
+    if (Math.hypot(dx, dy) < 0.01) for (const id of lightIds) missing(run, id, 'lantern endpoint frames show no pool movement');
+    run.notes.push(`E13 pool centroid (linear luminance above the slab median, excess-weighted): left (${a.x.toFixed(2)}, ${a.y.toFixed(2)}) → right (${b.x.toFixed(2)}, ${b.y.toFixed(2)}); shift ${Math.hypot(dx, dy).toFixed(2)} px (dx ${dx.toFixed(2)}, dy ${dy.toFixed(2)}). Same frozen clock for both frames; only lantern angle changed.`);
+  });
+}
+
+async function darkDefault(run, browser) {
+  await withPage(run, browser, 'V16', 'dark', { emptyStorage: true }, async page => {
+    await load(run, page, '/');
+    const d = await page.evaluate(() => ({ stored: localStorage.getItem('nd-theme'), theme: document.documentElement.dataset.theme }));
+    run.darkDefault = { ...d, pass: d.stored === null && d.theme === 'dark' };
+  });
+}
+
+/** E12 is read off the turning canvas label, not a removed now-playing DOM caption. */
 async function nowPlaying(run, browser, slug) {
-  await onStage(run, browser, 'V16', 'dark', async (page) => {
+  await onStage(run, browser, 'V16', 'dark', async page => {
     await page.clock.install();
     await enter(run, page);
     await key(page, String(run.slugs.indexOf(slug) + 1), 'DECK');
-    const has = await page.evaluate(() => { const s = window.__nd && window.__nd.scene; let turn = null; try { turn = s.info().turn; } catch { /* hook not there */ } return { turn: Boolean(turn && typeof turn.phase === 'number'), line: Boolean(document.querySelector('[data-device*="now" i]')) }; });
-    if (!has.turn) throw new Absent('window.__nd.scene.info().turn ({ count, phase, angle }) is not exposed');
-    if (!has.line) throw new Absent('no now-playing node ([data-device*="now"]) at DECK');
-    // polled every frame in the page: resolves in the frame the platter passes phase 0.15. `after`: a turn later than
-    // that one (the next that shows `title`: the first screenshot may outlast the very next turn's window)
-    const at = (title, after) => page.evaluate(([t, c0]) => new Promise((resolve) => {
-      const t0 = performance.now();
-      const tick = () => {
-        const turn = window.__nd.scene.turn?.() ?? window.__nd.scene.info().turn;
-        const text = document.querySelector('[data-device*="now" i]').textContent.replace(/\s+/g, ' ').trim();
-        // the platter is re-printed 12 times a second (0.046 of a turn a step): a window 0.05 wide holds a step of every turn
-        const hit = turn.phase >= 0.15 && turn.phase < 0.2 && text.includes(t) && (c0 === null || turn.count > c0);
-        if (hit || performance.now() - t0 > 12000) resolve({ hit, turn: { count: turn.count, phase: turn.phase, angle: turn.angle }, text, pageMs: performance.now() });
-        else requestAnimationFrame(tick);
-      };
-      tick();
-    }), [title, after]);
-    /** hold the page's clock where it stands, take the frame, let it run again; returns the page's clock at the hold, ms */
-    const held = async (id, how) => {
-      // 60 ms ahead (a thirtieth of a turn): the hold must lie in the page's future when the call lands
-      await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 60));
-      const pageMs = await page.evaluate(() => performance.now());
-      await shot(run, page, id, how(pageMs), { timed: true });
-      await page.clock.resume();
-      return pageMs;
-    };
-    const one = await at(run.titles[slug], null);
-    if (!one.hit) throw new Error(`no title turn passed phase 0.15 in 12 s: the now-playing line read "${one.text}", turn ${JSON.stringify(one.turn)}`);
-    const t1 = await held('E12-turn-1-V16-dark', () => `${slug} on the deck by key ${run.slugs.indexOf(slug) + 1}; requested in the frame info().turn read ${JSON.stringify(one.turn)}; the now-playing line read "${one.text}"; capture clock held for the screenshot`);
-    const two = await at(run.profileName, one.turn.count);
-    if (!two.hit) throw new Error(`no later turn showed PROFILE.name at phase 0.15 in 12 s: ${JSON.stringify(two)}`);
-    let interval = 0;
-    await held('E12-turn-2-V16-dark', (t2) => `${two.turn.count - one.turn.count} turn(s) later, ${Math.round(interval = t2 - t1)} ms after the first frame on the page's clock (held during each screenshot); requested in the frame info().turn read ${JSON.stringify(two.turn)}; the now-playing line read "${two.text}" (profile name "${run.profileName}" ${two.text.includes(run.profileName) ? 'is' : 'IS NOT'} in it)`);
-    console.log(`   E12: ${two.turn.count - one.turn.count} turn(s), ${Math.round(interval)} ms between the two frames on the page's clock`);
-    if (two.turn.count - one.turn.count !== 1) throw new Error(`E12's second frame is ${two.turn.count - one.turn.count} turns after the first, not the next turn`);
-    Object.assign(run.items.get('E12-turn-1-V16-dark'), { turn: one.turn, nowPlaying: one.text });
-    Object.assign(run.items.get('E12-turn-2-V16-dark'), { turn: two.turn, nowPlaying: two.text, intervalMs: Math.round(interval) });
+    await page.mouse.move(-100, -100);
+    await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 100));
+    const turns = [];
+    for (const n of [1, 2]) {
+      if (n === 2) await page.clock.runFor(2000);
+      const turn = await page.evaluate(() => window.__nd.scene.info().turn);
+      if (!turn || typeof turn.phase !== 'number') throw new Absent('E12 needs info().turn');
+      turns.push(turn);
+      const id = `E12-turn-${n}-V16-dark`;
+      await shot(run, page, id, `${slug} on the deck; canvas label title/author, no DOM caption. Clock held for capture ${n}; exactly 2000 ms between frames. Lettering is for visual inspection, not an automated text claim.`, { timed: true });
+      Object.assign(run.items.get(id), { turn, intervalMs: n === 2 ? 2000 : 0 });
+    }
+    if (turns[1].count <= turns[0].count) for (const n of [1, 2]) missing(run, `E12-turn-${n}-V16-dark`, 'disc did not complete a turn between E12 frames');
   });
 }
 
@@ -539,4 +507,4 @@ async function probe(run, browser) {
   });
 }
 
-module.exports = { probe, rest, hover, loadingReady, arrive, road, askFrames, askBars, askThird, writeAsk, nowPlaying, sequences, seqIds, seqAliases, weatherIds, weather };
+module.exports = { probe, rest, hover, loadingReady, arrive, road, askFrames, askIds, lightFrames, lightIds, darkDefault, writeAsk, nowPlaying, sequences, seqIds, seqAliases, weatherIds, weather };

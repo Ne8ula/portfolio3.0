@@ -89,11 +89,10 @@ async function contact(run, browser) {
     const card = page.locator('#contact').first();
     if (!(await card.count())) throw new Absent('no #contact element after the click: the insert card is not built');
     await card.waitFor({ state: 'visible', timeout: 5000 });
-    for (let elapsed = 0; elapsed < 2000 && await card.getAttribute('data-contact-step') !== '2'; elapsed += 8) await page.clock.runFor(8);
-    if (await card.getAttribute('data-contact-step') !== '2') throw new Error('Contact card did not reach step 2 of 4');
-    await shot(run, page, 'E8-mid-V16-dark', 'One real click from MAIN; capture clock held at observed card step 2 of 4, head landed on CONTACT', { timed: true });
-    await page.clock.runFor(100);
-    if (await card.getAttribute('data-contact-step') !== '4') throw new Error('Contact card did not finish opening');
+    await page.clock.runFor(300);
+    await shot(run, page, 'E8-mid-V16-dark', 'One real click from MAIN; capture clock held 300 ms into the contact mist transition', { timed: true, sequence: true });
+    await page.clock.runFor(400);
+    if (await card.getAttribute('aria-modal') !== 'true') throw new Error('Contact card did not open its dialog');
     await shot(run, page, 'E8-contact-V16-dark', `One real click on "${label}" (a[href$="#contact"]) from / ${run.stage === 'present' ? '(MAIN)' : '(this build has no stage: the card stands over what / shows)'}`);
   });
 }

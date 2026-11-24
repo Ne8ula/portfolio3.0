@@ -84,10 +84,10 @@ function launch() {
  * A page in a fresh context (empty storage: a first visit) at a named size, with `nd-theme` set
  * before any page script. `noWebgl` refuses WebGL the way E9 asks: getContext returns null.
  */
-async function open(run, browser, size, theme, { noWebgl = false } = {}) {
+async function open(run, browser, size, theme, { noWebgl = false, emptyStorage = false } = {}) {
   const [width, height] = SIZES[size];
-  const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 });
-  await ctx.addInitScript((t) => { try { localStorage.setItem('nd-theme', t); } catch { /* storage refused: the page shows its default */ } }, theme);
+  const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, colorScheme: 'dark' });
+  if (!emptyStorage) await ctx.addInitScript((t) => { try { localStorage.setItem('nd-theme', t); } catch { /* storage refused: the page shows its default */ } }, theme);
   if (noWebgl) {
     await ctx.addInitScript(() => {
       const get = HTMLCanvasElement.prototype.getContext;
@@ -195,11 +195,14 @@ const scan = (page) => page.evaluate((sel) => {
     stage: Boolean(stage),
     shot: stage ? stage.dataset.shot || null : null,
     busy: stage ? stage.dataset.busy || null : null,
+    ready: stage?.dataset.ready ?? null,
+    pointers: document.querySelectorAll('[data-pointer]').length,
+    idleCues: document.querySelectorAll('[data-device="cue"],.needle-cue').length,
     weather: stage ? stage.dataset.weather || null : null,
     h1: [...document.querySelectorAll('h1')].map(text),
     facts: [...document.querySelectorAll('[data-fact]')].map((n) => n.textContent),
     era,
-    devices: [...document.querySelectorAll('[data-device]')].map((n) => { const r = n.getBoundingClientRect(); return { device: n.dataset.device, x: r.left, y: r.top, w: r.width, h: r.height }; }).filter((r) => r.w > 0 && r.h > 0 && r.x < vw && r.y < vh && r.x + r.w > 0 && r.y + r.h > 0),
+    devices: [...document.querySelectorAll('[data-device], [data-bar]')].map((n) => { const r = n.getBoundingClientRect(); return { device: n.dataset.device || 'record-bar', x: r.left, y: r.top, w: r.width, h: r.height }; }).filter((r) => r.w > 0 && r.h > 0 && r.x < vw && r.y < vh && r.x + r.w > 0 && r.y + r.h > 0),
     scrollY: Math.round(scrollY),
     scrollable: document.documentElement.scrollHeight > innerHeight + 1,
   };
@@ -219,6 +222,7 @@ async function frame(run, page, file, { timed = false, sequence = false, clip } 
   if (!timed) await calm(page);
   await healthy(page);
   const before = await scan(page);
+  if (before.stage && before.ready !== 'true' && !sequence && !/^(E1-|SEQ-loading-held)/.test(file)) throw new Error('data-ready is not true: refused still frame');
   if (before.busy === 'true' && !sequence) throw new Error('data-busy="true": refused still frame');
   const started = Date.now();
   let buffer;
@@ -230,6 +234,7 @@ async function frame(run, page, file, { timed = false, sequence = false, clip } 
   } else buffer = await page.screenshot({ type: 'png', style: HIDE, ...(clip ? { clip } : {}) });
   const dom = await scan(page);
   await healthy(page);
+  if (dom.stage && dom.ready !== 'true' && !sequence && !/^(E1-|SEQ-loading-held)/.test(file)) throw new Error('data-ready changed during still screenshot: discarded frame');
   if (dom.busy === 'true' && !sequence) throw new Error('data-busy became "true" during still screenshot: discarded frame');
   fs.writeFileSync(path.join(run.out, file), buffer);
   run.scans[file] = dom;

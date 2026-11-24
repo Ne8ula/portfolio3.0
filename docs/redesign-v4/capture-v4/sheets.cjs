@@ -57,7 +57,7 @@ const small = (run, sourceId) => derive(run, `${sourceId}-320`, async () => {
 /** One sheet of every E frame captured, all viewports and themes, in ID order, each labelled with its file name. */
 const contactSheet = (run) => derive(run, 'contact-sheet', async () => {
   const frames = [...run.items.values()].filter((it) => (it.file || it.diagnosticFile) && /^(E\d|EX-(summary|focus|scroll))/.test(it.id) && !it.id.endsWith('-320'));
-  const tiles = frames.flatMap((it) => [].concat(it.file || it.diagnosticFile).map((file) => ({ input: path.join(run.out, file), label: `${it.status === 'absent' ? 'ABSENT / OLD VIEW ' : ''}${file.replace(/\.png$/, '')}` })));
+  const tiles = frames.flatMap((it) => [].concat(it.file || it.diagnosticFile).map((file) => ({ input: path.join(run.out, file), label: `${it.status === 'captured' ? '' : `${it.status.toUpperCase()} / DIAGNOSTIC `}${file.replace(/\.png$/, '')}` })));
   if (!tiles.length) return absent(run, 'contact-sheet', 'no E frame was captured');
   await tileSheet(path.join(run.out, 'contact-sheet.png'), tiles, { tw: 480, th: 270, cols: 8 });
   done(run, 'contact-sheet', 'contact-sheet.png', { how: `${tiles.length} E, direct-summary, focus and scroll frames, every viewport and theme; old-view diagnostics labelled ABSENT / OLD VIEW, not new-system evidence` });
@@ -122,7 +122,7 @@ const cropSheet = (run, frameId) => derive(run, t17Id(frameId), async () => {
   const source = follow(run, id, frameId);
   if (!source) return;
   const rects = (run.scans[frameId] || { devices: [] }).devices;
-  if (!rects.length) return absent(run, id, `${source.file} holds no [data-device] node: no furniture region to cut`);
+  if (!rects.length) return absent(run, id, `${source.file} holds no [data-device] or [data-bar] node: no furniture region to cut`);
   const frame = path.join(run.out, source.file);
   const { width, height } = await sharp(frame).metadata();
   const windows = cropGrid(width, height, rects);
@@ -130,7 +130,7 @@ const cropSheet = (run, frameId) => derive(run, t17Id(frameId), async () => {
   for (const { x, y } of windows) tiles.push({ input: await sharp(frame).extract({ left: x, top: y, width: Math.min(400, width - x), height: Math.min(300, height - y) }).png().toBuffer(), label: `x ${x} y ${y}` });
   const file = `${id.replace(/-(dark|light)$/, `-${source.theme || '$1'}`)}.png`;
   await tileSheet(path.join(run.out, file), tiles, { tw: 400, th: 300, cols: 8 });
-  done(run, id, file, { how: `${windows.length} crops of 400 x 300 at 100% from ${source.file}, on a 200 px grid, kept where they touch one of its ${rects.length} [data-device] rects; each labelled with its top-left corner in the frame`, crops: windows.length });
+  done(run, id, file, { how: `${windows.length} crops of 400 x 300 at 100% from ${source.file}, on a 200 px grid, kept where they touch one of its ${rects.length} [data-device]/[data-bar] rects; each labelled with its top-left corner in the frame`, crops: windows.length });
 });
 
 const git = (...args) => { try { return execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim(); } catch { return 'unknown'; } };
@@ -153,7 +153,7 @@ function writeIndex(run, summary) {
     items: Object.fromEntries(items.map((it) => [it.id, it.status === 'captured' ? it.file : it.status])),
     detail: Object.fromEntries(items.map(({ id, ...rest }) => [id, rest])),
     extras: run.extras,
-    checks: { domFrames: scans.length, factNodes, factsNotInTheFactFiles: factsBad, printEraNodes: printEra },
+    checks: { darkDefault: run.darkDefault, h11: scans.map(([id, d]) => ({ id, pointers: d.pointers, idleCues: d.idleCues })), domFrames: scans.length, factNodes, factsNotInTheFactFiles: factsBad, printEraNodes: printEra },
     errors: run.errors, notes: run.notes,
   };
   fs.writeFileSync(path.join(run.out, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
@@ -190,6 +190,8 @@ function writeIndex(run, summary) {
     '',
     '## Checks over every DOM capture',
     '',
+    `- H11 diagnostic (not a score): E3 idle cue nodes ${scans.filter(([id, d]) => /^E3-/.test(id) && d.idleCues).map(([id, d]) => `${id}=${d.idleCues}`).join(', ') || 'none'}; one [data-pointer] per captured view: ${scans.filter(([, d]) => d.pointers !== 1).map(([id, d]) => `${id}=${d.pointers}`).join(', ') || `yes (${scans.length} views)`}.`,
+    `- Dark-default diagnostic (not a score): ${run.darkDefault ? `${run.darkDefault.pass ? 'PASS' : 'FAIL'}; empty storage=${run.darkDefault.stored === null}, data-theme=${run.darkDefault.theme}, colorScheme=dark` : 'not checked'}.`,
     `- Facts (H6, test 34): ${factNodes} \`data-fact\` node(s) read across ${scans.length} DOM frames, including diagnostics, logs and bars; each must exactly equal a string in PROJECTS or PROFILE from ${FILES.join(' or ')} (no whitespace or case normalization). ${factsBad.length ? 'NOT IN THE FACT FILES:' : factNodes ? 'All equal.' : 'No page carried a `data-fact` node, so nothing was tested.'}`,
     ...factsBad.flatMap((b) => b.strings.map((s) => `  - ${b.id} (${b.url}): "${s}"`)),
     `- Print-era nodes (H8, test 8: \`.sheet-edge\`, classes containing \`perf\`, \`bail\`, \`stub\`): ${printEra.length ? `found in ${printEra.length} capture(s):` : 'none found.'}`,
@@ -204,8 +206,8 @@ function writeIndex(run, summary) {
     '## Reading notes',
     '',
     ...run.notes.map((n) => `- ${n}`),
-    '- Stills are guarded before and after capture: busy stills are refused/discarded. Manifest transition frames (SEQ, E2 and E5b) are explicitly exempt; their requested time and observed busy value are recorded, never silently delayed to idle.',
-    '- "Real input" means Playwright page.mouse and page.keyboard at viewport coordinates. The weather extras and E3\'s CLEAR hold call `window.__nd.scene.setWeather`; nothing else is driven through the scene handle.',
+    '- Stills are guarded before and after capture: busy stills are refused/discarded. Manifest transition frames (SEQ, E2, E5b and E11 part-risen) are explicitly exempt; their requested time and observed busy value are recorded, never silently delayed to idle.',
+    '- "Real input" means Playwright page.mouse and page.keyboard at viewport coordinates. The weather extras and E3\'s CLEAR hold call `window.__nd.scene.setWeather`; E13 holds the lantern at its swing ends using holdLantern, at one frozen animation time; slab masks are read for L2/E13.',
     '- E3 explicitly moves the pointer to (-100, -100), then requires ten continuous seconds idle.',
     '',
     '## Console and page errors',

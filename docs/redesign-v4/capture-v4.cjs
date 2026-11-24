@@ -27,7 +27,7 @@ const PAGES = ['songofmaka', 'tencentgames'];
 const WIDE = ['V16', 'V21', 'V32'];
 const each = (...lists) => lists.reduce((acc, list) => acc.flatMap((a) => list.map((b) => [...a, b])), [[]]);
 // what a derived item is made from, so --only=L2 also takes E3
-const DEPENDS = { L2: ['E3'], L4: ['E3', 'E5', 'E6', 'E9'], L5: ['E11'], T17: ['E3', 'E5', 'E6', 'E9', 'E11'], SEQ: ['E1', 'E2', 'EX'] };
+const DEPENDS = { L2: ['E3'], L4: ['E3', 'E5', 'E6', 'E9'], L5: ['E11'], T17: Array.from({ length: 13 }, (_, i) => `E${i + 1}`), SEQ: ['E1', 'E2', 'EX'] };
 
 function args(argv) {
   const out = { name: null, allowAbsent: false, only: null, base: 'http://localhost:3000' };
@@ -38,7 +38,7 @@ function args(argv) {
     else if (a.startsWith('--') || out.name) throw new Error(`usage: unknown argument ${a}`);
     else out.name = a;
   }
-  if (out.only && (!out.only.length || out.only.some((t) => !interactions.groups.includes(t) && !/^(E([1-9]|1[0-2])|E5[a-d]|L[1-5]|T17|SEQ|EX)$/.test(t)))) throw new Error('usage: --only expects evidence groups E1..E12, E5a..E5d, L1..L5, T17, SEQ, EX or a named EX-focus/EX-scroll group');
+  if (out.only && (!out.only.length || out.only.some((t) => !interactions.groups.includes(t) && !/^(E([1-9]|1[0-3])|E5[a-d]|L[1-5]|T17|SEQ|EX)$/.test(t)))) throw new Error('usage: --only expects evidence groups E1..E13, E5a..E5d, L1..L5, T17, SEQ, EX or a named EX-focus/EX-scroll group');
   let base;
   try { base = new URL(out.base); } catch { throw new Error('usage: --base must be an HTTP(S) origin'); }
   if (!/^https?:$/.test(base.protocol) || base.username || base.password || base.pathname !== '/' || base.search || base.hash) throw new Error('usage: --base must be an HTTP(S) origin without credentials, path, query or hash');
@@ -63,11 +63,6 @@ async function main() {
   const e5c = each(WIDE, THEMES).map(([size, theme]) => `E5c-deck-${size}-${theme}`);
   const e6 = each(PAGES, ['V16', 'V21'], THEMES);
   const e9 = [...each(['V16', 'V32'], THEMES, [true]), ...each(['V21'], THEMES, [false])];
-  const t17 = [
-    ...THEMES.flatMap((t) => [`E3-main-V16-${t}`, `E5c-deck-V16-${t}`, ...PAGES.map((s) => `E6-${s}-first-V16-${t}`), `E9-summary-first-V16-${t}`, `E9-summary-scrolled-V16-${t}`, `E11-1-rest-V16-${t}`, `E11-2-open-V16-${t}`, `E11-3-answer-V16-${t}`]),
-    ...PAGES.map((s) => `E6-${s}-scrolled-V16-dark`),
-    ...each(THEMES, ['first', 'scrolled']).map(([t, state]) => `EX-summary-${state}-V16-${t}`),
-  ];
   need(run, 'E1-first-paint-V16-dark', 'E1-loading-ready-V16-dark');
   need(run, ...each(THEMES, ['0000', '1000', '2000']).map(([theme, ms]) => `E2-arrive-${ms}-V16-${theme}`));
   need(run, ...e3.flatMap((id) => [id, `${id}-320`]), ...THEMES.flatMap(t => [`E3-idle-a-V16-${t}`, `E3-idle-b-V16-${t}`]));
@@ -76,12 +71,14 @@ async function main() {
   need(run, 'E7-projects-V16-dark', 'E7-covers-V16-dark', 'E8-about-V16-dark', 'E8-contact-V16-dark', 'E8-mid-V16-dark');
   need(run, ...e9.flatMap(([size, theme, scrolled]) => [`E9-summary-first-${size}-${theme}`, ...(scrolled ? [`E9-summary-scrolled-${size}-${theme}`] : [])]));
   need(run, 'E10-back-main-V16-dark');
-  need(run, ...THEMES.flatMap((t) => [`E11-1-rest-V16-${t}`, `E11-2-open-V16-${t}`, `E11-3-answer-V16-${t}`]), 'E11-bars-V16-dark', 'E11-third-V16-dark');
+  need(run, ...THEMES.flatMap((t) => stage.askIds(t)));
+  need(run, ...stage.lightIds);
   need(run, 'E12-turn-1-V16-dark', 'E12-turn-2-V16-dark');
   need(run, ...stage.seqIds(), ...Object.keys(stage.seqAliases), 'SEQ-loading-held-V16-dark', ...stage.weatherIds);
   need(run, 'EX-rain-main-V16-dark', 'EX-awning-1-blueprint-V16-dark', 'EX-awning-2-wireframe-V16-dark', 'EX-awning-3-object-V16-dark', 'EX-t1-V16-dark', 'EX-main-1024x768-dark', 'EX-deck-1024x768-dark');
   need(run, ...each(THEMES, ['first', 'scrolled']).map(([t, state]) => `EX-summary-${state}-V16-${t}`));
   need(run, ...interactions.ids());
+  const t17 = [...run.items.keys()].filter(id => /^(E\d|EX-summary)/.test(id) && !id.endsWith('-320'));
   need(run, ...t17.map(sheets.t17Id));
   need(run, 'L1-input-log', 'L2-lamp', ...THEMES.map((t) => `L2-mask-V16-${t}`), 'L3-facts', ...sheets.l4Ids(), 'L5-ask', 'contact-sheet');
 
@@ -89,6 +86,7 @@ async function main() {
   try {
     browser = await launch();
     await stage.probe(run, browser);
+    await stage.darkDefault(run, browser);
 
     await section(run, 'E1 first paint', ['E1-first-paint-V16-dark', 'SEQ-loading-held-V16-dark'], () => docs.firstPaint(run, browser));
     await section(run, 'E1 loading at ready', ['E1-loading-ready-V16-dark'], () => stage.loadingReady(run, browser));
@@ -130,9 +128,8 @@ async function main() {
       await section(run, `Direct /summary, ${theme} (not a substitute for forced failure E9)`, ids, () => docs.pageFrames(run, browser, 'V16', theme, '/summary', { first: ids[0], scrolled: ids[1], anchor: '#records', how: 'Direct /summary; supplemental evidence, never substituted for / with WebGL refused' }));
     }
 
-    for (const theme of THEMES) await section(run, `E11 the single, ${theme}`, [`E11-1-rest-V16-${theme}`, `E11-2-open-V16-${theme}`, `E11-3-answer-V16-${theme}`], () => stage.askFrames(run, browser, theme));
-    await section(run, 'E11 the longest answer by bars', ['E11-bars-V16-dark'], () => stage.askBars(run, browser, PAGES[0]));
-    await section(run, 'E11 a third pressed question (a question can no longer be typed)', ['E11-third-V16-dark'], () => stage.askThird(run, browser));
+    for (const theme of THEMES) await section(run, `E11 the gourd, ${theme}`, stage.askIds(theme), () => stage.askFrames(run, browser, theme));
+    await section(run, 'E13 lantern swing endpoints', stage.lightIds, () => stage.lightFrames(run, browser));
     await section(run, 'E12 now playing', ['E12-turn-1-V16-dark', 'E12-turn-2-V16-dark'], () => stage.nowPlaying(run, browser, PAGES[0]));
     await section(run, 'Sequences: each row of §4, and T1', [...stage.seqIds(), 'EX-t1-V16-dark'], () => stage.sequences(run, browser));
     await section(run, 'Extras: rain and the awning', [...stage.weatherIds, 'EX-rain-main-V16-dark', 'EX-awning-1-blueprint-V16-dark', 'EX-awning-2-wireframe-V16-dark', 'EX-awning-3-object-V16-dark'], () => stage.weather(run, browser));
@@ -162,6 +159,7 @@ async function main() {
         const source = sheets.follow(run, `L2-mask-V16-${theme}`, `E3-main-V16-${theme}`);
         if (!source) return;
         const file = `L2-mask-V16-${source.theme}.png`;
+        if (!run.l2[theme]?.masks) throw new Error('L2 needs same-frame slab and slab-lit masks; no colour fallback');
         const r = await lamp.measure(path.join(run.out, source.file), path.join(run.out, file), theme, run.l2[theme]);
         l2.push(...r.lines);
         done(run, `L2-mask-V16-${theme}`, file, { how: `Computed from ${source.file}: the desk-top classes and the A patch over the dimmed frame`, ratio: Number(r.ratio.toFixed(3)) });

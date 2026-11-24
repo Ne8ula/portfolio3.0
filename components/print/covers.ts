@@ -162,7 +162,7 @@ export function paintCover(ctx: CanvasRenderingContext2D, slug: string, px: numb
   rect(0, 0, 1, .14, C.sheet)
   rect(0, .14 - 1.5 / size, 1, 1.5 / size, C.ink)
   ctx.font = `600 ${size * .06}px ${mono}`; ctx.fontStretch = 'normal'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = C.ink
-  const spine = `${String(index + 1).padStart(2, '0')} ${project.title.toUpperCase()}`
+  const spine = project.title.toUpperCase()
   const cap = ctx.measureText(spine).actualBoundingBoxAscent
   ctx.fillText(spine, size * .035, size * .022 + cap)
   ctx.beginPath(); ctx.arc(size * .925, size * .07, size * .04, 0, Math.PI * 2); ctx.fillStyle = C.jade; ctx.fill()

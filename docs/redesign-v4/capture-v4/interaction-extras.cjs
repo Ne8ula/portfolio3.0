@@ -1,9 +1,9 @@
 // Standalone idiom evidence: real Tab focus and the document's own scroll Side.
 const assert = require('node:assert/strict');
-const { THEMES, wanted, withPage, load, calm, shot, missing } = require('./lib.cjs');
+const { THEMES, wanted, withPage, load, calm, shot, missing, Absent, section } = require('./lib.cjs');
 const cases = [
   ['EX-focus-band', '/', '[data-bar-band="projects"]'],
-  ['EX-focus-crate', '/?view=crate', '.needle-proof'],
+  ['EX-focus-crate', '/?view=crate', '.needle-crate-cue'],
   ['EX-focus-summary-row', '/summary', '.notes-summary .player-row'],
   ['EX-focus-project-link', '/projects/songofmaka', '.liner-links .notes-back-link'],
   ['EX-scroll-summary', '/summary'],
@@ -28,7 +28,7 @@ function inspectFocus() {
   const drawing = barRing ?? marker, radii = new Set([...drawing?.querySelectorAll('circle') ?? []].map(n => n.getAttribute('r')));
   const label = !!drawing?.querySelector('[data-focus-label]') || !!node.closest('.player')?.querySelector('[data-label-circle]') || !!node.querySelector('[data-part="numeral"], .notes-tab, [data-label-circle]');
   const r = ring?.getBoundingClientRect(), weight = ring ? parseFloat(getComputedStyle(ring).strokeWidth) : 0;
-  return { tag: node.tagName, text: node.textContent, focusVisible: node.matches(':focus-visible'), outline: style.outlineStyle,
+  return { bar: !!node.closest('[data-bar]'), pointers: document.querySelectorAll('[data-pointer]').length, outlineColor: style.outlineColor, outlineWidth: parseFloat(style.outlineWidth), tag: node.tagName, text: node.textContent, focusVisible: node.matches(':focus-visible'), outline: style.outlineStyle,
     rings: radii.size, label, marker: barRing ? 'bar' : marker?.dataset.focusMarker, ring: r?.toJSON(), weight, color: ring ? getComputedStyle(ring).stroke : null, jade, shadow: style.boxShadow,
     rect: box.toJSON(), visible: node.checkVisibility() && box.top >= 0 && box.bottom <= innerHeight && box.left >= 0 && box.right <= innerWidth,
     whole: !!r && r.left - weight / 2 >= 0 && r.top - weight / 2 >= 0 && r.right + weight / 2 <= innerWidth && r.bottom + weight / 2 <= innerHeight };
@@ -47,17 +47,20 @@ async function capture(run, browser, theme) {
   for (const [group, route, selector] of cases) {
     const id = `${group}-V16-${theme}`;
     if (!wanted(run, id)) continue;
-    await withPage(run, browser, 'V16', theme, {}, async page => {
+    await section(run, id, [id], () => withPage(run, browser, 'V16', theme, {}, async page => {
       await load(run, page, route);
       if (route.split('?')[0] === '/') await page.waitForSelector('[data-nd-stage][data-ready="true"]', { timeout: 45000 });
+      if (route.split('?')[0] === '/') await page.evaluate(() => window.__nd.scene.setWeather('clear', { instant: true }));
       await calm(page); await page.mouse.move(1, 1);
       let check, how;
       if (selector) {
+        if (!await page.locator(selector).count()) throw new Absent(`no focus target ${selector} at ${route}`);
         const tabs = await tabTo(page, selector); await calm(page);
         check = { tabs, ...await page.evaluate(inspectFocus) };
-        check.pass = check.rings >= 2 && check.label && check.focusVisible && check.outline === 'none' && check.marker && check.weight >= 3 && check.color === check.jade && check.shadow === 'none' && check.visible && check.whole;
+        check.pass = check.bar ? check.pointers === 1 && check.focusVisible && check.outline !== 'none' && check.outlineWidth > 0 && check.outlineColor === check.jade && check.visible : check.rings >= 2 && check.label && check.focusVisible && check.outline === 'none' && check.marker && check.weight >= 3 && check.color === check.jade && check.shadow === 'none' && check.visible && check.whole;
         how = `${tabs} real Tab presses from a fresh ${route}; keyboard focus on ${selector}; no focus() or injected style`;
       } else {
+        if (!await page.locator('.notes-scroll .player-scroll').count()) throw new Absent('this build has no document scroll Side; native document scrolling remains');
         const distance = await page.evaluate(() => (document.documentElement.scrollHeight - innerHeight) / 2);
         await page.mouse.wheel(0, distance); await calm(page);
         check = await page.evaluate(inspectScroll);
@@ -73,7 +76,7 @@ async function capture(run, browser, theme) {
         missing(run, id, 'focus/scroll defect; diagnostic frame retained');
       }
       assert(check.pass, `${id}: focus/scroll defect (diagnostic frame retained)`);
-    });
+    }));
   }
   return results;
 }

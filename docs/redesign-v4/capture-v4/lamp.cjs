@@ -209,7 +209,7 @@ async function measure(frameFile, maskFile, theme, hooks = {}) {
     `- Visible desk top: ${r.n} px (${r.counts[TOP]} unshadowed).`,
     `- **A = ${f(r.a)}**: mean linear luminance of the desk-top pixels in the ${r.window.side} x ${r.window.side} px window at (${r.window.x}, ${r.window.y}), which holds ${r.window.pixels} of them (${pct(r.window.pixels, r.n)} of the visible desk top). The window is the brightest of six sizes, from the smallest square that can hold 5% up to twice that side, stride 2 px; only patches covering 5–6% are eligible.`,
     `- **B = ${f(r.b)}**: median linear luminance of the ${r.counts[TOP]} unshadowed desk-top pixels.`,
-    `- **A:B = ${ratio.toFixed(2)}:1** (H3 fails above 2:1; direction-03 test 6 asks 1.6:1 or less).`,
+    `- **A:B = ${ratio.toFixed(2)}:1** (rubric revision 3 H3 cap: 3:1; diagnostic, not a score).`,
     `- Clipping: the highest channel value on the desk top is ${r.maxChannel}; ${r.white} px inside the extent, objects included, are 250 or more in all three channels.`,
     '',
   ];
@@ -218,6 +218,9 @@ async function measure(frameFile, maskFile, theme, hooks = {}) {
 
 /** Synthetic dark frame: a 100 x 50 top with a lit patch, a cast shadow and an object, over a side face. */
 function selfCheck() {
+  const c = centroid(Buffer.from([0,0,0, 0,0,0, 255,255,255, 255,255,255]), Uint8Array.from([1,1,1,0]), 2);
+  assert.deepStrictEqual([c.x, c.y], [0, 1], 'pool centroid excludes the occluder');
+  assert.throws(() => centroid(Buffer.alloc(6), Uint8Array.from([1,1]), 2), /undefined/);
   const [w, h] = [200, 100];
   const t = SPEC.dark;
   const data = Buffer.alloc(w * h * 3);
@@ -259,4 +262,24 @@ if (require.main === module) {
   else measure(frame, out || frame.replace(/\.png$/, '-L2-mask.png'), theme || 'dark').then((r) => console.log(r.lines.join('\n')), (e) => { console.error(e.message); process.exitCode = 1; });
 }
 
-module.exports = { measure, selfCheck };
+/** Pool = visible slab luminance above its own median, weighted by that excess. */
+function centroid(data, mask, w) {
+  const values = [];
+  for (let p = 0; p < mask.length; p++) if (mask[p]) values.push(lum(...data.subarray(p * 3, p * 3 + 3)));
+  if (!values.length) throw new Error('E13 slab mask is empty');
+  values.sort((a, b) => a - b);
+  const median = values.length % 2 ? values[(values.length - 1) / 2] : (values[values.length / 2 - 1] + values[values.length / 2]) / 2;
+  let weight = 0, x = 0, y = 0;
+  for (let p = 0; p < mask.length; p++) if (mask[p]) {
+    const excess = Math.max(0, lum(...data.subarray(p * 3, p * 3 + 3)) - median);
+    weight += excess; x += (p % w) * excess; y += Math.floor(p / w) * excess;
+  }
+  if (!weight) throw new Error('E13 has no luminance above the slab median; pool centroid undefined');
+  return { x: x / weight, y: y / weight, median, weight };
+}
+async function poolCentroid(frame, maskFile) {
+  const a = await raw(frame), b = await raw(maskFile);
+  assert.deepStrictEqual([a.w, a.h], [b.w, b.h]);
+  return centroid(a.data, Uint8Array.from({ length: a.w * a.h }, (_, p) => b.data[p * 3] === 255 ? 1 : 0), a.w);
+}
+module.exports = { measure, selfCheck, poolCentroid };
