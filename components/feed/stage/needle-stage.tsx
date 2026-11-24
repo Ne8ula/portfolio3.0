@@ -269,7 +269,10 @@ export function NeedleStage() {
         if (stateRef.current.shot !== 'ASK' && event.phase === 'closed') setAskMist(false)
       }
       if (event.type === 'contact' && event.phase === 'closed' && stateRef.current.shot === 'ASK') apply(stateRef.current, true)
-      if (event.type === 'busy' && !applying) setBusy(!rm && event.busy)
+      if (event.type === 'busy' && !applying) {
+        if (stateRef.current.shot === 'TEA' && !event.busy) flushSync(() => setBusy(false))
+        else setBusy(!rm && event.busy)
+      }
       if (event.type === 'weather') { weatherValue = { state: event.state.toUpperCase(), held: event.held }; setWeather(weatherValue) }
       if (event.type === 'hover') {
         setHover(event.target === 'slot' ? 'CONTACT' : event.target === 'crate' ? 'CRATE · OPEN' : event.target === 'single' || event.target === 'ask' || event.target === 'gourd' ? 'ASK' : event.target === 'tea' ? 'ABOUT' : event.target === 'lantern' ? 'PUSH' : event.target === 'tassel' ? 'NIGHT · DAY' : '')
@@ -473,7 +476,10 @@ export function NeedleStage() {
       if (!document.hidden) wakeLayout()
     }
     document.addEventListener('visibilitychange', visibility); visibility()
-    const click = (event: MouseEvent) => { if (skip()) { event.preventDefault(); event.stopImmediatePropagation() } }
+    const click = (event: MouseEvent) => {
+      // The bar still navigates on the click that cuts the current move.
+      if (skip() && !(event.target instanceof Element && event.target.closest('.needle-chrome a, .needle-chrome button'))) { event.preventDefault(); event.stopImmediatePropagation() }
+    }
     window.addEventListener('keydown', key)
     window.addEventListener('click', click, true)
     window.addEventListener('popstate', pop)

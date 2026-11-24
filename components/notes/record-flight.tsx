@@ -52,7 +52,7 @@ export function RecordFlight() {
       if (matchMedia('(prefers-reduced-motion: reduce)').matches || innerWidth < 768) { router.push(notes); return }
       const from = art.getBoundingClientRect(), began = performance.now()
       let target = coverBoxAt(innerWidth, innerHeight), source: AnchorBox = from, at = began, duration = 500
-      let routed = false, fallback = false, finished = false, face = false, scene: FeedScene | null = null, done = () => {}, angle = 0, painted = 0
+      let routed = false, fallback = false, finished = false, face = false, settled = false, scene: FeedScene | null = null, done = () => {}, angle = 0, painted = 0
       const place = (node: HTMLElement | SVGSVGElement, box: AnchorBox) => Object.assign(node.style, { left: `${box.left}px`, top: `${box.top}px`, width: `${box.right - box.left}px`, height: `${box.bottom - box.top}px` })
       const fail = () => {
         if (fallback) return
@@ -61,13 +61,14 @@ export function RecordFlight() {
         router.replace(notes, { scroll: false })
       }
       stop = clean
-      flight = { index: selected, take: (next, nextDone) => { scene = next; done = nextDone; cancelAnimationFrame(frame); step() }, fail }
+      flight = { index: selected, take: (next, nextDone) => { scene = next; done = nextDone; resume() }, fail }
       link.setAttribute('data-flight-chosen', '')
       document.documentElement.dataset.recordFlight = 'travelling'
       flushSync(() => setIndex(selected))
       if (cover.current) place(cover.current, from)
       void prepareCovers().catch(fail)
-      routeTimer = setTimeout(() => { routed = true; document.documentElement.dataset.recordFlight = 'loading'; router.push(`/?record=${project.slug}`, { scroll: false }) }, 300)
+      // Request before the 300ms deadline; the route still has to commit beneath the flight.
+      routeTimer = setTimeout(() => { routed = true; document.documentElement.dataset.recordFlight = 'loading'; router.push(`/?record=${project.slug}`, { scroll: false }) }, 180)
       deadline = setTimeout(fail, 8000)
       const step = () => {
         frame = 0
@@ -94,6 +95,7 @@ export function RecordFlight() {
           if (ctx) paintCover(ctx, project.slug, px, document.documentElement.dataset.theme === 'light' ? 'light' : 'dark')
           painted = px
         }
+        cover.current.style.visibility = 'visible'
         const goalDisc = discBoxAt(innerWidth, innerHeight), goalCover = coverBoxAt(innerWidth, innerHeight)
         const scale = (box.right - box.left) / (goalCover.right - goalCover.left)
         const db = { left: box.left + (goalDisc.left - goalCover.left) * scale, top: box.top + (goalDisc.top - goalCover.top) * scale, right: box.left + (goalDisc.right - goalCover.left) * scale, bottom: box.top + (goalDisc.bottom - goalCover.top) * scale }
@@ -104,7 +106,8 @@ export function RecordFlight() {
         if (k === 1 && fallback && finished) { clean(); return }
         if (k === 1 && !fallback) {
           document.documentElement.dataset.recordFlight = 'holding'
-          if (scene && routed) {
+          // Keep one painted frame at the final box before exchanging the disc.
+          if (scene && routed && settled) {
             if (scene.startSleeve && scene.coverBox) {
               scene.resize(0)
               const actual = scene.coverBox(selected)
@@ -121,10 +124,11 @@ export function RecordFlight() {
             flushSync(() => { done(); clean() }); return
           }
         }
+        settled = k === 1
         frame = requestAnimationFrame(step)
       }
       resume = () => { if (!frame && !document.hidden) frame = requestAnimationFrame(step) }
-      resume()
+      step()
     }
     const visibility = () => { if (document.hidden) { cancelAnimationFrame(frame); frame = 0 } else resume() }
     const back = () => stop()
@@ -135,7 +139,7 @@ export function RecordFlight() {
     return () => { clean(); document.removeEventListener('click', click); document.removeEventListener('pointerover', prefetch); document.removeEventListener('visibilitychange', visibility); window.removeEventListener('popstate', back) }
   }, [router])
   return index === null ? null : <div className="notes record-flight" data-record-flight aria-hidden="true">
-    <svg ref={disc} viewBox="0 0 200 200" data-flight-disc><Side size={200} han={NUMERALS[index]} hanSize={34} present /></svg>
-    <canvas ref={cover} data-flight-cover />
+    <svg ref={disc} viewBox="0 0 200 200" data-flight-disc style={{ visibility: 'hidden' }}><Side size={200} han={NUMERALS[index]} hanSize={34} present /></svg>
+    <canvas ref={cover} data-flight-cover style={{ visibility: 'hidden' }} />
   </div>
 }

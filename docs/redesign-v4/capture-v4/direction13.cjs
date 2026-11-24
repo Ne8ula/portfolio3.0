@@ -5,7 +5,7 @@ const path = require('node:path');
 const { THEMES, section, withPage, frame, done, sharp } = require('./lib.cjs');
 const { enter } = require('./stage.cjs');
 const { tileSheet } = require('./sheets.cjs');
-const ids = ['SEQ-tea', 'EX-views', 'EX-contact-320', ...require('./projects-record.cjs').ids];
+const ids = ['SEQ-tea', 'EX-tea-timing', 'EX-views', 'EX-inert', 'EX-ask-plate', 'EX-contact-320', ...require('./projects-record.cjs').ids];
 const views = [['CRATE', '/?view=crate'], ['SLEEVE', '/?record=tencentgames'], ['TEA', '/?about=1'], ['ASK', '/?ask=1'], ['CONTACT', '/?contact=1']];
 const widths = [['V16', 1920], ['V21', 2560], ['V32', 3840]];
 const teaReady = page => page.waitForFunction(() => {
@@ -52,6 +52,61 @@ async function capture(run, browser) {
     });
     done(run, 'SEQ-tea', files, { how: 'MAIN, held-clock +500, actual ready on layer 1, sip +400, layers 2/3/4; both themes. A missed 2300ms deadline remains FAIL in checks.txt.' });
   });
+  await section(run, 'Tea readiness, three real-clock takes', ['EX-tea-timing'], async () => {
+    const files = [];
+    for (const theme of THEMES) await withPage(run, browser, 'V16', theme, {}, async page => {
+      await enter(run, page);
+      for (let take = 1; take <= 3; take++) {
+        await page.evaluate(() => {
+          const stage = document.querySelector('[data-nd-stage]');
+          window.__teaTiming = {};
+          const start = event => {
+            if (!event.target.closest('[data-bar-band="about"]')) return;
+            document.removeEventListener('click', start, true);
+            const began = performance.now(), timing = window.__teaTiming;
+            const busy = event => {
+              if (event.detail.type === 'busy' && !event.detail.busy) timing.scene = performance.now() - began;
+            };
+            addEventListener('needle-drop:scene', busy);
+            const observer = new MutationObserver(() => {
+              if (stage.dataset.shot === 'TEA' && stage.dataset.busy === 'false') timing.stage ??= performance.now() - began;
+            });
+            observer.observe(stage, { attributes: true, attributeFilter: ['data-busy'] });
+            const watch = () => {
+              const ms = performance.now() - began, text = document.querySelector('[data-tea-text]');
+              if (stage.dataset.shot === 'TEA') {
+                if (!window.__nd.scene.busy()) timing.scene ??= ms;
+                if (stage.dataset.busy === 'false') timing.stage ??= ms;
+                if (text?.dataset.home === 'true') {
+                  timing.home ??= ms;
+                  const running = text.querySelector('[data-tea-layer="1"]').getAnimations({ subtree: true }).some(a => a.playState === 'running' || a.pending);
+                  if (!running) timing.words ??= ms;
+                }
+              }
+              if (timing.scene !== undefined && timing.stage !== undefined && timing.words !== undefined) {
+                timing.ready = Math.max(timing.scene, timing.stage, timing.words);
+                removeEventListener('needle-drop:scene', busy); observer.disconnect();
+              } else if (ms < 8000) requestAnimationFrame(watch);
+              else { timing.timeout = true; removeEventListener('needle-drop:scene', busy); observer.disconnect(); }
+            };
+            requestAnimationFrame(watch);
+          };
+          document.addEventListener('click', start, true);
+        });
+        await page.locator('[data-bar-band="about"]').click({ force: true });
+        await page.waitForFunction(() => window.__teaTiming.ready !== undefined || window.__teaTiming.timeout);
+        const timing = await page.evaluate(() => window.__teaTiming);
+        const detail = Object.entries(timing).map(([key, value]) => `${key}=${typeof value === 'number' ? value.toFixed(1) + 'ms' : value}`).join(' ');
+        check(`tea ${theme} take ${take} ready <=2300ms`, timing.ready <= 2300, detail);
+        check(`tea ${theme} take ${take} stage follows scene within one frame`, timing.stage - timing.scene <= 17, detail);
+        const file = `EX-tea-timing-${take}-${theme}.png`;
+        await frame(run, page, file); files.push(file);
+        await page.keyboard.press('Escape');
+        await page.waitForSelector('[data-nd-stage][data-shot="MAIN"][data-busy="false"]');
+      }
+    });
+    done(run, 'EX-tea-timing', files, { how: 'Three real-clock inputs per theme; scene busy event, stage busy attribute, text home and last word-animation frame measured independently. No fixed wait substitutes for readiness.' });
+  });
   await section(run, 'Five views at three widths', ['EX-views'], async () => {
     const files = [];
     for (const theme of THEMES) {
@@ -70,6 +125,88 @@ async function capture(run, browser) {
       await tileSheet(path.join(run.out, file), tiles, { tw: 768, th: 432, cols: 3 }); files.push(file);
     }
     done(run, 'EX-views', files, { how: 'Five rows CRATE/SLEEVE/TEA/ASK/CONTACT, three columns V16/V21/V32, all 1080 high, one sheet per theme; no neighbour is expected to disappear.' });
+  });
+  await section(run, 'Inert objects and Tab in five views', ['EX-inert'], async () => {
+    const files = [];
+    for (const theme of THEMES) for (const [view, route] of views) await withPage(run, browser, 'V16', theme, {}, async page => {
+      await enter(run, page, route);
+      if (view === 'CONTACT') await page.waitForSelector('[data-contact-card][data-ready="true"]');
+      if (view === 'ASK') await page.waitForSelector('[data-ask-phase="ready"]');
+      if (view === 'TEA') await teaReady(page);
+      const objects = await page.evaluate(() => {
+        window.__inertEvents = [];
+        document.addEventListener('click', () => { window.__inertClickAt = performance.now(); }, true);
+        addEventListener('needle-drop:scene', event => { if (event.detail.type === 'inert') { window.__inertEvents.push(event.detail.target); window.__inertCueMs = performance.now() - window.__inertClickAt; } });
+        const all = window.__nd.scene.objects(), canvas = document.querySelector('.needle-canvas');
+        return all.filter(o => !o.own && o.name !== 'table').map(o => {
+          const points = [];
+          for (const y of [.5, .25, .75]) for (const x of [.5, .25, .75]) {
+            const p = { x: o.box.left + (o.box.right - o.box.left) * x, y: o.box.top + (o.box.bottom - o.box.top) * y };
+            if (document.elementFromPoint(p.x, p.y) === canvas && !all.some(other => other.own && p.x >= other.box.left && p.x <= other.box.right && p.y >= other.box.top && p.y <= other.box.bottom)) points.push(p);
+          }
+          return { name: o.name, points };
+        });
+      });
+      for (const object of objects) {
+        if (!object.points.length) {
+          const line = `UNVERIFIED D13 inert ${view} ${theme} ${object.name}: outside frame or covered by DOM/own object`;
+          run.notes.push(line); console.log(line); fs.appendFileSync(path.join(run.out, 'checks.txt'), line + '\n'); continue;
+        }
+        const expected = { player: 'deck', kettle: 'tea', cup: 'tea', tray: 'tea' }[object.name] ?? object.name;
+        let hit = false;
+        for (const point of object.points) {
+          await page.mouse.move(point.x, point.y);
+          const before = await page.locator('.record-bar-return').evaluate(node => ({ color: getComputedStyle(node).color, box: node.getBoundingClientRect().toJSON() }));
+          await page.evaluate(() => { window.__inertEvents = []; });
+          await page.mouse.click(point.x, point.y); await page.waitForTimeout(80);
+          const result = await page.evaluate(() => {
+            const sub = document.querySelector('.record-bar-return'), probe = document.createElement('i');
+            probe.style.color = 'var(--nd-jade)'; sub.append(probe);
+            const jade = getComputedStyle(probe).color; probe.remove();
+            return { events: window.__inertEvents, cueMs: window.__inertCueMs, color: getComputedStyle(sub).color, jade, cursor: getComputedStyle(document.querySelector('.needle-canvas')).cursor, tag: !!document.querySelector('.needle-hover'), shot: document.querySelector('[data-nd-stage]').dataset.shot, box: sub.getBoundingClientRect().toJSON() };
+          });
+          if (result.events.includes(expected)) {
+            hit = true;
+            check(`inert ${view} ${theme} ${object.name} arrow/no tag/jade<=100ms/unchanged`, result.cursor === 'default' && result.cueMs <= 100 && !result.tag && result.color === result.jade && result.shot === view && ['x', 'y', 'width', 'height'].every(key => result.box[key] === before.box[key]), `target=${result.events.join(',')} cursor=${result.cursor} shot=${result.shot}`);
+            await page.waitForTimeout(500);
+            check(`inert ${view} ${theme} ${object.name} restored by 600ms`, await page.locator('.record-bar-return').evaluate((node, color) => getComputedStyle(node).color === color && !node.closest('[data-inert-cue]'), before.color));
+            break;
+          }
+          if (result.events.length) await page.waitForTimeout(500);
+        }
+        check(`inert ${view} ${theme} ${object.name} actual hit exercised`, hit, `tested=${object.points.length} candidate points`);
+      }
+      const mirror = await page.evaluate(() => {
+        const map = { 'data-gourd-hit': 'gourd', 'data-slot-hit': 'gourd', 'data-tea-hit': 'cup', 'data-crate-hit': 'crate' }, objects = window.__nd.scene.objects();
+        return Object.entries(map).filter(([, name]) => !objects.find(o => o.name === name).own).map(([attr]) => `[${attr}]`);
+      });
+      let reached = 0;
+      for (let tab = 0; tab < 40; tab++) { await page.keyboard.press('Tab'); reached += await page.evaluate(selectors => Number(selectors.some(s => document.activeElement?.matches(s))), mirror); }
+      check(`inert ${view} ${theme} Tab reaches no inert object`, reached === 0 && await page.evaluate(selectors => selectors.every(s => !document.querySelector(s) || document.querySelector(s).inert), mirror), `40 tabs; inert mirrors=${mirror.length}; reached=${reached}`);
+      const file = `EX-inert-${view}-${theme}.png`; await frame(run, page, file); files.push(file);
+    });
+    done(run, 'EX-inert', files, { how: 'Real pointer clicks on exposed non-own objects, cursor/tag/subline timing and unchanged shot; forty Tabs per view/theme. Off-frame or occluded targets explicitly unverified, never counted as a pass. Table has no MAIN action.' });
+  });
+  await section(run, 'ASK plate, closed and answered at four widths', ['EX-ask-plate'], async () => {
+    const files = [], sizes = [...widths.map(([size, width]) => [size, width, 1080]), ['1366', 1366, 768]];
+    for (const theme of THEMES) for (const [size, width, height] of sizes) await withPage(run, browser, 'V16', theme, {}, async page => {
+      await page.setViewportSize({ width, height }); await enter(run, page, '/?ask=1');
+      await page.waitForSelector('[data-ask-phase="ready"]');
+      for (const answered of [false, true]) {
+        if (answered) { await page.locator('[data-question]').first().click(); await page.waitForTimeout(500); }
+        await page.waitForFunction(() => document.querySelectorAll('.notes-ask-plate i').length > 0);
+        const plate = await page.evaluate(() => {
+          const rects = [...document.querySelectorAll('.notes-ask-plate i')].map(n => n.getBoundingClientRect());
+          const c = Math.min(1, innerHeight / 1080, innerWidth / 1500), mask = new Uint8Array(innerWidth * innerHeight);
+          for (const r of rects) for (let y = Math.max(0, Math.floor(r.top - 16*c)); y < Math.min(innerHeight, r.bottom + 16*c); y++) for (let x = Math.max(0, Math.floor(r.left - 16*c)); x < Math.min(innerWidth, r.right + 16*c); x++) mask[y*innerWidth+x] = 1;
+          return { area: mask.reduce((a,b) => a+b,0) / mask.length, count: rects.length, band: getComputedStyle(document.querySelector('.needle-column'), '::before').content, answer: new URLSearchParams(location.search).has('q') };
+        });
+        check(`ASK plate ${size} ${theme} ${answered ? 'answer' : 'questions'} <=14%`, plate.count > 0 && plate.area <= .14 && plate.band === 'none' && (!answered || plate.answer), `area=${(plate.area * 100).toFixed(3)}% rects=${plate.count} answer=${plate.answer}`);
+        const file = `EX-ask-plate-${size}-${theme}-${answered ? 'answer' : 'questions'}.png`;
+        await frame(run, page, file); files.push(file);
+      }
+    });
+    done(run, 'EX-ask-plate', files, { how: 'Union of the flat question/answer rects grown 16c, clipped to frame; dark/day at V16/V21/V32/1366x768, no band.' });
   });
   await section(run, 'Contact ready at 320px', ['EX-contact-320'], async () => {
     const files = [];

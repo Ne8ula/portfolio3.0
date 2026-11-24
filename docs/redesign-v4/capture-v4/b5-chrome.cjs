@@ -72,11 +72,26 @@ exports.run = async (out = path.resolve(__dirname, '../captures/b5-stage-run7'))
     await go('/about?contact=1'); await page.waitForSelector('[data-contact-card][data-ready="true"]')
     await page.emulateMedia({ reducedMotion: 'no-preference' })
     await check('04.5 plain close 240ms and EJECT 120ms', async () => {
-      await page.locator('[data-eject]').click(); await page.waitForTimeout(60)
-      assert.equal(await page.locator('[data-contact-card]').getAttribute('data-ejecting'), 'true')
-      await page.waitForTimeout(100)
-      assert(await page.locator('[data-contact-card]').evaluate(el => el.getAnimations().some(a => a.effect.getTiming().duration === 240)))
-      await page.waitForTimeout(250); assert.equal(await page.locator('[data-contact-card]').getAttribute('data-ready'), 'false')
+      // Observe the animation at creation: a busy browser can miss a transient getAnimations() poll.
+      await page.evaluate(() => {
+        const card = document.querySelector('[data-contact-card]'), animate = card.animate.bind(card)
+        window.__plainClose = { click: performance.now() }
+        card.animate = (frames, options) => {
+          const animation = animate(frames, options)
+          window.__plainClose.start = performance.now()
+          window.__plainClose.duration = animation.effect.getTiming().duration
+          animation.finished.then(() => { window.__plainClose.end = performance.now() })
+          card.animate = animate
+          return animation
+        }
+        document.querySelector('[data-eject]').click()
+        window.__plainClose.ejecting = card.dataset.ejecting
+      })
+      await page.waitForFunction(() => window.__plainClose.end && document.querySelector('[data-contact-card]').dataset.ready === 'false')
+      const timing = await page.evaluate(() => window.__plainClose)
+      assert.equal(timing.ejecting, 'true'); assert.equal(timing.duration, 240)
+      assert(timing.start - timing.click >= 119 && timing.start - timing.click <= 180, `EJECT=${timing.start - timing.click}ms`)
+      lines.push(`INFO plain close eject=${(timing.start - timing.click).toFixed(1)}ms retract=${timing.duration}ms hidden=${(timing.end - timing.click).toFixed(1)}ms`)
     })
     await page.setViewportSize({ width: 390, height: 844 }); await go('/about?contact=1')
     await page.screenshot({ path: path.join(out, 'E8-stack-about-390.png') })

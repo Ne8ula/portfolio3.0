@@ -55,13 +55,25 @@ async function capture(run, browser) {
         files.push(file); tiles.push({ input: path.join(run.out, file), label: `${label} ${name}` }); return file;
       };
       await link.click({ force: true, noWaitAfter: true });
+      check(`${label} first paint placed`, await page.evaluate(() => ['[data-flight-cover]', '[data-flight-disc]'].every(selector => {
+        const node = document.querySelector(selector);
+        return node?.checkVisibility({ visibilityProperty: true }) && ['left', 'top', 'width', 'height'].every(key => node.style[key]) && node.getBoundingClientRect().width > 0;
+      })));
       await take('0000');
       await page.clock.runFor(240); await take('0240');
       await page.clock.runFor(60);
-      check(`${label} URL by 300ms`, new URL(page.url()).searchParams.get('record') === slug, new URL(page.url()).pathname + new URL(page.url()).search);
+      const urlAt = await page.evaluate(slug => window.__flightSamples.find(s => s.url === `/?record=${slug}`)?.ms, slug);
+      check(`${label} URL by 300ms`, new URL(page.url()).searchParams.get('record') === slug, `at=${urlAt ?? 'not sampled'}ms ${new URL(page.url()).pathname}${new URL(page.url()).search}`);
       await page.clock.runFor(200); await take('0500');
       let previous = await page.screenshot(), pre = null, post = null, at = 500;
-      const state = () => page.evaluate(i => ({ ready: document.querySelector('[data-nd-stage]')?.dataset.ready === 'true', box: document.querySelector('[data-flight-cover]')?.getBoundingClientRect().toJSON(), target: window.__nd?.scene.coverBox?.(i), phase: document.documentElement.dataset.recordFlight }), index);
+      const state = () => page.evaluate(i => {
+        const disc = document.querySelector('[data-flight-disc]');
+        const tones = Object.fromEntries(['vinyl', 'rim', 'groove', 'label', 'label-text'].map(part => {
+          const css = getComputedStyle(disc.querySelector(`.player-${part}`));
+          return [part, { fill: css.fill, stroke: css.stroke }];
+        }));
+        return { ready: document.querySelector('[data-nd-stage]')?.dataset.ready === 'true', box: document.querySelector('[data-flight-cover]')?.getBoundingClientRect().toJSON(), target: window.__nd?.scene.coverBox?.(i), phase: document.documentElement.dataset.recordFlight, disc: { transform: getComputedStyle(disc).transform, tones } };
+      }, index);
       pre = await state();
       while (!pre.ready && at < 7900) {
         await page.clock.runFor(16); at += 16;
