@@ -343,6 +343,20 @@ commits named below are shared with `redesign/v4`):**
   - ASSUMPTION (A): speed is his requirement but not a rubric cap, so a
     speed miss is a kept fail printed by the gate and does not stop a
     round's capture; the cap checks do.
+- **C2b. OWNER DIRECTION 15 (2026-11-24, given in session while Run C
+  ran; `owner-direction-15.md`, fed40a0):** "The skeuomorphism could
+  be much stronger. The cartridge could have the same shader as the
+  other objects as well." Reading taken: the contact cartridge becomes
+  a scene object lit in the print pass, the DOM keeps only its words
+  and hit targets; amendment 09 section 6's DOM card is overtaken.
+  `portfolio-design` LAUNCHED on `briefs/r28-design-amendment-10.md`
+  (writes `direction-04-amendment-10.md`). When it is in: commit it,
+  and give it to BOTH lanes in their next runs (the scene builds the
+  object, its anchors and a plate for the plain routes; the stage
+  moves the words onto the anchors). The scene's run 5 item A1
+  (`card.ts`'s face) and the stage's run 5 item C (CSS depth) were
+  launched before he spoke and are groundwork, not the end state.
+  **No scored round before this is built.**
 - **C3. NOT STARTED. The jade bake-off** (amendment 08 section 1): brief
   the scene engineer to fill candidates a (Film), b (Stone), c (Frost)
   and run `--b7 --only=jade`; copy the four sets to
