@@ -438,13 +438,26 @@ commits named below are shared with `redesign/v4`):**
     cannot be hit to test it. Its report of blank scenes on some cold
     loads was NOT reproduced by the orchestrator (three cold loads of
     `/` at normal motion, the canvas drawn each time, no error).
-  - **Stage run 8 LAUNCHED 2026-11-24** on
-    `briefs/r28-stage-cartridge-astra.md` with amendment 11 section 4:
-    the words on the scene's object by one `matrix3d` per face from
-    four corner points (a rectangle from `Min`/`Max` when they are
-    absent), the switch-over, pointer and keys, and the binding of
-    `dealToList` for the way back. The plain routes' plates wait for
-    the scene.
+  - **Stage run 8 DONE IN PART (c0e79c3; `claude-gpt-6-astra`
+    confirmed; lint, tsc clean; unit 175 of 176; cap gate PASS at 90
+    views):** the live contact view runs on the scene's cartridge; its
+    words sit on eight faces by one `matrix3d` each (corners within
+    0.011 px at V16, both themes); `setCartridgeKey` bound for pointer,
+    focus, digits, Enter and Space, eject; `dealToList` bound for
+    PROJECTS, P and Back from a record. The orchestrator's eye
+    (`captures/r28-stage-run8/CONTACT-dark.png`): a physical object
+    with printed legends. **Kept:** words hidden at 1366 by 768 (keys
+    four, five, EJECT) and at 2560 and 3840 wide (key four); the
+    crate's click test intercepted by the canvas (a visitor's click
+    not shown either way); the DOM cartridge still on the plain
+    routes.
+  - **PROBE 2 LAUNCHED (a fresh `portfolio-reviewer`):** the cartridge
+    WITH its words, cold, then against his two sentences; its answer
+    goes to `reviews/28c-probe-cartridge-2.md`.
+  - **Stage run 9 LAUNCHED 2026-11-24:** (A) no key without its word
+    at any size; (B) the crate's click as a visitor makes it; (C) the
+    remaining exit paths and the deal through history Back; (D) the
+    contact view's frames, sequences and contrast lines for the round.
   - ASSUMPTION (B): his "a frame within 16.7 ms" is read as "no frame
     misses a 60 Hz refresh": the check passes at a 95th percentile of
     17.0 ms or less with no interval over 33 ms after ready, raw
