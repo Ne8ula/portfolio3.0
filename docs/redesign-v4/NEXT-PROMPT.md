@@ -1,70 +1,113 @@
-# Prompt for the first cut: the two engineers, then the checkpoint
+# Prompt for a new conversation: build owner direction 13, then score
 
-Written 2026-11-23, when the design spec (`direction-04.md`) came back.
-The owner asked for this prompt to start the two engineers in a new
-conversation. Paste the block below into a new orchestrator session. If
-the session ends early, paste it again: it resumes from the resume file.
-Earlier prompts are in Git history.
+Written 2026-11-24. The owner asked for this prompt because the
+conversation that took his direction 13 had grown too large. Paste the
+block below into a new orchestrator session. If that session ends early,
+paste it again: it resumes from the resume file. Earlier prompts are in
+Git history.
 
 ```
-Continue Redesign v4: build the first cut of direction 04 with the two
-engineers, then stop at the checkpoint for me.
+Continue Redesign v4: build my direction 13, unattended, then go back to
+scored rounds until every axis is at 9 or above.
 
-Read, in this order: docs/redesign-v4/RESUME.md (the section "Run B:
-direction 07, rubric 3" first; everything under "History" is the earlier
-run), docs/redesign-v4/owner-direction-07.md (my words; they win over
-every other document), docs/redesign-v4/direction-04.md (the spec for
-the first cut; its section 10 is the checkpoint set), AGENTS.md "Active
-task override — Redesign v4", CLAUDE.md. Check git status and the last
-ten commits. You are the orchestrator; you never author product code.
+Read, in this order: docs/redesign-v4/RESUME.md, only the section "Run C:
+direction 13 (START HERE)" (everything else in that file is history; do
+not read it through); docs/redesign-v4/owner-direction-13.md, all of it
+(my ten points, the twelve questions and my answers, the seven pictures
+in docs/redesign-v4/refs/owner/d13-*; my words win over every amendment,
+reviewer and agent); AGENTS.md "Active task override — Redesign v4";
+CLAUDE.md. Check git status and the last ten commits. You are the
+orchestrator: you never author product code, and you keep your own
+context small (agents report short; never print a long log or a JSON;
+open only the frames an agent names).
 
-Step B2, the first cut. Launch both engineers in one message, in the
-background, each told to read its brief file first and follow it:
-- portfolio-engineer (Fable 5.2) on
-  docs/redesign-v4/briefs/r15-scene-first-cut.md. It owns
-  components/feed/scene/**, components/feed/contract.ts,
-  public/v4/plate-*.png and the two scene spike scripts.
-- portfolio-engineer-astra (GPT-6 Astra) on
-  docs/redesign-v4/briefs/r15-stage-first-cut.md. It owns
-  components/feed/stage/**, components/notes/**, app/**, tests/unit/**,
-  capture-v4.cjs, capture-v4/** and the chrome spike script.
-The scene brief is more than one turn of work: when that engineer
-returns part-way, commit what compiles and relaunch it on the same
-brief, telling it to continue from
-docs/redesign-v4/captures/b2-scene/PROGRESS.md, until its items are
-done. If Fable is out of usage, give the scene brief to
-portfolio-engineer-astra instead (one writer per set of files at a
-time). When the scene is in, relaunch the stage engineer once more for
-whatever waited on the scene and for the checkpoint stills.
+Step C1. Launch three agents in one message, in the background, each
+told to read its brief file first and follow it. The briefs are written
+and committed; files are disjoint:
+- portfolio-design on docs/redesign-v4/briefs/r26-design-amendment-09.md
+  (writes docs/redesign-v4/direction-04-amendment-09.md only).
+- portfolio-engineer-astra on
+  docs/redesign-v4/briefs/r26-stage-about-text-and-speed-astra.md (the
+  stage, pages, unit tests and capture scripts; and, by my explicit
+  word, exactly draft B typed into PROFILE.about in
+  lib/portfolio/profile.ts, that one field and nothing else in either
+  fact file).
+- portfolio-engineer on
+  docs/redesign-v4/briefs/r26-scene-speed-and-plain-points.md
+  (components/feed/scene/**, components/feed/contract.ts, the plates,
+  the two scene spike scripts).
 
 Every time an agent returns: confirm from its session log which model
 ran (grep the "model" fields of
-~/.claude/projects/c--Users-alexx-Documents-portfolio3-0/<session>/subagents/agent-<id>.jsonl);
-run npm run lint, npx tsc --noEmit and npm run test:unit yourself; open
-the frames it names; commit its own files only, on redesign/v4, with
-every measured fail kept as a fail in the message. Never stage
-docs/agent-handoff.md. Keep RESUME.md current after every step.
+~/.claude/projects/c--Users-alexx-Documents-portfolio3-0/<session>/subagents/agent-<id>.jsonl;
+design and scene must be claude-fable-5-2, the stage engineer
+claude-gpt-6-astra, a reviewer claude-gpt-6.1-sol); run npm run lint,
+npx tsc --noEmit and the unit tests yourself (the unit run only from a
+capital-C directory: cmd.exe //c "cd /d C:\Users\alexx\Documents\portfolio3.0 && npm run test:unit");
+open the frames it names; look for capture browsers it left running and
+stop only those; commit that lane's own files only, on redesign/v4,
+with every measured fail kept as a fail in the message. Never stage
+docs/agent-handoff.md. Keep RESUME.md's Run C section current after
+every step and commit it.
 
-Step B3, the checkpoint: STOP HERE. When the twelve stills of
-direction-04 section 10 exist in
-docs/redesign-v4/captures/b3-checkpoint/ (with sheet.html), open them
-yourself, run the production build once
-(NEXT_PUBLIC_SITE_URL=https://www.alexxiong.me npm run build), and show
-me: the link to sheet.html, the live routes on http://localhost:3000,
-what was built and what was left out, every kept fail, and the five
-questions of direction-04 section 10. Launch nothing further and score
-nothing until I answer. I said: "Do a checkpoint before I finalize, and
-then I will do fully unattended again."
+After draft B is typed, the approvals no longer match that text: the
+tests that say so stay failing, are named in the commit, and you tell me
+the one command I run to re-record them. No agent touches
+content/portfolio-approvals.json or scripts/record-approvals.ts.
 
-After I answer the checkpoint, record my words in
-docs/redesign-v4/owner-direction-08.md and carry on with Run B's step
-B4 as RESUME.md describes it (unattended, to every axis of rubric
-revision 3 at 9 or above, scored by fresh portfolio-reviewer agents
-confirmed as claude-gpt-6.1-sol).
+Step C2. When amendment 09 is in: read it, commit it, and write two
+briefs from its "Order" (docs/redesign-v4/briefs/r27-scene-*.md and
+r27-stage-*-astra.md), my sentences quoted in each item, the same file
+ownership as above, the same rules as the r26 briefs. Launch both
+engineers. Each lane is more than one run: when an engineer returns
+part-way, commit what compiles and relaunch it on the same brief from
+its PROGRESS.md until its items are done. If Fable is out of usage, give
+the scene brief to portfolio-engineer-astra (one writer per set of files
+at a time); design work waits for Fable. Two things every scene brief
+must say: the print shader is near the compiler's link limit (check each
+shader change compiles before saving; never leave the scene blank,
+I am using this dev server), and the speed budget is part of the task
+(a frame within 16.7 ms at 1920×1080 in every view, ready within 3 s on
+a first visit, nothing rendered while nothing moves). Run the speed
+measure (node docs/redesign-v4/capture-v4.cjs speed --only=SPEED) before
+and after each scene run and keep the numbers in RESUME.md.
+
+Step C3. The jade bake-off, as RESUME.md's Run C section describes it
+(amendment 08 section 1; the ?jade=0|a|b|c switch on /v4-scene; one
+fresh portfolio-reviewer reading the four columns cold under shuffled
+letters beside refs/owner/d09-2; reviews/28-probe-jade.md; the winner
+becomes the build). A probe is not a scored round. It may run beside
+step C2 if the scene lane is free.
+
+Step C4. When my ten points are built in both lanes, with nothing else
+running: lint, tsc, unit; the cap gate (node
+docs/redesign-v4/capture-v4.cjs gate --only=GATE); ONE production build
+(NEXT_PUBLIC_SITE_URL=https://www.alexxiong.me npm run build); then
+node docs/redesign-v4/capture-v4.cjs round-14 --allow-absent. Open E9 at
+V21 and V32 yourself before releasing the round. Set
+briefs/round-review-stills.md and briefs/round-review-road.md to ROUND
+14 and add the quoted "His words" and "His answer, in his words" of
+owner-direction-13.md to the owner's sources they already carry (08 to
+12). Launch two fresh portfolio-reviewer agents; audit every cap and
+every 9 or 10 against the frames; write reviews/29-round-14.md and the
+row in scores.md. Then fix and score again, round after round.
+
+Stops: every axis of rubric revision 3 at 9 or above after caps; a
+permission denial (that step only); six scored rounds in a row with no
+axis improved (round 13 was the first of the count). Do not stop to ask
+me anything else: where something is undecided take the reading closest
+to my words, record the assumption in RESUME.md and go on. When a
+round is scored, tell me in a few lines which routes on
+http://localhost:3000 show what changed, so I can look while you carry
+on.
+
+My GPU is short: one capture at a time, every Playwright browser closed
+when its run ends, no preview left open that is not in use.
 
 Never push, publish, deploy, use Kimi, edit the facts in
-lib/projects/catalog.ts or lib/portfolio/profile.ts, touch
+lib/projects/catalog.ts or lib/portfolio/profile.ts (the one exception
+is draft B in PROFILE.about, above), touch
 content/portfolio-approvals.json or the recovered 8A trees, start a
-second dev server, or work around a permission denial (a denial stops
-that step only).
+second dev server, run more than one next build per round, or work
+around a permission denial (a denial stops that step only).
 ```

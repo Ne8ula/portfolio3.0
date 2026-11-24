@@ -793,7 +793,139 @@ marked DONE. Steps R1 and R2 touch different files and run in parallel.
 - **Now running:** `portfolio-engineer-astra` on `briefs/r13-stage-bar-restore-astra.md`: the bar back to round 7's rings (amendment 09: no drawn record, nothing on the frame's edge), keeping zero word drift, the grooved focus mark, the card, the rim beside its last word and the tile rule on the 200 px grid; evidence `captures/r13-dryrun/`. NEXT: confirm its model; lint, tsc, unit; open E3 at V16 and V21 and the E3 and E9 crop sheets; commit. Then, unless the owner has answered: the finish pass that does not depend on his decisions (unused packages `@pmndrs/vanilla`, `postprocessing`, `three-mesh-bvh`, `client-only` if nothing imports them; CLAUDE.md refreshed to the present state, 9,000 characters at most; DESIGN.md brought in line with amendments 06 to 11 except the ink section, by `portfolio-design`), then a scored round 10 to confirm the caps are gone. Do not rule another ink treatment or another bar without his word.
 - **PAUSED FOR THE OWNER (2026-11-23, at 3ee97ab).** He answered the open decisions in his own words (`owner-direction-06.md`: too busy; keep the ink shader; more minimal and modern after his Chinese references; bring back the jazz-bar lighting) and then instructed: "Ask clarifying questions before you generate a new prompt a fresh new round of rubrics and start implementing and creating the fixes again." This overrides the unattended rule not to ask him questions. The orchestrator has asked; **launch no designer, engineer or reviewer until he answers.** No image arrived with his message; he has been asked which references he means. State of the tree: e81b890 the bar back to round 7's rings (Astra confirmed); 9fd62de and after, CLAUDE.md refreshed (8,994 characters); the picture is still round 8's graded wash. `captures/round-10/` is a capture of that tree, taken before he spoke and **not to be scored** (he has rejected the picture as too busy). When he answers: record his answers in `owner-direction-07.md`; if he asks for a new rubric, draft revision 3 for his approval (the present `rubric.md` is frozen and is his); then one design ruling from his words, then build.
 
-## Run B: direction 07, rubric 3 (START HERE; written 2026-11-23)
+## Run C: direction 13 (START HERE; written 2026-11-24)
+
+The owner tested the live site and gave a new direction; the conversation
+that took it grew too large, so a new one builds it. This section is all
+a new orchestrator needs with `owner-direction-13.md`, AGENTS.md "Active
+task override — Redesign v4" and CLAUDE.md. Everything below "Run B" is
+history. The prompt that starts the run is `NEXT-PROMPT.md`.
+
+**Where things stand (at 7b0ff25, branch `redesign/v4`, nothing pushed):**
+
+- **Round 13 is the last scored round** (ded87e7, `reviews/27-round-13.md`):
+  raw 8, 10, 9, 8, 9, 7, 8; capped 6, 10, 9, 8, 9, 6, 6 under H2. No axis
+  improved on round 12: **the count of rounds without improvement is 1 of
+  6.** The next scored round is ROUND 14, review file
+  `reviews/29-round-14.md` (28 is kept for the jade probe).
+- **Owner direction 13** (`owner-direction-13.md`; a43e95c, answers
+  d352f45): ten points, twelve answered questions, seven pictures in
+  `refs/owner/d13-1` to `d13-7` (local only), and "the website currently
+  runs laggy ... ensure it optimize it". His words win over every
+  amendment. No scored round is taken until his ten points are built.
+- **What direction 13 overtakes:** amendment 08 section 3 (mist behind
+  the contact card) and section 5 (the stems' leaves) are void; the three
+  real bamboo stems, the lantern's ribs, the name block, the tea view as
+  built (04 sections 3, 4, 6; 06; 07 sections 2, 3), the panda as built,
+  the contact card as built, and every rule that does not draw a
+  neighbour the frame would cut. What stands of amendment 08 unless
+  amendment 09 says otherwise: section 1 the jade bake-off, section 2
+  the light theme, section 4 the sheet's leaf turn.
+- **The about text:** he answered 4B: draft B, "and an agent may type
+  exactly that into the file". That is the ONE exception to "no agent
+  edits the fact files": `PROFILE.about` in `lib/portfolio/profile.ts`,
+  the three strings in `briefs/r26-stage-about-text-and-speed-astra.md`,
+  nothing else. NOT TYPED YET. After it is typed the approvals no longer
+  match: those unit tests stay failing until HE re-records (no agent
+  touches `content/portfolio-approvals.json` or
+  `scripts/record-approvals.ts`); tell him the command.
+- **Stage, round 13's direct fixes DONE (82c4a4f; `claude-gpt-6-astra`
+  confirmed):** the cap gate (`--only=GATE`, 90 views pass), the recruiter
+  plate's edges, dark panels at night on `/summary`, a scroll thumb.
+- **Scene run 8 DONE (7b0ff25; `claude-fable-5-2` confirmed; lint, tsc,
+  unit 237 of 237 on the orchestrator's runs):**
+  - Shader headroom: the print fragment from 9,919 to 2,686 compiled
+    slots by night; **ready in a fresh profile from 50 to 93 s down to
+    3.4 to 3.7 s by night, 1.7 to 1.9 s by day** on this machine (RTX
+    5080); the bamboo is its own pass; programs link off the first
+    frame (the page answers input meanwhile; `ready` comes one frame
+    later than before). `--b6 --only=link` tests it. The r26 scene
+    brief's "50 s" is this run's "before": its targets stand.
+  - Plates: 14 of 14 pass a foot and side test in `make-plate.cjs`.
+  - The jade switch: `/v4-scene?jade=0|a|b|c`, `--b7 --only=jade` into
+    `captures/b7-jade/src-<letter>/`; **`a`, `b`, `c` are placeholders**,
+    filled by editing only `JADE_CANDIDATES` in
+    `components/feed/scene/jade.ts` (the site only ever builds `0`).
+  - The cream oval alone in CRATE is gone (the r26 scene brief's item 5
+    is done; the brief says so).
+  - Frame time was NOT measured or worked on in this run: the owner's
+    "laggy" is still open and is item 1 of the r26 scene brief.
+
+**Steps (mark each DONE with its commit as it lands):**
+
+- **C1. NOT STARTED.** Three agents in one message, disjoint files:
+  `portfolio-design` on `briefs/r26-design-amendment-09.md` (writes
+  `direction-04-amendment-09.md`); `portfolio-engineer-astra` on
+  `briefs/r26-stage-about-text-and-speed-astra.md` (draft B, the about
+  snapshot, `capture-v4/speed.cjs` as `--only=SPEED`, stale checks);
+  `portfolio-engineer` on `briefs/r26-scene-speed-and-plain-points.md`
+  (speed; nothing removed in any view; the three real stems out; the
+  lantern's ribs out; plates; `--b5`, `--b6`).
+- **C2. NOT STARTED.** When amendment 09 is in: commit it; write
+  `briefs/r27-scene-*.md` and `briefs/r27-stage-*-astra.md` from its
+  "Order" with his sentences quoted; launch both; relaunch each from its
+  PROGRESS.md until done. SPEED before and after each scene run, numbers
+  kept here.
+- **C3. NOT STARTED. The jade bake-off** (amendment 08 section 1): brief
+  the scene engineer to fill candidates a (Film), b (Stone), c (Frost)
+  and run `--b7 --only=jade`; copy the four sets to
+  `captures/b7-jade-probe/set-<random letter>/` with the key kept
+  outside the repo; one fresh `portfolio-reviewer` (`claude-gpt-6.1-sol`)
+  with the amendment's four cold questions and `refs/owner/d09-2` only;
+  record it in `reviews/28-probe-jade.md`; the best passing column
+  becomes the build (`0` may win). A probe is not a scored round.
+- **C4. NOT STARTED. Round 14:** with nothing else running: lint, tsc,
+  unit; `node docs/redesign-v4/capture-v4.cjs gate --only=GATE`; ONE
+  build (`NEXT_PUBLIC_SITE_URL=https://www.alexxiong.me npm run build`);
+  `node docs/redesign-v4/capture-v4.cjs round-14 --allow-absent`; E9 at
+  V21 and V32 opened by the orchestrator; the two round briefs
+  (`briefs/round-review-stills.md`, `briefs/round-review-road.md`) set
+  to ROUND 14 with direction 13's "His words" and "His answer, in his
+  words" added to the owner's sources (08 to 12 are there); two fresh
+  reviewers; the audit; `reviews/29-round-14.md`; `scores.md`. Then fix
+  and score again. Stops: every axis at 9 or above after caps; a
+  permission denial (that step only); six scored rounds in a row with
+  no axis improved.
+
+**Kept fails, open:**
+
+- Ready within 3 s on a first visit: 3.4 to 3.7 s by night (was 50 s).
+- Frame time in every view: not measured (no `SPEED` yet).
+- `/summary` at V21 by night: the picture's left cut shows as a soft
+  upright band on the page's mask (seen by the orchestrator in
+  `captures/b7-scene/SUMMARY-V21-dark.png`); the stage's; a possible H2
+  reading, and the gate should test it.
+- `--b6`: 10 FAIL (E3 top percentiles 1.55:1; rim 1.29 B and 1.26 B;
+  bright green share 2.9% and 3.3%; gourd patch 37 px; E5c body
+  saturation 0.79; field edge energy 0.84 of round 12's, the bamboo
+  kept plainly visible by his word; R's water at V32 3.4%; strips 2 and
+  5 at 3.7/255). `--b5`: 5 FAIL (06 T6 at four views, 0.19; and, new and
+  intermittent, "record change (3 to 4): one disc", one sample at 741
+  ms).
+- Stage suite (`capture-d03c-chrome.cjs --b5`): `T-fit` (the about text
+  over budget until draft B is typed); stale `03.6 summary-sheet dark`;
+  three `06 plain-about` step checks: all in the r26 stage brief.
+- NYU and Shanghai Noir inside strips show enlarged lettering; amendment
+  07 section 7's deal not built; the rail on narrow layouts; the mid
+  rain layer straying; the one-disc cure unproven.
+- The dev server sometimes logs `No link element found for chunk ...
+  components_notes ... css`; cause unknown.
+- DESIGN.md and CLAUDE.md describe the site before direction 04: bring
+  them in line at the finish (CLAUDE.md at 9,000 characters or fewer).
+
+**Practice that cost a round when forgotten:** the unit run only from a
+capital-`C:` directory; every Astra brief says to pipe output through
+`tail` or `grep` and stop at two thirds of context (one died on "Prompt
+is too long"); a design brief says to write the file in stages (one died
+on a stream timeout with nothing saved); the print shader failed to link
+three times before run 8, so each shader change is compiled before it is
+saved; after each agent, list capture browsers (`chrome` with
+`ms-playwright` or `--use-angle=d3d11` in the command line) and stop only
+orphaned capture trees (the two `@playwright/mcp` node processes are the
+owner's editor's, not a capture); his words on the bamboo beat any
+ceiling a script sets; never run a scored capture before GATE passes.
+
+## Run B: direction 07, rubric 3 (history; written 2026-11-23; Run C above is the start)
 
 The owner answered the clarifying questions (`owner-direction-07.md`, his words in full, with six images in `refs/owner/d07-*`). Everything above this section is the history of the run under rubric 2.3 (rounds 3 to 9, two probes); its kept fails stay kept, but its amendments 08 to 11 are superseded where direction 07 differs. The pause is over.
 

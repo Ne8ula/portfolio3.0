@@ -20,7 +20,10 @@ Files you own: `components/feed/scene/**`, `components/feed/contract.ts`
 
 1. **Speed.** He: "the website currently runs laggy, I have GPU
    acceleration on, and with no games running. So ensure it optimize
-   it." Measured by the orchestrator: `/` in a fresh browser profile
+   it." (Since this brief was written, scene run 8 at 7b0ff25 cut the print
+   program: ready in a fresh profile is now 3.4 to 3.7 s by night and
+   1.7 to 1.9 s by day; frame time was not measured. The targets below
+   stand.) Measured by the orchestrator before that run: `/` in a fresh browser profile
    took 50 s to reach ready. Targets on this machine at 1920×1080: a
    frame within 16.7 ms (median) and 25 ms (95th percentile) in MAIN
    idle, MAIN in rain, the sleeve view, the tea view, ASK ready and
@@ -50,7 +53,7 @@ Files you own: `components/feed/scene/**`, `components/feed/contract.ts`
    make it less realistic". Keep the smooth outline, the glow core to a
    red limb and the gore shading as soft tone only; it must not return
    to a flat orange shape.
-5. **The "floating oval"**: a cream record-label oval drawn on the
+5. **DONE at 7b0ff25; skip.** The "floating oval": a cream record-label oval drawn on the
    table right of the sleeves in CRATE, at about (1639, 769) at V16
    (`captures/round-13/EX-focus-crate-V16-dark.png`): find and fix.
 6. `make-plate.cjs` on every plate (its foot test must still pass),
