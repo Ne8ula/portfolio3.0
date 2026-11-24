@@ -403,8 +403,9 @@ export const PANEL_BODY = /* glsl */ `
 export const RECORD_BODY = /* glsl */ `
   float r = length(vUv - 0.5) * 315.0;
   float k = (146.0 - r) / 16.0;
-  // direction 04 amendment 03 §4: the whole top is jade stone (family 7: the stone function of light.ts lays its bands, gaps, middle, edge and sheen); C_JADE marks the playing band
-  col = k > 0.0 && k < 5.0 && (uP.x < -0.5 || abs(floor(k) - uP.x) < 0.5) ? C_JADE : C_JADE_DEEP;
+  // direction 04 amendment 03 §4: the whole top is jade stone (family 7: the stone function of light.ts lays its bands, gaps, clear ring, overhang and sheen); C_JADE marks the playing band
+  // (amendment 07 §1: with no band under the stylus every band is the body's own tone: the playing one alone stands over the others)
+  col = k > 0.0 && k < 5.0 && abs(floor(k) - uP.x) < 0.5 ? C_JADE : C_JADE_DEEP;
   fam = 7.0;
 `
 /**

@@ -4,7 +4,7 @@
 // The lantern is a point light that moves; the disc and the figure are small lights without shadow; the screen (the
 // back wall and the bamboo's leaf shadow on it; amendment 01 §4: the two free panes are gone) is computed from the ray, lit from behind. No three.js here.
 import { BAMBOO_GLSL } from './bamboo'
-import { RECORD } from './deck'
+import { PLATTER, RECORD } from './deck'
 import { SLEDS, TABLE } from './desk'
 import { glsl } from './inks'
 import type { InkTheme, Palette } from './inks'
@@ -26,11 +26,17 @@ export const REACH = { half: 380, far: 700 }
  * (Fallback, if L2 passes 2.8 or they read as busy at 320 px: three, at 0.2.)
  */
 // (run 2: smaller, unequal, a bright point with a soft ramp from its middle; the first moved from under the name block)
-export const FAR_LAMPS = [[-900, 215, 30, 0.5], [-420, 610, 24, 0.42], [1520, 300, 38, 0.46], [1760, 640, 27, 0.36]] as const
+// (amendment 07 §4, his "more, smaller": nine, each 3 to 5u across with a ramp to 9u, on one loose line 66 to 82u over the waterline in MAIN (it sags
+// 16u), no two gaps alike, clear of every object's box, the name block and the lantern's halo: a far row of lights over water. The fourth number is
+// how far the lamp's colour (warm 40% toward glow) is drawn from bed: 0.7 is 0.3 of the lantern's core, the farthest 0.46 is 0.15)
+export const FAR_LAMPS = [[-1952, 187, 9, 0.5], [-1776, 180, 9.6, 0.56], [-1502, 174, 9.2, 0.62], [-439, 158, 9.6, 0.7], [-296, 153, 8.8, 0.66], [44, 151, 9.3, 0.7], [768, 164, 9.6, 0.64], [1173, 176, 8.8, 0.58], [2083, 187, 9.4, 0.46]] as const
 /** §2 the screen, the fill: its peak, as `glass` drawn from `bed` (0.3 of the lantern's core) */
 const WALL_PEAK = 0.66
 /** §3 the pool: a mirror's strength by the view ray's angle to the water (0.42 at 10 degrees or less, 0.30 at MAIN's, 0.08 at 45 and steeper), and the height over which a reflection fades, mm */
 export const POOL = { k: [0.42, 0.08] as [number, number], fade: 700 }
+
+/** amendment 07 §4: how far the real stems' cane is carried from `jadeDeep` toward `bed` by night (0.7 before): stems.ts lays it, the line finder knows it by it */
+export const CANE_K = 0.76
 
 const f1 = (n: number) => n.toFixed(1)
 const lin = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
@@ -38,6 +44,13 @@ const lumOf = (c: number[]) => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 
 const hexOf = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
 const mixOf = (a: number[], b: number[], k: number) => a.map((v, i) => v + (b[i] - v) * k)
 /** §4: how far a spray 20 mm behind the glass moves the wall toward `bed` so that it stands `ratio`:1 on the wall at its peak */
+const v3 = (c: number[]) => `vec3(${c.map((x) => x.toFixed(4)).join(', ')})`
+/** amendment 07 §1: the stone's milk, the mat under it, and the two as they read together on grooved stone (milk 0.75). Day: the constants as they were (no tuning) */
+const stoneOf = (pal: Palette, theme: InkTheme) => {
+  const body = theme === 'dark' ? mixOf(mixOf(hexOf(pal.jade), hexOf(pal.glass), 0.4), hexOf(pal.rain), 0.32) : mixOf(hexOf(pal.jade), hexOf(pal.glass), 0.3)
+  const under = theme === 'dark' ? mixOf(hexOf(pal.bed), hexOf(pal.jadeDeep), 0.56) : hexOf(pal.jadeDeep)
+  return { body, under, tone: mixOf(under, body, 0.75) }
+}
 const bamK = (pal: Palette, ratio: number) => {
   const [bed, wall] = [hexOf(pal.bed), mixOf(hexOf(pal.bed), hexOf(pal.glass), WALL_PEAK)]
   let k = 0
@@ -75,6 +88,7 @@ uniform vec4 uDisc;   // the record on the platter: its top's centre (world mm) 
 uniform float uSpin;  // its turn about its own axis, rad: the stone's cloud turns with it
 uniform vec4 uFig;    // the figure's light: its place (world mm) and its level
 uniform vec4 uKeep;   // the name block on the frame, device px from the bottom-left: x0, y0, x1, y1
+uniform vec2 uS;      // amendment 07 §4: the subject's width on the frame (crate, player and lantern, grown 48u), device px: x0, x1 (x1 under x0: none)
 uniform vec3 uValA;   // amendment 01 §2: the row of valves, its two ends (world mm)
 uniform vec3 uValB;
 uniform vec3 uWarmer; // the tea warmer's slot
@@ -110,9 +124,30 @@ const vec4 SLED = vec4(${f1(SLEDS.x[0])}, ${f1(SLEDS.x[1])}, ${f1(SLEDS.z[0])}, 
 const vec3 LINE = ${glsl(theme === 'dark' ? pal.row : pal.ink)};
 // amendment 03 §4: what jade is milked toward, and what its thin parts pale to: by night rain, by day glass
 const vec3 MILK = ${glsl(theme === 'dark' ? pal.rain : pal.glass)};
+// amendment 07 §1, jade as two layers a pixel: what lies under the stone, and milk over it. BODY: the milk itself (jade carried
+// toward glass, the greyer neighbour, and whitened a quarter: milk is pale); UNDER: the mat seen through it; BTONE: the body as
+// it reads on grooved stone over the mat (the amendment's B); RIMC: the lightest stone, where light leaves an edge; THRU: light
+// that has crossed the stone (full saturation, a quarter toward the darker jade); DARK: what the unlit stone falls toward
+const vec3 BODY = ${v3(stoneOf(pal, theme).body)};
+const vec3 UNDER = ${v3(stoneOf(pal, theme).under)};
+const vec3 BTONE = ${v3(stoneOf(pal, theme).tone)};
+// (the rim: 35% toward rain was ruled with full saturation; rain takes the saturation, and the 8% of bright green is the rim's to give: the token, a tenth toward rain)
+const vec3 RIMC = ${v3(mixOf(hexOf(pal.jade), hexOf(theme === 'dark' ? pal.rain : pal.glass), theme === 'dark' ? 0.1 : 0.35))};
+const vec3 THRU = ${v3(mixOf(hexOf(pal.jade), hexOf(pal.jadeDeep), 0.25))};
+const vec3 DARK = ${glsl(theme === 'dark' ? pal.bed : pal.jadeDeep)};
+// the plinth top's printed luma (0..1) where the overhang reads as unlit, and as lit by the lantern
+const float PL_A = 0.14;
+const float PL_B = 0.26;
+const float DISC_H = ${f1(RECORD.h)};
+const float MAT_R = ${f1(PLATTER.r)};
+const float LABEL_R = ${f1(RECORD.label)};
 const float MARK = -4000.0;
 // how far a spray 20 mm behind the glass moves the wall toward bed (1.45:1 asked; set from a measured frame)
-const float BAM_K = ${bamK(pal, 1.85).toFixed(3)};
+// (amendment 07 §4: 1.22:1 or less ruled, 1.16 laid; across the subject's width 1.10 ruled, about 1.08 laid)
+const float BAM_K = ${bamK(pal, 1.16).toFixed(3)};
+// the real stems' cane (stems.ts CANE): its contour is drawn at a third (amendment 07 §4: three canes' lines were most of the field's edges)
+const vec3 CANEC = ${v3(theme === 'dark' ? mixOf(hexOf(pal.jadeDeep), hexOf(pal.bed), CANE_K) : hexOf(pal.jadeDeep))};
+const vec3 LAMPC = ${v3(mixOf(hexOf(pal.warm), hexOf(pal.glow), 0.4))};
 const float WALL_PEAK = ${WALL_PEAK.toFixed(2)};
 // §2 the small lamps' levels: valves, tea warmer, pilot lamp, far lamps (day constants: half, half, on, off)
 const vec4 SMALL = ${theme === 'dark' ? 'vec4(1.0, 1.0, 1.0, 1.0)' : 'vec4(0.5, 0.5, 1.0, 0.0)'};
@@ -158,7 +193,7 @@ vec3 wallAt(vec2 w, float bam) {
   vec3 c = mix(BED, GLASS, clamp(WALL_PEAK * g, 0.0, 1.0));
   // the far lamps, seen through the frosted glass: soft discs, each edge a ramp of half its radius
   for (int i = 0; i < ${FAR_LAMPS.length}; i++)
-    c = mix(c, mix(BED, GLOW, FAR[i].w), SMALL.w * uLk.w * pow(1.0 - smoothstep(0.12 * FAR[i].z, FAR[i].z, length(w - vec2(FAR[i].x, FLOOR_Y + FAR[i].y))), 1.6));
+    c = mix(c, mix(BED, LAMPC, FAR[i].w), SMALL.w * uLk.w * (1.0 - smoothstep(0.45 * FAR[i].z, FAR[i].z, length(w - vec2(FAR[i].x, FLOOR_Y + FAR[i].y)))));
   // one hue: the wall's own, moved toward bed
   return mix(c, BED, BAM_K * bam);
 }
@@ -238,17 +273,17 @@ vec3 ground(vec3 d, float bam) {
     if (P.z > SLED.z - 40.0 && P.z < SLED.w + 40.0 && ex > -2.0 && ex < 2.5 * mmU + 4.0) c = ex < 2.5 * mmU ? GLASS : BED;
   }
   c = mix(c, mix(WARM, GLOW, 0.85), 0.62 * uLk.x * uDark * pathOn(P, uL, 104.0, 40.0, 1.0, thin));
-  for (int i = 0; i < 5; i++) c = mix(c, mix(WARM, GLOW, 0.75), 0.4 * SMALL.x * pathOn(P, mix(uValA, uValB, float(i) / 4.0), 26.0, 3.0, 0.0, 0.8 * thin));
+  // (amendment 07 §4: a dash stands only in a column under a light: each valve three at 0.2, each far lamp two, the disc's rim two in jade)
+  for (int i = 0; i < 5; i++) c = mix(c, mix(WARM, GLOW, 0.75), 0.25 * SMALL.x * pathOn(P, mix(uValA, uValB, float(i) / 4.0), 26.0, 3.0, 0.0, 0.8 * thin));
   for (int i = 0; i < ${FAR_LAMPS.length}; i++) {
     vec3 Vw = vec3(WALL_CS.x * FAR[i].x - WALL_CS.y * WALL_Z, FLOOR_Y + FAR[i].y, WALL_CS.y * FAR[i].x + WALL_CS.x * WALL_Z);
-    c = mix(c, mix(BED, GLOW, FAR[i].w), 0.4 * SMALL.w * uLk.w * pathOn(P, Vw, 1.5 * FAR[i].z, 3.0, 0.0, thin)); // (run 2: 0.8 and 2.4 lay as orange marks beside the table)
+    c = mix(c, mix(BED, LAMPC, FAR[i].w), 0.45 * SMALL.w * uLk.w * pathOn(P, Vw, 3.5 * FAR[i].z, 2.0, 0.0, thin)); // (run 2: 0.8 and 2.4 lay as orange marks beside the table)
   }
-  if (uDisc.w > 0.0) c = mix(c, JADE, 0.42 * pathOn(P, uDisc.xyz, 0.7 * uDisc.w, 2.6, 0.0, thin));
+  if (uDisc.w > 0.0) c = mix(c, JADE, 0.25 * pathOn(P, uDisc.xyz, 0.7 * uDisc.w, 2.0, 0.0, thin));
   // (5) two fallen leaves afloat: the darker jade, a glass line on the water side, no mirror image
-  float lf = max(max(leafOn(P, uLeafA, mmU), leafOn(P, uLeafB, mmU)), leafOn(P, uLeafC, mmU));
-  // (run 4, the Fallback taken: MAIN still read as a dark floor with a shine: a third leaf with one still ring 40 mm round it, and the waterlines at 2.5u)
-  if (abs(length(P.xz - uLeafC.xy - 14.0 * vec2(sin(0.21 * uLk.y + uLeafC.z), cos(0.17 * uLk.y))) - 100.0) < 0.6 * mmU) c = mix(c, GLASS, 0.75);
-  if (lf > 0.5) c = lf > 1.5 ? GLASS : mix(BED, DEEP, 0.7);
+  // (amendment 07 §4: two, the darker jade at 1.35:1 or less on bed by night, no ring and no outline; run 4's third leaf and its ring are gone)
+  float lf = max(leafOn(P, uLeafA, mmU), leafOn(P, uLeafB, mmU));
+  if (lf > 0.5) c = mix(BED, DEEP, uDark > 0.5 ? 0.28 : 0.7);
   if (uDark > 0.5) {
     vec3 F = uFig.xyz - P;
     c = mix(c, RAIN, 0.22 * uFig.w * max(F.y, 0.0) / length(F) / (1.0 + dot(F, F) / 160000.0));
@@ -257,6 +292,11 @@ vec3 ground(vec3 d, float bam) {
 }
 
 // an object's fill under the light: its token toward bed in the dark, toward glow under the lantern, toward glass by the disc
+// amendment 07 §1 (it replaces three builds that painted the surface of an opaque solid): the stone is two layers a pixel,
+// mix(under, body, milk). Under the disc: the mat (through grooved stone at milk 0.75, through clear stone at 0.45: the ring
+// round the label and the four gaps, deeper and greener), and past the mat's edge the plinth's own lit top (the outer 7% hangs
+// over it), found where the lens's ray, bent as it enters the stone, leaves its underside: so the mat's edge moves against
+// the rim with the lens and the overhang follows the lantern. The rim's side is the lightest stone. No line parts top and rim.
 // Amendment 03 §4, jade stone (the disc and the gourd, after the owner's photograph): a milky body whose colour hardly
 // changes across a face, no mirror highlight; where it is thick it is darker and deeper, where it is thin (an edge, a
 // silhouette) light comes through it, paler than the body; one broad sheen with no edge; a shadow cast on it is its own
@@ -266,58 +306,82 @@ vec3 ground(vec3 d, float bam) {
 // 140 and 80 mm long: -1 its deeper veins .. 1 its milk. Never a pattern: nothing in it repeats inside a disc's width.
 // (run 3: on the flying disc it read as camouflage: twice as long (290 and 170 mm), hardly warped, and half as deep in tone: a drift, not patches)
 float cloud(vec3 p) { return 0.6 * sin(p.x / 46.0 + 0.9 * sin(p.z / 62.0 + p.y / 34.0)) + 0.4 * sin(p.z / 27.0 - 0.7 * sin(p.x / 38.0) + p.y / 22.0 + 2.0); }
-vec3 clouded(vec3 c, float cl) { return mix(c, cl > 0.0 ? MILK : DEEP, (cl > 0.0 ? 0.08 : 0.11) * abs(cl)); }
+vec3 lit(vec3 tok, vec3 P, vec3 N, float sh, float fam, float matter);
 vec3 stone(vec3 tok, vec3 P, vec3 N, vec3 Nv, float sh, float mmU) {
-  vec3 body = mix(JADE, MILK, 0.3);
   vec3 toL = normalize(uL - P);
   vec2 k = lamp(P);
   float lamped = uDark > 0.5 ? clamp(0.12 * uLk.w + 1.7 * k.x + k.y, 0.0, 1.0) : 1.0;
+  // answer 8, a faint inner light: the unlit body holds 0.45 of itself
+  float lvl = min(1.0, 0.45 + 0.65 * lamped);
+  vec3 V = normalize(P - eye());
   vec2 q = P.xz - uDisc.xz;
   float r = length(q);
-  if (uDisc.w > 0.0 && abs(P.y - uDisc.y) < 4.5 && r < uDisc.w + 2.0) {
-    // the disc: its own light holds it at 0.45; the lantern's adds the rest
-    vec3 c = mix(DEEP, body, 0.45 + 0.4 * lamped);
-    if (N.y < 0.9) return mix(mix(c, MILK, 0.45), mix(DEEP, c, 0.6), sh); // the rim's 3 mm side: lighter still
-    float kb = (146.0 - r) / 16.0;
-    // five bands of one body: the playing one 1.2:1 over the others; four gap lines 2u wide, 1.25:1 darker
-    if (distance(tok, JADE) > 0.02) c = mix(c, DEEP, 0.2);
-    if (kb > 0.5 && kb < 4.5 && abs(fract(kb + 0.5) - 0.5) * 16.0 < max(1.0, mmU)) c = mix(c, DEEP, 0.28);
-    // grooves, hardly seen, and only where their pitch is 3u or more
-    if (mmU < 1.0) c = mix(c, DEEP, 0.06 * step(0.5, fract(r / 3.0)));
-    // run 2, depth a viewer reads as stone: the cloud turns with the record; the light dies as it crosses the stone from the lantern's side
+  if (uDisc.w > 0.0 && abs(P.y - uDisc.y) < DISC_H + 0.5 && r < uDisc.w + 2.0) {
     vec2 dq = q / max(r, 1.0);
     vec2 dl = normalize(uL.xz - uDisc.xz + vec2(1e-3));
+    float toward = dot(dq, dl);
+    if (N.y < 0.9) {
+      // thickness at the rim: light that entered the stone leaves by its side, most at the near edge and on the edge away from the lantern
+      float near = max(dot(normalize(N.xz + vec2(1e-4)), -normalize(V.xz + vec2(1e-4))), 0.0);
+      return mix(DARK, RIMC, (0.6 + 0.4 * lamped) * mix(0.76, 1.0, max(near * near, 0.5 - 0.5 * toward)) * (1.0 - 0.15 * sh));
+    }
+    // light across it: 1.0 at the lantern's edge, 0.8 at the far edge
+    vec3 body = mix(DARK, BODY, lvl * (0.9 + 0.1 * dot(q, dl) / uDisc.w));
+    // where the lens's ray leaves the underside (bent at the top face, index 1.6)
+    float sn = length(V.xz) / 1.6;
+    vec2 qu = q + normalize(V.xz + vec2(1e-4)) * (DISC_H * sn / sqrt(1.0 - sn * sn));
+    float over = smoothstep(MAT_R - 1.0, MAT_R + 1.0, length(qu));
+    // clear stone: from the label to 1.30 label radii behind a 2 mm ramp, and the four gaps (1.5u, 1.12:1 at most); grooves scatter
+    float kb = (146.0 - r) / 16.0;
+    float clear = 1.0 - smoothstep(1.3 * LABEL_R - 1.0, 1.3 * LABEL_R + 1.0, r);
+    float gw = max(0.75 * mmU, 0.6);
+    if (kb > 0.5 && kb < 4.5) clear = max(clear, 0.4 * (1.0 - smoothstep(0.5 * gw, gw, abs(fract(kb + 0.5) - 0.5) * 16.0)));
+    float lead = smoothstep(145.0, 147.0, r);
+    // (the lead-in's thinner milk begins at the mat's edge as the lens sees it: one step there, not two)
+    vec3 c = mix(UNDER * (0.55 + 0.45 * lamped), body, mix(mix(0.75, 0.45, clear), 0.55, over));
+    if (over > 0.0) {
+      // seen through the edge: the plinth's lit top under that point (the same lit the plinth takes), in the stone's own hue
+      vec3 pl = lit(SHADE, vec3(uDisc.x + qu.x, uDisc.y - DISC_H - ${f1(PLATTER.h)}, uDisc.z + qu.y), vec3(0.0, 1.0, 0.0), 0.0, 3.0, 1.0);
+      float pk = smoothstep(PL_A, PL_B, dot(pl, vec3(0.2126, 0.7152, 0.0722)));
+      vec3 th = mix(mix(DARK, body, 0.9), JADE, 0.9 * pk);
+      c = mix(c, mix(th, GLOW, 0.04 * pk * uDark * uLk.x), over);
+    }
+    // the playing band stands 1.15:1 over the others
+    if (distance(tok, JADE) < 0.02) c = mix(c, JADE, 0.46);
+    // grooves: hair lines at 1.03:1, only where their pitch is 3u or more
+    if (mmU < 1.0) c *= 1.0 - 0.03 * step(0.5, fract(r / 3.0)) * (1.0 - clear) * (1.0 - lead);
+    // the cloud through the body turns with the record, at 1.04:1
     vec2 cs = vec2(cos(uSpin), sin(uSpin));
-    c = clouded(c, cloud(vec3(q.x * cs.x - q.y * cs.y, 0.0, q.x * cs.y + q.y * cs.x)));
-    c = mix(c, DEEP, 0.2 * clamp(0.5 - 0.5 * dot(q, dl) / uDisc.w, 0.0, 1.0));
-    // the thick middle, from the label to 1.35 of its radius: darker, deeper; it thins outward over 30 mm (a 4 mm ramp read as a painted ring)
-    c = mix(c, DEEP, 0.66 * (1.0 - smoothstep(${f1(RECORD.label + 6)}, ${f1(RECORD.label * 1.35 + 22)}, r)));
-    // the thin edge: light comes through the outer 14 mm, palest in the last 6, strongest toward the lantern and toward the wall
-    c = mix(c, MILK, (0.34 + 0.3 * max(max(dot(dq, dl), -dq.y), 0.0)) * (0.35 * smoothstep(uDisc.w - 15.0, uDisc.w - 5.0, r) + 0.65 * smoothstep(uDisc.w - 6.5, uDisc.w - 1.5, r)));
-    // the sheen, fixed in the room while the disc turns: a wedge 50 degrees wide toward the lantern's bearing, a cosine
-    // with no edge, its middle carrying a little glow; opposite it one of 30 degrees, weaker
-    float a = acos(clamp(dot(dq, dl), -1.0, 1.0));
-    float w1 = a < 0.436 ? 0.5 + 0.5 * cos(a * 7.2052) : 0.0;
-    float w2 = a > 2.880 ? 0.5 + 0.5 * cos((3.14159 - a) * 12.0) : 0.0;
-    float on = smoothstep(${f1(RECORD.label - 7)}, ${f1(RECORD.label + 1)}, r) * (1.0 - 0.5 * sh);
-    c = mix(c, MILK, on * (0.34 * w1 + 0.18 * w2));
-    c = mix(c, GLOW, on * 0.15 * uLk.x * uDark * smoothstep(0.88, 1.0, w1));
-    // the arm's and the headshell's shadow: jade at 0.7 of the body, with the shadow's own ramp
-    return mix(c, mix(DEEP, c, 0.62), sh);
+    c *= 1.0 + 0.02 * cloud(vec3(q.x * cs.x - q.y * cs.y, 0.0, q.x * cs.y + q.y * cs.x));
+    // the sheen, fixed in the room: two opposite fans on the lantern's bearing, each 80 degrees wide on a squared cosine,
+    // each holding five radial streaks 2 to 6 degrees wide; toward the pale token by a fifth at most; no glow, no edge
+    float ang = atan(dq.x * dl.y - dq.y * dl.x, toward);
+    float rel = abs(ang) < 1.5708 ? ang : ang - sign(ang) * 3.14159;
+    float fan = abs(rel) < 0.698 ? pow(cos(rel * 2.25), 2.0) * (abs(ang) < 1.5708 ? 1.0 : 0.8) : 0.0;
+    float st = exp(-pow((rel + 0.47) / 0.035, 2.0)) + exp(-pow((rel + 0.21) / 0.05, 2.0)) + exp(-pow((rel - 0.05) / 0.025, 2.0)) + exp(-pow((rel - 0.27) / 0.045, 2.0)) + exp(-pow((rel - 0.52) / 0.03, 2.0));
+    c = mix(c, MILK, smoothstep(LABEL_R - 7.0, LABEL_R + 1.0, r) * (1.0 - 0.5 * sh) * (1.0 - 0.5 * clear) * (1.0 - over) * fan * (0.2 + 0.06 * min(st, 1.0)));
+    // the lip: the last 2 mm of the top pales toward the rim's tone, most where the light leaves
+    c = mix(c, RIMC, 0.3 * smoothstep(uDisc.w - 2.5, uDisc.w - 0.5, r) * (0.4 + 0.6 * (0.5 - 0.5 * toward)));
+    // the arm's and the headshell's shadow: 0.85 of the body, jade
+    return c * (1.0 - 0.15 * sh);
   }
-  // the gourd: the light goes round it (its shade side 0.45 of its lit side or more)
-  float ndl = clamp((dot(N, toL) + 0.55) / 1.55, 0.0, 1.0);
-  vec3 c = mix(DEEP, body, 0.42 + 0.48 * ndl * lamped * (1.0 - 0.55 * sh));
-  // run 2: the cloud through its body; where the lens looks through its thickest (a bulb's middle) it is deeper
-  c = clouded(c, cloud(1.7 * P));
-  c = mix(c, DEEP, 0.26 * (1.0 - smoothstep(0.0, 0.75, length(Nv.xy))));
-  // thin at its silhouette: light comes through, a paler rim all round on a long ramp, strongest on the wall's side
-  c = mix(c, MILK, (0.3 * smoothstep(0.45, 0.99, length(Nv.xy)) + 0.7 * smoothstep(0.74, 0.99, length(Nv.xy))) * (0.3 + 0.22 * clamp(Nv.y, 0.0, 1.0)));
-  // one broad soft sheen toward the lantern, no edge (it replaces the small glow point)
+  // the gourd (and a disc in the air): light travels through it from the lantern. Its lit side is the milky body on a wrap;
+  // past the terminator a darker, greener band (0.55 of the lit side, never under); the far limb lights again with light that
+  // crossed the stone; its thin parts (neck, waist, stalk: under 15 mm about its own axis) pass light all round. No pale rim.
+  // (the amendment's one law, exp(-2 rho max(0, -n.L) / 40 mm), lights the terminator and leaves the far limb dark on the
+  // bulbs: built as its Fallback's three washes by bearing, graded, at the ruled ratios)
+  float nl = dot(N, toL);
+  float rho = length(P.xz - uSpecB.xz);
+  float wrap = clamp((nl + 0.4) / 1.4, 0.0, 1.0);
+  vec3 c = mix(THRU * 0.36, BTONE * (0.62 + 0.5 * wrap) * (1.0 - 0.3 * sh), smoothstep(-0.45, 0.1, nl));
+  c = mix(c, THRU * 0.6, max(smoothstep(0.45, 0.95, -nl), smoothstep(0.6, 0.98, length(Nv.xy)) * smoothstep(0.0, 0.4, -nl)));
+  c = mix(c, mix(THRU, JADE, 0.9) * (0.96 + 0.04 * wrap), 1.0 - smoothstep(14.0, 34.0, rho));
+  c *= lvl * (1.0 + 0.03 * cloud(1.7 * P));
+  // one broad soft sheen toward the lantern, no edge
   vec3 H = normalize(toL + normalize(eye() - P));
-  c = mix(c, MILK, 0.36 * (uDark > 0.5 ? uLk.x : 0.6) * (1.0 - sh) * pow(max(dot(N, H), 0.0), 5.0));
-  // the lantern's light on it is jade carried toward glow, a fifth at most: never brown
-  c = mix(c, GLOW, uDark * (1.0 - sh) * min(0.2, 0.5 * k.y + 0.1 * k.x * ndl));
+  c = mix(c, MILK, 0.3 * (uDark > 0.5 ? uLk.x : 0.6) * (1.0 - sh) * pow(max(dot(N, H), 0.0), 5.0));
+  // the lantern's light on it is jade carried toward glow, an eighth at most: never brown
+  c = mix(c, GLOW, uDark * (1.0 - sh) * min(0.12, 0.3 * k.y + 0.06 * k.x * wrap));
   vec3 F = uFig.xyz - P;
   return mix(c, RAIN, 0.25 * uFig.w * clamp((dot(N, normalize(F)) + 0.3) / 1.3, 0.0, 1.0) / (1.0 + dot(F, F) / 160000.0));
 }
@@ -333,7 +397,7 @@ float gMmU = 1.0;
 vec3 lit(vec3 tok, vec3 P, vec3 N, float sh, float fam, float matter) {
   int mt = int(matter + 0.5);
   if (mt == 1 || mt == 6) sh *= 0.6;
-  if (fam > 6.5) return mix(DEEP, mix(JADE, MILK, 0.3), 0.6); // (jade in the pool's mirror image: its body, flat)
+  if (fam > 6.5) return mix(DARK, BTONE, 0.8); // (jade in the pool's mirror image: its body, flat)
   if (fam > 4.5) return tok; // a lit face (the stylus head, the lit band, the shards): its token flat
   // amendment 02 §4 (run 4): the sleds are blackened steel in two tones and take no light: the face toward the lens topShade
   // (1.26:1 over bed), every other face ink; they part from the water by tone, by their line and by the wall's rim
@@ -383,7 +447,8 @@ vec3 lit(vec3 tok, vec3 P, vec3 N, float sh, float fam, float matter) {
     }
     vec3 F = uFig.xyz - P;
     float fd = length(F);
-    c = mix(c, RAIN, 0.3 * uFig.w * clamp((dot(N, F / fd) + 0.3) / 1.3, 0.0, 1.0) / (1.0 + fd * fd / 160000.0));
+    // (amendment 07 §3, thrown light: on the top a jade pool, on every other face rain)
+    c = mix(c, N.y > 0.9 ? JADE : RAIN, (N.y > 0.9 ? 0.26 : 0.3) * uFig.w * clamp((dot(N, F / fd) + 0.3) / 1.3, 0.0, 1.0) / (1.0 + fd * fd / 160000.0));
   } else {
     float ndl = clamp((dot(N, normalize(uL - P)) + 0.15) / 1.15, 0.0, 1.0);
     c = mix(mix(tok, SHADE, 0.45), tok, clamp(0.45 + 0.75 * ndl * (1.0 - sh), 0.0, 1.0));
@@ -420,7 +485,11 @@ vec3 lit(vec3 tok, vec3 P, vec3 N, float sh, float fam, float matter) {
     c = mix(c, JADE, 0.3 * pow(1.0 - smoothstep(uDisc.w, uDisc.w + 30.0, r), 2.0) * step(abs(P.y - uDisc.y + 20.0), 30.0) * step(uDisc.w, r));
   }
   // the gourd's own faint light on the top round its foot, within 60 mm
-  if (N.y > 0.5 && P.y < uSpecB.y - 80.0 && P.y > uSpecB.y - 200.0) c = mix(c, JADE, 0.14 * (1.0 - smoothstep(42.0, 102.0, length(P.xz - uSpecB.xz))));
+  // (amendment 07 §1: its shadow carries its light: a jade core on the side away from the lantern, within 40 mm of its foot, ramping out over 60 mm, turning with the lantern)
+  if (N.y > 0.5 && P.y < uSpecB.y - 80.0 && P.y > uSpecB.y - 200.0) {
+    vec2 away = normalize(uSpecB.xz - uL.xz + vec2(1e-3));
+    c = mix(c, JADE, (0.1 + 0.28 * sh) * (1.0 - smoothstep(40.0, 100.0, length(P.xz - uSpecB.xz - 62.0 * away))));
+  }
   return c;
 }
 
@@ -452,38 +521,46 @@ vec3 sampleAt(vec2 uv, float bam, out float isLine) {
   if (kind == 0) {
     // the one line where an object's silhouette stands on the ground; a mirrored object's line is in the water with it
     bool jade = false;
+    bool st = false; // amendment 07 §1: the stone's outer contour is the darker jade, never the line's token
+    bool cane = false;
     float real = 0.0;
     float deep = 0.0;
     for (int i = 0; i < 8; i++) {
       float ang = float(i) * 0.7853982;
       vec2 at = uv + vec2(cos(ang), sin(ang)) * (0.75 * uU / uRes);
       vec4 s = textureLod(tND, at, 0.0);
-      if (kindOf(s, famOf(textureLod(tCol, at, 0.0))) == 1) { isLine = 1.0; jade = jade || hot(s.w); if (s.z > 0.0) real = 1.0; else deep = -s.z; }
+      vec4 sc = textureLod(tCol, at, 0.0);
+      float sf = famOf(sc);
+      if (kindOf(s, sf) == 1) { isLine = 1.0; jade = jade || hot(s.w); st = st || sf > 6.5; cane = cane || distance(sc.rgb, CANEC) < 0.02; if (s.z > 0.0) real = 1.0; else deep = -s.z; }
     }
-    if (isLine > 0.5 && real > 0.5) return jade ? JADE : LINE;
+    if (isLine > 0.5 && real > 0.5) return jade ? JADE : st ? mix(BED, DEEP, 0.5) : cane ? mix(ground(d, bam), LINE, uDark > 0.5 ? 0.3 : 1.0) : LINE;
     vec3 g = ground(d, bam);
-    if (isLine > 0.5) {
-      isLine = 0.0;
-      float h = FLOOR_Y - (eye() + d * (deep * 1000.0 / uFocal)).y;
-      return mix(g, LINE, 0.6 * poolK(d) * exp(-max(h, 0.0) / ${f1(POOL.fade)}));
-    }
+    // (amendment 07 §4: the mirror is tone only: no line of any token is drawn in a reflection)
+    isLine = 0.0;
     return g;
   }
   // a mark: its colour flat; the figure's mirror image in the pool is mixed toward the water as any reflection
   if (kind == 2) return nd.z < 0.0 ? mix(ground(d, bam), cc.rgb, poolK(d) * exp(-max(FLOOR_Y - (eye() + d * (-nd.z * 1000.0 / uFocal)).y, 0.0) / ${f1(POOL.fade)})) : cc.rgb;
   vec3 N0 = viewN(nd);
   bool jade = hot(nd.w);
+  // amendment 07 §1: no line parts the stone's top from its rim (a crease inside one stone part is not drawn), and a line
+  // between stone and another thing is the darker jade when the stone is the nearer of the two (its own contour)
+  bool own7 = fam > 6.5;
+  bool st = own7;
   for (int i = 0; i < 8; i++) {
     float ang = float(i) * 0.7853982;
     vec2 at = uv + vec2(cos(ang), sin(ang)) * (0.75 * uU / uRes);
     vec4 s = textureLod(tND, at, 0.0);
-    int sk = kindOf(s, famOf(textureLod(tCol, at, 0.0)));
+    float sf = famOf(textureLod(tCol, at, 0.0));
+    int sk = kindOf(s, sf);
     if (sk == 2) continue;
     bool edge = sk == 0;
     if (!edge) {
-      bool crease = dot(N0, viewN(s)) < 0.866;
-      edge = abs(nd.w - s.w) > 0.5 ? abs(nd.z - s.z) > 0.006 || crease : abs(nd.z - s.z) > 0.04 || crease;
+      bool same = abs(nd.w - s.w) < 0.5;
+      bool crease = dot(N0, viewN(s)) < 0.866 && !(same && own7 && sf > 6.5);
+      edge = !same ? abs(nd.z - s.z) > 0.006 || crease : abs(nd.z - s.z) > 0.04 || crease;
       if (edge && hot(s.w)) jade = true;
+      if (edge && s.z < nd.z) st = sf > 6.5;
     }
     if (edge) isLine = 1.0;
   }
@@ -495,13 +572,21 @@ vec3 sampleAt(vec2 uv, float bam, out float isLine) {
     // amendment 03 §5b (2), (4): the swell's gaps show bed inside the reflection; so does a 4 mm band under each waterline
     if (gGap > 0.5 || FLOOR_Y - Pm.y < 4.0) { isLine = 0.0; return ground(d, bam); }
     // (its line at three fifths: a reflection is tone before it is drawing)
-    float km = (isLine > 0.5 ? 0.6 : 1.0) * poolK(d) * exp(-max(FLOOR_Y - Pm.y, 0.0) / ${f1(POOL.fade)});
+    float km = poolK(d) * exp(-max(FLOOR_Y - Pm.y, 0.0) / ${f1(POOL.fade)});
     // (run 4, §5b (4): a thing that stands in the water shows its own mirror at half strength for 150 mm under its waterline)
     km = max(km, (uDark > 0.5 ? 0.5 : 0.25) * (1.0 - smoothstep(100.0, 150.0, FLOOR_Y - Pm.y)));
     gCover = 0.0;
-    vec3 c = isLine > 0.5 ? LINE : lit(cc.rgb, vec3(Pm.x, 2.0 * FLOOR_Y - Pm.y, Pm.z), vec3(Nm.x, -Nm.y, Nm.z), 0.0, fam, floor(textureLod(tFlag, uv, 0.0).b * 255.0 / 32.0 + 0.02));
+    // (amendment 07 §4: the mirror is tone only: no line is drawn in it; by night it stands 1.25:1 or less on the water and is gone 150 mm under the waterline)
+    vec3 c = lit(cc.rgb, vec3(Pm.x, 2.0 * FLOOR_Y - Pm.y, Pm.z), vec3(Nm.x, -Nm.y, Nm.z), 0.0, fam, floor(textureLod(tFlag, uv, 0.0).b * 255.0 / 32.0 + 0.02));
     isLine = 0.0;
-    return mix(ground(d, bam), c, km);
+    vec3 g = ground(d, bam);
+    if (uDark > 0.5) {
+      km *= 1.0 - smoothstep(60.0, 150.0, FLOOR_Y - Pm.y);
+      float yg = dot(g * g, vec3(0.2126, 0.7152, 0.0722)) + 0.05;
+      float yc = dot(c * c, vec3(0.2126, 0.7152, 0.0722)) + 0.05;
+      km = min(km, 0.25 * yg / max(abs(yc - yg), 1e-4));
+    }
+    return mix(g, c, km);
   }
   // (amendment 03 §4, edge: frosted glass and blackened steel show their edges in glass, not in the line's token)
   vec3 P = eye() + d * (nd.z * 1000.0 / uFocal);
@@ -511,6 +596,9 @@ vec3 sampleAt(vec2 uv, float bam, out float isLine) {
     float me = floor(fl.b * 255.0 / 32.0 + 0.02);
     // (run 4, honed slate: the tray's edge toward the lantern is its one chamfer line, paler than every other line of it)
     if (me > 6.5 && P.x < TRAY_X0 + 4.0 && P.y > TOP_Y + 5.0 && !jade) return mix(GLASS, RAIN, uDark > 0.5 ? 0.4 : 0.0);
+    // (the disc's contour is the darker jade; the gourd's is darker still: a line paler than its shade side was the pale rim again)
+    if (!jade && uDark > 0.5 && distance(cc.rgb, CANEC) < 0.02) return mix(cc.rgb, LINE, 0.3);
+    if (st && !jade) return uDisc.w > 0.0 && abs(P.y - uDisc.y) < 20.0 && length(P.xz - uDisc.xz) < uDisc.w + 8.0 ? DEEP : mix(BED, DEEP, 0.5);
     return jade ? JADE : (me > 0.5 && me < 1.5) || (me > 2.5 && me < 3.5) ? mix(LINE, GLASS, uDark > 0.5 ? 0.85 : 0.0) : LINE;
   }
   // amendment 01 §3: the waterline: where a thing stands in the pool (a sled's lower bar, a post's or a pole's foot) its lowest 1u is the line's token
@@ -586,6 +674,10 @@ void main() {
         vec2 o = max(max(uKeep.xy - p, p - uKeep.zw), vec2(0.0));
         bam *= smoothstep(48.0 * uU, 130.0 * uU, length(o));
       }
+      // amendment 07 §4: across the subject's width (crate, player and lantern, grown 48u) the leaf shadows stand 1.10:1 or less on the wall
+      if (uS.y > uS.x) bam *= mix(1.0, 0.45, smoothstep(uS.x - 60.0 * uU, uS.x, p.x) * (1.0 - smoothstep(uS.y, uS.y + 60.0 * uU, p.x)));
+      // amendment 07 §3, by day: within 1.2 H of the figure's face the wall's leaf shadows thin to nothing
+      if (uFigHead.w > 0.0 && uDark < 0.5) bam *= smoothstep(0.8, 1.2, 1.08 * length(p - uFigHead.xy) / uFigHead.z);
       // none within half the lantern's height of the lantern
       if (uHalo.w > 0.0) bam *= smoothstep(2.0, 3.0, length((p - uHalo.xy + vec2(0.0, 0.6 * uHalo.w)) / uHalo.zw));
     }
@@ -657,9 +749,16 @@ void main() {
     c = mix(c, GLOW, open * 0.34 * uLk.x * uLk.x * pow(1.0 - smoothstep(0.3, 1.0, r), 2.0) * (1.0 - line / float(SS * SS)));
   }
   // amendment 01 §9: the figure's halo: 0.9 H round its head, 0.3 H at its waist, none on the tail
-  if (uFigHead.w > 0.0) {
-    c = mix(c, RAIN, 0.36 * uFigHead.w * pow(1.0 - smoothstep(0.25, 1.0, length(p - uFigHead.xy) / uFigHead.z), 2.0));
-    c = mix(c, RAIN, 0.16 * uFigHead.w * pow(1.0 - smoothstep(0.0, 1.0, length(p - uFigWaist.xy) / uFigWaist.z), 2.0));
+  // (amendment 07 §3: a bloom behind it, never over its pieces: jade 30% toward rain; about the face level to 0.75 H and falling on a
+  // cosine to nothing at 1.9 H; about the belly weaker, level to 0.6 H and gone at 1.4 H. By night only: by day nothing glows)
+  if (uFigHead.w > 0.0 && uDark > 0.5) {
+    // (on the wall and the water only: over the lantern it took the dimmed lantern's limb up, and over the pieces it washed the markings)
+    float open = kindOf(textureLod(tND, p / uRes, 0.0), famOf(textureLod(tCol, p / uRes, 0.0))) == 0 ? 1.0 : 0.0;
+    float rh = 1.08 * length(p - uFigHead.xy) / uFigHead.z;
+    float rw = 1.1 * length(p - uFigWaist.xy) / uFigWaist.z;
+    vec3 HALO = mix(JADE, RAIN, 0.3);
+    c = mix(c, HALO, open * 0.42 * uFigHead.w * (rh < 0.75 ? 1.0 : rh < 1.9 ? 0.5 + 0.5 * cos(3.14159 * (rh - 0.75) / 1.15) : 0.0));
+    c = mix(c, HALO, open * 0.3 * uFigHead.w * (rw < 0.6 ? 1.0 : rw < 1.4 ? 0.5 + 0.5 * cos(3.14159 * (rw - 0.6) / 0.8) : 0.0));
   }
   // the brushed strokes: ink, over everything, answering to no light
   float ln = textureLod(tLine, p / uRes, 0.0).r;

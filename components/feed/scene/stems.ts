@@ -5,6 +5,7 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
 import type { Kit, V3 } from './kit'
+import { CANE_K } from './light'
 
 const rnd = (n: number) => { const x = Math.sin(n * 12.9898) * 43758.5453; return x - Math.floor(x) }
 /** each culm: its foot from the group's (x, z), its radius (22 to 34 mm wide), its lean (degrees, about z and about x), where its first node stands, its nodes' pitch */
@@ -40,8 +41,14 @@ export function buildStems(kit: Kit, foot: V3) {
   const mix = (a: number[], b: number[], k: number) => a.map((v, i) => v + (b[i] - v) * k) as unknown as typeof JADE_DEEP.col
   // (by day `bed` is the pale floor: the cane keeps `jadeDeep`, its leaves' paler tone is half way to `glass`, its rings go toward ink)
   const night = kit.look?.theme === 'dark'
-  const CANE = pal && night ? { ...JADE_DEEP, col: mix(hex(pal.jadeDeep), hex(pal.bed), 0.7) } : JADE_DEEP
-  const PALE = pal ? { ...JADE_DEEP, col: night ? mix(hex(pal.jadeDeep), hex(pal.bed), 0.42) : mix(hex(pal.jadeDeep), hex(pal.glass), 0.5) } : JADE_DEEP
+  const CANE = pal && night ? { ...JADE_DEEP, col: mix(hex(pal.jadeDeep), hex(pal.bed), CANE_K) } : JADE_DEEP
+  // (amendment 07 §4: bright leaves at the upper right were notes at the disc's own pitch. By night every leaf stands 1.25:1 or less on the wall
+  // behind it, the two tones kept; five lit ones (jade 40% toward the darker jade, brought to 1.6:1) stand on the canes themselves, low on the two
+  // twigs clear of the Night/Day window and of the tea)
+  const LEAF_DARK = pal && night ? { ...JADE_DEEP, col: mix(hex(pal.jadeDeep), hex(pal.bed), 0.86) } : CANE
+  const PALE = pal ? { ...JADE_DEEP, col: night ? mix(hex(pal.jadeDeep), hex(pal.bed), 0.76) : mix(hex(pal.jadeDeep), hex(pal.glass), 0.5) } : JADE_DEEP
+  const LIT = pal ? { ...JADE_DEEP, col: night ? mix(hex(pal.bed), [...mix(hex(pal.jade), hex(pal.jadeDeep), 0.4)], 0.27) : mix(hex(pal.jade), hex(pal.jadeDeep), 0.4) } : JADE_DEEP
+  const lit: V3[] = []
   // a leaf: no contour (a negative id is never outlined), and it keeps its mirror image in the pool
   const LEAF = 'id = -id; mirKeep = true;'
   const group = new THREE.Group()
@@ -81,7 +88,8 @@ export function buildStems(kit: Kit, foot: V3) {
       const tid = kit.newId()
       kit.mesh(new THREE.CylinderGeometry(1.6, 2.6, len, 8).rotateZ(-Math.PI / 2).translate(len / 2, 0, 0), CANE, [0, 0, 0], { parent: twig, id: tid, cast: false }).material = kit.mat(CANE, tid, THREE.FrontSide, LEAF, new THREE.Vector4())
       const leaves = 6 + Math.floor(3.99 * rnd(k + 3))
-      const tones: THREE.BufferGeometry[][] = [[], []]
+      const tones: THREE.BufferGeometry[][] = [[], [], []]
+      const lights = (c === 0 && t === 1) || c === 1 ? (c === 1 ? 3 : 2) : 0
       for (let j = 0; j < leaves; j++) {
         const q = k * 13 + j * 5
         const last = j === leaves - 1
@@ -94,9 +102,10 @@ export function buildStems(kit: Kit, foot: V3) {
         m.makeRotationFromEuler(new THREE.Euler(turn, (rnd(q + 5) - 0.5) * 0.7, off - 0.25 - 0.3 * rnd(q + 6), 'ZYX'))
         m.setPosition(last ? len : (len * (j + 0.6 + 0.3 * rnd(q + 7))) / leaves, 0, 0)
         geo.applyMatrix4(m)
-        tones[turn > 0 ? 1 : 0].push(geo)
+        tones[j < lights ? 2 : turn > 0 ? 1 : 0].push(geo)
+        if (j < lights) { culm.updateMatrixWorld(true); lit.push(new THREE.Vector3(m.elements[12], m.elements[13], m.elements[14]).applyMatrix4(twig.matrixWorld).toArray() as V3) }
       }
-      tones.forEach((list, i) => { if (!list.length) return; const lid = kit.newId(); kit.mesh(mergeGeometries(list), i ? PALE : CANE, [0, 0, 0], { parent: twig, id: lid, cast: false, side: THREE.DoubleSide }).material = kit.mat(i ? PALE : CANE, lid, THREE.DoubleSide, LEAF, new THREE.Vector4()) })
+      tones.forEach((list, i) => { if (!list.length) return; const ink = [LEAF_DARK, PALE, LIT][i]; const lid = kit.newId(); kit.mesh(mergeGeometries(list), ink, [0, 0, 0], { parent: twig, id: lid, cast: false, side: THREE.DoubleSide }).material = kit.mat(ink, lid, THREE.DoubleSide, LEAF, new THREE.Vector4()) })
     }
     culm.updateMatrixWorld(true)
     for (const y of [0, 1400]) for (const dx of [-r, r]) points.push(new THREE.Vector3(dx, y, 0).applyMatrix4(culm.matrixWorld).toArray() as V3)
@@ -105,5 +114,7 @@ export function buildStems(kit: Kit, foot: V3) {
     group,
     /** the canes' feet and their run to 1,400 mm up, in the world (the group's box on the frame is read off these) */
     points,
+    /** amendment 07 §4: where the lit leaves spring from their twigs, in the world */
+    lit,
   }
 }

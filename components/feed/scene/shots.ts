@@ -222,7 +222,8 @@ export const VIEW_MS = { sleeve: 900, sleeveOpen: 2020, sleeveBack: 700, sleeveC
  * wall's side up), MAIN's field of view; so high that the kettle's body is `kettle` u across (the most that holds, no less than the least); the table's right end
  * `end` u or more inside the frame's right edge; what it holds stands between `top` (the bar and 20u) and `foot` u.
  */
-export const TEA_POSE = { pitch: 71, kettle: [150, 190] as [number, number], end: 140, top: 176, foot: 1040 }
+// (amendment 07 §2: pitch 64 (71 before: the lantern was a ring and the gourd two blobs), the kettle's body 200u or more, the table's end 80 to 160u inside the right edge)
+export const TEA_POSE = { pitch: 64, kettle: [200, 240] as [number, number], end: 120, top: 176, foot: 1040 }
 export function cutFor(from: ShotName, to: ShotName): Cut {
   const [a, b] = [rank(from), rank(to)]
   const cut = (kind: Device, ms: number, back = false, pre = 0): Cut => ({ kind, back, ms, pre })

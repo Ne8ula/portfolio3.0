@@ -130,7 +130,7 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
     const s = sleeves[i].group.position
     const [up, normal] = [UP, NORMAL]
     const half = SLEEVE.size / 2
-    const back = RECORD.h / 2 // the group's origin is the disc's underside
+    const back = RECORD.thin / 2 // the group's origin is the disc's underside
     // from the sleeve as it stands now, fanned or not
     const lift = Math.max(0, RISE - sleeves[i].pose.lift)
     const p0 = [s.x + up[0] * half - normal[0] * back, s.y + up[1] * half - normal[1] * back, s.z + up[2] * half - normal[2] * back]
@@ -158,7 +158,7 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
     const g = deck.records[slot].group
     const s = sleeves[i].group.position
     const half = SLEEVE.size / 2
-    const back = RECORD.h / 2
+    const back = RECORD.thin / 2
     const at = deck.platter.position
     const p0 = [s.x + UP[0] * half - NORMAL[0] * back, s.y + UP[1] * half - NORMAL[1] * back, s.z + UP[2] * half - NORMAL[2] * back]
     const x1 = p0[0] + half + DRAW.clear + RECORD.r

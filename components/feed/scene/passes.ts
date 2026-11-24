@@ -140,6 +140,7 @@ export function createPasses(
         uSpin: { value: 0 },
         uFig: { value: new THREE.Vector4() },
         uKeep: { value: new THREE.Vector4() },
+        uS: { value: new THREE.Vector2(0, -1) },
         uValA: { value: new THREE.Vector3(0, -1e6, 0) },
         uValB: { value: new THREE.Vector3(1, -1e6, 0) },
         uWarmer: { value: new THREE.Vector3(0, -1e6, 0) },
@@ -274,7 +275,7 @@ export function createPasses(
    * `level` 0..1; `clock` s (the bamboo's sway); `disc`: the record's top centre and radius (0: none); `fig`: the figure's light and level;
    * `keep`: the name block on the frame, device px from the bottom-left (null: none).
    */
-  const setLight = (v: { at: [number, number, number]; axis?: [number, number, number]; arm?: [number[], number[]]; halo?: [number[], number[]]; screen?: number; level: number; clock: number; disc: [number, number, number, number]; spin?: number; fig: [number, number, number, number]; keep: [number, number, number, number] | null; rig?: number }) => {
+  const setLight = (v: { at: [number, number, number]; axis?: [number, number, number]; arm?: [number[], number[]]; halo?: [number[], number[]]; screen?: number; level: number; clock: number; disc: [number, number, number, number]; spin?: number; fig: [number, number, number, number]; keep: [number, number, number, number] | null; rig?: number; subject?: [number, number] }) => {
     const u = printMat.uniforms
     if (!u.uL) return
     if (dark) { key.position.set(...v.at); u.uL.value.set(...v.at); if (v.axis) u.uAxis.value.set(...v.axis) }
@@ -284,6 +285,7 @@ export function createPasses(
     if (u.uRig) u.uRig.value = v.rig ?? 0
     u.uFig.value.set(...v.fig)
     if (v.keep) u.uKeep.value.set(...v.keep)
+    if (u.uS && v.subject) u.uS.value.set(...v.subject)
     if (v.arm) { u.uArmA.value.fromArray(v.arm[0]); u.uArmB.value.fromArray(v.arm[1]) }
     if (v.halo) { u.uFigHead.value.fromArray(v.halo[0]); u.uFigWaist.value.fromArray(v.halo[1]) }
   }

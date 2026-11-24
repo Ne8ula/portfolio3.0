@@ -19,7 +19,8 @@ export const GOURD = { x: 465, z: 70, h: 230, mouth: 11.7, yawDeg: -14, glyph: 4
  * (10,500: the 9,000 asked held 83 to 88% of the core as the holes wandered; 7,000 to 12,000 allowed; Fallback 5,000 at 4 to 8 mm), its free motes, and its beats, ms. `ready` is 1,860, not 1,900: the event
  * is sent on the first frame after it, and under a loaded GPU that frame came 60 to 90 ms late (the stage's 2,300 is the test).
  */
-export const FIGURE = { h: 2.4 * GOURD.h, count: 10500, motes: 40, size: [2.5, 6] as [number, number], leave: [300, 900], place: [900, 1710], ready: 1860, drain: 600, scatter: 500, cloud: 600, stopper: 250, dim: 600, halo: 300 }
+// (amendment 07 §3: 16,800, 1.6 times the 10,500 before: the core's pieces are a third of the size)
+export const FIGURE = { h: 2.4 * GOURD.h, count: 16800, motes: 40, size: [2.5, 6] as [number, number], leave: [300, 900], place: [900, 1710], ready: 1860, drain: 600, scatter: 500, cloud: 600, stopper: 250, dim: 600, halo: 300 }
 
 const hash = (n: number) => {
   const v = Math.sin(n * 12.9898) * 43758.5453
@@ -235,6 +236,36 @@ export function buildGourd(kit: Kit) {
     if (arm) info[(made - 1) * 6 + 5] = Math.min(1, Math.max(0, (1.03 * H - py) / (0.73 * H)))
   }
   const bodyN = made
+  // Amendment 07 §3 (every piece was one size at one density in one of two flat tones): three sizes, three depths, and a fall of
+  // tone from each mass's core to its rim. By how deep a piece lies in its mass: the deepest 45% are the core (1.8 to 3 mm: 3 to
+  // 5u on ASK's frame), the shallowest 15% rim plates (6 to 11 mm, one in three oblong 1:2), the rest the body (3.6 to 5.5 mm).
+  // A quarter (the plates and the body's largest) stand 40 to 80 mm behind at 0.45 of their tone; a fifth of the core stands
+  // 30 mm forward. The fall, the back layer and the glints (7% of the core, held still: the Fallback) ride the tone's fraction.
+  const asp = new Float32Array(N).fill(1)
+  const classes = { core: 0, body: 0, rim: 0, back: 0, front: 0, glints: 0 }
+  {
+    const rel = (i: number) => info[i * 6 + 4] / (part[i] === 1 ? HEAD.r[0] : 0.6 * H) + 0.08 * (hash(i * 1.37 + 0.2) - 0.5)
+    const order = Array.from({ length: bodyN }, (_, i) => i).sort((a, b) => rel(b) - rel(a))
+    order.forEach((i, rank) => {
+      const [q, r1, r2] = [rank / bodyN, hash(i * 3.3 + 1.1), hash(i * 5.7 + 2.3)]
+      const cls = q < 0.45 ? 0 : q < 0.85 ? 1 : 2
+      info[i * 6] = cls === 0 ? 1.8 + 1.2 * r1 : cls === 1 ? 3.6 + 1.9 * r1 : 6 + 5 * r1
+      if (cls === 2 && r2 < 0.34) asp[i] = 0.5
+      const back = cls === 2 || (cls === 1 && r1 > 0.75)
+      const front = cls === 0 && r2 < 0.2
+      const glint = cls === 0 && !front && r2 > 0.93
+      if (back) seat[i * 3 + 2] -= 40 + 40 * r2
+      if (front) seat[i * 3 + 2] += 30
+      // (each piece's own facing: 12% either way, laid in the fall)
+      const fall = Math.min(1, Math.max(0, 1 - (q - 0.2) / 0.75 + 0.24 * (r2 - 0.5)))
+      const code = glint ? 0.45 : 0.2 * fall * 0.98 + (back ? 0.22 : 0)
+      for (let v = 0; v < 4; v++) tone[i * 4 + v] += code
+      classes[cls === 0 ? 'core' : cls === 1 ? 'body' : 'rim']++
+      if (back) classes.back++
+      if (front) classes.front++
+      if (glint) classes.glints++
+    })
+  }
   // the free motes: within 1.2 figure heights, rising at 20 mm a second
   for (let k = 0; made < N; k++) { put(2, FORM.lean + (hash(k * 3.7 + 0.9) - 0.5) * 3.4 * H, hash(k * 9.1 + 0.4) * 1.2 * FIGURE.h, (hash(k * 2.9) - 0.5) * 60, k + 0.25, 0, 0); mark(2, hash(made) < 0.6 ? 0 : 1) }
   const pos = new Float32Array(N * 12)
@@ -250,8 +281,25 @@ export function buildGourd(kit: Kit) {
   const vec = (hex: string) => new THREE.Vector3(...rgb(hex))
   const shards = kit.mesh(geo, LIT, mouth, { id: -kit.newId(), cast: false })
   // (`mirKeep`: the figure has a mirror image in the pool, unlike the other marks)
-  shards.material = kit.mat(LIT, shards.userData.id as number, THREE.DoubleSide, 'col = vK < 0.5 ? uT0 : vK < 1.5 ? uT1 : mix(uT0, uT2, clamp((uP.x - (vK - 2.0) * 0.3) / 0.4, 0.0, 1.0)); mirKeep = true;', marks, 'uniform vec3 uT0; uniform vec3 uT1; uniform vec3 uT2;', {
-    uT0: { value: vec(pal.rain) }, uT1: { value: vec(pal.jade) }, uT2: { value: vec(pal.glass) },
+  // amendment 07 §3: the pale tone falls from its core to its rim (night: `rain` to `rain` 45% toward `jade`); the dark markings give
+  // light too (`jade` 35% toward `jadeDeep`, a lit emerald, with the same fall); the back layer stands at 0.45. By day a positive
+  // print: pale parts the day's `jade`, markings `ink`, rim plates `jade` 35% toward the wall, glints `sheet` flecks.
+  const night = kit.look?.theme === 'dark'
+  const mixHex = (a: string, b: string, k: number) => new THREE.Vector3(...rgb(a).map((v, i) => v + (rgb(b)[i] - v) * k))
+  const darkTone = night ? mixHex(pal.jade, pal.jadeDeep, 0.35) : vec(pal.ink)
+  shards.material = kit.mat(LIT, shards.userData.id as number, THREE.DoubleSide, `
+    float tn = floor(vK + 0.02);
+    float fr = vK - tn;
+    float glint = step(0.435, fr);
+    float back = (1.0 - glint) * step(0.215, fr);
+    float fall = clamp((fr - 0.22 * back) / 0.2, 0.0, 1.0);
+    vec3 pale = mix(uT0r, uT0, fall);
+    col = tn < 0.5 ? pale : tn < 1.5 ? uT1 : mix(pale, mix(uT2r, uT2, fall), clamp((uP.x - (tn - 2.0) * 0.3) / 0.4, 0.0, 1.0));
+    if (glint > 0.5 && tn < 0.5) col = uTg;
+    col = mix(col, uBk, 0.55 * back);
+    mirKeep = true;`, marks, 'uniform vec3 uT0; uniform vec3 uT0r; uniform vec3 uT1; uniform vec3 uT2; uniform vec3 uT2r; uniform vec3 uTg; uniform vec3 uBk;', {
+    uT0: { value: night ? mixHex(pal.rain, pal.jade, 0.1) : vec(pal.jade) }, uT0r: { value: night ? mixHex(pal.rain, pal.jade, 0.45) : mixHex(pal.jade, pal.glass, 0.35) }, uT1: { value: vec(pal.jade) },
+    uT2: { value: darkTone }, uT2r: { value: night ? darkTone.clone().lerp(vec(pal.bed), 0.35) : mixHex(pal.ink, pal.jade, 0.2) }, uTg: { value: vec(night ? pal.rain : pal.sheet) }, uBk: { value: vec(night ? pal.bed : pal.glass) },
   })
   shards.layers.set(2) // drawn, but in no shadow pass (as the steam)
   shards.frustumCulled = false
@@ -416,7 +464,8 @@ export function buildGourd(kit: Kit) {
       }
       // a flat square facing the lens; nothing of it until it has left
       const w = (k <= 0 ? 0 : size * grow * Math.min(1, 0.3 + k)) / 2
-      const [ax, ay, az, bx2, by2, bz2] = [rt[0] * w, rt[1] * w, rt[2] * w, up[0] * w, up[1] * w, up[2] * w]
+      const wy = w * asp[i]
+      const [ax, ay, az, bx2, by2, bz2] = [rt[0] * w, rt[1] * w, rt[2] * w, up[0] * wy, up[1] * wy, up[2] * wy]
       pos.set([px - ax - bx2, py - ay - by2, pz - az - bz2, px + ax - bx2, py + ay - by2, pz + az - bz2, px + ax + bx2, py + ay + by2, pz + az + bz2, px - ax + bx2, py - ay + by2, pz - az + bz2], i * 12)
     }
     geo.attributes.position.needsUpdate = true
@@ -470,7 +519,7 @@ export function buildGourd(kit: Kit) {
     hover(on: boolean) { hovered = on },
     /** the answer is being written in: the wave of light climbs */
     writing(on: boolean) { writing = on },
-    counts: { fragments: FIGURE.count, motes: FIGURE.motes, head: headN + 840, body: bodyN },
+    counts: { fragments: FIGURE.count, motes: FIGURE.motes, head: headN + 840, body: bodyN, /** amendment 07 §3: the three sizes' counts, the back and front layers', the glints' */ classes },
     place,
     /** a third scatter (a question chosen), or all of it breaks to a loose cloud (the unavailable row) */
     shake(kind: 'scatter' | 'cloud', now: number, pick = 0) { shake = { t0: now, kind, pick } },

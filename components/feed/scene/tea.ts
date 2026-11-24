@@ -93,9 +93,12 @@ export function buildTea(kit: Kit, yawDeg: number) {
     mesh(new THREE.CircleGeometry(26 * S, 48).rotateX(-Math.PI / 2), JADE_DEEP, [CUP.x, y0 + 27 * S, CUP.z], { cast: false }),
   ]
 
-  const steamId = kit.peekId()
   kit.brush.tag = null
   kit.brush.warp = kit.brush.round = 0
+  // amendment 07 §2: where the cup stood while it is at the lens: one ring of tea on the tray, jade, faint (a mark: flat, no line; shown by the scene)
+  const ring = mesh(new THREE.RingGeometry(18 * S, 19.1 * S, 64).rotateX(-Math.PI / 2), { ...JADE_DEEP, col: pal ? (rgb(dark ? pal.topShade : pal.top).map((v, i) => v + (rgb(pal.jade)[i] - v) * 0.3) as unknown as typeof SHEET.col) : JADE_DEEP.col }, [CUP.x, y0 + 0.4, CUP.z], { cast: false, id: -kit.newId() })
+  ring.visible = false
+  const steamId = kit.peekId()
   // steam: `sheet` in both themes (amendment 04 §4.4); no outline (negative id), no shadow (layer 2)
   const right: V3 = [Math.cos(yawDeg * RAD), 0, -Math.sin(yawDeg * RAD)]
   const ink = SHEET
@@ -167,6 +170,8 @@ export function buildTea(kit: Kit, yawDeg: number) {
     },
     /** amendment 06 §1: the cup's own meshes (while the tea view's cup stands before the lens its place on the tray is empty) */
     cupParts,
+    /** amendment 07 §2: the ring of tea left on the tray where the cup stood */
+    ring,
     /** Show baked phase `k` (0..7): six steps a second while the scene moves, one phase under reduced motion. */
     steam(k: number) {
       for (const s of sources) {

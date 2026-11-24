@@ -27,7 +27,9 @@ uniform vec3 uPool;
 uniform vec3 uSpark;
 uniform vec3 uGlint;
 uniform vec3 uGlass;
-uniform vec3 uSteam;`
+uniform vec3 uSteam;
+uniform vec3 uWarm;
+uniform vec2 uShade;`
 // The cup's wall and lip. vUv.x: round the axis (0 at six o'clock, a quarter at three: the lantern's side); vUv.y x 8: the
 // profile's stations (0 the foot, 3 the lip's outer edge, 5 its crest, 7 its inner edge, 8 the tea line). uP.z: 0 on the
 // tray .. 1 at the lens. One normal for all of it: its line is its silhouette, the rest is tone.
@@ -43,19 +45,22 @@ const CUP_BODY = /* glsl */ `
     // the outer wall (seen only in flight): the glaze, its side away from the lantern in the darker token
     if (dir.x < -0.25) col = uPool;
   } else if (v < 7.0) {
-    // the lip: the glaze; its crest a 3u line of the next lighter token all round (the glaze runs thin over an edge)
-    if (v > 4.8 && v < 5.25) col = uPale;
-    // the one crisp highlight: an arc 6u by 60u at three o'clock
+    // amendment 07 §2 (the ring was one even pale band, the brightest light in the frame): the lip has a light side and a dark
+    // side: its full tone between one and five o'clock, nearest the lantern, falling to uShade.x of that at nine
+    float off = acos(clamp(dir.x, -1.0, 1.0));
+    col = uGlaze * uShade.y * mix(1.0, uShade.x, smoothstep(1.0472, 3.14159, off));
+    // the one crisp highlight: an arc 6u by 60u at three o'clock, the only px above the lip's lit tone
     float da = (a - 1.5708) / 0.07;
     if (abs(da) < 1.0 && abs(v - 5.0) < 0.42 * sqrt(1.0 - da * da)) col = uSpark;
   } else {
     float d = v - 7.0;
-    // the inner wall: the glaze pools to its next darker token at the tea line
-    col = mix(uGlaze, uPool, smoothstep(0.2, 1.0, d));
-    // lit at nine o'clock (the far wall faces the lantern): the lighter token, widest at nine, gone by seven and eleven
-    if (d < 0.74 * smoothstep(0.42, 0.96, -dir.x)) col = uPale;
-    // at three the lip's own shadow: a crescent, 24u at the most, in the darker token (never ink)
-    if (d < 0.7 * smoothstep(0.3, 0.98, dir.x)) col = uPool;
+    float off = acos(clamp(dir.x, -1.0, 1.0));
+    // the inner wall, the reverse: lit between seven and eleven o'clock (it faces the lantern) at 0.9 of the lip's lit tone,
+    // carrying a little of the lantern's colour; between one and five the darker glaze at 0.4, under the lip's shadow
+    vec3 lit = mix(uGlaze * uShade.y * 0.9, uWarm, 0.14 * step(uShade.x, 0.6));
+    col = mix(uPool * (uShade.x < 0.6 ? 0.4 : 0.8), lit, smoothstep(1.0472, 2.0944, off));
+    // the glaze pools a little darker at the tea line
+    col *= 1.0 - 0.14 * smoothstep(0.3, 1.0, d);
   }
 `
 // The tea. q: u on the frame from the cup's middle (x toward the lantern, y up). uP.x: the ring's age 0..1 (under 0: none).
@@ -73,23 +78,23 @@ const TEA_BODY = /* glsl */ `
   // nine o'clock, the shallows (tea is paler where it lies thin over the glaze): a crescent of jade, then the darker
   // jade, gone by half past seven and half past ten. 64u deep at its middle, not 100: between the meniscus and the text
   // box a shape 100 deep that ends there is a chord (a moon's phase), and one that curves with the rim is a belly
-  float phi = atan(q.y, -q.x);
-  if (abs(phi) < 0.7854) {
-    float t = 64.0 * cos(2.0 * phi);
-    if (r > edge - t) col = C_JADE_DEEP;
-    if (r > edge - 0.4 * t) col = C_JADE;
-  }
-  // three o'clock, the lantern: five level slits in its token, as it lies broken on the water
-  for (int i = 0; i < 5; i++) {
-    float fi = float(i);
-    vec2 c = vec2(i == 1 ? 311.0 : i == 3 ? 307.0 : 319.0 + 2.0 * fi - 4.0 * step(3.5, fi), 40.0 - 20.5 * fi);
-    vec2 h = vec2(i == 1 ? 45.0 : i == 2 ? 37.0 : i == 0 ? 30.0 : i == 3 ? 26.0 : 16.0, i == 1 ? 4.2 : i == 4 ? 2.4 : 3.3);
+  // amendment 07 §2 (it replaces the two hard crescents): depth, all the way round: inside the meniscus one graded band, jade
+  // to the darker jade to the field (the wall seen through shallow tea): 10u wide at three o'clock growing evenly to 17u toward
+  // nine (24 ruled: the words' flat field runs to 356u, and amendment 06's box has its corners at 358.5u), swelling to 60u at nine itself and back by eight and ten
+  float phi = abs(atan(q.y, -q.x));
+  float band = mix(17.0, 10.0, phi / 3.14159) + (phi < 0.5236 ? 40.0 * pow(cos(3.0 * phi), 2.0) : 0.0);
+  float bt = clamp((edge - r) / band, 0.0, 1.0);
+  col = bt < 0.5 ? mix(C_JADE, C_JADE_DEEP, bt / 0.5) : mix(C_JADE_DEEP, field, (bt - 0.5) / 0.5);
+  // three o'clock, the lantern: three level slits, the longest nearest the lip, its colour at 0.35 of its core
+  for (int i = 0; i < 3; i++) {
+    vec2 c = i == 0 ? vec2(327.0, 12.0) : i == 1 ? vec2(336.0, -9.0) : vec2(343.0, 31.0);
+    vec2 h = vec2(i == 0 ? 45.0 : i == 1 ? 31.0 : 21.0, i == 0 ? 3.6 : 3.0);
     vec2 d = (q - c) / h;
     if (abs(d.x) < 1.0 && abs(d.y) < 1.0 - d.x * d.x) col = uGlint;
   }
-  // twelve o'clock, the wall's light: one glass stroke 10u by 200u along the meniscus, pointed at both ends
+  // twelve o'clock, the wall's light: one stroke 10u by 200u along the meniscus, pointed at both ends, 1.3:1 on the field
   float dw = (ang - 1.5708) / 0.276;
-  if (abs(dw) < 1.0 && abs(r - 362.0) < 5.0 * sqrt(1.0 - dw * dw)) col = uGlass;
+  if (abs(dw) < 1.0 && abs(r - 362.0) < 5.0 * sqrt(1.0 - dw * dw)) col = mix(field, uGlass, 0.25);
   // one ring, born at the tea's edge nearest the kettle, 28u inward at most
   if (uP.x >= 0.0) {
     vec2 b = edge * vec2(cos(-0.14), sin(-0.14));
@@ -101,7 +106,7 @@ const TEA_BODY = /* glsl */ `
   vec2 lq = q - lc;
   float s = dot(lq, lt) / 60.0 + 0.5;
   float bend = 5.0 * sin(s * 3.14159);
-  if (s > 0.0 && s < 1.0 && abs(dot(lq, vec2(-lt.y, lt.x)) - bend) < 9.5 * sqrt(s) * pow(1.0 - s, 0.8)) col = mix(C_JADE_DEEP, C_JADE, 0.35);
+  if (s > 0.0 && s < 1.0 && abs(dot(lq, vec2(-lt.y, lt.x)) - bend) < 9.5 * sqrt(s) * pow(1.0 - s, 0.8)) col = C_JADE_DEEP;
   // the meniscus
   if (r > edge) col = C_JADE;
 `
@@ -143,7 +148,7 @@ export function buildTeaView(kit: Kit, camera: THREE.PerspectiveCamera, cup: { r
   const depth = cup.r * (f / T.r)
   const v3 = (c: readonly number[]) => ({ value: new THREE.Vector3(c[0], c[1], c[2]) })
   const params = new THREE.Vector4(-1, 0, 0, 0)
-  const extra = () => ({ uField: v3(rgb(fieldHex)), uGlaze: v3(tone.glaze), uPale: v3(tone.pale), uPool: v3(tone.pool), uSpark: v3(tone.spark), uGlint: v3(pal ? mix(pal.warm, pal.glow, 0.55) : rgb('#F2A65A')), uGlass: v3(pal ? rgb(dark ? pal.glass : pal.rule) : rgb('#9DB8A5')), uSteam: v3(pal ? rgb(pal.sheet) : rgb('#FAF8F0')) })
+  const extra = () => ({ uField: v3(rgb(fieldHex)), uGlaze: v3(tone.glaze), uPale: v3(tone.pale), uPool: v3(tone.pool), uSpark: v3(tone.spark), uGlint: v3(pal ? (dark ? mix(fieldHex, pal.warm, 0.85) : mix(pal.warm, pal.glow, 0.55)) : rgb('#F2A65A')), uWarm: v3(pal ? rgb(pal.glow) : rgb('#F2A65A')), /** amendment 07 §2: the lip's dark side as a share of its lit side; the lip's lit tone as a share of the glaze (night: the ring's mean falls to about half of round 12's) */ uShade: { value: new THREE.Vector2(dark ? 0.45 : 0.78, dark ? 0.97 : 1) }, uGlass: v3(pal ? rgb(dark ? pal.glass : pal.rule) : rgb('#9DB8A5')), uSteam: v3(pal ? rgb(pal.sheet) : rgb('#FAF8F0')) })
 
   // (its parts are no brushed mass: whatever the builder before it left on the brush is put back after)
   const brushWas = { ...kit.brush }

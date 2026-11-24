@@ -14,8 +14,10 @@ import { TOP_Y } from './path'
 import { COVER_BODY, COVER_HEAD, RECORD_BODY } from './shaders'
 
 const PLINTH_TOP = TOP_Y + 8 + 54
-export const PLATTER = { x: -70, z: -90, r: 164.5, h: 14, top: PLINTH_TOP + 14 }
-export const RECORD = { r: 157.5, h: 3, label: 59 }
+// (direction 04 amendment 07 §1: the mat is 0.93 of the disc's radius, so the stone's outer 7% hangs over the plinth's lit top; the disc is drawn 5 mm thick: at the 4 mm ruled its rim stood 2.7u in MAIN, a third of it under its own contour line, and 3u or more is asked)
+export const PLATTER = { x: -70, z: -90, r: 146.5, h: 14, top: PLINTH_TOP + 14 }
+// (`thin`: in the air and in its sleeve it is the 3 mm the pockets were cut for: at 5 it showed through a sleeve's face in the swap)
+export const RECORD = { r: 157.5, h: 5, thin: 3, label: 59 }
 /**
  * The tonearm stands on the plinth's left margin and parks along it, pointing +Z (stage 4). On the old
  * back right pivot the playing arm pointed almost straight at the lens (yaw -33) and showed 45 px of

@@ -3031,6 +3031,231 @@ async function book5(browser, dir, say, errors, which) {
 }
 
 // The vinyl road on the site's own `/` after amendments 03 and 04, real inputs; frames into <dir>/road/. Each step reports what the stage shows; a step the stage has not built yet FAILS and is kept.
+// Run B, step B6 (direction 04 amendment 07, scene side): `--b6 [--only=jade,field,tea,figure,strip,road] [--theme=dark]` -> captures/b6-scene/.
+// Harness frames (canvas only, `labels=0&weather=clear`) unless a part says otherwise. One line per test, appended to checks.txt; a fail is kept as a fail.
+// Tones on the stone are read as the amendment reads them, off the picture: "n B" and "n:1" are ratios of gamma luma (0.2126 R' + 0.7152 G' + 0.0722 B' of the bytes).
+async function b6() {
+  const dir = path.resolve(__dirname, '../captures/b6-scene'); fs.mkdirSync(dir, { recursive: true });
+  const arg = k => (process.argv.find(a => a.startsWith(`--${k}=`)) || '').slice(k.length + 3), only = arg('only').split(',').filter(Boolean), want = k => !only.length || only.includes(k);
+  const lines = [], say = (name, ok, note) => { const l = `${ok === null ? 'INFO' : ok ? 'PASS' : 'FAIL'} ${name}: ${note}`; lines.push(l); console.log(l); };
+  const browser = await chromium.launch({ channel: 'chromium', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
+  const errors = [];
+  const open = async (theme, q = '', w = 1920, h = 1080) => {
+    const p = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 1, colorScheme: 'dark' });
+    p.on('pageerror', e => errors.push(String(e))); p.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    await p.goto(`http://localhost:3000/v4-scene?labels=0&weather=clear&theme=${theme}${q}`);
+    await p.waitForFunction(() => window.__feedScene?.ready, null, { timeout: 90000 });
+    await sleep(900);
+    return p;
+  };
+  const grabTo = async (p, file) => { const url = await p.evaluate(() => document.querySelector('canvas').toDataURL()); fs.writeFileSync(path.join(dir, file), Buffer.from(url.split(',')[1], 'base64')); return path.join(dir, file); };
+  const sc = (p, fn, a) => p.evaluate(`(${fn})(window.__feedScene.scene, ${JSON.stringify(a ?? null)})`);
+  const rawOf = async file => sharp(file).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const maskOf = (p, ids) => sc(p, (s, ids) => { const m = s.idMask(ids); return { w: m.w, h: m.h, data: Array.from(m.data) }; }, ids);
+  const row = async (tiles, out, h) => { const bufs = await Promise.all(tiles.map(t => sharp(t).resize({ height: h, kernel: 'cubic' }).png().toBuffer({ resolveWithObject: true }))); let x = 0; const comp = bufs.map(b => { const c = { input: b.data, left: x, top: 0 }; x += b.info.width + 8; return c; }); await sharp({ create: { width: x - 8, height: h, channels: 3, background: '#000' } }).composite(comp).png().toFile(out); return out; };
+  const cut = (file, a, b, pad = 0) => { const l = Math.max(0, Math.round(a.x - pad)), t = Math.max(0, Math.round(a.y - pad)); return sharp(file).extract({ left: l, top: t, width: Math.round(b.x - a.x + 2 * pad), height: Math.round(b.y - a.y + 2 * pad) }).png().toBuffer(); };
+  const ctx = { dir, arg, say, open, grabTo, sc, rawOf, maskOf, row, cut, errors, browser };
+  try {
+    say('renderer', null, await (async () => { const p = await open('dark', '&rm=1'); const r = await sc(p, s => s.info().renderer); await p.close(); return r; })());
+    if (want('jade')) await jade7(ctx);
+    if (want('field')) await field7(ctx);
+    if (want('tea')) await tea7(ctx);
+    if (want('figure')) await figure7(ctx);
+    if (want('road')) await road5(browser, dir, say, errors);
+  } finally { await browser.close(); }
+  say('page errors', errors.length === 0, errors.length ? errors.slice(0, 4).join(' | ') : 'none');
+  fs.appendFileSync(path.join(dir, 'checks.txt'), `-- ${new Date().toISOString()} --only=${only.join(',') || 'all'}\n` + lines.join('\n') + '\n');
+}
+
+const Y7 = (d, i) => 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
+const hsv7 = ([r, g, b]) => { const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn || 1e-9; const h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; return { h: (h * 60 + 360) % 360, s: mx ? (mx - mn) / mx : 0, v: mx / 255 }; };
+const f2 = n => Number(n).toFixed(2);
+// Amendment 07 §1 (`--b6 --only=jade`): the disc and the gourd. E3 is MAIN at rest, E5c the sleeve view with band 1 under the stylus; E13 the lantern held at -8 and +8 degrees.
+async function jade7({ dir, say, open, grabTo, sc, rawOf, maskOf, row, cut }) {
+  const TOK = hsv7([0x58, 0xD9, 0xA0]);
+  // the disc's top by its part id, each px placed on the disc by the frame's own anchors: its radius (0..1 of the disc's) and its bearing from the lantern's (degrees)
+  const disc = async (p, file) => {
+    const j = await sc(p, s => { const i = s.info(); return { ...i.jade, discIds: i.sleeve.discIds, armIds: i.sleeve.armIds }; });
+    const m = await maskOf(p, j.discIds), arm = await maskOf(p, j.armIds), { data, info } = await rawOf(file), W = info.width;
+    const ax = [j.x.x - j.centre.x, j.x.y - j.centre.y], az = [j.z.x - j.centre.x, j.z.y - j.centre.y], det = ax[0] * az[1] - ax[1] * az[0];
+    const uv = (x, y) => { const dx = x - j.centre.x, dy = y - j.centre.y; return [(dx * az[1] - dy * az[0]) / det, (ax[0] * dy - ax[1] * dx) / det]; };
+    const [lu, lv] = uv(j.lantern.x, j.lantern.y), la = Math.atan2(lv, lu);
+    const px = [];
+    for (let y = 2; y < m.h - 2; y++) for (let x = 2; x < W - 2; x++) {
+      if (!m.data[y * W + x]) continue;
+      let nearArm = false; for (let dy = -8; dy <= 8 && !nearArm; dy += 4) for (let dx = -8; dx <= 8; dx += 4) if (arm.data[(y + dy) * W + x + dx]) { nearArm = true; break; }
+      const [u, v] = uv(x + 0.5, y + 0.5), r = Math.hypot(u, v); let a = (Math.atan2(v, u) - la) * 180 / Math.PI; a = ((a + 540) % 360) - 180;
+      const i = (y * W + x) * 3; px.push({ x, y, r, a, nearArm, rgb: [data[i], data[i + 1], data[i + 2]], Y: Y7(data, i) });
+    }
+    return { j, px, W };
+  };
+  const mean = l => l.length ? l.reduce((s, v) => s + v, 0) / l.length : NaN, meanRgb = l => [0, 1, 2].map(k => mean(l.map(q => q.rgb[k])));
+  const mm = r => r * 157.5, inSheen = a => Math.abs(a) < 45 || Math.abs(a) > 135;
+  const grooved = q => { const R = mm(q.r), kb = (146 - R) / 16; return R > 80 && R < 143 && Math.abs((kb + 0.5) % 1 - 0.5) * 16 > 3; };
+  const tiles = [];
+  for (const [name, q] of [['E3 MAIN', '&rm=1'], ['E5c sleeve view', '&rm=1&record=2&shot=SLEEVE&band=0']]) {
+    const p = await open('dark', q), tag = name.slice(0, 3).trim(), file = await grabTo(p, `JADE-${tag}-dark.png`), { j, px } = await disc(p, file);
+    const top = px.filter(q => q.r <= 0.985 && q.r > j.label + 0.02 && !q.nearArm), rim = px.filter(q => q.r > 1.012 && q.a === q.a), all = px.filter(q => q.r > j.label + 0.02);
+    const body = top.filter(q => grooved(q) && !inSheen(q.a) && (tag !== 'E5c' || mm(q.r) < 128)), B = mean(body.map(q => q.Y)), bh = hsv7(meanRgb(body));
+    say(`07 §1 ${name}: the body's three numbers (grooved stone over the mat, outside the sheen)`, Math.abs(bh.h - TOK.h) <= 4 && bh.s / TOK.s >= 0.65 && bh.s / TOK.s <= 0.78 && bh.v / TOK.v >= 0.66 && bh.v / TOK.v <= 0.76, `hue ${bh.h.toFixed(1)} (token ${TOK.h.toFixed(1)}; within 4 asked), saturation ${f2(bh.s / TOK.s)} of the token's (0.65 to 0.78), value ${f2(bh.v / TOK.v)} of it (0.66 to 0.76); mean ${meanRgb(body).map(Math.round)}; B (luma) ${B.toFixed(1)}; ${body.length} px`);
+    const ys = top.map(q => q.Y).sort((a, b) => a - b), p5 = ys[Math.floor(ys.length * 0.05)], p95 = ys[Math.floor(ys.length * 0.95)], mx = ys[ys.length - 1];
+    say(`07 §1 ${name}: the top's 5th to 95th percentile`, p95 / p5 >= 1.6 && p95 / p5 <= 2.1, `${f2(p95 / p5)}:1 (1.6 to 2.1 asked); ${f2(p5 / B)} B to ${f2(p95 / B)} B`);
+    say(`07 §1 ${name}: no pixel of the top over 1.35 B`, mx / B <= 1.35, `the brightest ${f2(mx / B)} B; ${top.filter(q => q.Y / B > 1.35).length} px of ${top.length} over`);
+    const clear = top.filter(q => mm(q.r) > 62 && mm(q.r) < 73), cl = mean(clear.map(q => q.Y)), ch = hsv7(meanRgb(clear)), inner = top.filter(q => mm(q.r) > 82 && mm(q.r) < 96 && grooved(q));
+    say(`07 §1 ${name}: the clear ring against the grooved stone`, cl / mean(inner.map(q => q.Y)) >= 0.74 && cl / mean(inner.map(q => q.Y)) <= 0.82 && ch.s / TOK.s >= 0.9, `${f2(cl / mean(inner.map(q => q.Y)))} of the grooved band beside it (0.74 to 0.82 asked), ${f2(cl / B)} B; its saturation ${f2(ch.s / TOK.s)} of the token's (0.9 or more asked)`);
+    // radial steps: the mean by 2 mm ring outside the sheen and the arm; a step is a ratio of two rings 4 mm apart
+    const rings = Array.from({ length: 48 }, (_, k) => mean(top.filter(q => mm(q.r) >= 60 + 2 * k && mm(q.r) < 62 + 2 * k && !inSheen(q.a)).map(q => q.Y))), steps = [];
+    for (let k = 2; k < rings.length; k++) { const s = Math.max(rings[k] / rings[k - 2], rings[k - 2] / rings[k]); if (s > 1.15 && !(steps.length && 60 + 2 * k - steps[steps.length - 1].at <= 6)) steps.push({ at: 60 + 2 * k, s }); }
+    say(`07 §1 ${name}: at most two radial steps over 1.15:1 (the ring's edge, the mat's edge)`, steps.length <= 2, steps.length ? steps.map(s => `${f2(s.s)}:1 at ${s.at} mm`).join(', ') : 'none over 1.15:1');
+    const ov = top.filter(q => mm(q.r) > 149 && mm(q.r) < 155), near = mean(ov.filter(q => Math.abs(q.a) < 45).map(q => q.Y)), far = mean(ov.filter(q => Math.abs(q.a) > 135).map(q => q.Y));
+    say(`07 §1 ${name}: the overhang, the lantern's side over the far side`, near / far >= 1.15, `${f2(near / far)}:1 (1.15 or more asked); the lantern's arc ${f2(near / B)} B (1.15 to 1.3 ruled), the far arc ${f2(far / B)} B (0.85 to 0.95)`);
+    const cx = Math.round(j.centre.x), col = px.filter(q => q.r > 1.0 && Math.abs(q.x - cx) <= 1 && q.y > j.centre.y), rh = col.length / 3, nearRim = px.filter(q => q.r > 1.0 && q.y > j.centre.y && Math.abs(q.x - cx) < 40).map(q => q.Y).sort((a, b) => b - a), rimY = mean(nearRim.slice(0, Math.ceil(nearRim.length / 2)));
+    say(`07 §1 ${name}: the rim at the near edge`, rh >= 3 && rimY / B >= 1.3, `${rh.toFixed(1)} px high under the disc's middle, its contour line included (3u or more asked; u is 1 px here), ${f2(rimY / B)} B over its brighter half (the rim proper, not the line under it; 1.3 or more asked)`);
+    const bright = all.filter(q => { const h = hsv7(q.rgb); return h.s >= 0.9 * TOK.s && h.v >= 0.95 * TOK.v; });
+    say(`07 §1 ${name}: the token's bright green where the light comes through`, bright.length / all.length >= 0.08, `${(100 * bright.length / all.length).toFixed(1)}% of the stone at 0.9 of the token's saturation and 0.95 of its value or more (8% or more asked)`);
+    if (tag === 'E5c') { const play = top.filter(q => mm(q.r) > 132 && mm(q.r) < 143 && !inSheen(q.a)), rest = top.filter(q => mm(q.r) > 100 && mm(q.r) < 127 && grooved(q) && !inSheen(q.a)); say('07 §1 E5c: the playing band over the others', mean(play.map(q => q.Y)) / mean(rest.map(q => q.Y)) >= 1.12 && mean(play.map(q => q.Y)) / mean(rest.map(q => q.Y)) <= 1.2, `${f2(mean(play.map(q => q.Y)) / mean(rest.map(q => q.Y)))}:1 (1.12 to 1.2 asked)`); }
+    if (tag === 'E3') {
+      // E13: the overhang's brightest bearing follows the lantern (held at -8 and +8 degrees)
+      const peak = async deg => { await sc(p, (s, d) => s.holdLantern(d), deg); await sleep(500); const f = await grabTo(p, `JADE-E13-${deg < 0 ? 'm' : 'p'}${Math.abs(deg)}.png`), d = await disc(p, f), o = d.px.filter(q => mm(q.r) > 149 && mm(q.r) < 155 && q.r <= 0.985 && !q.nearArm); let best = [0, -1]; for (let a = -180; a < 180; a += 5) { const v = mean(o.filter(q => Math.abs(((q.a - a + 540) % 360) - 180) < 12).map(q => q.Y)); if (v > best[1]) best = [a, v]; } const [lu, lv] = [d.j.lantern.x - d.j.centre.x, d.j.lantern.y - d.j.centre.y]; return { rel: best[0], lvl: best[1], frame: Math.atan2(lv, lu) * 180 / Math.PI }; };
+      const a = await peak(-8), b = await peak(8); await sc(p, s => s.holdLantern(null));
+      say('07 §1 E13: the brightest bearing of the overhang moves 5 degrees or more', Math.abs((b.rel + b.frame) - (a.rel + a.frame)) >= 5, `it moves ${f2(Math.abs((b.rel + b.frame) - (a.rel + a.frame)))} degrees on the frame between the lantern held at -8 and at +8 (the lantern hangs on the disc's own x line and swings along it, so its bearing from the disc does not turn: ${f2(Math.abs(b.frame - a.frame))} degrees); the brightest bearing stands ${a.rel} and ${b.rel} degrees off the lantern's; the lantern's arc reads ${f2(a.lvl)} and ${f2(b.lvl)} luma: its level answers, its bearing cannot`);
+      // the gourd: its body's px split by the lantern's bearing on the frame
+      await sleep(300); const gfile = await grabTo(p, 'JADE-E3-dark.png'), g = await sc(p, s => s.info().jade), gm = await maskOf(p, [g.gourdBody]), { data, info } = await rawOf(gfile), W = info.width;
+      const dir2 = [g.gourdLantern.x - g.gourdMid.x, g.gourdLantern.y - g.gourdMid.y], dl = Math.hypot(...dir2), top2 = g.gourdAxis[1].y, foot = g.gourdAxis[0].y, hgt = foot - top2, lit = [], shade = [], neck = [], belly = [], limb = [], inner = [];
+      const rowsX = {}; for (let y = 0; y < gm.h; y++) for (let x = 0; x < W; x++) if (gm.data[y * W + x]) { const r = rowsX[y] || (rowsX[y] = [x, x]); r[0] = Math.min(r[0], x); r[1] = Math.max(r[1], x); }
+      for (const ys of Object.keys(rowsX)) { const y = +ys, [x0, x1] = rowsX[y], half = (x1 - x0) / 2, mid = (x0 + x1) / 2, t = (foot - y) / hgt; for (let x = x0; x <= x1; x++) { if (!gm.data[y * W + x]) continue; const i = (y * W + x) * 3, q = { rgb: [data[i], data[i + 1], data[i + 2]], Y: Y7(data, i) }, s = ((x - mid) * dir2[0]) / dl / Math.max(half, 1); if (half < 14 && t > 0.3) neck.push(q); else { (s > 0.15 ? lit : s < -0.15 ? shade : inner).push(q); if (t < 0.4 && Math.abs(s) < 0.25) belly.push(q); if (s > 0.72 && s < 0.92) limb.push(q); } } }
+      const sat = l => hsv7(meanRgb(l)).s, yl = mean(lit.map(q => q.Y)), ysd = mean(shade.map(q => q.Y)), litIn = lit.filter((_, k) => k % 1 === 0);
+      say('07 §1 the gourd: its shade side against its lit side', ysd / yl >= 0.55 && ysd / yl <= 0.8 && sat(shade) / sat(lit) >= 1.15, `shade mean ${f2(ysd / yl)} of lit (0.55 to 0.8 asked); its saturation ${f2(sat(shade) / sat(lit))} times the lit side's (1.15 or more asked); lit ${meanRgb(lit).map(Math.round)}, shade ${meanRgb(shade).map(Math.round)}`);
+      say('07 §1 the gourd: the neck and waist over the lower bulb\'s middle', mean(neck.map(q => q.Y)) / mean(belly.map(q => q.Y)) >= 1.15, `${f2(mean(neck.map(q => q.Y)) / mean(belly.map(q => q.Y)))}:1 (1.15 or more asked; ${neck.length} and ${belly.length} px)`);
+      say('07 §1 the gourd: no pale rim on its lit side', Math.max(mean(limb.map(q => q.Y)) / yl, yl / mean(limb.map(q => q.Y))) <= 1.1, `the lit-side limb (0.72 to 0.92 of the half width: its contour line left out) ${f2(mean(limb.map(q => q.Y)) / yl)} of the lit side's mean (within 1.1:1 asked; ${litIn.length} px lit)`);
+      // its shadow carries its light: jade-hue px on the top within 60 px of its foot (the slab's top by the scene's mask)
+      await sc(p, s => s.mask('slab')); const sm = await rawOf(await grabTo(p, 'JADE-slab-mask.png')); await sc(p, s => s.mask(false));
+      let patch = 0; for (let y = Math.round(foot - 30); y < Math.round(foot + 50); y++) for (let x = Math.round(g.gourdMid.x - 110); x < Math.round(g.gourdMid.x + 110); x++) { const i = (y * W + x) * 3; if (sm.data[i] < 128) continue; const h = hsv7([data[i], data[i + 1], data[i + 2]]); if (h.h > 140 && h.h < 170 && h.s > 0.45 && h.v > 0.2) patch++; }
+      say('07 §1 the gourd: a jade patch in its shadow', patch >= 40, `${patch} px of jade hue (140 to 170 degrees, saturation over 0.45) on the top round its foot (40 or more asked)`);
+      // the sheet a reviewer is shown: round 12's disc and gourd, this build's, the owner's photograph, at 200% and more
+      const o = await sc(p, s => s.anchors().objects), r12 = path.resolve(__dirname, '../captures/round-12/E3-main-V16-dark.png');
+      const a2 = { x: j.centre.x - 135, y: j.centre.y - 66 }, b2 = { x: j.centre.x + 135, y: j.centre.y + 66 };
+      tiles.push(...(fs.existsSync(r12) ? [await cut(r12, a2, b2)] : []), await cut(gfile, a2, b2), ...(fs.existsSync(r12) ? [await cut(r12, o.gourdMin, o.gourdMax, 12)] : []), await cut(gfile, o.gourdMin, o.gourdMax, 12));
+    } else tiles.push(await cut(file, { x: j.centre.x - 1.08 * Math.abs(j.x.x - j.centre.x) - 20, y: j.centre.y - 150 }, { x: j.centre.x + 1.08 * Math.abs(j.x.x - j.centre.x) + 20, y: j.centre.y + 150 }));
+    await p.close();
+  }
+  await row([...tiles, path.resolve(__dirname, '../refs/owner/d09-2-jade-vinyl-material.png')], path.join(dir, 'JADE-beside-d09-2.png'), 400);
+  say('07 §1 the sheet', null, 'JADE-beside-d09-2.png: round 12 and this build, the disc; round 12 and this build, the gourd; this build, the disc in the sleeve view; the photograph of the owner (the question put to the reviewer decides, not these lines)');
+}
+
+// Amendment 07 §4 (`--b6 --only=field`): MAIN's field. The measure on the 320 px copy (luma): E the mean Sobel magnitude (the 3 x 3 kernel over 4, in 1/255),
+// b the share of px over 10/255. S: the boxes of crate, player and lantern joined, grown 48u. F: the frame less every object's box grown 16u (crate, player,
+// gourd, tea, lantern by the anchors; the table with its sleds and their mirror by the scene's own ground mask). A harness frame holds no DOM; the baseline is
+// the same harness frame of round 12's scene (BASE-round12-harness-MAIN-V16-dark.png, taken before this run's first edit).
+async function field7({ dir, say, open, grabTo, sc, rawOf, row }) {
+  const edge = async (file, F, S) => {
+    const { data, info } = await sharp(file).removeAlpha().resize(320).greyscale().raw().toBuffer({ resolveWithObject: true }), [w, h] = [info.width, info.height], k = w / (await sharp(file).metadata()).width;
+    const at = (x, y) => data[y * w + x], acc = { F: [0, 0, 0], S: [0, 0, 0] };
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+      const gx = at(x + 1, y - 1) + 2 * at(x + 1, y) + at(x + 1, y + 1) - at(x - 1, y - 1) - 2 * at(x - 1, y) - at(x - 1, y + 1), gy = at(x - 1, y + 1) + 2 * at(x, y + 1) + at(x + 1, y + 1) - at(x - 1, y - 1) - 2 * at(x, y - 1) - at(x + 1, y - 1), m = Math.hypot(gx, gy) / 4;
+      const X = (x + 0.5) / k, Y = (y + 0.5) / k;
+      for (const [name, inside] of [['F', F(X, Y)], ['S', S(X, Y)]]) if (inside) { acc[name][0] += m; acc[name][1] += m > 10 ? 1 : 0; acc[name][2]++; }
+    }
+    return { EF: acc.F[0] / acc.F[2], bF: acc.F[1] / acc.F[2], ES: acc.S[0] / acc.S[2], nF: acc.F[2] };
+  };
+  const inBox = (b, g) => (X, Y) => X >= b[0] - g && X <= b[2] + g && Y >= b[1] - g && Y <= b[3] + g;
+  let base = null;
+  for (const [vp, w] of [['V16', 1920], ['V21', 2520], ['V32', 3840]]) {
+    const p = await open('dark', '&rm=1', w, 1080), file = await grabTo(p, `FIELD-MAIN-${vp}-dark.png`); await sharp(file).resize(320).png().toFile(file.replace(/\.png$/, '-320.png'));
+    const o = await sc(p, s => s.anchors().objects), f = await sc(p, s => s.info().field), u = Math.min(1, w / 1500);
+    await sc(p, s => s.mask('wall')); const mw = await rawOf(await grabTo(p, `FIELD-mask-wall-${vp}.png`)); await sc(p, s => s.mask('field')); const mf = await rawOf(await grabTo(p, `FIELD-mask-floor-${vp}.png`)); await sc(p, s => s.mask('slab')); const ms = await rawOf(await grabTo(p, `FIELD-mask-slab-${vp}.png`)); await sc(p, s => s.mask(false));
+    // the table's box: the slab's top by its mask, and under it every px that is not ground (its body, its sleds, their mirror), inside the slab's width
+    const sb = [1e9, 1e9, -1, -1]; for (let y = 0; y < 1080; y++) for (let x = 0; x < w; x++) if (ms.data[(y * w + x) * 3] > 128) { sb[0] = Math.min(sb[0], x); sb[1] = Math.min(sb[1], y); sb[2] = Math.max(sb[2], x); sb[3] = Math.max(sb[3], y); }
+    for (let y = sb[3]; y < 1080; y++) { let any = false; for (let x = sb[0]; x <= sb[2]; x += 2) if (mw.data[(y * w + x) * 3] < 128 && mf.data[(y * w + x) * 3] < 128) { any = true; break; } if (any) sb[3] = y; }
+    // the lantern's post and arm are the lantern's: every px over its shade that is not ground, in the band from 80u left of it to 20u right
+    const mast = [1e9, 1e9, -1, -1]; for (let y = 0; y < o.lanternMin.y; y++) for (let x = Math.max(0, Math.round(o.lanternMin.x - 80 * u)); x < o.lanternMax.x + 20 * u; x++) if (mw.data[(y * w + x) * 3] < 128 && mf.data[(y * w + x) * 3] < 128) { mast[0] = Math.min(mast[0], x); mast[1] = Math.min(mast[1], y); mast[2] = Math.max(mast[2], x); mast[3] = Math.max(mast[3], y); }
+    const boxes = ['crate', 'deck', 'gourd', 'tea', 'lantern'].map(n => [o[n + 'Min'].x, o[n + 'Min'].y, o[n + 'Max'].x, o[n + 'Max'].y]), sub = [0, 1, 4].map(i => boxes[i]), Sb = [Math.min(...sub.map(b => b[0])), Math.min(...sub.map(b => b[1])), Math.max(...sub.map(b => b[2])), Math.max(...sub.map(b => b[3]))];
+    const S = inBox(Sb, 48 * u), ins = [...boxes, sb, ...(mast[2] > 0 ? [mast] : [])].map(b => inBox(b, 16 * u)), F = (X, Y) => !ins.some(fn => fn(X, Y));
+    const m = await edge(file, F, S);
+    if (vp === 'V16') {
+      const b0 = path.join(dir, 'BASE-round12-harness-MAIN-V16-dark.png'); base = fs.existsSync(b0) ? await edge(b0, F, S) : null;
+      const r12 = path.resolve(__dirname, '../captures/round-12/E3-main-V16-dark.png'), own = path.resolve(__dirname, '../refs/owner/owner-6-glass-pagoda-silhouette.png');
+      // round 12's own E3 (the site, with its DOM): the bar's band and the name block left out of F as well; owner-6: outside its subject's box (the pagoda: the middle 44% of its width, from 12% to 80% of its height, by eye)
+      const e12 = fs.existsSync(r12) ? await edge(r12, (X, Y) => F(X, Y) && Y > 150 && !(X < 440 && Y < 340) && Y < 1000, S) : null;
+      const om = await sharp(own).metadata(), e6 = await edge(own, (X, Y) => !(X > 0.28 * om.width && X < 0.72 * om.width && Y > 0.12 * om.height && Y < 0.8 * om.height), () => false);
+      say('07 §4 the measure, V16: b in F', m.bF <= 0.05, `${(100 * m.bF).toFixed(2)}% of F's px over 10/255 (5% or less asked); round 12's scene in the same harness frame ${base ? (100 * base.bF).toFixed(2) : '?'}%; round 12's E3 (with its DOM left out by zone) ${e12 ? (100 * e12.bF).toFixed(2) : '?'}%`);
+      say('07 §4 the measure, V16: E in F against round 12', base && m.EF / base.EF <= 0.55, `E in F ${m.EF.toFixed(3)}; round 12's scene in the same harness frame ${base ? base.EF.toFixed(3) : '?'}: ${base ? f2(m.EF / base.EF) : '?'} of it (0.55 or less asked); round 12's E3 capture ${e12 ? e12.EF.toFixed(3) : '?'}`);
+      say('07 §4 the measure, V16: E in F against owner-6', m.EF / e6.EF <= 1.6, `${f2(m.EF / e6.EF)} times owner-6's outside its subject's box (${e6.EF.toFixed(3)}; 1.6 or less asked; the box is set by eye)`);
+      // counts, sizes and places from the handle
+      const inView = f.lamps.filter(l => l.at.x > 0 && l.at.x < w && l.at.y > 0), xs = inView.map(l => l.at.x).sort((a, b) => a - b), gaps = xs.slice(1).map((x, i) => x - xs[i]), alike = gaps.some((g, i) => gaps.some((h, j) => j > i && Math.max(g, h) / Math.min(g, h) < 1.15));
+      const sizes = inView.map(l => 2 * Math.hypot(l.edge.x - l.at.x, l.edge.y - l.at.y) / u), up = inView.map(l => (l.foot.y - l.at.y) / u), halo = Math.hypot(o.lanternMax.x - o.lanternMin.x, o.lanternMax.y - o.lanternMin.y) * 0.6;
+      const near = inView.filter(l => [...boxes, [48 * u, 84 * u, 420 * u, 320 * u]].some(b => inBox(b, 32 * u)(l.at.x, l.at.y)) || Math.hypot(l.at.x - (o.lanternMin.x + o.lanternMax.x) / 2, l.at.y - (o.lanternMin.y + o.lanternMax.y) / 2) < halo + 32 * u);
+      say('07 §4 the far lamps', inView.length >= 7 && inView.length <= 9 && sizes.every(v => v <= 9.5) && !alike && !near.length && Math.max(...up) - Math.min(...up) <= 20 && up.every(v => v >= 40 && v <= 110), `${inView.length} in view (7 to 9 asked); ramps ${sizes.map(v => v.toFixed(1)).join(', ')}u across (9u asked), cores 0.45 of that; ${up.map(v => Math.round(v)).join(', ')}u over the waterline (40 to 110, sagging 20 at most); gaps ${gaps.map(v => Math.round(v)).join(', ')} px${alike ? ' (two within 15%)' : ''}; ${near.length} within 32u of an object's box, the name block or the lantern's halo`);
+      const dist = (q, b) => Math.hypot(Math.max(b[0] - q.x, 0, q.x - b[2]), Math.max(b[1] - q.y, 0, q.y - b[3])), leafD = f.leaves.map(q => Math.min(...[...boxes, sb].map(b => dist(q, b))) / u);
+      say('07 §4 the leaves afloat', f.leaves.length === 2 && leafD.every(d => d >= 160) && f.leaves.every(q => q.x > 0 && q.x < w && q.y < 1080), `${f.leaves.length} (two asked), at ${f.leaves.map(q => `${Math.round(q.x)}, ${Math.round(q.y)}`).join(' and ')}; ${leafD.map(d => Math.round(d)).join(' and ')}u from the nearest object's box, the table's included (160 or more asked); no ring, no outline`);
+      const tea = boxes[3], litD = f.stemsLit.map(q => dist(q, tea) / u), inW = f.stemsLit.every(q => q.x >= o.stemsMin.x - 60 * u && q.x <= o.stemsMax.x + 60 * u);
+      say('07 §4 the stems\' lit leaves', f.stemsLit.length >= 4 && f.stemsLit.length <= 6 && litD.every(d => d >= 120) && inW, `${f.stemsLit.length} lit (4 to 6 asked), springing at ${f.stemsLit.map(q => `${Math.round(q.x)}, ${Math.round(q.y)}`).join('; ')}; ${litD.map(d => Math.round(d)).join(', ')}u from the tea's box (120 or more asked); ${inW ? 'within' : 'NOT within'} the stems' own width grown 60u`);
+      const o6 = await sharp(own).resize({ height: 760 }).png().toBuffer();
+      await row([file, await sharp(file).resize(320).resize(960, null, { kernel: 'nearest' }).png().toBuffer(), ...(fs.existsSync(r12) ? [await sharp(r12).resize(320).resize(960, null, { kernel: 'nearest' }).png().toBuffer()] : []), o6], path.join(dir, 'FIELD-main-sheet.png'), 620);
+    }
+    say(`07 §4 the measure, ${vp}: E in S over E in F`, m.ES / m.EF >= 3 && m.bF <= 0.05, `${f2(m.ES / m.EF)} (3 or more asked): E in S ${m.ES.toFixed(3)}, in F ${m.EF.toFixed(3)}; b in F ${(100 * m.bF).toFixed(2)}% (5% or less)${base && vp === 'V16' ? `; round 12's scene: ${f2(base.ES / base.EF)}` : ''}`);
+    await p.close();
+  }
+}
+
+// Amendment 07 §2 (`--b6 --only=tea`), the scene's half: the ring's two sides and its mean against round 12's, the band at eight bearings, the lens,
+// the kettle, the boxes, R's water. The text's tests are the stage's.
+async function tea7({ dir, say, open, grabTo, sc, rawOf, row }) {
+  const lum = (d, i) => { const l = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * l(d[i]) + 0.7152 * l(d[i + 1]) + 0.0722 * l(d[i + 2]); };
+  for (const [vp, w, h, themes] of [['V16', 1920, 1080, ['dark', 'light']], ['V21', 2520, 1080, ['dark']], ['V32', 3840, 1080, ['dark']], ['1366', 1366, 768, ['dark']]]) for (const theme of themes) {
+    const p = await open(theme, '&rm=1&shot=TEA', w, h), tag = `${vp} ${theme}`, file = await grabTo(p, `TEA-${vp}-${theme}.png`), u = Math.min(h / 1080, w / 1500);
+    const inf = await sc(p, s => s.info()), o = await sc(p, s => s.anchors().objects), { data } = await rawOf(file), cx = 488 * u, cy = 606 * u;
+    // by clock bearing (0 at twelve, clockwise) and radius (u): the mean luminance of an arc of the ring
+    const arc = (h0, h1, r0, r1, img = data, W = w, k = u) => { let s = 0, n = 0; for (let a = h0 * 30; a <= h1 * 30; a += 1) for (let r = r0; r <= r1; r += 1) { const x = Math.round(488 * k + r * k * Math.sin(a * Math.PI / 180)), y = Math.round(606 * k - r * k * Math.cos(a * Math.PI / 180)); s += lum(img, (y * W + x) * 3); n++; } return s / n; };
+    const pitch = inf.tea.pitch; await sc(p, s => s.mask('wall')); const mw = await rawOf(await grabTo(p, `TEA-mask-wall-${vp}-${theme}.png`)); await sc(p, s => s.mask(false)); let wallPx = 0, seen = 0; for (let i = 0; i < mw.data.length; i += 3) if (mw.data[i] > 128) { wallPx++; if (Math.max(Math.abs(data[i] - data[0]), Math.abs(data[i + 1] - data[1]), Math.abs(data[i + 2] - data[2])) > 2) seen++; }
+    say(`07 §2 the lens (${tag})`, pitch >= 62 && pitch <= 66 && seen === 0, `pitch ${pitch} degrees (62 to 66 asked); the wall stands behind ${wallPx} px of the frame's top and ${seen} of them differ from the frame's first px by more than 2/255 (under a lens this steep the wall is not lit and prints the water's hex: no horizon)`);
+    if (theme === 'dark') {
+      const lipLit = arc(1, 5, 420, 434), lipFar = arc(7, 11, 420, 434), wallLit = arc(7, 11, 386, 412), wallFar = arc(1, 5, 386, 412);
+      say(`07 §2 the ring's two sides (${tag})`, lipLit / lipFar >= 1.8 && wallLit / wallFar >= 1.8, `the lip from one to five o'clock ${f2(lipLit / lipFar)} times its seven to eleven arc (1.8 or more asked); the wall the reverse, ${f2(wallLit / wallFar)} times (1.8 or more asked)`);
+      const r12 = path.resolve(__dirname, `../captures/round-12/EX-tea-${vp === '1366' ? '1366' : vp + '-dark'}.png`);
+      if (fs.existsSync(r12)) { const b = await rawOf(r12), mine = arc(0, 12, 384, 434), was = arc(0, 12, 384, 434, b.data, b.info.width, b.info.width === w ? u : b.info.width / w * u); say(`07 §2 the ring's mean against round 12's (${tag})`, mine / was >= 0.45 && mine / was <= 0.6, `${f2(mine / was)} of it (0.45 to 0.6 asked): ${mine.toFixed(4)} against ${was.toFixed(4)}, linear luminance over the lip and the wall, all round`); }
+      // the band: at eight bearings, how far inside the meniscus (376u) the tea differs from the field's hex by more than 3/255
+      const fh = inf.tea.fieldHex, fr = [1, 3, 5].map(i => parseInt(fh.slice(i, i + 2), 16)), widths = [0, 1.5, 3, 4.5, 6, 7.5, 9, 10.5].map(hr => { let n = 0; for (let r = 375; r > 250; r--) { const a = hr * 30 * Math.PI / 180, x = Math.round(cx + r * u * Math.sin(a)), y = Math.round(cy - r * u * Math.cos(a)), i = (y * w + x) * 3; if (Math.max(Math.abs(data[i] - fr[0]), Math.abs(data[i + 1] - fr[1]), Math.abs(data[i + 2] - fr[2])) > 3) n = 376 - r; else if (376 - r > n + 6) break; } return n; });
+      say(`07 §2 the band's width at eight bearings (${tag})`, widths[2] <= 14 && widths[6] >= 50 && widths[6] <= 64 && widths.every((v, i) => i === 6 || i === 2 || i === 0 || v <= 26), `twelve ${widths[0]}u (with the wall's stroke), half past one ${widths[1]}, three ${widths[2]} (10 asked; the slits lie beside it), half past four ${widths[3]}, six ${widths[4]}, half past seven ${widths[5]}, nine ${widths[6]} (60 asked), half past ten ${widths[7]}`);
+    }
+    const names = ['lantern', 'gourd', 'tea', 'kettle'], rim = (488 + 436) * u, whole = n => { const a = o[n + 'Min'], b = o[n + 'Max']; return a && b && a.x >= rim && b.x <= w && a.y >= 0 && b.y <= h; }, kw = (o.kettleMax.x - o.kettleMin.x) / u, end = (w - o.tableR.x) / u;
+    say(`07 §2 R (${tag})`, names.every(whole) && kw >= 200 && o.lanternMin.x / u >= 1000 && end >= 80 && (vp !== 'V16' || end <= 160), `${names.map(n => `${n} ${whole(n) ? 'whole' : 'NOT whole in R'}`).join(', ')}; the kettle with spout and bail ${kw.toFixed(0)}u across (its body 200u or more asked); the lantern from x ${(o.lanternMin.x / u).toFixed(0)}u (1,000 or more and 30u clear of the lip at ${((488 + 436)).toFixed(0)}u); the table's end ${end.toFixed(0)}u inside the right edge (80 to 160 asked at V16); not drawn: ${[...inf.hidden, ...(inf.crateDrawn ? [] : ['crate'])].join(' ') || 'none'}`);
+    if (theme === 'dark') {
+      // R's water: the px right of the lip that the scene's own floor mask calls water, and the share of them that differ from bed by more than 3/255
+      await sc(p, s => s.mask('field')); const mf = await rawOf(await grabTo(p, `TEA-mask-floor-${vp}.png`)); await sc(p, s => s.mask(false)); let wat = 0, dif = 0, tot = 0;
+      for (let y = 0; y < h; y++) for (let x = Math.ceil(rim); x < w; x++) { tot++; const i = (y * w + x) * 3; if (mf.data[i] < 128) continue; wat++; if (Math.max(Math.abs(data[i] - 0x0A), Math.abs(data[i + 1] - 0x13), Math.abs(data[i + 2] - 0x10)) > 3) dif++; }
+      say(`07 §2 R's water (${tag})`, dif / wat >= 0.04 && dif / wat <= 0.12, `water over ${(100 * wat / tot).toFixed(0)}% of R; ${(100 * dif / wat).toFixed(1)}% of its px differ from bed (4 to 12% asked: not dead, not busy)`);
+    }
+    if (vp === 'V16' && theme === 'dark') { const r12 = path.resolve(__dirname, '../captures/round-12/E8-about-V16-dark.png'); await row([...(fs.existsSync(r12) ? [r12] : []), file], path.join(dir, 'TEA-sheet.png'), 720); }
+    await p.close();
+  }
+}
+
+// Amendment 07 §3 (`--b6 --only=figure`), the scene's half: ASK ready (the form held at 2 s), dark and light, their 320 px copies, the sheet beside the
+// Guide and round 12's frame; from the handle the three sizes' shares and the layers'; from the frame the pale tone, the dark tone and the field about the head.
+async function figure7({ dir, say, open, grabTo, sc, rawOf, row, cut }) {
+  const tiles = [], lum = (d, i) => { const l = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * l(d[i]) + 0.7152 * l(d[i + 1]) + 0.0722 * l(d[i + 2]); };
+  for (const theme of ['dark', 'light']) {
+    const p = await open(theme, ''); await sc(p, s => { s.setShot('ASK', { instant: true }); s.setAsk(true, { over: null, instant: true }); }); await sleep(2600); await sc(p, s => s.holdFigure(2)); await sleep(500);
+    const file = await grabTo(p, `ASK-ready-V16-${theme}.png`); await sharp(file).resize(320).png().toFile(file.replace(/\.png$/, '-320.png'));
+    const inf = await sc(p, s => s.info()), o = await sc(p, s => s.anchors().objects), c = inf.figure.classes, n = c.core + c.body + c.rim, gh = o.gourdFoot.y - o.gourdTop.y;
+    const a = { x: Math.max(0, o.gourd.x - 2.1 * gh), y: Math.max(0, o.gourdTop.y - 2.75 * gh) }, b = { x: Math.min(1920, o.gourd.x + 2.6 * gh), y: Math.min(1080, o.gourdFoot.y + 30) };
+    if (theme === 'dark') {
+      say('07 §3 three sizes, three depths (the handle)', c.core / n >= 0.4 && c.core / n <= 0.5 && c.body / n >= 0.35 && c.body / n <= 0.45 && c.rim / n >= 0.1 && c.rim / n <= 0.2 && c.back > 0 && c.front > 0, `${inf.figure.count} pieces (${(inf.figure.count / 10540).toFixed(2)} times round 12's; 1.6 to 2.2 asked); core ${(100 * c.core / n).toFixed(0)}% (40 to 50), body ${(100 * c.body / n).toFixed(0)}% (35 to 45), rim plates ${(100 * c.rim / n).toFixed(0)}% (10 to 20); back layer ${(100 * c.back / n).toFixed(0)}% (a quarter asked), front ${(100 * c.front / n).toFixed(0)}%; glints ${(100 * c.glints / n).toFixed(1)}% of all, held still (the Fallback)`);
+      const r12 = path.resolve(__dirname, '../captures/round-12/E11-3-ready-V16-dark.png'); if (fs.existsSync(r12)) tiles.push(await cut(r12, a, b));
+    }
+    // the marks' mask (the figure's pieces): their px in the frame by luminance; the field about them
+    await sc(p, s => s.mask('marks')).catch(() => {}); await sc(p, s => s.mask(false));
+    const { data } = await rawOf(file); const ys = []; for (let y = Math.round(a.y); y < Math.round(o.gourdTop.y); y += 2) for (let x = Math.round(a.x); x < Math.round(b.x); x += 2) ys.push(lum(data, (y * 1920 + x) * 3)); ys.sort((p, q) => p - q);
+    say(`07 §3 the frame about the figure (${theme})`, null, `luminance in its box over the gourd: 5th percentile ${ys[Math.floor(ys.length * 0.05)].toFixed(3)}, median ${ys[Math.floor(ys.length * 0.5)].toFixed(3)}, 95th ${ys[Math.floor(ys.length * 0.95)].toFixed(3)}, 99th ${ys[Math.floor(ys.length * 0.99)].toFixed(3)} (the three ratios by mask are not measured in this run)`);
+    tiles.push(await cut(file, a, b));
+    if (theme === 'dark') tiles.push(await sharp(await cut(file, a, b)).resize({ width: Math.round((b.x - a.x) / 6) }).png().toBuffer());
+    await p.close();
+  }
+  await row([...tiles, path.resolve(__dirname, '../refs/owner/d07-3-animus-guide-b.jpg')], path.join(dir, 'FIGURE-beside-d07-3.png'), 560);
+  say('07 §3 the sheet', null, 'FIGURE-beside-d07-3.png: round 12 (dark), this build (dark), its 320 px copy enlarged, this build (light), the Guide');
+}
+
 async function road5(browser, dir, say, errors) {
   const rd = path.join(dir, 'road'); fs.mkdirSync(rd, { recursive: true });
   const p = await browser.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1, colorScheme: 'dark' });
@@ -3069,4 +3294,4 @@ async function road5(browser, dir, say, errors) {
   await p.close();
 }
 
-if (require.main === module) (process.argv.includes('--b5') ? b5() : process.argv.includes('--b4') ? b4() : process.argv.includes('--b2') ? b2() : process.argv.includes('--r11') ? round11() : process.argv.includes('--r10') ? round10() : process.argv.includes('--r8') ? round8() : process.argv.includes('--r7') ? round7() : process.argv.includes('--r6') ? round6() : process.argv.includes('--r5') ? round5() : process.argv.includes('--r4s') ? round3Fix(true, true) : process.argv.includes('--r4') ? round3Fix(true) : process.argv.includes('--r3fix') ? round3Fix() : process.argv.includes('--d03f') ? secondTurn() : main()).catch(error => { console.error(error); process.exitCode = 1; });
+if (require.main === module) (process.argv.includes('--b6') ? b6() : process.argv.includes('--b5') ? b5() : process.argv.includes('--b4') ? b4() : process.argv.includes('--b2') ? b2() : process.argv.includes('--r11') ? round11() : process.argv.includes('--r10') ? round10() : process.argv.includes('--r8') ? round8() : process.argv.includes('--r7') ? round7() : process.argv.includes('--r6') ? round6() : process.argv.includes('--r5') ? round5() : process.argv.includes('--r4s') ? round3Fix(true, true) : process.argv.includes('--r4') ? round3Fix(true) : process.argv.includes('--r3fix') ? round3Fix() : process.argv.includes('--d03f') ? secondTurn() : main()).catch(error => { console.error(error); process.exitCode = 1; });
