@@ -63,7 +63,7 @@ export function NeedleStage() {
     const land = (to: number, done: () => void) => {
       cancelAnimationFrame(landFrame)
       const rect = (selector: string) => root.current?.querySelector(`.needle-liner ${selector}`)?.getBoundingClientRect()
-      const box = rect('.notes-cover canvas'), side = rect('.liner-index [data-form="side"]')
+      const box = rect('.notes-cover [data-device="sleeve-art"]'), side = rect('.liner-index [data-form="side"]')
       const end = () => { landK = to; flushSync(() => { setLanding(null); done() }) }
       if (rm || !box || landK === to) { end(); return }
       const from = landK, at = performance.now(), record = side ? { left: side.left, top: side.top, right: side.right, bottom: side.bottom } : null
@@ -147,7 +147,7 @@ export function NeedleStage() {
       if (!scene || notesIndex !== null || shutting) return
       notesIndex = index
       flushSync(() => { setNotes(index); setNotesPhase('preparing') })
-      const cover = root.current?.querySelector('.needle-liner .notes-cover canvas')?.getBoundingClientRect()
+      const cover = root.current?.querySelector('.needle-liner .notes-cover [data-device="sleeve-art"]')?.getBoundingClientRect()
       const origin = canvas.current?.getBoundingClientRect()
       if (!cover || !origin) { notesIndex = null; setNotes(null); return }
       const handoff = sleeveHandoff(cover)

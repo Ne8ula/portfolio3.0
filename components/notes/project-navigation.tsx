@@ -19,7 +19,7 @@ export function ProjectIndex({ number }: { number: number }) {
 }
 
 /** first: amendment 04 §2 (e), the same group on the first screen at D 64u; the foot group keeps the arrow keys. */
-export function RecordNeighbours({ slug, first = false }: { slug: string; first?: boolean }) {
+export function RecordNeighbours({ slug, first = false, insert = false }: { slug: string; first?: boolean; insert?: boolean }) {
   const index = PROJECTS.findIndex(project => project.slug === slug)
   const indices = [(index + PROJECTS.length - 1) % PROJECTS.length, (index + 1) % PROJECTS.length]
   useEffect(() => {
@@ -31,5 +31,6 @@ export function RecordNeighbours({ slug, first = false }: { slug: string; first?
     }
     addEventListener('keydown', key); return () => removeEventListener('keydown', key)
   }, [index, first])
+  if (insert) return <nav className="insert-neighbours" aria-label="Previous and next record">{indices.map((n, i) => <a key={i} data-neighbour={i === 0 ? -1 : 1} href={`/projects/${PROJECTS[n]!.slug}`}><span className="notes-han" lang="zh-Hans">{NUMERALS[n]}</span><span data-fact={`projects.${PROJECTS[n]!.slug}.title`}>{PROJECTS[n]!.title}</span></a>)}</nav>
   return <nav className={`liner-neighbours ${first ? 'liner-neighbours-first' : ''}`} aria-label="Previous and next record">{indices.map((n, i) => <div key={i} data-neighbour={i === 0 ? -1 : 1}><LooseSide size={first ? 64 : 96} han={NUMERALS[n]} hanSize={34} caption={PROJECTS[n]!.title} captionFact={`projects.${PROJECTS[n]!.slug}.title`} href={`/projects/${PROJECTS[n]!.slug}`} /></div>)}</nav>
 }

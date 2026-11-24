@@ -1,0 +1,75 @@
+/* The grooved ground's 6.42:1 fails body copy; amendment 03's darker-token fallback is 9.18:1. */
+.project-insert { --insert-sheet: var(--nd-topShade); --insert-ink: var(--nd-letter); --insert-mark: var(--nd-jade); background: var(--insert-sheet); color: var(--insert-ink); padding: calc(40 * var(--c)); min-width: 0; }
+html[data-theme='light'] .project-insert { --insert-sheet: var(--nd-sheet); --insert-mark: var(--nd-jadeDeep); }
+.liner.liner-printed { grid-template-columns: minmax(0, 440fr) minmax(0, 1080fr); column-gap: calc(80 * var(--c)); }
+.liner-printed .liner-record { position: sticky; top: calc(var(--band-height) + 48 * var(--c)); align-self: start; grid-row: auto; }
+.liner-printed .liner-artwork { --cover-side: 100%; --tab-side: clamp(28px, calc(56 * var(--c)), 56px); width: 100%; }
+.liner-printed .liner-artwork-toggle > summary { width: 100%; }
+.project-insert .liner-title { gap: calc(20 * var(--c)); }
+.project-insert .liner-title h1 { font-size: max(32px, calc(52 * var(--c))); line-height: 1.08; }
+.project-insert .notes-seal { font-size: max(28px, calc(36 * var(--c))); }
+.project-insert .liner-title-block > .notes-title-rule { height: max(2px, calc(3 * var(--c))); margin: calc(16 * var(--c)) 0 calc(20 * var(--c)); background: var(--insert-mark); }
+.project-insert .notes-credit { font-size: max(16px, calc(16 * var(--c))); line-height: 1.5; }
+.insert-head > .notes-credit { margin-top: calc(8 * var(--c)); }
+.insert-links { display: flex; flex-wrap: wrap; gap: calc(8 * var(--c)) calc(24 * var(--c)); margin-top: calc(16 * var(--c)); }
+.insert-links a { display: inline-flex; align-items: center; gap: calc(8 * var(--c)); min-height: 44px; font-size: max(16px, calc(16 * var(--c))); background: var(--insert-sheet); }
+.insert-links svg { width: 20px; height: 20px; flex-shrink: 0; fill: none; stroke: var(--insert-mark); stroke-width: 1.5; }
+.insert-emblem { display: block; width: calc(56 * var(--c)); height: calc(56 * var(--c)); flex: 0 0 auto; color: var(--insert-mark); }
+.insert-index { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: calc(8 * var(--c)); margin: calc(32 * var(--c)) 0 calc(40 * var(--c)); padding: calc(16 * var(--c)) 0; background: repeating-radial-gradient(circle at 0 100%, var(--insert-sheet) 0 13px, var(--nd-top) 13px 14px, var(--insert-sheet) 14px 24px); }
+.insert-index a { display: grid; grid-template-columns: auto auto; justify-content: start; align-items: center; gap: calc(8 * var(--c)); padding: calc(8 * var(--c)); min-width: 44px; min-height: 44px; }
+.insert-index a > span { background: var(--insert-sheet); padding: 4px; }
+.insert-index .notes-han { font-size: max(22px, calc(22 * var(--c))); color: var(--insert-mark); }
+.insert-band-name { grid-column: 1 / -1; font: 500 max(11px, calc(12 * var(--c))) / 1.4 var(--font-mono), monospace; }
+.insert-index a:is(:hover, :focus-visible) { outline: 1.5px solid var(--insert-mark); outline-offset: 2px; }
+.insert-part { margin-top: calc(56 * var(--c)); scroll-margin-top: calc(var(--band-height) + 48 * var(--c)); }
+.insert-part-title { display: flex; align-items: center; gap: calc(16 * var(--c)); padding-bottom: calc(16 * var(--c)); border-bottom: max(1px, calc(2 * var(--c))) solid var(--insert-mark); font: 500 max(16px, calc(19 * var(--c))) / 1.3 var(--font-mono), monospace; }
+.insert-part-title .notes-han { color: var(--insert-mark); font-size: max(22px, calc(28 * var(--c))); }
+.insert-copy { max-width: 68ch; margin-top: calc(24 * var(--c)); font-size: max(18px, calc(19 * var(--c))); line-height: calc(30 / 19); overflow-wrap: anywhere; }
+.notes .insert-copy p { font-size: inherit; line-height: inherit; }
+.insert-copy p + p { margin-top: calc(24 * var(--c)); }
+.notes .insert-copy .insert-tagline { font-size: max(20px, calc(24 * var(--c))); line-height: 1.4; }
+.project-insert .liner-rows { margin: calc(24 * var(--c)) 0; gap: calc(24 * var(--c)); }
+.project-insert .liner-rows:first-child { margin-top: 0; }
+.project-insert [data-own] { margin-bottom: calc(32 * var(--c)); }
+.project-insert .liner-gatefold { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); min-height: 0; gap: calc(24 * var(--c)); }
+.project-insert .liner-gatefold .notes-cover { --cover-side: 100%; }
+.notes .project-insert .liner-gatefold-string, .notes .project-insert .liner-own-display { font-size: max(20px, calc(26 * var(--c))); }
+.project-insert .liner-own-pair { gap: calc(24 * var(--c)); flex-wrap: nowrap; }
+.project-insert .liner-own-pair .player-loose { width: calc(50% - 12 * var(--c)); }
+.project-insert .liner-own-pair .player-loose-picture { width: 100%; height: auto; }
+.project-insert .liner-own-context .player { --nd-top: var(--insert-sheet); padding: calc(232 * var(--c)) calc(32 * var(--c)) calc(32 * var(--c)); }
+.project-insert .liner-own-noir { width: min(100%, calc(520 * var(--c))); }
+.project-insert .liner-bands .notes-band { --band-cap: max(18px, calc(22 * var(--c))); }
+.project-insert .liner-public-rows { margin-top: calc(24 * var(--c)); gap: calc(24 * var(--c)); }
+.notes .project-insert .liner-sealed-display > .notes-mono { position: absolute; left: 2.752%; top: 7.5%; width: 31.193%; margin: 0; font: 500 max(11px, calc(13 * var(--c))) / 1.4 var(--font-mono), monospace; }
+.insert-foot { margin-top: calc(56 * var(--c)); padding-top: calc(20 * var(--c)); border-top: max(1px, calc(2 * var(--c))) solid var(--insert-mark); }
+.insert-neighbours { display: flex; gap: calc(24 * var(--c)); justify-content: space-between; }
+.insert-neighbours a { display: flex; align-items: center; gap: calc(12 * var(--c)); min-height: 44px; max-width: 46%; font-size: max(16px, calc(16 * var(--c))); line-height: 1.3; }
+.insert-neighbours a:last-child { text-align: right; flex-direction: row-reverse; }
+.insert-neighbours .notes-han { font-size: max(22px, calc(24 * var(--c))); color: var(--insert-mark); }
+@media (max-width: 1099px) {
+  .liner.liner-printed { --notes-column: calc(100vw - 64px); grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 24px; }
+  .project-insert { padding: 24px; }
+  .insert-index { gap: 4px; }
+  .insert-index a { grid-template-columns: 1fr; justify-items: center; padding: 4px; }
+  .insert-index .insert-emblem { width: 40px; height: 40px; }
+  .insert-band-name { font-size: 10px; text-align: center; }
+}
+@media (max-width: 767px) {
+  .liner.liner-printed { --notes-column: calc(100vw - 32px); display: flex; gap: 24px; }
+  .liner-printed .liner-record { display: block; position: static; width: min(100%, 360px); }
+  .liner-printed .liner-artwork { --cover-side: 100%; --tab-side: 44px; }
+  .project-insert { width: 100%; padding: 20px; }
+  .insert-index { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .insert-index .insert-emblem { width: 44px; height: 44px; }
+  .insert-part { margin-top: 40px; }
+  .insert-part-title { gap: 12px; }
+  .insert-part-title .insert-emblem { width: 44px; height: 44px; }
+  .insert-copy { margin-top: 20px; }
+  .project-insert .liner-gatefold { display: block; }
+  .project-insert .liner-gatefold .notes-cover { margin-bottom: 20px; }
+  .project-insert .liner-own-context .player { padding: 136px 16px 24px; }
+  .notes .project-insert .liner-sealed-display > .notes-mono { position: static; width: auto; margin-top: 16px; font-size: 14px; }
+  .insert-neighbours { gap: 16px; }
+  .insert-neighbours a { gap: 8px; font-size: 16px; }
+}
