@@ -95,6 +95,134 @@ stems), amendment 02 §3's lantern ribs, amendment 01's name block as
 built, and every "not drawn" rule for neighbours in amendments 03, 05
 and 06.
 
-## The questions put to him (2026-11-24), and his answers
+## The twelve questions as put to him (2026-11-24)
 
-Listed in the session's reply; his answers go here.
+1. How light is the water? A still night-dark, like black glass, a clear
+   full mirror and visible ripples; B noticeably lighter and
+   jade-tinted, reading as water at a glance.
+2. The tea: what do the "layers of glass" hold? A looking down into the
+   cup, three or four translucent jade layers, each carrying one block
+   (introduction, skills, what he is doing now); B the layers are only
+   the liquid's look, the text in one arrangement on top.
+3. How does the layered text move? A step down through the layers one
+   at a time, by scroll or arrows, the camera sinking into the cup; B
+   all layers visible at once.
+4. The about text. A draft A (about 82 words), and an agent may type
+   exactly that into the file; B draft B (about 63 words), same
+   permission; C he writes or pastes his own; D keep the text, only
+   rearrange it.
+5. The panda's strokes are made of: A pale jade glowing particles at
+   night, ink-black by day, as a few brush strokes; B black ink
+   particles in both themes.
+6. Does the stroke-panda still move? A the strokes slowly redraw and
+   drift, and it turns toward a hovered question; B it forms once and
+   holds still.
+7. "More short bamboos on the screen": A more short bamboo as shadows
+   on the glass wall; B short real plants along the wall's foot.
+8. The contact object: A keep a cartridge or card from the gourd,
+   rebuilt as a physical object with five pressable buttons; B another
+   object.
+9. Behind the contact object: A nothing over the scene, the camera
+   close on the gourd, the object held in front, the room out of focus;
+   B the room dims.
+10. "The project's page" in his point 8: A the `/projects` list of
+    six; B the plain single-project page; C both.
+11. The name on the desk: A huge lettering with the scene's things in
+    and on the letters; B the name boxed and annotated; C a ruled
+    poster grid; D a mix: a large brushed or blocky name with a few
+    scene objects on it and small labelled cells for role and skills.
+12. May the name block carry a line of his own? A only the fact file's
+    strings; B he gives a short line.
+
+Draft B, as shown to him in the session (three paragraphs):
+
+> I'm Alex, a creative technologist and product designer based in New
+> York City.
+>
+> Games taught me to watch people. At NYU I co-founded Silverjay Studio
+> and co-directed Song of Maka, and the playtests hooked me more than
+> the game did.
+>
+> Today, at Cornell Tech, I build AI characters that talk back instead
+> of reciting lines. I make things for impact, and for beauty.
+
+## His answer, in his words (with two more images)
+
+| File | What it shows |
+|---|---|
+| `d13-6-water-frame-reflection.png` | A painted flat sea under towering clouds with an upright rectangular frame standing in it: the frame's mirror image is whole and wavers in level bands, the clouds' reflection breaks into bright horizontal ripples that stretch toward the viewer, and the far water is a calm sheet. |
+| `d13-7-water-paper-boat-ripples.png` | The same manner of sea with a paper boat: concentric rings spread from the boat, its reflection lies under it, and the sky's reflection is cut into soft level ripples that grow larger near the viewer. |
+
+> I've attached the reference photos for the water and what it should
+> feel like (not the color) but the reflections, the water ripples, how
+> the water actually looks like:
+>
+> 1B (ensure the lighting is also properly reflected), 2A (make the
+> interaction feel like the user is drinking the tea slowly, also fix
+> the steam, it's weird), 3A, 4B, 5A, 6A (Idle look), 7A, 8A, 9A (Like
+> blurred out of focus), 10A, 11D (not too large, the desk is still the
+> main focus, I just want it to be more design-focused rather than
+> listing the three texts), 12B (make it sound personable and not AI
+> jargon, make it introductory, like Hi! Welcome to my portfolio or
+> something like that, or something on theme, like welcome to my
+> project player, or something).
+>
+> Also the website currently runs laggy, I have GPU acceleration on,
+> and with no games running. So ensure it optimize it.
+
+## What the answers settle (the orchestrator's reading)
+
+- **Water (1B):** noticeably lighter and jade-tinted; the table's whole
+  mirror image; ripples and reflections in the manner of `d13-6` and
+  `d13-7` (level bands that break and stretch toward the viewer; rings
+  round what stands in it); and "the lighting is also properly
+  reflected": the lantern, the valves and the far lamps lie on the
+  water as they would. The colour of his pictures is not taken.
+- **Tea (2A, 3A):** looking down into the cup, three or four
+  translucent jade layers, each carrying one block; the visitor steps
+  down through them one at a time, the camera sinking, and it is to
+  "feel like the user is drinking the tea slowly" (the level falls as
+  one reads). The steam is "weird" and is fixed. The cup is empty at
+  rest and is poured before it grows (his point 2).
+- **The about text (4B): draft B, and an agent may type exactly that
+  text into `PROFILE.about` in `lib/portfolio/profile.ts`.** This is
+  his explicit word for this one string array and nothing else in the
+  fact files. He re-records his approvals himself afterwards (the
+  approvals file is his alone).
+- **Panda (5A, 6A):** an abstract panda of a few brush strokes made of
+  particles, pale jade and glowing at night, ink-black by day; it has
+  an idle look (the strokes slowly redraw and drift) and turns toward a
+  hovered question.
+- **Bamboo (7A):** more short bamboo as shadows on the glass wall, the
+  present shadows kept; the three real stems go (his point 9).
+- **Contact (8A, 9A):** still a card or cartridge out of the gourd,
+  rebuilt as a physical object with five pressable buttons
+  (skeuomorphic); nothing laid over the scene; the room behind "blurred
+  out of focus".
+- **Transition (10A):** the `/projects` list flows into the scene
+  taking that record out.
+- **Name block (11D):** a mix, "not too large, the desk is still the
+  main focus", "more design-focused rather than listing the three
+  texts".
+- **A line (12B):** an introductory, personable line, "not AI jargon",
+  such as "Hi! Welcome to my portfolio" or on theme, "welcome to my
+  project player". He leaves the wording to be proposed. A greeting
+  states no fact about him or a project, so it is interface wording
+  (as `ENTER PLAY · ARROWS NEXT` is), not a fact-file string; the
+  design lead proposes three and one is built, his to change.
+- **Speed:** "the website currently runs laggy ... ensure it optimize
+  it." This withdraws his earlier "Frame time not important right now":
+  frame time and first load are now requirements.
+
+## Assumptions taken (he is not asked again; the run is unattended)
+
+- "Idle look" is the stroke-panda's resting motion; the four lazy poses
+  of direction 10 are replaced by it.
+- Blur behind the contact object is allowed although the site's rule
+  has been "no blur": his word wins, for that view only.
+- Skeuomorphic shading (bevels, soft shadows, highlights) is allowed on
+  the contact object only.
+- Amendment 08's jade bake-off, light-theme tuning and sheet turn are
+  not touched by these points and go on; its mist for the contact view
+  and its stems' leaves are void.
+
