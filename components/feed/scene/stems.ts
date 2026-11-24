@@ -30,10 +30,20 @@ const blade = (len: number, wide: number, bend: number) => {
 }
 
 export function buildStems(kit: Kit, foot: V3) {
-  const { INK, JADE_DEEP } = kit.ink
+  const { JADE_DEEP } = kit.ink
   const pal = kit.look?.pal
-  // the leaves' second tone, by facing: `glass` (the paler, turned up to the light)
-  const PALE = pal ? { ...JADE_DEEP, col: [1, 3, 5].map((i) => parseInt(pal.glass.slice(i, i + 2), 16) / 255) as unknown as typeof JADE_DEEP.col } : JADE_DEEP
+  // Run 2, the amendment's Fallback ladder, taken (in `jadeDeep` with `glass` leaves and a line round every leaf they read
+  // as bright cartoon canes): bamboo standing in a dim room at night. The cane is the darker jade carried 70% toward
+  // `bed` (the lantern lights its near side by the scene's own light); the leaves lose the line and keep two tones, the
+  // darker one the cane's, the paler 42% toward `bed`.
+  const hex = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255)
+  const mix = (a: number[], b: number[], k: number) => a.map((v, i) => v + (b[i] - v) * k) as unknown as typeof JADE_DEEP.col
+  // (by day `bed` is the pale floor: the cane keeps `jadeDeep`, its leaves' paler tone is half way to `glass`, its rings go toward ink)
+  const night = kit.look?.theme === 'dark'
+  const CANE = pal && night ? { ...JADE_DEEP, col: mix(hex(pal.jadeDeep), hex(pal.bed), 0.7) } : JADE_DEEP
+  const PALE = pal ? { ...JADE_DEEP, col: night ? mix(hex(pal.jadeDeep), hex(pal.bed), 0.42) : mix(hex(pal.jadeDeep), hex(pal.glass), 0.5) } : JADE_DEEP
+  // a leaf: no contour (a negative id is never outlined), and it keeps its mirror image in the pool
+  const LEAF = 'id = -id; mirKeep = true;'
   const group = new THREE.Group()
   group.position.set(...foot)
   kit.scene.add(group)
@@ -53,8 +63,9 @@ export function buildStems(kit: Kit, foot: V3) {
       for (const dy of [-5, 5]) rings.push(new THREE.CylinderGeometry(r * 1.1, r * 1.1, 2.4, 40, 1, true).translate(0, y + dy, 0))
     }
     profile.push(new THREE.Vector2(r * 0.94, STEMS.tall))
-    kit.mesh(new THREE.LatheGeometry(profile, 48), JADE_DEEP, [0, 0, 0], { parent: culm, id, cast: false })
-    kit.mesh(mergeGeometries(rings), INK, [0, 0, 0], { parent: culm, id, cast: false })
+    kit.mesh(new THREE.LatheGeometry(profile, 48), CANE, [0, 0, 0], { parent: culm, id, cast: false })
+    // (the node's two rings: the cane's own token carried on toward `bed`, not ink: a dark outline was half of the cartoon)
+    kit.mesh(mergeGeometries(rings), pal ? { ...JADE_DEEP, col: mix(hex(pal.jadeDeep), hex(night ? pal.bed : pal.ink), night ? 0.85 : 0.6) } : JADE_DEEP, [0, 0, 0], { parent: culm, id, cast: false })
     // one or two twigs from a node in the lens's view, each with leaves standing alternately along it, the end leaf the longest
     const twigs = c === 1 ? 1 : 2
     for (let t = 0; t < twigs; t++) {
@@ -68,7 +79,7 @@ export function buildStems(kit: Kit, foot: V3) {
       culm.add(twig)
       const len = 300 + 180 * rnd(k + 2)
       const tid = kit.newId()
-      kit.mesh(new THREE.CylinderGeometry(1.6, 2.6, len, 8).rotateZ(-Math.PI / 2).translate(len / 2, 0, 0), JADE_DEEP, [0, 0, 0], { parent: twig, id: tid, cast: false })
+      kit.mesh(new THREE.CylinderGeometry(1.6, 2.6, len, 8).rotateZ(-Math.PI / 2).translate(len / 2, 0, 0), CANE, [0, 0, 0], { parent: twig, id: tid, cast: false }).material = kit.mat(CANE, tid, THREE.FrontSide, LEAF, new THREE.Vector4())
       const leaves = 6 + Math.floor(3.99 * rnd(k + 3))
       const tones: THREE.BufferGeometry[][] = [[], []]
       for (let j = 0; j < leaves; j++) {
@@ -85,7 +96,7 @@ export function buildStems(kit: Kit, foot: V3) {
         geo.applyMatrix4(m)
         tones[turn > 0 ? 1 : 0].push(geo)
       }
-      tones.forEach((list, i) => { if (list.length) kit.mesh(mergeGeometries(list), i ? PALE : JADE_DEEP, [0, 0, 0], { parent: twig, id: kit.newId(), cast: false, side: THREE.DoubleSide }) })
+      tones.forEach((list, i) => { if (!list.length) return; const lid = kit.newId(); kit.mesh(mergeGeometries(list), i ? PALE : CANE, [0, 0, 0], { parent: twig, id: lid, cast: false, side: THREE.DoubleSide }).material = kit.mat(i ? PALE : CANE, lid, THREE.DoubleSide, LEAF, new THREE.Vector4()) })
     }
     culm.updateMatrixWorld(true)
     for (const y of [0, 1400]) for (const dx of [-r, r]) points.push(new THREE.Vector3(dx, y, 0).applyMatrix4(culm.matrixWorld).toArray() as V3)

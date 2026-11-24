@@ -133,16 +133,20 @@ export function buildGourd(kit: Kit) {
   // -- amendment 04 §1: the card slot: a moulded collar on the lower bulb's front, the gourd's third fitting ---------
   // W: the lower bulb at its widest; the slot's middle 12 degrees round from the meridian that faces MAIN's lens, toward the lantern, 0.46 of the lower bulb's height up
   const W = 114
-  const SLOT = { yaw: ((GOURD.yawDeg - 12) * Math.PI) / 180, y: 8 + 0.46 * 114 }
-  /** a strip bent to the bulb's curve, its ends full half-rounds: `wide` and `tall` mm, standing `proud` of the stone */
-  const strip = (wide: number, tall: number, proud: number, ink: Ink, id: number) => {
+  // (run 2, the amendment's Fallback, taken: under 问 the 0.50 W collar with half-round ends at 0.46 read as a mouth. It is
+  // 0.40 W wide and 0.38 of the bulb's height up; and past the Fallback: its corners are a card slot's (2 mm), not lips', and
+  // the card stands 0.03 W proud with a 0.05 W grip, so a pale tab is seen standing out of a rectangular frame)
+  const FIT = { collar: [0.4, 0.12], slot: [0.35, 0.062], card: [0.33, 0.05], corner: 2, proud: 0.03 }
+  const SLOT = { yaw: ((GOURD.yawDeg - 12) * Math.PI) / 180, y: 8 + 0.38 * 114 }
+  /** a strip bent to the bulb's curve, its corners rounded by `rad` mm: `wide` and `tall` mm, standing `proud` of the stone */
+  const strip = (wide: number, tall: number, proud: number, ink: Ink, id: number, rad = FIT.corner) => {
     const [n, pos, idx] = [56, [] as number[], [] as number[]]
     const r0 = radiusAt(SLOT.y)
     for (let i = 0; i <= n; i++) {
       const u = (i / n - 0.5) * wide
       // the half-rounds at the two ends
-      const e = Math.max(0, Math.abs(u) - (wide - tall) / 2)
-      const hh = Math.sqrt(Math.max(0, (tall / 2) ** 2 - e * e))
+      const e = Math.max(0, Math.abs(u) - (wide / 2 - rad))
+      const hh = tall / 2 - rad + Math.sqrt(Math.max(0, rad * rad - e * e))
       const a = SLOT.yaw + u / r0
       for (const y of [SLOT.y - hh, SLOT.y + hh]) { const r = radiusAt(y) + proud; pos.push(r * Math.sin(a), y, r * Math.cos(a)) }
       if (i < n) idx.push(i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 1, i * 2 + 2, i * 2 + 3)
@@ -155,10 +159,10 @@ export function buildGourd(kit: Kit) {
     return kit.mesh(geo, ink, [0, 0, 0], { parent, object, id, cast: false, side: THREE.DoubleSide })
   }
   const collarId = kit.newId()
-  strip(0.5 * W, 0.13 * W, 0.012 * W, INK, collarId)
-  strip(0.44 * W, 0.045 * W, 0.016 * W, { fam: 5, weight: 0, col: rgb(pal.bed) }, collarId)
+  strip(FIT.collar[0] * W, FIT.collar[1] * W, 0.012 * W, INK, collarId)
+  strip(FIT.slot[0] * W, FIT.slot[1] * W, 0.016 * W, { fam: 5, weight: 0, col: rgb(pal.bed) }, collarId, 1)
   // at rest the card is seated: its grip edge, one jade stripe carrying the gourd's own light (the stone's family)
-  const stripe = strip(0.42 * W, 0.035 * W, 0.026 * W, BODY, collarId)
+  const stripe = strip(FIT.card[0] * W, FIT.card[1] * W, FIT.proud * W, BODY, collarId, 1)
   ids[1] = kit.peekId() - 1
   kit.brush.tag = null
 
@@ -449,8 +453,8 @@ export function buildGourd(kit: Kit) {
       const r = (radiusAt(SLOT.y) + 0.012 * W) * K
       const at: V3 = [x + n[0] * r, TOP_Y + SLOT.y * K, z + n[2] * r]
       const t: V3 = [n[2], 0, -n[0]]
-      const [hw, hh] = [0.25 * W * K, 0.065 * W * K]
-      return { at, n, W: W * K, corners: [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]].map(([a, b]): V3 => [at[0] + t[0] * a, at[1] + b, at[2] + t[2] * a]), collarId, seated(on: boolean) { stripe.visible = on } }
+      const [hw, hh] = [(FIT.collar[0] / 2) * W * K, (FIT.collar[1] / 2) * W * K]
+      return { at, n, W: W * K, cardW: FIT.card[0] * W * K, cardT: FIT.card[1] * W * K, corners: [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]].map(([a, b]): V3 => [at[0] + t[0] * a, at[1] + b, at[2] + t[2] * a]), collarId, seated(on: boolean) { stripe.visible = on } }
     })(),
     /** amendment 04 §2 (a), (b): what was built: the lathe's segments and the glyph's cell */
     built: { radial: 128, profile: 96, glyphCell: 1024 },

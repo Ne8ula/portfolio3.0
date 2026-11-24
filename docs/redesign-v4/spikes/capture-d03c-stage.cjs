@@ -2595,7 +2595,8 @@ async function b5() {
       const o = await sc(p, s => s.anchors().objects), inf = await sc(p, s => s.info());
       const sq = (a, b) => `${(b.x - a.x).toFixed(1)} x ${(b.y - a.y).toFixed(1)} at ${a.x.toFixed(0)}, ${a.y.toFixed(0)}`;
       const lTop = o.insertMin.y - o.sleeveMin.y, lLeft = o.insertMin.x - o.sleeveMin.x;
-      say('§1 squares from the anchors', Math.abs((o.sleeveMax.x - o.sleeveMin.x) - (o.sleeveMax.y - o.sleeveMin.y)) < 0.5 && Math.abs((o.insertMax.x - o.insertMin.x) - (o.insertMax.y - o.insertMin.y)) < 0.5 && lTop >= 90 && lLeft >= 90, `sleeve ${sq(o.sleeveMin, o.sleeveMax)}; insert ${sq(o.insertMin, o.insertMax)}; the L's strips ${lTop.toFixed(0)}u over, ${lLeft.toFixed(0)}u left (90 asked); both ride the lens (0 degrees by construction)`);
+      // (amendment 05 §2: the L is gone: `sleeve*` equal `insert*`, the back panel at rest)
+      say('§1 squares from the anchors (amendment 05: one box, no L)', Math.abs((o.sleeveMax.x - o.sleeveMin.x) - (o.sleeveMax.y - o.sleeveMin.y)) < 0.5 && Math.abs((o.insertMax.x - o.insertMin.x) - (o.insertMax.y - o.insertMin.y)) < 0.5 && Math.abs(lTop) < 0.01 && Math.abs(lLeft) < 0.01, `sleeve ${sq(o.sleeveMin, o.sleeveMax)}; insert ${sq(o.insertMin, o.insertMax)}; the L's strips ${lTop.toFixed(0)}u over, ${lLeft.toFixed(0)}u left (90 asked); both ride the lens (0 degrees by construction)`);
       // the drawn squares against the anchors: the insert's flat hex inside its box, the cover inside the sleeve's
       { const f = await rawOf(file), at = (x, y) => { const i = (Math.round(y) * f.info.width + Math.round(x)) * 3; return [f.data[i], f.data[i + 1], f.data[i + 2]]; }; const hex = c => '#' + c.map(v => v.toString(16).padStart(2, '0')).join('').toUpperCase();
         const pts = [[o.insertMin.x + 8, o.insertMin.y + 8], [o.insertMax.x - 8, o.insertMax.y - 8], [(o.insertMin.x + o.insertMax.x) / 2, (o.insertMin.y + o.insertMax.y) / 2], [o.insertMin.x + 8, o.insertMax.y - 8]].map(q => hex(at(...q)));
@@ -2616,7 +2617,8 @@ async function b5() {
         await q.close();
       }
     }
-    if (want('sleeveseq')) {
+    // (run 2: amendment 05 §4 replaced these tests: `book` takes the opening, the change and the closing on the scene's own clock. This part runs only when named.)
+    if (only.includes('sleeveseq')) {
       // the opening from CRATE, frame by frame; the insert's box always touches the sleeve's
       const p = await open('dark', '&shot=CRATE');
       await sc(p, s => { s.setFan(true); s.setHighlight(2); }); await sleep(900);
@@ -2681,10 +2683,166 @@ async function b5() {
       await grabTo(q, 'TEA-hover-kettle-MAIN.png');
       await q.close();
     }
+    if (want('book')) await book5(browser, dir, say, errors, arg('seq').split(',').filter(Boolean));
+    if (want('look')) {
+      // run 2, items C to H: MAIN at rest and what a stranger is asked about, as few sheets as will do: LOOK-jade (the disc and the gourd at 200% beside the
+      // owner's photograph), LOOK-main (MAIN, its 320 px copy at 3x, the stems and the water at 100%), LOOK-tea (the tea view and its 320 px copy at 3x)
+      const row = async (tiles, out, h) => { const bufs = await Promise.all(tiles.map(t => sharp(t).resize({ height: h }).png().toBuffer({ resolveWithObject: true }))); let x = 0; const comp = bufs.map(b => { const c = { input: b.data, left: x, top: 0 }; x += b.info.width + 8; return c; }); await sharp({ create: { width: x - 8, height: h, channels: 3, background: '#000' } }).composite(comp).png().toFile(out); };
+      const cut = (file, a, b, pad) => { const l = Math.max(0, Math.round(a.x - pad)), t = Math.max(0, Math.round(a.y - pad)); return sharp(file).extract({ left: l, top: t, width: Math.min(1920 - l, Math.round(b.x - a.x + 2 * pad)), height: Math.min(1080 - t, Math.round(b.y - a.y + 2 * pad)) }).png().toBuffer(); };
+      for (const theme of arg('theme') ? [arg('theme')] : ['dark', 'light']) {
+        const p = await open(theme, '&rm=1');
+        say('renderer', null, await sc(p, s => s.info().renderer));
+        const file = await grabTo(p, `MAIN-V16-${theme}.png`); await small(file);
+        const o = await sc(p, s => s.anchors().objects);
+        const disc = await cut(file, { x: o.platter.x - 150, y: o.platter.y - 70 }, { x: o.platter.x + 150, y: o.platter.y + 70 }, 16), gourd = await cut(file, o.gourdMin, o.gourdMax, 14);
+        await row([disc, gourd, path.resolve(__dirname, '../refs/owner/d09-2-jade-vinyl-material.png')], path.join(dir, `LOOK-jade-${theme}.png`), 520);
+        const stems = await cut(file, { x: o.stemsMin.x, y: 300 }, { x: Math.min(1900, o.stemsMax.x), y: 1060 }, 20), water = await cut(file, { x: 560, y: 760 }, { x: 1500, y: 1070 }, 0);
+        await row([file, await sharp(file).resize(320).resize(960, null, { kernel: 'nearest' }).png().toBuffer()], path.join(dir, `LOOK-main-${theme}.png`), 760);
+        await row([stems, water], path.join(dir, `LOOK-stems-water-${theme}.png`), 760);
+        await p.close();
+        const q = await open(theme, '&rm=1&shot=TEA');
+        const tf = await grabTo(q, `TEA-V16-${theme}.png`); if (theme === 'dark') await small(tf);
+        await row([tf, await sharp(tf).resize(320).resize(960, null, { kernel: 'nearest' }).png().toBuffer()], path.join(dir, `LOOK-tea-${theme}.png`), 760);
+        await q.close();
+        // L2 (rubric H3, 3:1 or less) by capture-v4/lamp.cjs on this canvas frame of MAIN (no DOM over it)
+        const l2 = require('node:child_process').spawnSync(process.execPath, [path.resolve(__dirname, '../capture-v4/lamp.cjs'), file, theme], { encoding: 'utf8' }).stdout || '';
+        const ab = Number((l2.match(/A:B = ([\d.]+):1/) || [])[1]), clip = (l2.match(/Clipping: (.+)/) || [])[1] || '?';
+        say(`L2 the lamp (${theme})`, ab > 0 && ab <= 3, `A:B = ${ab}:1 (3:1 or less asked; amendment 03 §4 holds 2.2 to 2.7 for the top's light of item 9, which is not built); ${clip}`);
+      }
+    }
     if (want('road')) await road5(browser, dir, say, errors);
   } finally { await browser.close(); }
   if (errors.length) say('page errors', false, [...new Set(errors)].slice(0, 4).join(' | ').slice(0, 400));
   fs.appendFileSync(path.join(dir, 'checks.txt'), `-- ${new Date().toISOString()} --only=${only.join(',') || 'all'}\n` + lines.join('\n') + '\n');
+}
+
+// Direction 04 amendment 05 §4 (`--b5 --only=book [--seq=open,swap,next,crate,rm]`): the book and the disc. The page's clock runs at an
+// thirty-second of the wall's (performance.now and the frame callback's time are scaled), so every frame is taken at its own scene time, every 60 ms
+// (the tests' samples every 20). Per sample: the disc's id mask against the sleeve's quad (2 px inside it), one disc, the cover's angle, the anchors.
+async function book5(browser, dir, say, errors, which) {
+  const wantSeq = k => !which.length || which.includes(k);
+  const SLOW = () => { const real = performance.now.bind(performance); let scale = 1, r0 = 0, v0 = 0; const now = () => v0 + (real() - r0) * scale; window.__slow = k => { v0 = now(); r0 = real(); scale = k; }; performance.now = now; const raf = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = cb => raf(() => cb(now())); };
+  const open = async (q = '', w = 1920, theme = 'dark') => {
+    const p = await browser.newPage({ viewport: { width: w, height: 1080 }, deviceScaleFactor: 1, colorScheme: 'dark' });
+    p.on('pageerror', e => errors.push(String(e))); p.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    await p.addInitScript(SLOW);
+    await p.goto(`http://localhost:3000/v4-scene?labels=0&weather=clear&theme=${theme}${q}`);
+    await p.waitForFunction(() => window.__feedScene?.ready, null, { timeout: 90000 });
+    await sleep(900);
+    return p;
+  };
+  // one sample of the scene at its time `at` (ms after `__t0`): numbers always, the frame when `shot`
+  const sample = (p, at, shot) => p.evaluate(async ({ at, shot }) => {
+    while (performance.now() - window.__t0 < at) await new Promise(f => requestAnimationFrame(f));
+    await new Promise(f => requestAnimationFrame(f));
+    const s = window.__feedScene.scene, i = s.info(), sl = i.sleeve, o = s.anchors().objects, t = Math.round(performance.now() - window.__t0), url = shot ? document.querySelector('canvas').toDataURL() : null;
+    const disc = s.idMask(sl.discIds), w = disc.w, h = disc.h;
+    const inQuad = (q, x, y) => { let inside = true; for (let k = 0; k < 4; k++) { const [ax, ay] = q[k], [bx, by] = q[(k + 1) % 4]; if ((bx - ax) * (y - ay) - (by - ay) * (x - ax) < 2 * Math.hypot(bx - ax, by - ay)) inside = false; } return inside; };
+    let n = 0, inside = 0; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (disc.data[y * w + x]) { n++; if (sl.quads.some(q => inQuad(q.pts, x + 0.5, y + 0.5))) inside++; }
+    // one disc: the disc's mask joined by what may stand before it (the arm, the spindle, the sleeve at the lens) is one connected piece
+    const all = s.idMask([...sl.discIds, ...sl.armIds, ...sl.platterIds.slice(-1), sl.ids.sleeve, sl.ids.insert]).data, seen = new Uint8Array(w * h); let parts = 0, least = 0;
+    for (let k = 0; k < w * h; k++) if (disc.data[k] && !seen[k]) { parts++; let m = 0; const st = [k]; seen[k] = 1; while (st.length) { const c = st.pop(); if (disc.data[c]) m++; const x = c % w; for (const d of [c - w, c + w, ...(x > 0 ? [c - 1, c - w - 1, c + w - 1] : []), ...(x < w - 1 ? [c + 1, c - w + 1, c + w + 1] : [])]) if (d >= 0 && d < w * h && all[d] && !seen[d]) { seen[d] = 1; st.push(d); } } least = parts === 1 ? m : Math.min(least, m); }
+    return { t, busy: s.busy(), home: s.insertHome(), phase: sl.phase, theta: sl.theta, back: sl.back, lead: sl.lead, discs: sl.discs, marks: sl.marks, n, inside, parts, least, part: s.part(), box: o.insertMin ? [o.insertMin.x, o.insertMin.y, o.insertMax.x, o.insertMax.y, o.sleeveMin.x, o.sleeveMin.y, o.sleeveMax.x, o.sleeveMax.y] : null, plat: [o.platter?.x ?? 0, o.platter?.y ?? 0], crate: [o.crateMin.x, o.crateMin.y, o.crateMax.x, o.crateMax.y], quads: sl.quads, url };
+  }, { at, shot });
+  // a run: `start` is called at t = 0 on the slowed clock; frames every `every` ms to `ms`, samples every 20
+  const run = async (p, name, start, ms, every = 60) => {
+    const sub = path.join(dir, name); fs.mkdirSync(sub, { recursive: true });
+    for (const f of fs.readdirSync(sub)) if (/ms\.png$/.test(f)) fs.rmSync(path.join(sub, f));
+    await p.evaluate(`window.__slow(0.03125); (${start})(window.__feedScene.scene); window.__t0 = performance.now()`);
+    const rows = [], files = [];
+    for (let at = 0; at <= ms; at += 20) {
+      const shot = at % every === 0, r = await sample(p, at, shot);
+      if (r.url) { const f = path.join(sub, `${String(r.t).padStart(4, '0')}ms.png`); fs.writeFileSync(f, Buffer.from(r.url.split(',')[1], 'base64')); files.push([at, f, r]); }
+      delete r.url; rows.push(r);
+    }
+    await p.evaluate('window.__slow(1)');
+    return { rows, files, sub };
+  };
+  // an ordered sheet of whole frames (480 wide, six a row), and one of 100% crops round the sleeve and the disc
+  const sheet = async (files, out, pick = () => true) => {
+    const use = files.filter(([at]) => pick(at)), cols = 6, [cw, ch] = [480, 270];
+    const tiles = await Promise.all(use.map(async ([, f]) => sharp(f).resize(cw, ch).png().toBuffer()));
+    await sharp({ create: { width: cols * cw, height: Math.ceil(use.length / cols) * ch, channels: 3, background: '#000' } }).composite(tiles.map((input, k) => ({ input, left: (k % cols) * cw, top: Math.floor(k / cols) * ch }))).png().toFile(out);
+    return use.map(([at]) => at);
+  };
+  const crops = async (files, out, to = 1100) => {
+    const use = files.filter(([at]) => at <= to), cols = 5, [cw, ch] = [760, 520];
+    const tiles = await Promise.all(use.map(async ([, f, r]) => {
+      // round the crate and the platter as the frame has them
+      const x0 = Math.max(0, Math.min(1920 - cw, Math.round((Math.min(r.crate[0], r.plat[0]) + Math.max(r.crate[2], r.plat[0])) / 2 - cw / 2 + 60))), y0 = Math.max(0, Math.min(1080 - ch, Math.round((r.crate[1] + r.crate[3]) / 2 - ch / 2 - 40)));
+      return sharp(f).extract({ left: x0, top: y0, width: cw, height: ch }).png().toBuffer();
+    }));
+    await sharp({ create: { width: cols * cw, height: Math.ceil(use.length / cols) * ch, channels: 3, background: '#000' } }).composite(tiles.map((input, k) => ({ input, left: (k % cols) * cw, top: Math.floor(k / cols) * ch }))).png().toFile(out);
+  };
+  // the tests of one run (amendment 05 §4: 1 the disc and the sleeve, 2 one disc, 4 the turn, 5 the box, 6 no specks, 7 the times)
+  const judge = (tag, rows, P, opens) => {
+    const bad1 = rows.filter(r => r.inside > 0), worst = bad1.reduce((a, r) => (r.inside > (a?.inside ?? 0) ? r : a), null);
+    say(`05 §4(1) ${tag}: no disc pixel inside the sleeve's quad`, bad1.length === 0, `${rows.length} samples every 20 ms; ${bad1.length} with a visible disc pixel inside the picked sleeve's face (2 px in from its edges)${worst ? `; worst ${worst.inside} px at ${worst.t} ms` : ''}`);
+    const bad2 = rows.filter(r => r.discs > 1 || r.parts > 1);
+    say(`05 §4(2) ${tag}: one disc`, bad2.length === 0, `${bad2.length} samples with two disc objects shown or the disc's mask in two pieces (the arm, the spindle and the sleeve at the lens added back)${bad2.length ? `: at ${bad2.slice(0, 6).map(r => `${r.t} ms (${r.discs} shown, ${r.parts} pieces, least ${r.least} px)`).join(', ')}` : ''}`);
+    say(`05 §4(6) ${tag}: nothing is emitted`, rows.every(r => r.marks === 0), `loose marks and mark quads on the frame, greatest over the run: ${Math.max(...rows.map(r => r.marks))} (the flight's echoes, ring and 48 specks were devices.ts's; they are not asked for in the sleeve view)`);
+    if (!opens) return;
+    const turn = rows.filter(r => r.theta > 0), falls = turn.filter((r, k) => k > 0 && r.theta < turn[k - 1].theta - 0.01), drop = falls.length ? Math.max(...turn.map(r => r.theta)) - Math.min(...falls.map(r => r.theta)) : 0;
+    const first = turn[0]?.t ?? -1, rest = rows.find(r => r.home)?.t ?? -1, fell = rows.find((r, k) => k > 0 && !r.busy && rows[k - 1].busy)?.t ?? -1;
+    say(`05 §4(4) ${tag}: the turn`, falls.every(r => r.t >= first + 480) && drop <= 8 && turn.length > 0, `theta rises from ${first} ms to its greatest ${Math.max(...turn.map(r => r.theta)).toFixed(1)} degrees and falls only in the settle (${falls.length} falling samples, ${drop.toFixed(1)} degrees in all; 8 at most asked), resting at ${rows[rows.length - 1].theta.toFixed(1)}`);
+    const boxes = rows.filter(r => r.box), b0 = boxes[0]?.box, moved = boxes.filter(r => r.box.some((v, k) => Math.abs(v - b0[k]) > 0.5)).length, same = boxes.every(r => [0, 1, 2, 3].every(k => Math.abs(r.box[k] - r.box[k + 4]) < 0.01));
+    const early = rows.filter(r => r.home && r.busy).length;
+    say(`05 §4(5) ${tag}: the box`, !!b0 && moved === 0 && same && early === 0, `insertMin/Max ${b0 ? b0.slice(0, 4).map(v => v.toFixed(1)).join(', ') : '?'} in every sample (${moved} moved over 0.5 px); sleeve* equal insert*: ${same}; insertHome true while busy in ${early} samples`);
+    say(`05 §4(7) ${tag}: the times`, Math.abs(fell - (2020 + P)) <= 60 && Math.abs(rest - (2020 + P)) <= 60, `busy fell at ${fell} ms and insertHome rose at ${rest} ms on the scene's clock (2,020 + P = ${2020 + P} asked; P = ${P}); the cover begins to turn at ${first} ms (1,400 + P = ${1400 + P})`);
+  };
+  const cover = async (files, tag, from, to) => {
+    // 05 §4(4), from the frames: in the turn no cover pixel above y 160u and none right of x 912u: the cover's id mask is not read here; the frame's own top band is compared with the frame before the turn
+    const base = files.find(([at]) => at >= from - 60)?.[1]; if (!base) return;
+    const a = await sharp(base).removeAlpha().raw().toBuffer({ resolveWithObject: true }); let worst = 0, when = 0;
+    for (const [at, f] of files) { if (at < from || at > to) continue; const b = await sharp(f).removeAlpha().raw().toBuffer(); let n = 0; for (let y = 0; y < 160; y++) for (let x = 0; x < 912; x++) { const k = (y * a.info.width + x) * 3; if (Math.abs(a.data[k] - b[k]) + Math.abs(a.data[k + 1] - b[k + 1]) + Math.abs(a.data[k + 2] - b[k + 2]) > 60) n++; } if (n > worst) { worst = n; when = at; } }
+    say(`05 §4(4) ${tag}: no cover pixel above y 160u in the turn`, worst <= 40, `the frame's band above y 160 (x 0 to 912) against the frame before the turn: ${worst} changed pixels at the most (at ${when} ms; 40 let pass for the bamboo's sway)`);
+  };
+  const enter = `s => { s.setState({ view: 'desk', record: 2 }); s.setFan(false); s.setHighlight(null); s.setBand(0); s.setShot('SLEEVE'); }`;
+  if (wantSeq('open')) {
+    // the pick from CRATE with its own record on the platter (nothing flies), then with another (it goes home first: P)
+    const p = await open('&shot=CRATE');
+    try {
+      say('renderer', null, await p.evaluate(() => window.__feedScene.scene.info().renderer));
+      await p.evaluate(() => { const s = window.__feedScene.scene; s.setPlayed(0); s.setFan(true); s.setHighlight(2); }); await sleep(1200);
+      const r = await run(p, 'SEQ-sleeve-open-swap', enter, 2020 + 552 + 400);
+      const P = r.rows.find(x => x.lead > 0)?.lead ?? 0;
+      judge('swap (record 1 on the platter, record 3 picked)', r.rows, P, true);
+      await sheet(r.files, path.join(dir, 'SEQ-sleeve-open-swap-sheet.png'), at => at % 120 === 0);
+      await crops(r.files, path.join(dir, 'SEQ-sleeve-open-swap-crops.png'), 1100 + P);
+      await cover(r.files, 'swap', 1400 + P, 2020 + P);
+      // back to the crate, then the same record again: its disc is on the platter, nothing flies
+      const c = await run(p, 'SEQ-sleeve-crate', `s => { s.setState({ view: 'crate', record: null }); s.setFan(true); s.setHighlight(2); s.setBand(null); s.setShot('CRATE'); }`, 900);
+      judge('closing to the crate', c.rows, 0, false);
+      const end = c.rows[c.rows.length - 1], fell = c.rows.find((x, k) => k > 0 && !x.busy && c.rows[k - 1].busy)?.t ?? -1;
+      say('05 §1 closing', !end.busy && end.phase === 'none' && end.discs === 1 && c.rows.every(x => !x.home), `busy fell at ${fell} ms (700 asked); phase ${end.phase}; ${end.discs} disc shown (it stays on the platter); insertHome false throughout: ${c.rows.every(x => !x.home)}`);
+      await sheet(c.files, path.join(dir, 'SEQ-sleeve-crate-sheet.png'));
+      await sleep(600);
+      const o = await run(p, 'SEQ-sleeve-open', enter, 2400);
+      judge('open (its own record on the platter)', o.rows, 0, true);
+      await sheet(o.files, path.join(dir, 'SEQ-sleeve-open-sheet.png'), at => at % 120 === 0);
+      await cover(o.files, 'open', 1400, 2020);
+      // the next record
+      const n = await run(p, 'SEQ-record-next', `s => { s.setState({ view: 'desk', record: 3 }); s.setBand(0); }`, 2800);
+      judge('record change (3 to 4)', n.rows, 0, false);
+      const nf = n.rows.find((x, k) => k > 0 && !x.busy && n.rows[k - 1].busy)?.t ?? -1, ne = n.rows[n.rows.length - 1];
+      say('05 §1 the next record', nf > 0 && nf <= 2600 && ne.home && ne.phase === 'home' && n.rows.filter(x => x.busy).every(x => !x.home), `busy fell at ${nf} ms (2,600 at most asked); at the end phase ${ne.phase}, insertHome ${ne.home}, theta ${ne.theta.toFixed(1)}, needle on part ${ne.part}; insertHome false throughout the change: ${n.rows.filter(x => x.busy).every(x => !x.home)}`);
+      await sheet(n.files, path.join(dir, 'SEQ-record-next-sheet.png'), at => at % 120 === 0);
+      await crops(n.files, path.join(dir, 'SEQ-record-next-crops.png'), 2000);
+    } finally { await p.close(); }
+  }
+  if (wantSeq('rest')) {
+    for (const [theme, w, tag] of [['dark', 1920, 'V16-dark'], ['light', 1920, 'V16-light'], ['dark', 2560, 'V21-dark'], ['dark', 3840, 'V32-dark']]) {
+      const p = await open('&rm=1&record=2&shot=SLEEVE&band=0', w, theme);
+      try {
+        const url = await p.evaluate(() => document.querySelector('canvas').toDataURL()), file = path.join(dir, `SLEEVE-${tag}.png`); fs.writeFileSync(file, Buffer.from(url.split(',')[1], 'base64'));
+        if (tag === 'V16-dark') await sharp(file).resize(320).png().toFile(file.replace(/\.png$/, '-320.png'));
+        const r = await p.evaluate(() => { const s = window.__feedScene.scene, o = s.anchors().objects, i = s.info().sleeve; return { u: innerHeight / 1080, a: [o.insertMin.x, o.insertMin.y, o.insertMax.x, o.insertMax.y], b: [o.sleeveMin.x, o.sleeveMin.y, o.sleeveMax.x, o.sleeveMax.y], hex: i.sheetHex, home: s.insertHome(), busy: s.busy(), phase: i.phase, theta: i.theta }; });
+        const f = await sharp(file).removeAlpha().raw().toBuffer({ resolveWithObject: true }), want = [1, 3, 5].map(k => parseInt(r.hex.slice(k, k + 2), 16)); let off = 0, n = 0;
+        for (let y = Math.ceil(r.a[1]) + 3; y < r.a[3] - 3; y += 2) for (let x = Math.ceil(r.a[0]) + 3; x < r.a[2] - 3; x += 2) { n++; const k = (y * f.info.width + x) * 3; if (Math.abs(f.data[k] - want[0]) > 1 || Math.abs(f.data[k + 1] - want[1]) > 1 || Math.abs(f.data[k + 2] - want[2]) > 1) off++; }
+        say(`05 §4(5) the box at rest (${tag})`, [136, 260, 912, 1036].every((v, k) => Math.abs(r.a[k] / r.u - v) <= 0.5) && r.a.every((v, k) => Math.abs(v - r.b[k]) < 0.01) && off === 0 && r.home && !r.busy, `insertMin/Max ${r.a.map(v => (v / r.u).toFixed(1)).join(', ')}u (136, 260, 912, 1,036 asked); sleeve* equal: ${r.a.every((v, k) => Math.abs(v - r.b[k]) < 0.01)}; ${off} of ${n} sampled pixels inside it (3 px in) off ${r.hex} by more than 1/255; a cut under reduced motion: insertHome ${r.home}, busy ${r.busy}, phase ${r.phase}, theta ${r.theta}`);
+      } finally { await p.close(); }
+    }
+  }
 }
 
 // The vinyl road on the site's own `/` after amendments 03 and 04, real inputs; frames into <dir>/road/. Each step reports what the stage shows; a step the stage has not built yet FAILS and is kept.

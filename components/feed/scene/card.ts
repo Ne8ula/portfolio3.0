@@ -18,13 +18,13 @@ export const CARD = {
 /** its beats, ms from the call: the latch, the pop out of the slot (55% of its depth, 6% past and back), the flight, the handoff; and the way back */
 export const CARD_MS = { latch: 200, pop: [850, 1100], flight: [1100, 1700], tip: 250, back: [120, 620], close: 900, hover: 160 }
 
-export function buildCard(kit: Kit, camera: THREE.PerspectiveCamera, slot: { at: V3; n: V3; W: number }) {
+export function buildCard(kit: Kit, camera: THREE.PerspectiveCamera, slot: { at: V3; n: V3; W: number; cardW: number; cardT: number }) {
   const pal = kit.look?.pal
   const dark = kit.look?.theme === 'dark'
   const flat = (hex: string): Ink => ({ fam: FAM_LIT, weight: 0, col: rgb(hex) })
   /** mm a unit of the card's space: at rest it is 0.42 W wide and 0.035 W thick */
-  const mm = (0.42 * slot.W) / CARD.w
-  const [wide, deep, thick] = [CARD.w * mm, CARD.h * mm, 0.035 * slot.W]
+  const mm = slot.cardW / CARD.w
+  const [wide, deep, thick] = [CARD.w * mm, CARD.h * mm, slot.cardT]
   const group = new THREE.Group()
   group.visible = false
   kit.scene.add(group)

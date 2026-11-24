@@ -213,7 +213,7 @@ export type Cut = { kind: Device; back: boolean; ms: number; pre: number }
 export const DEVICES = { arrive: 'light', arm: 'sweep' } as const
 const rank = (s: ShotName) => (s === 'MAIN' || s === 'PLATE' || s === 'PLATE-P' || s === 'TEA' || s === 'CONTACT' ? 0 : s === 'CRATE' ? 1 : s === 'DECK' || s === 'SLEEVE' ? 2 : s === 'ASK' ? 4 : 3)
 /** Direction 04 amendment 03 §1, §2: the new views' own times, ms: the sleeve's one camera move, its whole opening (the insert home), its return; the tea's rise over the cup, its whole opening, its return. */
-export const VIEW_MS = { sleeve: 900, sleeveOpen: 2020, sleeveBack: 700, sleeveChange: 1600, teaOver: 700, teaOpen: 1500, teaBack: 700 }
+export const VIEW_MS = { sleeve: 900, sleeveOpen: 2020, sleeveBack: 700, sleeveChange: 2600, teaOver: 700, teaOpen: 1500, teaBack: 700 }
 export function cutFor(from: ShotName, to: ShotName): Cut {
   const [a, b] = [rank(from), rank(to)]
   const cut = (kind: Device, ms: number, back = false, pre = 0): Cut => ({ kind, back, ms, pre })

@@ -22,6 +22,17 @@ export type Clip = {
 export const easeOut = (k: number) => 1 - (1 - k) * (1 - k)
 export const easeIn = (k: number) => k * k
 export const easeInOut = (k: number) => k * k * (3 - 2 * k)
+/** a CSS cubic-bezier(x1, y1, x2, y2) as an ease (the curve's parameter found by halving) */
+export const bezier = (x1: number, y1: number, x2: number, y2: number) => (k: number) => {
+  const at = (t: number, a: number, b: number) => 3 * (1 - t) * (1 - t) * t * a + 3 * (1 - t) * t * t * b + t * t * t
+  let [lo, hi] = [0, 1]
+  for (let i = 0; i < 24; i++) {
+    const t = (lo + hi) / 2
+    if (at(t, x1, x2) < k) lo = t
+    else hi = t
+  }
+  return at((lo + hi) / 2, y1, y2)
+}
 
 export function createTimeline() {
   let clips: (Clip & { start: number })[] = []

@@ -137,6 +137,7 @@ export function createPasses(
         uAxis: { value: new THREE.Vector3(0, -1, 0) },
         uLk: { value: new THREE.Vector4(dark ? 1 : 0, 0, 0, 1) },
         uDisc: { value: new THREE.Vector4() },
+        uSpin: { value: 0 },
         uFig: { value: new THREE.Vector4() },
         uKeep: { value: new THREE.Vector4() },
         uValA: { value: new THREE.Vector3(0, -1e6, 0) },
@@ -272,12 +273,13 @@ export function createPasses(
    * `level` 0..1; `clock` s (the bamboo's sway); `disc`: the record's top centre and radius (0: none); `fig`: the figure's light and level;
    * `keep`: the name block on the frame, device px from the bottom-left (null: none).
    */
-  const setLight = (v: { at: [number, number, number]; axis?: [number, number, number]; arm?: [number[], number[]]; halo?: [number[], number[]]; screen?: number; level: number; clock: number; disc: [number, number, number, number]; fig: [number, number, number, number]; keep: [number, number, number, number] | null; rig?: number }) => {
+  const setLight = (v: { at: [number, number, number]; axis?: [number, number, number]; arm?: [number[], number[]]; halo?: [number[], number[]]; screen?: number; level: number; clock: number; disc: [number, number, number, number]; spin?: number; fig: [number, number, number, number]; keep: [number, number, number, number] | null; rig?: number }) => {
     const u = printMat.uniforms
     if (!u.uL) return
     if (dark) { key.position.set(...v.at); u.uL.value.set(...v.at); if (v.axis) u.uAxis.value.set(...v.axis) }
     u.uLk.value.set(dark ? v.level : 0, v.clock, v.keep ? 1 : 0, v.screen ?? 1)
     u.uDisc.value.set(...v.disc)
+    if (u.uSpin) u.uSpin.value = v.spin ?? 0
     if (u.uRig) u.uRig.value = v.rig ?? 0
     u.uFig.value.set(...v.fig)
     if (v.keep) u.uKeep.value.set(...v.keep)
@@ -435,5 +437,22 @@ export function createPasses(
     ground.geometry.dispose()
   }
 
-  return { render, lines, setLight, setSmall, setMirror, d04, setStrokes, setDry, setStage, setLamp, setHot, setInk, setBreaks, setOnly, setFlat, setWall, setPool, measureWall, uniformNames, dispose }
+  /**
+   * Capture tooling (direction 04 amendment 05 §4): one byte a pixel of the frame (the first sample of each), 1 where the
+   * part drawn there is one of `ids`. A mirror image in the pool is not counted.
+   */
+  const idMask = (ids: number[]) => {
+    const [W, H] = [rtAux.width, rtAux.height]
+    const raw = new Uint16Array(W * H * 4)
+    renderer.readRenderTargetPixels(rtAux, 0, 0, W, H, raw, undefined, 0)
+    const want = new Set(ids)
+    const [w, h] = [Math.floor(W / SS), Math.floor(H / SS)]
+    const data = new Uint8Array(w * h)
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = ((H - 1 - y * SS) * W + x * SS) * 4
+      if (THREE.DataUtils.fromHalfFloat(raw[i + 2]) > 0 && want.has(Math.round(THREE.DataUtils.fromHalfFloat(raw[i + 3])))) data[y * w + x] = 1
+    }
+    return { w, h, data }
+  }
+  return { idMask, render, lines, setLight, setSmall, setMirror, d04, setStrokes, setDry, setStage, setLamp, setHot, setInk, setBreaks, setOnly, setFlat, setWall, setPool, measureWall, uniformNames, dispose }
 }

@@ -144,6 +144,8 @@ export function buildDeck(kit: Kit, dx = 0, dz = 0) {
     // direction 04 amendment 03 §4: the disc is jade stone all through: its rim and the ring round its label too
     const STONE = { fam: FAM_JADE, weight: 0, col: kit.ink.JADE_DEEP.col }
     if (kit.look) disc.material = [mat(STONE, id), mat(INK, id, THREE.FrontSide, RECORD_BODY, band), mat(STONE, id)]
+    // amendment 05 §3: in its sleeve the disc is as wide as the pocket: where its rim touches a card's edge the card wins the pixel
+    if (kit.look) for (const m of disc.material as THREE.ShaderMaterial[]) { m.polygonOffset = true; m.polygonOffsetFactor = 2; m.polygonOffsetUnits = 8 }
     mesh(new THREE.CircleGeometry(RECORD.label, 48).rotateX(-Math.PI / 2), kit.look ? STONE : kit.ink.JADE, [0, RECORD.h + 0.3, 0], { parent: group, object, id, cast: false })
     const label = mesh(new THREE.CircleGeometry(RECORD.label - 7, 48).rotateX(-Math.PI / 2), SHEET, [0, RECORD.h + 0.6, 0], {
       parent: group,
@@ -158,6 +160,12 @@ export function buildDeck(kit: Kit, dx = 0, dz = 0) {
   })
   kit.brush.tag = null
   const labels = new Map<number, THREE.Texture | null>()
+  let seated = false
+  const tint = () => {
+    if (!kit.look) return
+    const col = seated ? kit.ink.JADE_DEEP.col : RULE.col
+    for (const m of (disc.material as THREE.ShaderMaterial[]).slice(0, 2)) m.uniforms.uCol.value.set(...col)
+  }
 
   return {
     platter,
@@ -174,10 +182,12 @@ export function buildDeck(kit: Kit, dx = 0, dz = 0) {
     /** ink look: light band 0..4 on the records (flat jade), or none (null) */
     setBand(band: number | null) {
       for (const r of records) r.band.x = band ?? -1
-      if (kit.look) {
-        const col = records.some(r => r.group.visible) ? kit.ink.JADE_DEEP.col : RULE.col
-        for (const m of (disc.material as THREE.ShaderMaterial[]).slice(0, 2)) m.uniforms.uCol.value.set(...col)
-      }
+      tint()
+    },
+    /** amendment 05 §3: a record lies on the mat (it is stone with it) or the mat is bare (`rule`: no second disc while one is in the air) */
+    setSeated(on: boolean) {
+      seated = on
+      tint()
     },
     /** ink look: record `i`'s label (§6 Loop), painted once; null without a look */
     label(i: number) {

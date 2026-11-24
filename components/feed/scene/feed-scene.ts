@@ -21,12 +21,12 @@ import { GROUP_AT, bonesOf } from './lines'
 import type { Bone, Chain } from './lines'
 import { STEP_MS, createMarks } from './marks'
 import type { Fx, P2 } from './marks'
-import { createTimeline, easeInOut, easeOut } from './motion'
+import { bezier, createTimeline, easeInOut, easeOut } from './motion'
 import type { Clip } from './motion'
 import { createPasses, FLOOR_WASH, KEY_WALL } from './passes'
 import { pickSleeve } from './pick'
 import { BLUR, PANEL, SPRIG_AT, WALL, buildScreen } from './screen'
-import { BLOCK, CRATE_VIEW, NAME_CLEAR, P, PLATES, RAIN_POSES, VIEW_MS, ZONES, askPose, contactPose, cratePose, cutFor, fitPose, isShot, shotPose, zoneOf } from './shots'
+import { BLOCK, CRATE_VIEW, NAME_CLEAR, P, PLATES, RAIN_POSES, ZONES, askPose, contactPose, cratePose, cutFor, fitPose, isShot, shotPose, zoneOf } from './shots'
 import type { Shot, ShotName, Zone } from './shots'
 import { SINGLE } from './single'
 import { buildStems } from './stems'
@@ -35,7 +35,7 @@ import { buildSleeveTurn } from './sleeve-turn'
 import { SLEEVE_VIEW, buildSleeveView } from './sleeve-view'
 import { buildTea } from './tea'
 import { TEA_VIEW, buildTeaView } from './tea-view'
-import { FAN, LIFT, RING, createVinyl } from './vinyl'
+import { DRAW, DRAW_MS, FAN, LIFT, RING, createVinyl } from './vinyl'
 import { createWeather, hull, inHull, weatherClock } from './weather'
 import type { Box, WeatherView } from './weather'
 
@@ -47,6 +47,8 @@ export type FeedSceneWithInfo = FeedScene & {
   holdLantern?(deg: number | null): void
   /** Direction 04 amendment 04 §6, captures only: hold the figure's lazy clock at `sec` seconds into the hold (null: it runs again). */
   holdFigure?(sec: number | null): void
+  /** capture tooling (amendment 05 §4): one byte a pixel, 1 where the part drawn there is one of `ids` */
+  idMask?(ids: number[]): { w: number; h: number; data: Uint8Array }
   mirror?(on: boolean): void
   mask?(on: boolean | 'wall' | 'field' | 'slab' | 'slab-lit' | 'pool' | 'shadow' | 'room' | 'parts' | 'runout' | 'line' | 'strokes' | 'bone' | 'wash' | 'fibre' | 'bamboo' | 'mirror' | 'marks' | 'awning-out'): void
   tryPose?(c: V3, t: V3, fov?: number, up?: V3): void
@@ -74,6 +76,8 @@ const LENS = { near: 30, far: 30000 }
 const STEEP = 0.9
 /** §A3 sleeve riffle: a sleeve tips this far forward, rad (33 mm at its top: short of the sleeve before it). */
 const TIP = (6 * Math.PI) / 180
+/** amendment 05 §1, §3, a record change in the sleeve view, ms: the arm parks; the cover is shut and the sleeve home in the crate (its disc is slid into it from 584) */
+const CHANGE = { park: 200, home: 580 }
 /** Amendment 07 §4 Arrive (direction 03 §4's order): the wall's core comes on whole at 1.1 s, its flanks at 1.4 s, the steam is drawn last, ms. */
 const ARRIVE = { core: 1100, flank: 1400, steam: 1500, arm: 1750 }
 /** Direction 02 §5: the pointer keeps its band until it is this far past the band's edge, mm. */
@@ -206,7 +210,10 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
   // amendment 03 §1: the sleeve view's rig (the sleeve and its insert at the lens)
   const sleeveView = buildSleeveView(kit, crate, camera)
   /** how they stand: `fly` 0 in the crate .. 1 at the lens; `open` 0 the insert inside .. 2 at rest over the cover (sleeve-view.ts `place`) */
-  const sv = { fly: 0, open: 0 }
+  /** amendment 05 §1: `theta` the cover's angle on its spine, degrees; `back` the gatefold's draw back, mm; `home` the cover rests open with the page in its box */
+  const sv = { fly: 0, theta: 0, back: 0, home: false }
+  /** amendment 05 §3: the arm stays parked until the disc is down: a band set meanwhile is taken up by the arm's own clip */
+  let armHold = false
   /** the sleeve that is out of the crate (at the lens, or on its way): its place in the row is not drawn */
   let sleeveOut: number | null = null
   /** the lens's turn about the player, degrees: one stop a part (-3 .. 3) */
@@ -482,11 +489,25 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     crate.sleeves.forEach((s, i) => (s.group.visible = i !== k))
     if (k !== null) vinyl.setDrawn(k, instant)
   }
+  /**
+   * Capture tooling (amendment 05 §4): the cover's face of every sleeve a disc has to do with now (the picked one, in the
+   * crate or at the lens; the one a disc is going home to), CSS px: top left, top right, bottom right, bottom left. The
+   * mouth is its right edge.
+   */
+  const sleeveQuads = () => {
+    const S = SLEEVE.size
+    const quad = (g: THREE.Object3D, y0: number, z: number) => [[-S / 2, y0 + S], [S / 2, y0 + S], [S / 2, y0], [-S / 2, y0]].map(([x, y]) => { const p = g.localToWorld(new THREE.Vector3(x, y, z)); const c = toCss(p.x, p.y, p.z); return [c.x, c.y] })
+    return [state.record, vinyl.homing].flatMap((k) => {
+      if (k === null || !crate.sleeves[k]) return []
+      if (k === sleeveOut) return sleeveView.shown ? [{ k, at: 'lens', pts: quad(sleeveView.group, -S / 2, 0) }] : []
+      return [{ k, at: 'crate', pts: quad(crate.sleeves[k].group, 0, SLEEVE.thick / 2) }]
+    })
+  }
   /** the rig as `sv` has it, and the leader from the open emblem to the stylus, behind the crate */
   const laySleeve = () => {
     if (!size.u) return
-    sleeveView.place(sv.fly, sv.open, frameW())
-    const on = shot === 'SLEEVE' && leaderFrom && sv.fly >= 1 && sv.open >= 2
+    sleeveView.place(sv.fly, sv.theta, sv.back, frameW())
+    const on = shot === 'SLEEVE' && leaderFrom && sv.home
     const tip = stylusAt()
     if (shot !== 'TEA') sleeveView.lead(on ? [leaderFrom!.x / size.u, leaderFrom!.y / size.u] : null, tip, frameW())
     layTea()
@@ -495,8 +516,9 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
   /** the sleeve view at rest, or none of it, at once (an instant cut, a rebuild) */
   const applySleeve = () => {
     const k = shot === 'SLEEVE' ? state.record : null
-    if (k !== null && sleeveView.select(k)) { sv.fly = 1; sv.open = 2; setOut(k, true); arc = ((band ?? 2) - 2) * ARC_DEG }
-    else { sv.fly = sv.open = 0; arc = 0; if (sleeveOut !== null) { vinyl.setDrawn(null, true); setOut(null) } }
+    armHold = false
+    if (k !== null && sleeveView.select(k)) { sv.fly = 1; sv.theta = SLEEVE_VIEW.rest; sv.back = 0; sv.home = true; setOut(k, true); arc = ((band ?? 2) - 2) * ARC_DEG }
+    else { sv.fly = sv.theta = sv.back = 0; sv.home = false; arc = 0; if (sleeveOut !== null) { vinyl.setDrawn(null, true); setOut(null) } }
     tv.grow = shot === 'TEA' ? 1 : 0
   }
   /**
@@ -1052,6 +1074,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       level: lantern.shown || !over(shot) ? lampLevel : 0.6 * lampLevel, // (a lantern not drawn in CRATE, T1 or T2 still lights: amendment 01 §6, §11)
       clock: reduced ? 0 : performance.now() / 1000,
       disc: [deck.platter.position.x, PLATTER.top + RECORD.h, deck.platter.position.z, disc ? RECORD.r : 0],
+      spin: vinyl.disc?.rotation.y ?? 0,
       fig: gourd.light(),
       // the name block: L+48 to L+420, 84u to 320u from the top (shots.ts NAME_BLOCK)
       keep: named ? [48 * k, canvas.height - 320 * k, 420 * k, canvas.height - 84 * k] : null,
@@ -1174,7 +1197,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     // amendment 03 §1: the sleeve and its insert at the lens cover what stands behind them: nothing there answers
     if (sleeveView.shown) {
       const [x, y] = [(clientX - r.left) / size.u, (clientY - r.top) / size.u]
-      if ([sleeveView.boxU.sleeve, ...(sv.open > 0 ? [sleeveView.boxU.insert] : [])].some((b) => x >= b[0] && x <= b[0] + b[2] && y >= b[1] && y <= b[1] + b[2])) return { target: null }
+      if ([sleeveView.boxU.insert].some((b) => x >= b[0] && x <= b[0] + b[2] && y >= b[1] && y <= b[1] + b[2])) return { target: null }
     }
     if (teaView.shown && Math.hypot((clientX - r.left) / size.u - teaView.boxU.at[0], (clientY - r.top) / size.u - teaView.boxU.at[1]) <= teaView.boxU.r) return { target: null }
     // amendment 04 §1, §7: one gourd, two targets: the collar's box grown to 56c x 44c takes the pointer before the gourd does (not in ASK: inert; not in CONTACT: the whole gourd closes)
@@ -2030,14 +2053,17 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
         deck.arm.updateMatrixWorld(true)
       } })
     } else if (to === 'SLEEVE') {
-      // amendment 03 §1: the arm lifts, crosses and lowers on its band from 520 to 1,100 ms; the band lights as it lands
+      // amendment 05 §1, §3: the arm stays parked while a disc is in the air; it lifts, crosses and lowers on its band from
+      // 1,100 to 1,680 ms (after the way home of a record that was on the platter), so the needle drops as the cover falls open
       deck.setBand(null)
-      clips.push({ at: 520, dur: 580, group: 'cut', cast: true, run: (k) => {
-        deck.arm.rotation.y = yawWas + (yawDue() - yawWas) * easeInOut(Math.min(1, Math.max(0, (k - 0.2) / 0.6)))
-        deck.arm.rotation.x = -TIP * Math.sin(Math.PI * Math.min(1, k))
-        deck.arm.updateMatrixWorld(true)
-        if (k >= 1) applyBand()
-      } })
+      deck.arm.rotation.set(0, 0, 0)
+      deck.arm.updateMatrixWorld(true)
+      armHold = true
+      clips.push(armClip(vinyl.plan.p + DRAW_MS, 580, 0))
+    } else if (was === 'SLEEVE') {
+      // amendment 05 §1 "Closing": the arm lifts and parks while the cover turns shut
+      deck.setBand(null)
+      clips.push(armClip(0, 300, yawWas))
     } else applyBand()
     // amendment 03 §1: the sleeve view's own cubic (0.65, 0, 0.35, 1), near enough: ease in and out
     const sleeveCut = to === 'SLEEVE' || was === 'SLEEVE' || to === 'TEA' || was === 'TEA' || to === 'CONTACT' || was === 'CONTACT'
@@ -2045,7 +2071,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       const e = sleeveCut ? easeInOut(k) : easeOut(k)
       const b = rest(to) // round 4b: the destination's pose for the roof as it stands
       let t = mix(a.t, b.t, e)
-      if (plan.kind === 'flight' && !plan.back) {
+      if (plan.kind === 'flight' && !plan.back && !sleeveCut) {
         // Choose: T rides the flying disc: its offset from the disc goes from what it is in the shot that leaves to
         // what it is in the one that comes, so the disc lands as the lens does
         const disc = deck.records.find((r) => r.group.visible)?.group.position.toArray() ?? end
@@ -2065,7 +2091,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       if (!want) lantern.show(false)
       else if (!lantern.shown) clips.push({ at: plan.ms, dur: 0, group: 'cut', cast: true, run: () => { lantern.show(true); layout() } })
     }
-    if (to === 'SLEEVE') clips.push(...sleeveOpen(300))
+    if (to === 'SLEEVE') clips.push(...sleeveOpen(vinyl.plan.p + DRAW.up + DRAW.out))
     else if (was === 'SLEEVE') clips.push(...sleeveShut(plan.ms))
     // amendment 03 §2 (the Fallback: one camera move, the round grows straight from the cup): out of the cup from 400 to 1,300 ms; back into it in the return's first 500
     if (to === 'TEA') clips.push({ at: 400, dur: 900, group: 'cut', run: (k) => { tv.grow = k; layTea() } })
@@ -2094,7 +2120,8 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     }
     if (devices && plan.kind === 'drop') fx.push(...devices.drop(t0, plan.back))
     // the disc is in the air from 200 to 600 ms of Choose (vinyl.ts: out 200, over 400); on the way back it is home by 250 ms
-    if (devices && plan.kind === 'flight') fx.push(...devices.flight(t0, plan.ms, plan.back ? 250 : 400, plan.back))
+    // (amendment 05 §3: nothing is emitted when a disc flies or lands in the sleeve view: no echo, ring or speck)
+    if (devices && plan.kind === 'flight' && !sleeveCut) fx.push(...devices.flight(t0, plan.ms, plan.back ? 250 : 400, plan.back))
     // Ask's moving single supplies its own patch; no screen-wide leaf wipe.
     marks?.add(fx)
     clips.push({ at: plan.ms, dur: 0, group: 'cut', run: endCut })
@@ -2103,29 +2130,45 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     schedule()
   }
 
+  /** the arm lifts, crosses from `from` to where it is due and lowers there (`at`, `dur` ms); the band lights as it lands */
+  // (`park`: it goes to its rest and stays up there, whatever band is set: a disc is about to move)
+  const armClip = (at: number, dur: number, from: number, park = false): Clip => ({ at, dur, group: 'cut', cast: true, run: (k) => {
+    deck.arm.rotation.y = from + ((park ? 0 : yawDue()) - from) * easeInOut(Math.min(1, Math.max(0, (k - 0.2) / 0.6)))
+    deck.arm.rotation.x = -TIP * Math.sin(Math.PI * Math.min(1, k))
+    deck.arm.updateMatrixWorld(true)
+    if (k >= 1 && !park) { armHold = false; applyBand() }
+  } })
   /**
-   * Amendment 03 §1, the sleeve view's own clips (all in 'cut': `busy` until the insert is home). Open, from `t`: the
-   * emptied sleeve leaves the crate for the lens (300 to 900) and lands square, alone (the cover first, 500 ms); the insert
-   * leaves its mouth (260) and comes over the cover to its box as the sleeve moves up and left (360).
+   * Amendment 05 §1, the sleeve view's own clips (all in 'cut': `busy` until the cover rests open). Open, from `t` (the
+   * disc is 20 mm clear of the mouth): the emptied sleeve leaves the crate for the lens and lands closed and square on the
+   * page's box (`fly`); the cover alone (`hold`); the lift: its fore edge comes up to 12 degrees (160); the swing to 156,
+   * quickening as it falls past upright (340); the settle back to 150 (120). The whole gatefold draws back from the lens
+   * as the cover rises (300 from the lift's start) and comes forward as it falls (280).
    */
-  const sleeveOpen = (t: number, [fly, hold, leg1, leg2] = [600, 500, 260, 360]): Clip[] => {
+  const sleeveOpen = (t: number, [fly, hold] = [440, 500]): Clip[] => {
     const k = state.record
     if (k === null || !sleeveView.select(k)) return []
     const run = (fn: (v: number) => void) => (v: number) => { fn(v); laySleeve() }
+    const [T, t1] = [SLEEVE_VIEW, t + fly + hold]
     return [
-      { at: t, dur: fly, group: 'cut', run: run((v) => { if (sleeveOut !== k) setOut(k); sv.fly = v; sv.open = 0 }) },
-      { at: t + fly + hold, dur: leg1, group: 'cut', run: run((v) => { sv.open = v }) },
-      { at: t + fly + hold + leg1, dur: leg2, group: 'cut', run: run((v) => { sv.open = 1 + v }) },
+      { at: t, dur: fly, group: 'cut', run: run((v) => { if (sleeveOut !== k) setOut(k); sv.fly = v; sv.theta = sv.back = 0; sv.home = false }) },
+      { at: t1, dur: 160, group: 'cut', ease: bezier(0.2, 0, 0, 1), run: run((v) => { sv.theta = T.lift * v }) },
+      { at: t1 + 160, dur: 340, group: 'cut', ease: bezier(0.5, 0, 0.2, 1), run: run((v) => { sv.theta = T.lift + (T.past - T.lift) * v }) },
+      { at: t1 + 500, dur: 120, group: 'cut', ease: easeOut, run: run((v) => { sv.theta = T.past + (T.rest - T.past) * v; if (v >= 1) sv.home = true }) },
+      { at: t1, dur: 300, group: 'cut', ease: easeInOut, run: (v) => { sv.back = T.back * v } },
+      { at: t1 + 300, dur: 280, group: 'cut', ease: easeInOut, run: (v) => { sv.back = T.back * (1 - v) } },
     ]
   }
-  /** Shut, in `ms`: the insert slides back in (200), the sleeve goes home to its place in the row as the row stands then. */
-  const sleeveShut = (ms: number, then?: () => void): Clip[] => {
+  /** Shut, in `ms`: the cover turns shut (300; the gatefold draws back as it passes upright), the closed sleeve goes home to its place in the row as the row stands then. */
+  // (`stay`, a record change: the row is not turned for it: it goes back where it stood and its disc is slid into it there)
+  const sleeveShut = (ms: number, then?: () => void, stay = false): Clip[] => {
     if (sleeveOut === null) return []
-    const from = sv.open
-    vinyl.setDrawn(null) // the row turns its place to where it belongs (the front, or as the stage's ring has it)
+    const from = sv.theta
+    sv.home = false
+    if (!stay) vinyl.setDrawn(null) // the row turns its place to where it belongs (the front, or as the stage's ring has it)
     return [
-      { at: 0, dur: 200, group: 'cut', run: (v) => { sv.open = from * (1 - v); laySleeve() } },
-      { at: 200, dur: ms - 200, group: 'cut', run: (v) => { sv.fly = 1 - easeInOut(v); sv.open = 0; laySleeve(); if (v >= 1) { setOut(null); then?.() } } },
+      { at: 0, dur: 300, group: 'cut', ease: easeInOut, run: (v) => { sv.theta = from * (1 - v); sv.back = SLEEVE_VIEW.back * Math.sin(Math.PI * v); laySleeve() } },
+      { at: 300, dur: ms - 300, group: 'cut', run: (v) => { sv.fly = 1 - easeInOut(v); sv.theta = sv.back = 0; laySleeve(); if (v >= 1) { setOut(null); then?.() } } },
     ]
   }
   /**
@@ -2308,17 +2351,30 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     setState(next, opts) {
       const prior = state.record
       state = next
+      const instant = !!opts?.instant || reduced || !ready
+      // amendment 05 §1, §3, next and previous record in the sleeve view: the cover shuts and the arm parks, the sleeve goes
+      // home, its disc goes home into it, the next disc is drawn and set down, the next sleeve comes to the lens and opens
+      const change = look && shot === 'SLEEVE' && next.record !== null && next.record !== prior && sleeveOut !== next.record
+      // (the record first, the mark after: marking an empty platter would relabel the disc that lies on it before it has gone home)
+      vinyl.setRecord(next.record, instant, change ? CHANGE.park : 0)
       if (next.record !== null) vinyl.setMark(next.record)
-      vinyl.setRecord(next.record, !!opts?.instant || !ready)
-      // amendment 03 §1, next and previous record in the sleeve view: the insert in, the sleeve home, the next one out by the ring, its cover alone, its insert
-      if (shot !== 'SLEEVE' || next.record === null || next.record === prior || sleeveOut === next.record) return
+      if (!change) return
       land('cut')
-      if (opts?.instant || reduced || !ready) { applySleeve(); if (layout()) print(); return }
+      if (instant) { applySleeve(); if (layout()) print(); return }
       begin('sleeve-change')
-      timeline.add(performance.now(), [...sleeveShut(480, () => timeline.add(performance.now(), sleeveOpen(20, [400, 300, 180, 220]))), { at: VIEW_MS.sleeveChange, dur: 0, group: 'cut', run: () => {} }])
+      const yawWas = deck.arm.rotation.y
+      deck.setBand(null)
+      armHold = true
+      const out = vinyl.plan.p + DRAW.up + DRAW.out
+      timeline.add(performance.now(), [
+        armClip(0, CHANGE.park, yawWas, true),
+        ...sleeveShut(CHANGE.home, () => timeline.add(performance.now(), sleeveOpen(out - CHANGE.home, [440, 300])), true),
+        armClip(vinyl.plan.p + DRAW_MS, 580, 0),
+        { at: out + 440 + 300 + 620, dur: 0, group: 'cut', run: () => {} },
+      ])
       syncBusy(); schedule()
     },
-    insertHome: () => shot === 'SLEEVE' && sv.fly >= 1 && sv.open >= 2,
+    insertHome: () => shot === 'SLEEVE' && sv.home,
     roundHome: () => shot === 'TEA' && tv.grow >= 1,
     setContact,
     part: () => band,
@@ -2364,6 +2420,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       if (!look || to === band) return
       band = to
       bar = [0, 1]
+      if (armHold) { if (shot === 'SLEEVE') arcTo(((to ?? 2) - 2) * ARC_DEG); return } // (amendment 05 §3: the arm's own clip takes the band up once the disc is down)
       stepArm(true)
       if (shot === 'SLEEVE') arcTo(((to ?? 2) - 2) * ARC_DEG)
     },
@@ -2501,7 +2558,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       if (layout()) print() // synchronous: resizing the buffer clears it
     },
     anchors,
-    info: () => ({ ...info(), figure: { count: gourd.count, ...gourd.counts, at: gourd.at, formed: askFormed, pose: gourd.pose, clock: gourd.clock, tones: ['rain', 'glass', 'jade'] }, lantern: { level: lampLevel, at: lantern.centre() }, crateDrawn: crate.caster?.visible ?? true, hidden: [...(['deck', 'gourd', 'tea'] as const).filter((k) => neighboursOut[k]), ...(lantern.shown ? [] : ['lantern'])], crateFront: vinyl.front, part: band, sleeve: { phase: shot !== 'SLEEVE' ? (sv.fly > 0 ? 'back' : 'none') : sv.fly < 1 ? 'fly' : sv.open <= 0 ? 'cover' : sv.open < 2 ? 'slide' : 'home', record: sleeveOut, insertHome: shot === 'SLEEVE' && sv.fly >= 1 && sv.open >= 2, arc, boxU: { sleeve: [...sleeveView.boxU.sleeve], insert: [...sleeveView.boxU.insert] }, sheetHex: sleeveView.sheetHex, ids: sleeveView.ids }, tea: { phase: shot === 'TEA' ? (tv.grow >= 1 ? 'home' : 'grow') : tv.grow > 0 ? 'sink' : 'none', roundHome: shot === 'TEA' && tv.grow >= 1, boxU: { at: [...teaView.boxU.at], r: teaView.boxU.r }, fieldHex: teaView.fieldHex, id: teaView.id }, contact: { on: contact, phase: !contact ? (card.shown && cd.fly > 0 ? 'return' : 'seated') : handed ? 'handed' : cd.fly > 0 ? 'flight' : cd.out > 1 ? 'pop' : shot === 'CONTACT' && !card.shown ? 'move' : 'latch', from: contactFrom, box: cardBox, segments: { radial: gourd.built.radial, profile: gourd.built.profile }, glyphCell: gourd.built.glyphCell, cardId: card.id } }),
+    info: () => ({ ...info(), figure: { count: gourd.count, ...gourd.counts, at: gourd.at, formed: askFormed, pose: gourd.pose, clock: gourd.clock, tones: ['rain', 'glass', 'jade'] }, lantern: { level: lampLevel, at: lantern.centre() }, crateDrawn: crate.caster?.visible ?? true, hidden: [...(['deck', 'gourd', 'tea'] as const).filter((k) => neighboursOut[k]), ...(lantern.shown ? [] : ['lantern'])], crateFront: vinyl.front, part: band, sleeve: { phase: shot !== 'SLEEVE' ? (sv.fly > 0 ? 'back' : 'none') : sv.fly < 1 ? 'fly' : sv.theta <= 0 ? 'cover' : !sv.home ? 'slide' : 'home', record: sleeveOut, insertHome: shot === 'SLEEVE' && sv.home, theta: sv.theta, back: sv.back, lead: vinyl.plan.p, quads: sleeveQuads(), marks: marks ? marks.dots + marks.quads : 0, discs: deck.records.filter((r) => r.group.visible).length, discIds: deck.records.map((r) => r.label.userData.id as number), armIds: [...deck.cartridge, deck.weight].map((m) => m.userData.id as number), platterIds: deck.platter.children.map((m) => m.userData.id as number), arc, boxU: { sleeve: [...sleeveView.boxU.sleeve], insert: [...sleeveView.boxU.insert] }, sheetHex: sleeveView.sheetHex, ids: sleeveView.ids }, tea: { phase: shot === 'TEA' ? (tv.grow >= 1 ? 'home' : 'grow') : tv.grow > 0 ? 'sink' : 'none', roundHome: shot === 'TEA' && tv.grow >= 1, boxU: { at: [...teaView.boxU.at], r: teaView.boxU.r }, fieldHex: teaView.fieldHex, id: teaView.id }, contact: { on: contact, phase: !contact ? (card.shown && cd.fly > 0 ? 'return' : 'seated') : handed ? 'handed' : cd.fly > 0 ? 'flight' : cd.out > 1 ? 'pop' : shot === 'CONTACT' && !card.shown ? 'move' : 'latch', from: contactFrom, box: cardBox, segments: { radial: gourd.built.radial, profile: gourd.built.profile }, glyphCell: gourd.built.glyphCell, cardId: card.id } }),
     /** amendment 01 §3, measurement only: draw the mirror image under the water or not, at once */
     mirror(on: boolean) {
       passes.setMirror(on)
@@ -2510,6 +2567,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     },
     /** amendment 04 §6, captures: hold the figure's clock at `sec` into the hold (2: the form; 6: slumped; 16: on one arm; 25: looking up; 35: rolled); null: it runs */
     holdFigure(sec: number | null) { gourd.hold(sec); invalidate() },
+    idMask: (ids: number[]) => passes.idMask(ids),
     holdLantern(deg) {
       swayHeld = deg === null ? null : (deg * Math.PI) / 180
       pushed.t0 = -1e9

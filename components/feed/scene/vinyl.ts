@@ -34,6 +34,18 @@ export const TURN = { loaded: 1800, empty: 6000 }
 // the disc slides this far out of the sleeve's mouth, rising a little up the sleeve's plane to clear the tray's lip
 // (a sleeve that already stands that far out of the tray needs no rise: from the fan's back steps the disc leaves level)
 const SLIDE = 190
+/**
+ * Direction 04 amendment 05 §3, ink look: one record is out of its sleeve at a time and it is the only disc in the scene.
+ * Its sleeve rises `lift` mm in its own plane (`up` ms: its foot clears the parked arm), the disc slides out of the right
+ * mouth in the sleeve's plane until its trailing edge is `clear` mm past it (`out`), only then turns level about its own
+ * diameter, rising `rise` (`flat`), is carried level to `hover` mm over the mat (`carry`) and lowered down the spindle
+ * (`down`). Going home is the same backwards at `home` of the times.
+ */
+export const DRAW = { lift: 120, up: 180, out: 280, flat: 180, carry: 320, down: 140, clear: 20, rise: 30, hover: 40, home: 0.6 }
+/** the pick, from the sleeve's rise to the disc on the mat, ms */
+export const DRAW_MS = DRAW.up + DRAW.out + DRAW.flat + DRAW.carry + DRAW.down
+/** the way home, ms (amendment 05's P) */
+export const DRAW_HOME = (DRAW.out + DRAW.flat + DRAW.carry + DRAW.down) * DRAW.home
 const RISE = 45
 const BUMP = 26
 /**
@@ -94,6 +106,19 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
   let front = 0
   /** amendment 03 §1: the sleeve drawn out to the lens (the sleeve view): it is out of the row and the next one stands in front */
   let drawn: number | null = null
+  /** amendment 05 §3: the record whose disc is shown (on the platter or in the air), the sleeves standing in their picked-up pose, the one whose disc is on its way home */
+  let on: number | null = null
+  const raised = new Set<number>()
+  let homing: number | null = null
+  /** the platter's turn when the disc last landed: it starts turning from where it was set down */
+  let phase = 0
+  /** the last pick as planned, ms from the call: when the picked sleeve begins to rise (after the way home), and whether a disc flies at all */
+  const plan = { p: 0, flies: false }
+  const raise = (k: number, up: boolean) => {
+    if (up) raised.add(k)
+    else raised.delete(k)
+    retarget(false)
+  }
   const ringTo = (to: number) => {
     front = to
     sleeves.forEach((_, k) => (slots[k] = (k - to + sleeves.length) % sleeves.length))
@@ -125,7 +150,38 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
     }
   }
 
+  /**
+   * Amendment 05 §3, a record's place on its way: u 0 in sleeve `i`, 1 drawn clear of its mouth (in the sleeve's plane, no
+   * tilt), 2 turned level, 3 over the spindle, 4 on the mat. `spin`: its turn about its own axis, held all the way.
+   */
+  const fly = (slot: number, i: number, u: number, spin = 0) => {
+    const g = deck.records[slot].group
+    const s = sleeves[i].group.position
+    const half = SLEEVE.size / 2
+    const back = RECORD.h / 2
+    const at = deck.platter.position
+    const p0 = [s.x + UP[0] * half - NORMAL[0] * back, s.y + UP[1] * half - NORMAL[1] * back, s.z + UP[2] * half - NORMAL[2] * back]
+    const x1 = p0[0] + half + DRAW.clear + RECORD.r
+    if (u <= 1) {
+      g.position.set(p0[0] + (x1 - p0[0]) * u, p0[1], p0[2])
+      g.rotation.set(tiltNow(), spin, 0)
+    } else if (u <= 2) {
+      const e = easeInOut(u - 1)
+      g.position.set(x1, p0[1] + DRAW.rise * e, p0[2])
+      g.rotation.set(tiltNow() * (1 - e), spin, 0)
+    } else if (u <= 3) {
+      // level, on one shallow arc: across first, down as it comes over the mat
+      const e = easeInOut(u - 2)
+      g.position.set(x1 + (at.x - x1) * e, p0[1] + DRAW.rise + (PLATTER.top + DRAW.hover - p0[1] - DRAW.rise) * e * e, p0[2] + (at.z - p0[2]) * e)
+      g.rotation.set(0, spin, 0)
+    } else {
+      g.position.set(at.x, PLATTER.top + DRAW.hover * (4 - u), at.z)
+      g.rotation.set(0, spin, 0)
+    }
+  }
+
   const show = (slot: number, i: number) => {
+    on = i
     const record = deck.records[slot]
     record.tMap.value = deck.label(i) ?? crate.textures[i]
     record.label.visible = !!record.tMap.value
@@ -135,6 +191,7 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
     landed = on
     cur = on ? slot : -1
     deck.notch.visible = !on
+    deck.setSeated(on) // (amendment 05 §3: a bare mat is no second disc)
   }
 
   const empty = (k: number | null, instant = false) => {
@@ -145,7 +202,11 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
 
   /** The end state for `loaded`, at once. */
   const settle = () => {
-    hold = null
+    hold = homing = null
+    raised.clear()
+    phase = 0
+    plan.p = 0
+    plan.flies = false
     deck.records.forEach((r) => (r.group.visible = false))
     empty(loaded, true)
     swing(loaded === null ? 0 : 1)
@@ -159,7 +220,7 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
 
   const move = (at: number, dur: number, run: Clip['run'], ease?: Clip['ease']): Clip => ({ at, dur, run, ease, group: 'move', cast: true })
 
-  const setRecord = (next: number | null, instant: boolean) => {
+  const setRecord = (next: number | null, instant: boolean, lead = 0) => {
     const skipped = timeline.finish('move') // a new state during a move: the old one jumps to its end first
     if (next === loaded) {
       if (instant || !deck.records.some(r => r.group.visible)) settle()
@@ -170,6 +231,57 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
     loaded = next
     if (instant || reduced) {
       settle()
+      return invalidate(true)
+    }
+    if (needle) {
+      // amendment 05 §3. Back to the crate: the disc stays on the platter (it is the record last played).
+      plan.p = 0
+      plan.flies = false
+      if (next === null) { empty(null); return invalidate(true) }
+      const old = landed ? on : null
+      // the picked record is the one on the platter: nothing flies
+      // (no die-cut window opens on its cover: the sleeve at the lens is this cover, whole)
+      if (old === next) return invalidate(true)
+      const list: Clip[] = []
+      let t = lead
+      if (old !== null) {
+        // another record is on the platter: it goes home first: lifted, carried, turned upright and slid into its sleeve's mouth
+        const [slot, h, spin] = [cur, DRAW.home, deck.records[cur].group.rotation.y]
+        homing = old
+        list.push(
+          { at: 0, dur: 0, group: 'move', run: () => raise(old, true) },
+          move(t, DRAW.down * h, (k) => { if (landed) land(false, -1); fly(slot, old, 4 - k, spin) }, easeIn),
+          move(t + DRAW.down * h, DRAW.carry * h, (k) => fly(slot, old, 3 - k, spin)),
+          move(t + (DRAW.down + DRAW.carry) * h, DRAW.flat * h, (k) => fly(slot, old, 2 - k, spin)),
+          move(t + (DRAW.down + DRAW.carry + DRAW.flat) * h, DRAW.out * h, (k) => {
+            fly(slot, old, 1 - k, spin)
+            if (k < 1) return
+            deck.records[slot].group.visible = false
+            homing = null
+            raise(old, false)
+          }, easeInOut),
+        )
+        t += DRAW_HOME
+      }
+      const slot = old !== null ? 1 - cur : 0
+      plan.p = t
+      plan.flies = true
+      list.push(
+        { at: t, dur: 0, group: 'move', run: () => raise(next, true) },
+        move(t + DRAW.up, DRAW.out, (k) => {
+          show(slot, next)
+          fly(slot, next, k)
+        }, easeInOut),
+        move(t + DRAW.up + DRAW.out, DRAW.flat, (k) => fly(slot, next, 1 + k)),
+        move(t + DRAW.up + DRAW.out + DRAW.flat, DRAW.carry, (k) => fly(slot, next, 2 + k)),
+        move(t + DRAW.up + DRAW.out + DRAW.flat + DRAW.carry, DRAW.down, (k) => {
+          fly(slot, next, 3 + k)
+          if (k < 1) return
+          phase = angle
+          land(true, slot)
+        }, easeOut),
+      )
+      timeline.add(now(), list)
       return invalidate(true)
     }
     const clips: Clip[] = []
@@ -231,6 +343,8 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
    */
   const target = (k: number): SleevePose => {
     const s = seat(k)
+    // amendment 05 §3: picked up: its foot above the parked arm, so its disc is drawn level over the player
+    if (raised.has(k)) return { lift: Math.max(s.lift, DRAW.lift), x: s.x }
     // amendment 01 §6: in the open crate of the ink look the chosen sleeve is the front one: it stands in its seat
     if (highlight !== k || (fan && needle)) return s
     if (fan && !needle) return { lift: s.lift, x: s.x + FAN.draw }
@@ -256,7 +370,8 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
         s.setPose({ lift: from.lift + (to.lift - from.lift) * v, x: from.x + (to.x - from.x) * v })
       }
       // back to front, 30 ms apart; each move prints in three steps
-      timeline.add(now(), [{ at: stagger ? (SLEEVE.count - 1 - k) * LIFT.stagger : 0, dur: LIFT.ms, steps: LIFT.steps, key: `lift-${k}`, group: 'fx', cast: true, run }])
+      // (a sleeve picked up rises in one move, amendment 05 §3: no steps)
+      timeline.add(now(), [{ at: stagger && !raised.has(k) ? (SLEEVE.count - 1 - k) * LIFT.stagger : 0, dur: raised.has(k) ? DRAW.up : LIFT.ms, steps: raised.has(k) ? undefined : LIFT.steps, ease: raised.has(k) ? easeOut : undefined, key: `lift-${k}`, group: 'fx', cast: true, run }])
     })
     invalidate(true)
   }
@@ -327,6 +442,8 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
     /** amendment 03 §1: sleeve `k` is at the lens (null: it is home): the ring steps until the next one stands in front, and back */
     setDrawn(k: number | null, instant = false) {
       const to = k !== null ? (k + 1) % sleeves.length : drawn ?? front
+      // it comes home: it sits back in the row, unless its own disc is still on its way into it
+      if (k === null && drawn !== null && drawn !== homing) raised.delete(drawn)
       drawn = k
       if (to === front) return
       if (instant || reduced) { ringTo(to); retarget(false, true) } else turnRing(to)
@@ -347,13 +464,13 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
       if (reduced) return false
       angle = (angle + (ms / (landed ? TURN.loaded : TURN.empty)) * Math.PI * 2) % (Math.PI * 2)
       deck.platter.rotation.y = -angle
-      if (landed && cur >= 0) deck.records[cur].group.rotation.y = -angle - extra
+      if (landed && cur >= 0) deck.records[cur].group.rotation.y = phase - angle - extra
       return true
     },
     /** §A3 groove slip: turn the record on the platter `a` rad further than the platter (0: with it again). */
     turn(a: number) {
       extra = a
-      if (landed && cur >= 0) deck.records[cur].group.rotation.y = -angle - extra
+      if (landed && cur >= 0) deck.records[cur].group.rotation.y = phase - angle - extra
     },
     /** the record in the air or on the platter, if any */
     get disc() {
@@ -361,6 +478,12 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
     },
     seat,
     target,
+    /** amendment 05 §3: the last pick: `p` ms until the picked sleeve begins to rise (the way home of the record that was on the platter), `flies` whether a disc is drawn at all */
+    plan,
+    /** the sleeve a disc is on its way home to, if any */
+    get homing() {
+      return homing
+    },
     get fan() {
       return fan
     },

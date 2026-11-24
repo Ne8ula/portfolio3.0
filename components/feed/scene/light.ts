@@ -69,6 +69,7 @@ uniform vec3 uAxis;   // the way the lantern's mouth points (down its cord, unit
 uniform vec3 uL;      // the light, world mm: by night the lantern's body where it hangs now, by day a point far toward the wall's light
 uniform vec4 uLk;     // the lantern's level (0..1), the clock (s), the bamboo's keep-out on (1), the screen's level (0 under DECK's overhead lens)
 uniform vec4 uDisc;   // the record on the platter: its top's centre (world mm) and its radius (0: none)
+uniform float uSpin;  // its turn about its own axis, rad: the stone's cloud turns with it
 uniform vec4 uFig;    // the figure's light: its place (world mm) and its level
 uniform vec4 uKeep;   // the name block on the frame, device px from the bottom-left: x0, y0, x1, y1
 uniform vec3 uValA;   // amendment 01 §2: the row of valves, its two ends (world mm)
@@ -211,11 +212,13 @@ vec3 ground(vec3 d, float bam) {
     c = mix(BED, wallAt(Q.xy, bam), poolK(d) * exp(-max(Q.y - FLOOR_Y, 0.0) / ${f1(POOL.fade)}));
   }
   // amendment 03 §5b (1): light lies on the water in broken paths: the lantern's, the valves', the far lamps', the disc's rim (jade)
-  c = mix(c, WARM, 0.62 * uLk.x * uDark * pathOn(P, uL, 120.0, 40.0, 1.0));
-  for (int i = 0; i < 5; i++) c = mix(c, WARM, 0.5 * SMALL.x * pathOn(P, mix(uValA, uValB, float(i) / 4.0), 30.0, 4.0, 0.0));
+  // (run 2: at 0.62 of warm, 120 mm wide, they lay on the water as red paint. Light broken on water: 0.3 of the core at
+  // most, carried from warm toward glow, thin, each in the one column under its source)
+  c = mix(c, mix(WARM, GLOW, 0.55), 0.3 * uLk.x * uDark * pathOn(P, uL, 62.0, 40.0, 1.0));
+  for (int i = 0; i < 5; i++) c = mix(c, mix(WARM, GLOW, 0.4), 0.2 * SMALL.x * pathOn(P, mix(uValA, uValB, float(i) / 4.0), 14.0, 3.0, 0.0));
   for (int i = 0; i < ${FAR_LAMPS.length}; i++) {
     vec3 Vw = vec3(WALL_CS.x * FAR[i].x - WALL_CS.y * WALL_Z, FLOOR_Y + FAR[i].y, WALL_CS.y * FAR[i].x + WALL_CS.x * WALL_Z);
-    c = mix(c, mix(BED, GLOW, FAR[i].w), 0.8 * SMALL.w * uLk.w * pathOn(P, Vw, 2.4 * FAR[i].z, 3.0, 0.0));
+    c = mix(c, mix(BED, GLOW, FAR[i].w), 0.4 * SMALL.w * uLk.w * pathOn(P, Vw, 1.5 * FAR[i].z, 3.0, 0.0)); // (run 2: 0.8 and 2.4 lay as orange marks beside the table)
   }
   if (uDisc.w > 0.0) c = mix(c, JADE, 0.42 * pathOn(P, uDisc.xyz, 0.7 * uDisc.w, 2.6, 0.0));
   // (5) two fallen leaves afloat: the darker jade, a glass line on the water side, no mirror image
@@ -235,6 +238,10 @@ vec3 ground(vec3 d, float bam) {
 // silhouette) light comes through it, paler than the body; one broad sheen with no edge; a shadow cast on it is its own
 // darker jade, never ink; and a faint light of its own, so it never falls to the dark. Nv: the normal as the lens sees it;
 // mmU: mm a u where it stands.
+// the stone's own cloud (run 2: flat mint read as plastic): a slow drift of tone through the body, two warped sines about
+// 140 and 80 mm long: -1 its deeper veins .. 1 its milk. Never a pattern: nothing in it repeats inside a disc's width.
+float cloud(vec3 p) { return 0.6 * sin(p.x / 23.0 + 1.7 * sin(p.z / 31.0 + p.y / 17.0)) + 0.4 * sin(p.z / 13.0 - 1.3 * sin(p.x / 19.0) + p.y / 11.0 + 2.0); }
+vec3 clouded(vec3 c, float cl) { return mix(c, cl > 0.0 ? MILK : DEEP, (cl > 0.0 ? 0.16 : 0.24) * abs(cl)); }
 vec3 stone(vec3 tok, vec3 P, vec3 N, vec3 Nv, float sh, float mmU) {
   vec3 body = mix(JADE, MILK, 0.3);
   vec3 toL = normalize(uL - P);
@@ -252,12 +259,16 @@ vec3 stone(vec3 tok, vec3 P, vec3 N, vec3 Nv, float sh, float mmU) {
     if (kb > 0.5 && kb < 4.5 && abs(fract(kb + 0.5) - 0.5) * 16.0 < max(1.0, mmU)) c = mix(c, DEEP, 0.28);
     // grooves, hardly seen, and only where their pitch is 3u or more
     if (mmU < 1.0) c = mix(c, DEEP, 0.06 * step(0.5, fract(r / 3.0)));
-    // the thick middle, from the label to 1.35 of its radius: darker, deeper; its outer boundary a 4 mm ramp
-    c = mix(c, DEEP, 0.62 * (1.0 - smoothstep(${f1(RECORD.label * 1.35 - 2)}, ${f1(RECORD.label * 1.35 + 2)}, r)));
-    // the thin edge: the outer 6 mm paler, strongest toward the lantern and toward the wall
+    // run 2, depth a viewer reads as stone: the cloud turns with the record; the light dies as it crosses the stone from the lantern's side
     vec2 dq = q / max(r, 1.0);
     vec2 dl = normalize(uL.xz - uDisc.xz + vec2(1e-3));
-    c = mix(c, MILK, (0.3 + 0.25 * max(max(dot(dq, dl), -dq.y), 0.0)) * smoothstep(uDisc.w - 6.5, uDisc.w - 1.5, r));
+    vec2 cs = vec2(cos(uSpin), sin(uSpin));
+    c = clouded(c, cloud(vec3(q.x * cs.x - q.y * cs.y, 0.0, q.x * cs.y + q.y * cs.x)));
+    c = mix(c, DEEP, 0.2 * clamp(0.5 - 0.5 * dot(q, dl) / uDisc.w, 0.0, 1.0));
+    // the thick middle, from the label to 1.35 of its radius: darker, deeper; it thins outward over 30 mm (a 4 mm ramp read as a painted ring)
+    c = mix(c, DEEP, 0.66 * (1.0 - smoothstep(${f1(RECORD.label + 6)}, ${f1(RECORD.label * 1.35 + 22)}, r)));
+    // the thin edge: light comes through the outer 14 mm, palest in the last 6, strongest toward the lantern and toward the wall
+    c = mix(c, MILK, (0.34 + 0.3 * max(max(dot(dq, dl), -dq.y), 0.0)) * (0.35 * smoothstep(uDisc.w - 15.0, uDisc.w - 5.0, r) + 0.65 * smoothstep(uDisc.w - 6.5, uDisc.w - 1.5, r)));
     // the sheen, fixed in the room while the disc turns: a wedge 50 degrees wide toward the lantern's bearing, a cosine
     // with no edge, its middle carrying a little glow; opposite it one of 30 degrees, weaker
     float a = acos(clamp(dot(dq, dl), -1.0, 1.0));
@@ -272,8 +283,11 @@ vec3 stone(vec3 tok, vec3 P, vec3 N, vec3 Nv, float sh, float mmU) {
   // the gourd: the light goes round it (its shade side 0.45 of its lit side or more)
   float ndl = clamp((dot(N, toL) + 0.55) / 1.55, 0.0, 1.0);
   vec3 c = mix(DEEP, body, 0.42 + 0.48 * ndl * lamped * (1.0 - 0.55 * sh));
-  // thin at its silhouette: a paler rim all round, strongest on the wall's side
-  c = mix(c, MILK, smoothstep(0.74, 0.99, length(Nv.xy)) * (0.3 + 0.22 * clamp(Nv.y, 0.0, 1.0)));
+  // run 2: the cloud through its body; where the lens looks through its thickest (a bulb's middle) it is deeper
+  c = clouded(c, cloud(1.7 * P));
+  c = mix(c, DEEP, 0.26 * (1.0 - smoothstep(0.0, 0.75, length(Nv.xy))));
+  // thin at its silhouette: light comes through, a paler rim all round on a long ramp, strongest on the wall's side
+  c = mix(c, MILK, (0.3 * smoothstep(0.45, 0.99, length(Nv.xy)) + 0.7 * smoothstep(0.74, 0.99, length(Nv.xy))) * (0.3 + 0.22 * clamp(Nv.y, 0.0, 1.0)));
   // one broad soft sheen toward the lantern, no edge (it replaces the small glow point)
   vec3 H = normalize(toL + normalize(eye() - P));
   c = mix(c, MILK, 0.36 * (uDark > 0.5 ? uLk.x : 0.6) * (1.0 - sh) * pow(max(dot(N, H), 0.0), 5.0));
