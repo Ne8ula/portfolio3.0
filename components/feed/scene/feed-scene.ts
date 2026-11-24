@@ -1,7 +1,7 @@
 // Needle Drop: imperative WebGL scene. The ink room is the only construction path.
 import * as THREE from 'three'
 
-import type { AnchorBox, Anchors, FeedScene, FeedSceneOptions, FeedState, SceneTarget } from '@/components/feed/contract'
+import type { AnchorBox, Anchors, FeedScene, FeedSceneOptions, FeedState, SceneObject, SceneTarget } from '@/components/feed/contract'
 
 import { inkSwitch } from './bakeoff'
 import { jadeSwitch } from './jade'
@@ -292,6 +292,16 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
   let steamShare = 1
   /** full frames printed, for `info()`'s read-backs */
   let prints = 0
+  /** amendment 09 §10: every draw to the canvas (a whole frame or the platter's rect), for `frames()`: "nothing rendered while nothing moves" is this standing still */
+  let draws = 0
+  /** amendment 09 §10: the water's clock, s: the swell travels in MAIN, CRATE and the sleeve view and is held at one phase in the tea view, ASK and CONTACT */
+  const water = { t: 0, at: 0 }
+  const waterClock = () => {
+    const now = performance.now() / 1000
+    if (shot !== 'TEA' && shot !== 'ASK' && shot !== 'CONTACT') water.t += Math.min(now - water.at, 0.25)
+    water.at = now
+    return water.t
+  }
   /** the device last played, for `info().fx` */
   let device = { kind: 'none', back: false }
   /** round 5, `info().arrive`: when the first frame was printed (`ready`) and when `arrive()` was first called, ms */
@@ -601,8 +611,11 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
    */
   const fitted = (name: ShotName): Shot => {
     const a = base(name)
-    // (run 3: CRATE keeps its square pose in rain: the cover faces the viewer at 440u and the awning is wholly out once the lens has landed)
-    if (!weather || awningIn(name) !== 'object' || name === 'CRATE' || !size.u || name === 'PLATE' || name === 'PLATE-P') return a
+    // (run 3: CRATE keeps its square pose in rain: the cover faces the viewer at 440u)
+    // (r27: so does every view: the pull-back is MAIN's alone. A view keeps its subject's size and place whatever the weather, and the awning, a long thing,
+    // stays drawn and leaves the frame by its sides or its top (amendment 09 §7 (b)). Until now the sleeve view, the tea view, ASK and CONTACT opened in rain
+    // drawn back to hold the whole awning: CONTACT showed the whole table and no card slot)
+    if (!weather || awningIn(name) !== 'object' || name !== 'MAIN' || !size.u) return a
     const [w, foot] = [frameW(), footRows()]
     const zone = zoneOf(name, narrow())
     const said = (keepOut ?? []).map((r) => [r.left / size.u, r.top / size.u, r.right / size.u, r.bottom / size.u])
@@ -632,9 +645,8 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
   let platterRect: { x: number; y: number; w: number; h: number } | null = null
   /** which neighbours this frame does not draw (`layout`) */
   let neighboursOut = { deck: false, gourd: false, tea: false }
-  /** run 3: CRATE's lens has landed: the awning would be cut by the frame there, so it is not drawn (whole or wholly out) */
-  let awnOut = false
-  const awnNow = (): 'object' | 'plan' | 'none' => (awnOut ? 'none' : awningIn(shot))
+  /** (r27, the owner's direction 13, point 7, as ruled: the awning and its poles stay drawn as they stand when a view opens; a long thing may leave the frame by a side. Run 3's rule, not drawn once a view's lens had landed, is withdrawn) */
+  const awnNow = (): 'object' | 'plan' | 'none' => awningIn(shot)
 
   const v = new THREE.Vector3()
   const toCss = (x: number, y: number, z: number) => {
@@ -995,14 +1007,12 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       // amendment 01 §6 Neighbours: CRATE's lens closes on the crate: once it has landed, player, gourd, tea and lantern are
       // each drawn only where the frame holds it whole (the table runs off the right edge). §11: T1 and T2 close on the disc
       // and cut gourd and lantern: neither is drawn there (as the crate in T1 to T3). Their light still falls.
-      const landed = (shot === 'CRATE' || shot === 'SLEEVE' || shot === 'TEA' || shot === 'CONTACT') && !whip && !trial // (amendment 03 §1: the sleeve view too: the tea, then the gourd, where the frame would cut them)
       const t12 = shot === 'T1' || shot === 'T2'
       const hide = { deck: false, gourd: t12, tea: false }
       for (const name of ['deck', 'gourd', 'tea'] as const) for (const m of neighbours[name]) m.visible = !hide[name]
       if (tea && teaView.shown) for (const m of tea.cupParts) m.visible = false // (amendment 06 §1: its place on the tray stays empty)
       if (tea) tea.steamLean(0.96 * Math.min(1, Math.max(0, (-camera.rotation.x * 180 / Math.PI - 34) / 37))) // (run 4: upright for MAIN's lens, 55 degrees over for the tea view's)
       neighboursOut = hide
-      if (awnOut !== landed) { awnOut = landed; weather?.stale() }
       // DECK and ASK (amendment 01 E's pose): the wall's foot crosses over the lettering's top edge; the ribbed panel's
       // corner would stand in the text column and the reflection's source is out of frame, so neither is drawn
       // (amendment 08 §5: the band reflects nothing: the reflection stays hidden)
@@ -1157,7 +1167,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       // amendment 01 §9, the field: in ASK the wall's light falls to 25% as the lantern falls to 40%
       screen: (1 - Math.min(1, Math.max(0, (-camera.getWorldDirection(v).y - 0.707) / 0.141))) * (1 - 0.75 * Math.min(1, (1 - lampLevel) / 0.6)),
       level: lantern.shown || !over(shot) ? lampLevel : 0.6 * lampLevel, // (a lantern not drawn in CRATE, T1 or T2 still lights: amendment 01 §6, §11)
-      clock: reduced ? 0 : performance.now() / 1000,
+      clock: reduced ? 0 : waterClock(),
       disc: [deck.platter.position.x, PLATTER.top + RECORD.h, deck.platter.position.z, disc ? RECORD.r : 0],
       spin: vinyl.disc?.rotation.y ?? 0,
       fig: figLight === null ? gourd.light() : [...gourd.light().slice(0, 3), figLight] as [number, number, number, number],
@@ -1185,6 +1195,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     renderer.info.reset() // `info().calls` is the whole frame's draw calls, not the last pass's
     passes.render(canvas.width, canvas.height, size.dpr, bake)
     prints++
+    draws++
     dirty = bake = false
     if (ready) return
     ready = true
@@ -1197,6 +1208,8 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
   let swayHeld: number | null = null
   /** r26 (speed): the angle the lantern was last drawn at: it is drawn again when it has swung a twelfth of its rest swing on (0.125 degrees, under half a px in MAIN): seven to eleven whole frames a second where its sway asked sixty */
   let swung = Infinity
+  /** amendment 09 §10: the last tick the tea view was not at rest (its stillness begins 4 s on) */
+  let teaStir = 0
   function tick(now: number) {
     frame = 0
     if (disposed || !size.w) return
@@ -1216,11 +1229,16 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
         point()
       }
     }
+    // amendment 09 §10 (the owner: "the website currently runs laggy"): what may move at rest is listed by view, and in two views it is nothing: the tea
+    // view 4 s after the cup has landed, and CONTACT once the card is handed over. There the steam, the wall's drift, the lantern's sway, the tea's ring
+    // and the platter all hold, and no frame is drawn until an input (`frames()` stands still)
+    if (shot !== 'TEA' || tv.grow < 1 || whip) teaStir = now
+    const quiet = (shot === 'TEA' && now - teaStir > 4000) || (shot === 'CONTACT' && handed && !timeline.active())
     // §A3: the marks step 24 times a second, after the lens has moved
     const marked = !!marks?.live
     if (marks?.step(now, frameU(), projU)) dirty = true
     // ink look: steam at six steps a second, the leaf shadow at four; both are flat shapes and cast nothing
-    if (tea && !reduced && !arriving && Math.floor(now / (1000 / 6)) !== steamStep) {
+    if (tea && !reduced && !arriving && !quiet && Math.floor(now / (1000 / 6)) !== steamStep) {
       steamStep = Math.floor(now / (1000 / 6))
       tea.steam(steamStep % 8)
       dirty = true
@@ -1230,7 +1248,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     if (weather?.tick(now, weatherClock(shot, ready, busy, dt), dt)) dirty = true
     syncFit(true)
     const sway = weather?.sway ?? { mm: undefined, ms: 250 }
-    if (screen && !reduced && !arriving && (!ask || answering) && Math.abs(now - driftAt) >= (answering ? 125 : sway.ms)) {
+    if (screen && !reduced && !arriving && !quiet && (!ask || answering) && Math.abs(now - driftAt) >= (answering ? 125 : sway.ms)) {
       driftAt = now
       driftStep = (driftStep + 1) % 24
       screen.drift(driftStep, sway.mm)
@@ -1238,7 +1256,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     }
     // direction 04 §4: the lantern sways on its hook (1.5 degrees, 7 s) and answers a push (7 degrees, damped over 5 s);
     // pool, highlight and shadows follow every frame. Reduced motion: it hangs still.
-    if (passes.d04 && lantern && !reduced) {
+    if (passes.d04 && lantern && !reduced && !quiet) {
       const since = now - pushed.t0
       const push = since < SWAY.damp ? pushed.dir * SWAY.push * Math.exp((-3.2 * since) / SWAY.damp) * Math.cos((2 * Math.PI * since) / SWAY.swing) * (1 - since / SWAY.damp) : 0
       const due = (swayHeld ?? SWAY.rest * Math.sin((2 * Math.PI * now) / SWAY.period)) + push
@@ -1253,7 +1271,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       if (!reduced || gourd.shaking) dirty = true
     }
     // amendment 03 §2: one ring on the tea every 7.5 s (its life 2.4 s), twelve steps a second; none under reduced motion
-    if (teaView.shown) {
+    if (teaView.shown && !quiet) {
       const age = reduced || tv.grow < 1 ? -1 : ((now / 1000) % TEA_VIEW.ring) / 2.4
       const step = age > 1 ? -1 : Math.floor(age * 29) / 29
       if (step !== ringStep) { ringStep = step; teaView.ring(step); dirty = true }
@@ -1261,15 +1279,16 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       const tick = reduced ? 0 : Math.floor(now / 125)
       if (tick !== teaTick) { teaTick = tick; teaView.clock(tick / 8); dirty = true }
     }
-    spun = still ? 0 : spun + dt
+    spun = still || quiet ? 0 : spun + dt
     const priorAngle = deck.platter.rotation.y
-    const turned = !still && (dirty || spun >= SPIN_MS) && vinyl.spin(spun)
+    const turned = !still && !quiet && (dirty || spun >= SPIN_MS) && vinyl.spin(spun)
     if (turned && deck.platter.rotation.y > priorAngle) turns++
     if (turned) spun = 0
     if (dirty) print()
     else if (turned && platterRect) {
       renderer.info.reset()
       passes.render(canvas.width, canvas.height, size.dpr, false, platterRect)
+      draws++
     }
     frames.cost.push(performance.now() - began)
     // the frames of the change in flight and of its marks, apart: `info().frameMs.change`
@@ -1285,6 +1304,8 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
   // -- hover and pick ---------------------------------------------------------
   const raycaster = new THREE.Raycaster()
   const ndc = new THREE.Vector2()
+  /** the object the last ray struck, whatever the view lets answer (amendment 09 §7: a click on one that is not the view's own is told as `inert`) */
+  let struck: string | undefined
   /** What is under a client point. Hover and pick both ask this, on the same state. */
   const under = (clientX: number, clientY: number): { target: SceneTarget; index?: number } => {
     const r = canvas.getBoundingClientRect()
@@ -1292,6 +1313,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     raycaster.setFromCamera(ndc, camera)
     const hits = raycaster.intersectObjects(pickable, false).filter((h) => h.object.visible && h.object.parent?.visible)
     const named = (h?: THREE.Intersection) => h?.object.userData.object as string | undefined
+    struck = named(hits[0])
     // amendment 03 §1: the sleeve and its insert at the lens cover what stands behind them: nothing there answers
     if (sleeveView.shown) {
       const [x, y] = [(clientX - r.left) / size.u, (clientY - r.top) / size.u]
@@ -1415,6 +1437,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     const picked = point()
     if (picked.target === 'lantern') pushLantern(at.x < canvas.getBoundingClientRect().left + anchors().objects.lantern.x ? 1 : -1)
     if (picked.target) options.onEvent({ type: 'pick', ...picked })
+    else if (struck && OWN[shot]) options.onEvent({ type: 'inert', target: (struck.startsWith('sleeve-') ? 'crate' : struck) as SceneTarget })
   }
   // The context is back (three.js has rebuilt its GL state on this same event, registered before this one):
   // nothing of the old frame exists, so print a whole one, tape and shadows included.
@@ -1780,6 +1803,24 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     if (single) put('single', corners(single.box))
     if (weather && weather.info.awning > 0 && awnNow() === 'object') put('awning', weather.outline)
     return out
+  }
+  /** Amendment 09 §7: the eight objects as they stand: box (CSS px of the canvas, not clipped to it), drawn, and whether the view lets it answer. The lifted cup is the round. */
+  const sceneObjects = (): SceneObject[] => {
+    const box = (b: { min: V3; max: V3 } | undefined | null): AnchorBox => { if (!b) return { left: 0, top: 0, right: 0, bottom: 0 }; const c = boxCss(b.min, b.max); return { left: c.left, top: c.top, right: c.right, bottom: c.bottom } }
+    const answers = (t: SceneTarget) => (OWN[shot] ? OWN[shot]!.includes(t) : true)
+    const [at, r] = [teaView.boxU.at, teaView.boxU.r]
+    const cup = teaView.shown ? { left: (at[0] - r) * size.u, top: (at[1] - r) * size.u, right: (at[0] + r) * size.u, bottom: (at[1] + r) * size.u } : box(tea?.cup)
+    const teaOn = !!tea && !neighboursOut.tea
+    return [
+      { name: 'crate', drawn: crate.caster?.visible ?? true, own: answers('crate'), box: box(crate.box) },
+      { name: 'player', drawn: !neighboursOut.deck, own: answers('deck'), box: box(deck.box) },
+      { name: 'lantern', drawn: !!lantern?.shown, own: answers('lantern'), box: box(lantern?.all) },
+      { name: 'gourd', drawn: !neighboursOut.gourd, own: answers('gourd'), box: box(gourd.box) },
+      { name: 'tray', drawn: teaOn, own: shot === 'MAIN', box: box(tea?.tray) },
+      { name: 'kettle', drawn: teaOn, own: shot === 'MAIN', box: box(tea?.all) },
+      { name: 'cup', drawn: teaOn, own: shot === 'MAIN', box: cup },
+      { name: 'table', drawn: true, own: false, box: box(desk.boxes?.slab as { min: V3; max: V3 } | undefined) },
+    ]
   }
   /** Direction 03 §3: the disc's size on the frame, u: the record's long axis (the platter's mat where no record lies). */
   const discShape = () => {
@@ -2723,6 +2764,8 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       invalidate(true)
     },
     turn,
+    frames: () => draws,
+    objects: sceneObjects,
     /** Ink look, measurement only: stand the lens at another C and T (mm; and FOV, and up) in the current shot, until the next `setShot`. */
     tryPose(c, t, fov, up) {
       if (!look) return
@@ -2833,9 +2876,12 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
       return call(name, args)
     }
   }
+  /** `frames()` only grows: what the scenes before this one drew */
+  let drawn = 0
   const rebuild = () => {
     const was = (inner.info().weather ?? null) as { state: string; held: boolean } | null
     building = true
+    drawn += inner.frames?.() ?? 0
     inner.dispose()
     inner = make()
     if (sheet) call('resize', sheet)
@@ -2857,6 +2903,7 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     const now = !!inner.busy?.()
     if (now !== toldBusy) { toldBusy = now; options.onEvent({ type: 'busy', busy: now }) }
   }
+  api.frames = () => drawn + (inner.frames?.() ?? 0)
   api.setTheme = (next) => {
     if ((next !== 'dark' && next !== 'light') || next === theme) return
     theme = next; rebuild()

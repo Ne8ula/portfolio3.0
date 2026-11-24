@@ -27,7 +27,14 @@ export type SceneEvent =
   /** Direction 04 §8: the gourd's figure: `rise` when `setAsk(true)` starts it, `ready` when it stands (1,900 ms later, or at once on an instant call), `closed` when it has drained (600 ms after `setAsk(false)`). */
   | { type: 'ask'; phase: 'rise' | 'ready' | 'closed' }
   /** Direction 04 amendment 04 §2: the contact card: `open` at `setContact(true)`, `handoff` in the frame the mesh stands on the DOM card's box with flat faces and is no longer drawn (1,700 ms; at once when instant), `closed` when the card is seated again and the lens is back. */
-  | { type: 'contact'; phase: 'open' | 'handoff' | 'closed' };
+  | { type: 'contact'; phase: 'open' | 'handoff' | 'closed' }
+  /** Direction 04 amendment 09 §7 (the owner's direction 13, point 7): a click on an object that is not the present view's own: `target` is what the click would have picked in MAIN. The scene does nothing else with it; no `hover` and no `pick` is sent. */
+  | { type: 'inert'; target: SceneTarget };
+
+/** Direction 04 amendment 09 §7: the eight objects of the table, always in this order. */
+export type SceneObjectName = 'crate' | 'player' | 'lantern' | 'gourd' | 'tray' | 'kettle' | 'cup' | 'table';
+/** `box`: CSS px of the canvas as the object stands now (it may lie partly or wholly outside the canvas); `drawn`: its mesh is drawn; `own`: a pointer on it answers in the present view. */
+export type SceneObject = { name: SceneObjectName; drawn: boolean; own: boolean; box: AnchorBox };
 
 /** Direction 02 amendment 01 §A5: `auto` is the cycle; a named state holds. Round 5 (owner, final direction): fog is removed. */
 export type WeatherState = 'auto' | 'clear' | 'rain';
@@ -169,6 +176,10 @@ export type FeedScene = {
   setTheme?(theme: 'dark' | 'light', options?: { instant?: boolean }): void;
   /** Needle Drop spike: optional while the existing print stage remains mounted at /. */
   setShot?(shot: ShotName, options?: { instant?: boolean }): void;
+  /** Direction 04 amendment 09 §10: how many times the scene has drawn to the canvas since it was made (a whole frame or the platter's own rect: each counts one). Nothing is printed or read back by asking; it only grows, across a change of theme too. Two equal readings: nothing was rendered between them. */
+  frames?(): number;
+  /** Direction 04 amendment 09 §7: the eight objects as they stand in the present view. Nothing is printed by asking. */
+  objects?(): SceneObject[];
   /** 0–4 moves the arm and lights that band; null parks it. */
   setBand?(band: number | null): void;
   /** Direction-02.md §5 Bars: in a track, bar `bar` of `bars` (zero-based): the stylus stands 14/bars mm further in per bar. */

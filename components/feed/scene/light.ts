@@ -245,10 +245,6 @@ const float MARK = -4000.0;
 // (run 7, the owner's words over that ceiling: at 1.16 the wall read as plain dark and "the bamboo screen just disappear[ed]" again. The near sprays
 // stand as amendments 01 and 03 ruled them, quiet only where a shadow would cross the crate's, the player's or the lantern's outline and off the name block)
 const float BAM_K = ${bamK(pal, 1.7).toFixed(3)};
-// the real stems' cane (stems.ts CANE): its contour is drawn at a third (amendment 07 §4: three canes' lines were most of the field's edges)
-// the stems' darker leaf (stems.ts LEAF_DARK)
-const vec3 LEAFD = ${v3(theme === 'dark' ? mixOf(hexOf(pal.jadeDeep), hexOf(pal.bed), 0.86) : hexOf(pal.jadeDeep))};
-const vec3 CANEC = ${v3(theme === 'dark' ? mixOf(hexOf(pal.jadeDeep), hexOf(pal.bed), CANE_K) : hexOf(pal.jadeDeep))};
 const vec3 LAMPC = ${v3(mixOf(hexOf(pal.warm), hexOf(pal.glow), 0.85))}; // (run 7: 0.4 read as red; the lantern's own lit paper is glow)
 const float WALL_PEAK = ${WALL_PEAK.toFixed(2)};
 // §2 the small lamps' levels: valves, tea warmer, pilot lamp, far lamps (day constants: half, half, on, off)
@@ -380,8 +376,6 @@ float poolK(vec3 d) { float sp = -normalize(d).y; return (uDark > 0.5 ? 1.0 : 0.
 // -- amendment 03 §5b: the water --------------------------------------------------------------------------
 // 1 where the swell's slope shows bed inside a reflection (set by sampleAt for the sample in hand)
 float gGap = 0.0;
-// the tea view's crown at this pixel (set once a pixel by main, as the wall's bamboo is)
-float gCrown = 0.0;
 // the swell at a place of the surface: two sines in the world (90 and 260 mm), crests level to the lens, travelling toward it at 25 mm a second
 float swellAt(vec3 Ps) { vec3 w = toWall(Ps); float t = 25.0 * uLk.y; return 0.55 * sin(6.2832 * (w.z + t) / 90.0) + 0.45 * sin(6.2832 * (w.z + 0.8 * t) / 260.0 + 1.3 + 0.004 * w.x); }
 // where its slope passes the threshold: lens-shaped gaps (pointed at both ends), 40 to 200u long
@@ -470,7 +464,6 @@ vec3 ground(vec3 d, float bam) {
   // carried 60% toward bed); two leaves afloat in the main view's tone. By day the sprays are the top's darker token and no light lies on the water.
   if (uTea.z > 0.0) {
     c = mix(c, mix(WARM, GLOW, 0.85), 0.3 * uTea.z * uLk.x * uDark * pathOn(P, vec3(uTea.x, FLOOR_Y, uTea.y), 170.0, 7.0, 0.0, 1.3 * thin)); // (at 84 mm they stood beside the post as ticks on a rule: broad, the post dark against them)
-    c = mix(c, uDark > 0.5 ? mix(DEEP, BED, 0.6) : SHADE, (uDark > 0.5 ? 0.4 : 0.3) * uTea.z * gCrown);
     if (max(leafOn(P, uLeafC, mmU), leafOn(P, uLeafD, mmU)) > 0.5) c = mix(c, mix(BED, DEEP, uDark > 0.5 ? 0.28 : 0.7), uTea.z);
   }
   if (uDark > 0.5) {
@@ -626,7 +619,6 @@ vec3 thrown(vec3 c, vec3 tok, vec3 P, vec3 N, vec3 N0, float fam) {
   bool byGourd = length(P.xz - uSpecB.xz) < 2.6 * uSpecB.w && P.y > TOP_Y + 4.0;
   if (byGourd && P.y > uSpecB.y + 0.9 * uSpecB.w && length(P.xz - uSpecB.xz) < 0.8 * uSpecB.w) return mix(c, RAIN, 0.5 * uFig.w * max(rim, 0.5 * step(0.7, N.y)));
   if (length(P - uSpecA.xyz) < 1.6 * uSpecA.w && P.y > uSpecA.y - 0.1 * uSpecA.w && N.y > 0.25) return mix(c, JADE, 0.22 * uFig.w * clamp(toF, 0.0, 1.0));
-  if (distance(tok, CANEC) < 0.02) return mix(c, JADE, 0.55 * uFig.w * (1.0 - smoothstep(0.45, 0.8, N0.z)) * smoothstep(0.0, 0.4, toF) / (1.0 + fd * fd / 1.0e6));
   if (N.y > 0.9 && abs(P.y - TOP_Y) < 2.0) return mix(c, JADE, 0.15 * uFig.w * exp(-pow(length(P.xz - uSpecB.xz) / (3.6 * uSpecB.w), 2.0)));
   return c;
 }
@@ -669,7 +661,6 @@ vec3 sampleIn(vec2 uv, out float isLine) {
     // the one line where an object's silhouette stands on the ground; a mirrored object's line is in the water with it
     bool jade = false;
     bool st = false; // amendment 07 §1: the stone's outer contour is the darker jade, never the line's token
-    bool cane = false;
     float real = 0.0;
     float deep = 0.0;
     for (int i = 0; i < 8; i++) {
@@ -678,13 +669,11 @@ vec3 sampleIn(vec2 uv, out float isLine) {
       vec4 s = textureLod(tND, at, 0.0);
       vec4 sc = textureLod(tCol, at, 0.0);
       float sf = famOf(sc);
-      if (kindOf(s, sf) == 1) { isLine = 1.0; jade = jade || hot(s.w); st = st || sf > 6.5; cane = cane || distance(sc.rgb, CANEC) < 0.02; if (s.z > 0.0) real = 1.0; else deep = -s.z; }
+      if (kindOf(s, sf) == 1) { isLine = 1.0; jade = jade || hot(s.w); st = st || sf > 6.5; if (s.z > 0.0) real = 1.0; else deep = -s.z; }
     }
     if (isLine > 0.5 && real > 0.5) {
       if (jade) return JADE;
       if (st) return mix(BED, DEEP, 0.5);
-      // (a cane's line by night: the line's token at 0.3 over the ground)
-      if (cane && uDark > 0.5) { gNeed = true; gRay = d; gK = 0.3; }
       return LINE;
     }
     // (amendment 07 §4: the mirror is tone only: no line of any token is drawn in a reflection)
@@ -694,9 +683,6 @@ vec3 sampleIn(vec2 uv, out float isLine) {
     return BED;
   }
   // a mark: its colour flat; the figure's mirror image in the pool is mixed toward the water as any reflection
-  // (amendment 07 §3, run 7: the real stems' leaves nearest the figure take its light, 1.3:1 at the nearest)
-  if (kind == 2 && nd.z > 0.0 && uFig.w > 0.0 && uDark > 0.5 && (distance(cc.rgb, CANEC) < 0.02 || distance(cc.rgb, LEAFD) < 0.02))
-    return mix(cc.rgb, JADE, 0.14 * uFig.w * (1.0 - smoothstep(350.0, 900.0, length(uFig.xyz - eye() - d * (nd.z * 1000.0 / uFocal)))));
   if (kind == 2) {
     if (nd.z < 0.0) { gNeed = true; gWet = true; gRay = d; gK = poolK(d) * exp(-max(FLOOR_Y - (eye() + d * (-nd.z * 1000.0 / uFocal)).y, 0.0) / ${f1(POOL.fade)}); }
     return cc.rgb;
@@ -759,7 +745,6 @@ vec3 sampleIn(vec2 uv, out float isLine) {
     // (run 4, honed slate: the tray's edge toward the lantern is its one chamfer line, paler than every other line of it)
     if (me > 6.5 && P.x < TRAY_X0 + 4.0 && P.y > TOP_Y + 5.0 && !jade) return mix(GLASS, RAIN, uDark > 0.5 ? 0.4 : 0.0);
     // (the disc's contour is the darker jade; the gourd's is darker still: a line paler than its shade side was the pale rim again)
-    if (!jade && uDark > 0.5 && distance(cc.rgb, CANEC) < 0.02) return mix(cc.rgb, LINE, 0.3);
     if (st && !jade) return uDisc.w > 0.0 && abs(P.y - uDisc.y) < 20.0 && length(P.xz - uDisc.xz) < uDisc.w + 8.0 ? DEEP : mix(BED, DEEP, 0.5);
     return jade ? JADE : (me > 0.5 && me < 1.5) || (me > 2.5 && me < 3.5) ? mix(LINE, GLASS, uDark > 0.5 ? 0.85 : 0.0) : LINE;
   }
@@ -853,7 +838,6 @@ void main() {
   // fifth of this program, and a third reading of it took the print pass past what the compiler links
   vec4 bm = texelFetch(tBam, ivec2(p), 0);
   float bam = bm.r;
-  gCrown = bm.g;
   vec3 sum = vec3(0.0);
   float line = 0.0;
   for (int i = 0; i < SS * SS; i++) {
