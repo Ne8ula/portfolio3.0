@@ -501,10 +501,28 @@ commits named below are shared with `redesign/v4`):**
     scene's ownership list: a regression of scene run 9); 48 tone
     lines fail on text rects grown 8c; no words at the 1,700 ms beat
     and key five's absent at 2,000.
-  - **Stage run 10 LAUNCHED 2026-11-24:** (A) the words' arrival on
-    their beats; (B) tone lines on the text itself beside the grown
-    ones; (C) history Back from a record; (D) round-14's own manifest
-    writes every new frame and check group; (E) a walk as a visitor.
+  - **Stage run 10 STOPPED BY A USAGE LIMIT, not by a fault
+    (2026-11-24):** the Astra engineer's run ended with "You've hit
+    your weekly limit · resets Nov 29, 8:41pm (America/New_York)" a
+    few minutes in. **`portfolio-engineer-astra` cannot run before
+    then.** It left five files part-edited (the words' arrival clock
+    in `contact-card.tsx`; `capture-v4.cjs`, `amendments.cjs`,
+    `cartridge.cjs`, `direction13.cjs`), which compiled but broke six
+    `capture-gate` unit cases. The orchestrator saved them whole as
+    `captures/r28-stage-run10-partial/stage-run10-partial.patch`
+    (local; `git apply` takes it cleanly on 602adeb) and restored
+    those five files to 602adeb, so the stage lane stands at its last
+    tested commit: tsc clean, unit 175 of 176, the gate's script as
+    tested. Nothing of run 10's list (A to E) is done.
+  - **What the stage lane still owes, for whoever takes it** (Astra
+    after Nov 29, or `portfolio-engineer` on the owner's word, one
+    writer per set of files): the words' arrival on their beats
+    (start from the patch); tone lines on the text itself; history
+    Back from a record; round-14's own manifest carrying the new
+    groups; the plain routes' plates once the scene prints them.
+    **Not a blocker for round 14:** the new groups can be run one by
+    one into the round's folder (`--only=CONTACT`, `SEQ-contact`,
+    `SEQ-cart-press`, `CART-checks`, `EX-inert`, `EX-ask-plate`).
   - ASSUMPTION (B): his "a frame within 16.7 ms" is read as "no frame
     misses a 60 Hz refresh": the check passes at a 95th percentile of
     17.0 ms or less with no interval over 33 ms after ready, raw
