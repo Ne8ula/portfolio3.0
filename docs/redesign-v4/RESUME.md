@@ -288,11 +288,22 @@ commits named below are shared with `redesign/v4`):**
     outline 1.6:1 at 23 of 178 points by night; the plates and
     `cartridge-box.ts` not begun. **The orchestrator's eye: it still
     reads close to flat against his "much stronger".**
-  - **PROBE LAUNCHED (a fresh `portfolio-reviewer`, not a scored
-    round):** the cartridge's frames read cold (flat or thick; lit by
-    what; made like the gourd or laid over), then against his two
-    sentences. Its answer goes to `reviews/28b-probe-cartridge.md` and
-    decides the cartridge's next scene run.
+  - **PROBE DONE (`reviews/28b-probe-cartridge.md`, 390412a;
+    `claude-gpt-6.1-sol` confirmed; not a scored round):** against his
+    "much stronger" a cold reader says "Somewhat"; against "the same
+    shader as the other objects", "Not convincingly throughout" (a
+    flat upper panel, minimal sidewall, "the unwavering frontal
+    alignment", no convincing light on the casing, no grounded
+    shadow). **Owner direction 15 is NOT met at fb3c770.**
+  - **`portfolio-design` LAUNCHED on `briefs/r29-design-amendment-11.md`**
+    (writes `direction-04-amendment-11.md`): the pose turned and
+    grounded, deeper keys and a press seen without its lamp, light on
+    the casing, words on a turned lit face (the contract's names kept,
+    corner points added). When it is in: commit it; the scene builds
+    it in its next run (after run 16); the stage's cartridge run
+    (`briefs/r28-stage-cartridge-astra.md`) then takes amendment 10
+    AND 11 together; a second cold probe reads the result before
+    round 14.
   - **Scene run 16 LAUNCHED 2026-11-24** (the cartridge is NOT in it):
     (A) the jade bake-off's candidates and the `--b7 --only=jade`
     capture (step C3's first half); (B) the deal's motion; (C) the
