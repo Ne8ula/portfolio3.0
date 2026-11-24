@@ -1,118 +1,210 @@
-// Direction 04 amendment 03 §2: the tea view. The cup seen from straight above rides the camera as one round: the tea's
-// field (one flat hex: the blank ground the DOM sets the about text on), its meniscus, the cup's inner wall and its rim.
-// What says liquid lives at the edge only: the rim's shadow on the lantern's side, one slow ring born at the rim nearest
-// the kettle, one bamboo leaf afloat. It is tea, not a record: no groove, label, spindle or hole. No lettering is drawn.
+// Direction 04 amendment 06 §1, §2 (it replaces amendment 03 §2's round): the tea view's cup. The cup itself, modelled
+// (outer wall, a rounded lip, the inner wall down to the tea line, the tea), is lifted off its tray to the lens and rests
+// 215 mm before it at its true size, seen straight down its own axis through its own lens (a shear of the rig: the cup is
+// drawn as if it stood on the lens's axis, then moved on the frame, so a wide frame never shows its outside or hides its
+// tea). The tea is one flat hex under the DOM's words; everything that says liquid lies in the four segments between the
+// text box and the meniscus. Glazed celadon in the cup's own shader (flat tokens, hard edges; lit from the lantern's
+// bearing on the frame, its right). No lettering is drawn.
 import * as THREE from 'three'
 
-import { SLEEVE } from './crate'
 import { FAM_LIT, rgb } from './inks'
 import type { Ink } from './inks'
 import type { Kit } from './kit'
-import { SLEEVE_VIEW } from './sleeve-view'
 
 /**
- * u on the frame (the same at every width): the round's middle, the tea's radius (to the meniscus' outer edge), the
- * meniscus (the Fallback's 6u: no jade token is both green and 7:1 under the pale words, so the field is the insert's
- * hex), the inner wall, the rim; `over`: the growth's overshoot.
+ * u on the frame (the same at every width): the cup's middle; the tea's radius to the meniscus' outer edge; the meniscus;
+ * the inner wall; the lip; the lip's outside; the landing's overshoot; the ring's period, s; the steam plane's half side.
  */
-// (run 1: the rim the Fallback's 32u in the cup's own cream: at 20u in a grey glaze the round read as a porthole or a dial.
-// Run 2: a flat cream band round a flat field still read as a plate. A cup has depth: a thin lip (12u) over an inner wall
-// (32u) that is lit on the side away from the lantern and shaded on the lantern's side; the lantern lies broken on the
-// tea; steam crosses the lip; the cup's shadow lies outside it. `plane`: the mesh's half side, u (the steam and the shadow
-// stand outside the round). All of it lies outside the DOM's 560c x 500c box + 16c.)
-export const TEA_VIEW = { at: [488, 606], tea: 400, meniscus: 6, wall: 32, rim: 12, r: 444, over: 10, ring: 7.5, plane: 540 } as const
+export const TEA_VIEW = { at: [488, 606], tea: 380, meniscus: 4, wall: 34, rim: 18, r: 436, over: 10, ring: 7.5, plane: 580 } as const
 const T = TEA_VIEW
+/** the tea's level under the lip, mm (the lens cup is fuller than the one on the tray: its wall then shows 34u, not 60) */
+const DEEP = 8
 const HEAD = /* glsl */ `
 uniform vec3 uField;
-uniform vec3 uWall;
-uniform vec3 uRim;
-uniform vec3 uLift;
-uniform vec3 uDeep;
-uniform vec3 uGlint;`
-// uP.x: the ring's age, 0..1 of its life (under 0: none)
-const BODY = /* glsl */ `
-  vec2 q = (vUv - 0.5) * ${(2 * T.plane).toFixed(1)};
-  float r = length(q);
+uniform vec3 uGlaze;
+uniform vec3 uPale;
+uniform vec3 uPool;
+uniform vec3 uSpark;
+uniform vec3 uGlint;
+uniform vec3 uGlass;
+uniform vec3 uSteam;`
+// The cup's wall and lip. vUv.x: round the axis (0 at six o'clock, a quarter at three: the lantern's side); vUv.y x 8: the
+// profile's stations (0 the foot, 3 the lip's outer edge, 5 its crest, 7 its inner edge, 8 the tea line). uP.z: 0 on the
+// tray .. 1 at the lens. One normal for all of it: its line is its silhouette, the rest is tone.
+const CUP_BODY = /* glsl */ `
   if (uMir > 0.5) discard;
   fam = 5.0;
-  col = uField;
-  float ang = atan(q.y, q.x);
-  // steam: two wisps rising off the tea and across the lip at one and two o'clock (pointed at both ends, wavering)
-  float s1 = (r - 396.0) / 124.0;
-  float s2 = (r - 400.0) / 92.0;
-  bool steam = (s1 > 0.0 && s1 < 1.0 && abs(r * (ang - 0.74) - 11.0 * sin(5.2 * s1 + 0.6)) < 5.5 * pow(sin(3.14159 * s1), 0.7))
-    || (s2 > 0.0 && s2 < 1.0 && abs(r * (ang - 1.04) - 8.0 * sin(4.4 * s2 + 2.1)) < 4.0 * pow(sin(3.14159 * s2), 0.7));
-  if (r > ${T.r.toFixed(1)}) {
-    // outside the cup: its shadow on what it stands on, away from the lantern (a crescent, 18u at the most); the steam; else nothing
-    float sh = 18.0 * smoothstep(0.2, 1.0, dot(q / r, vec2(-0.82, -0.57)));
-    if (steam) col = uWall;
-    else if (r < ${T.r.toFixed(1)} + sh) col = C_BED;
-    else discard;
+  n = vec3(0.0, 0.0, 1.0);
+  float a = vUv.x * 6.28318;
+  vec2 dir = vec2(sin(a), -cos(a));
+  float v = vUv.y * 8.0;
+  col = uGlaze;
+  if (v < 3.0) {
+    // the outer wall (seen only in flight): the glaze, its side away from the lantern in the darker token
+    if (dir.x < -0.25) col = uPool;
+  } else if (v < 7.0) {
+    // the lip: the glaze; its crest a 3u line of the next lighter token all round (the glaze runs thin over an edge)
+    if (v > 4.8 && v < 5.25) col = uPale;
+    // the one crisp highlight: an arc 6u by 60u at three o'clock
+    float da = (a - 1.5708) / 0.07;
+    if (abs(da) < 1.0 && abs(v - 5.0) < 0.42 * sqrt(1.0 - da * da)) col = uSpark;
   } else {
-    // the rim's shadow on the tea: a crescent 20u at most on the lantern's side, within 30 degrees of level
-    float cres = 20.0 * (1.0 - smoothstep(0.0, 0.52, abs(ang)));
-    if (r > ${(T.tea - T.meniscus).toFixed(1)} - cres) col = C_BED;
-    // the lantern lies on the tea, broken: three lens-shaped dashes toward it, each smaller (liquid, not a plate)
-    for (int i = 0; i < 3; i++) {
-      float fi = float(i);
-      vec2 d = (q - vec2(362.0 - 16.0 * fi, 6.0 - 9.0 * fi)) / vec2(2.6 - 0.5 * fi, 17.0 - 5.0 * fi);
-      if (dot(d, d) < 1.0) col = mix(uField, uGlint, 0.5);
-    }
-    // one ring, born at the rim point nearest the kettle, growing 36u inward
-    if (uP.x >= 0.0) {
-      vec2 b = ${T.tea.toFixed(1)} * vec2(cos(-0.14), sin(-0.14));
-      if (abs(length(q - b) - 36.0 * uP.x) < 1.0 && r < ${(T.tea - T.meniscus - 1).toFixed(1)}) col = mix(col, uLift, 0.4 * (1.0 - uP.x));
-    }
-    // one bamboo leaf afloat at seven o'clock, 350u out: a lance blade 60u long, widest a third from its base
-    vec2 lc = 350.0 * vec2(-0.5, -0.866);
-    vec2 lt = normalize(vec2(0.82, -0.57));
-    vec2 lq = q - lc;
-    float s = dot(lq, lt) / 60.0 + 0.5;
-    float bend = 5.0 * sin(s * 3.14159);
-    if (s > 0.0 && s < 1.0 && abs(dot(lq, vec2(-lt.y, lt.x)) - bend) < 9.5 * sqrt(s) * pow(1.0 - s, 0.8)) col = C_JADE_DEEP;
-    if (r > ${(T.tea - T.meniscus).toFixed(1)}) col = C_JADE;
-    // the inner wall: lit where it faces the lantern (the far side), in the cup's own shade on the lantern's side
-    if (r > ${T.tea.toFixed(1)}) col = mix(uWall, uDeep, smoothstep(-0.35, 0.85, cos(ang)));
-    if (r > ${(T.tea + T.wall).toFixed(1)}) col = uRim;
-    if (steam) col = uWall;
+    float d = v - 7.0;
+    // the inner wall: the glaze pools to its next darker token at the tea line
+    col = mix(uGlaze, uPool, smoothstep(0.2, 1.0, d));
+    // lit at nine o'clock (the far wall faces the lantern): the lighter token, widest at nine, gone by seven and eleven
+    if (d < 0.74 * smoothstep(0.42, 0.96, -dir.x)) col = uPale;
+    // at three the lip's own shadow: a crescent, 24u at the most, in the darker token (never ink)
+    if (d < 0.7 * smoothstep(0.3, 0.98, dir.x)) col = uPool;
   }
 `
+// The tea. q: u on the frame from the cup's middle (x toward the lantern, y up). uP.x: the ring's age 0..1 (under 0: none).
+const TEA_BODY = /* glsl */ `
+  if (uMir > 0.5) discard;
+  fam = 5.0;
+  n = vec3(0.0, 0.0, 1.0);
+  vec2 q = (vUv - 0.5) * ${(2 * T.tea).toFixed(1)};
+  float r = length(q);
+  float ang = atan(q.y, q.x);
+  float edge = ${(T.tea - T.meniscus).toFixed(1)};
+  // on the tray it is the cup's own jade tea; at the lens its middle is the dark the words stand on
+  vec3 field = mix(C_JADE_DEEP, uField, uP.z);
+  col = field;
+  // nine o'clock, the shallows (tea is paler where it lies thin over the glaze): a crescent of jade, then the darker
+  // jade, gone by half past seven and half past ten. 64u deep at its middle, not 100: between the meniscus and the text
+  // box a shape 100 deep that ends there is a chord (a moon's phase), and one that curves with the rim is a belly
+  float phi = atan(q.y, -q.x);
+  if (abs(phi) < 0.7854) {
+    float t = 64.0 * cos(2.0 * phi);
+    if (r > edge - t) col = C_JADE_DEEP;
+    if (r > edge - 0.4 * t) col = C_JADE;
+  }
+  // three o'clock, the lantern: five level slits in its token, as it lies broken on the water
+  for (int i = 0; i < 5; i++) {
+    float fi = float(i);
+    vec2 c = vec2(i == 1 ? 311.0 : i == 3 ? 307.0 : 319.0 + 2.0 * fi - 4.0 * step(3.5, fi), 40.0 - 20.5 * fi);
+    vec2 h = vec2(i == 1 ? 45.0 : i == 2 ? 37.0 : i == 0 ? 30.0 : i == 3 ? 26.0 : 16.0, i == 1 ? 4.2 : i == 4 ? 2.4 : 3.3);
+    vec2 d = (q - c) / h;
+    if (abs(d.x) < 1.0 && abs(d.y) < 1.0 - d.x * d.x) col = uGlint;
+  }
+  // twelve o'clock, the wall's light: one glass stroke 10u by 200u along the meniscus, pointed at both ends
+  float dw = (ang - 1.5708) / 0.276;
+  if (abs(dw) < 1.0 && abs(r - 362.0) < 5.0 * sqrt(1.0 - dw * dw)) col = uGlass;
+  // one ring, born at the tea's edge nearest the kettle, 28u inward at most
+  if (uP.x >= 0.0) {
+    vec2 b = edge * vec2(cos(-0.14), sin(-0.14));
+    if (abs(length(q - b) - 28.0 * uP.x) < 1.0 && r < edge - 1.0) col = mix(col, uGlass, 0.5 * (1.0 - uP.x));
+  }
+  // one bamboo leaf afloat between seven and eight o'clock, 350u out: a lance blade 60u long, widest a third from its base
+  vec2 lc = 350.0 * vec2(-0.5, -0.866);
+  vec2 lt = normalize(vec2(0.82, -0.57));
+  vec2 lq = q - lc;
+  float s = dot(lq, lt) / 60.0 + 0.5;
+  float bend = 5.0 * sin(s * 3.14159);
+  if (s > 0.0 && s < 1.0 && abs(dot(lq, vec2(-lt.y, lt.x)) - bend) < 9.5 * sqrt(s) * pow(1.0 - s, 0.8)) col = mix(C_JADE_DEEP, C_JADE, 0.35);
+  // the meniscus
+  if (r > edge) col = C_JADE;
+`
+// The steam: two slow wisps leaving the tea at one and two o'clock, crossing the lip and ending within 120u of it
+// (the lower one ends left of x 960u: the about plate is the frame from there on).
+// uP.y: the clock, s; uP.z: how much of them stands (they come when the cup has landed).
+const STEAM_BODY = /* glsl */ `
+  if (uMir > 0.5) discard;
+  fam = 5.0;
+  vec2 q = (vUv - 0.5) * ${(2 * T.plane).toFixed(1)};
+  float r = length(q);
+  float ang = atan(q.y, q.x);
+  float s1 = (r - 366.0) / 160.0;
+  float s2 = (r - 370.0) / 150.0;
+  bool on = (s1 > 0.0 && s1 < uP.z && abs(r * (ang - 0.56) - 13.0 * s1 * sin(5.2 * s1 + 0.6 - 0.5 * uP.y)) < 5.5 * pow(sin(3.14159 * s1), 0.7))
+    || (s2 > 0.0 && s2 < uP.z && abs(r * (ang - 1.15) - 10.0 * s2 * sin(4.4 * s2 + 2.1 - 0.37 * uP.y)) < 4.2 * pow(sin(3.14159 * s2), 0.7));
+  if (!on) discard;
+  col = uSteam;
+`
 
-export function buildTeaView(kit: Kit, camera: THREE.PerspectiveCamera) {
+/** `cup`: the modelled cup's rim radius and height, mm (tea.ts); `fovDeg`: the lens it rests before (MAIN's). */
+export function buildTeaView(kit: Kit, camera: THREE.PerspectiveCamera, cup: { r: number; h: number }, fovDeg: number) {
   const pal = kit.look?.pal
   const dark = kit.look?.theme === 'dark'
-  const flat = (hex: string): Ink => ({ fam: FAM_LIT, weight: 0, col: rgb(hex) })
+  const flat = (c: readonly number[]): Ink => ({ fam: FAM_LIT, weight: 0, col: [c[0], c[1], c[2]] })
+  const mix = (a: string, b: string, k: number) => rgb(a).map((v, i) => v + (rgb(b)[i] - v) * k)
   // night: the insert's hex under the pale words; day: the lightest jade tint under ink words
   const fieldHex = pal ? (dark ? pal.topShade : pal.glass) : '#C3D8C8'
-  const mm = SLEEVE.size / SLEEVE_VIEW.side // the sleeve view's plane: mm a u
+  // celadon: by night between `glass` and `rain` (pale grey green), its lighter step nearer `rain`, its pool `glass`;
+  // by day `top`, `glass` and `topShade`
+  const tone = pal
+    ? dark
+      ? { glaze: mix(pal.glass, pal.rain, 0.62), pale: mix(pal.glass, pal.rain, 0.88), pool: mix(pal.glass, pal.rain, 0.4), spark: rgb(pal.rain) }
+      : { glaze: rgb(pal.top), pale: rgb(pal.glass), pool: rgb(pal.topShade), spark: rgb(pal.sheet) }
+    : { glaze: rgb('#C3D8C8'), pale: rgb('#EEF2E6'), pool: rgb('#9DB8A5'), spark: rgb('#FAF8F0') }
+  const f = 540 / Math.tan((fovDeg * Math.PI) / 360)
+  /** mm a u at the lip; the lip's depth before the lens at rest, mm */
+  const mm = cup.r / T.r
+  const depth = cup.r * (f / T.r)
+  const v3 = (c: readonly number[]) => ({ value: new THREE.Vector3(c[0], c[1], c[2]) })
+  const params = new THREE.Vector4(-1, 0, 0, 0)
+  const extra = () => ({ uField: v3(rgb(fieldHex)), uGlaze: v3(tone.glaze), uPale: v3(tone.pale), uPool: v3(tone.pool), uSpark: v3(tone.spark), uGlint: v3(pal ? mix(pal.warm, pal.glow, 0.55) : rgb('#F2A65A')), uGlass: v3(pal ? rgb(dark ? pal.glass : pal.rule) : rgb('#9DB8A5')), uSteam: v3(pal ? rgb(pal.sheet) : rgb('#FAF8F0')) })
+
+  // (its parts are no brushed mass: whatever the builder before it left on the brush is put back after)
+  const brushWas = { ...kit.brush }
+  Object.assign(kit.brush, { tag: null, round: 0, warp: 0, stroke: 0 })
+  const group = new THREE.Group()
+  group.matrixAutoUpdate = false
+  group.visible = false
+  kit.scene.add(group)
   const id = kit.newId()
-  const params = new THREE.Vector4(-1)
-  const v3 = (hex: string) => ({ value: new THREE.Vector3(...rgb(hex)) })
-  const round = kit.mesh(new THREE.PlaneGeometry(2 * T.plane * mm, 2 * T.plane * mm), kit.ink.SHEET, [0, 0, 0], { id, cast: false })
-  round.material = kit.mat(flat(fieldHex), id, THREE.FrontSide, BODY, params, HEAD, { uField: v3(fieldHex), uWall: v3(pal ? pal.row : '#9DB8A5'), uRim: v3(pal ? pal.sheet : '#EEF2E6'), uLift: v3(pal ? (dark ? pal.top : pal.row) : '#EEF2E6'), uDeep: v3(pal ? (dark ? pal.top : pal.rule) : '#9DB8A5'), uGlint: v3(pal ? pal.glow : '#F2A65A') })
-  round.visible = false
-  round.frustumCulled = false
-  /** the round as last placed, u from the frame's left and top: its middle and its radius */
+  // the profile, mm from the lip's plane (y up): the tray's cup outside; a rounded lip 18u wide; a steep inner wall to the tea line
+  const R = cup.r
+  const rTea = T.tea * mm * ((depth + DEEP) / depth)
+  const lipIn = (T.r - T.rim) * mm
+  const profile: [number, number][] = [[0.6 * R, -cup.h], [0.633 * R, -0.917 * cup.h], [0.867 * R, -0.393 * cup.h], [R - 0.35, -1.2], [R, -0.45], [R - 0.9, 0], [lipIn + 0.35, -0.4], [lipIn, -1], [rTea, -DEEP]]
+  const wall = kit.mesh(new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 128), flat(tone.glaze), [0, 0, 0], { id, cast: false, parent: group, side: THREE.DoubleSide })
+  wall.material = kit.mat(flat(tone.glaze), id, THREE.DoubleSide, CUP_BODY, params, HEAD, extra())
+  const teaMesh = kit.mesh(new THREE.CircleGeometry(rTea, 128).rotateX(-Math.PI / 2), flat(rgb(fieldHex)), [0, -DEEP, 0], { id, cast: false, parent: group })
+  teaMesh.material = kit.mat(flat(rgb(fieldHex)), id, THREE.FrontSide, TEA_BODY, params, HEAD, extra())
+  // the steam: a mark (a negative id: no line), just over the lip's plane
+  const steamId = -kit.newId()
+  const steam = kit.mesh(new THREE.PlaneGeometry(2 * T.plane * mm, 2 * T.plane * mm).rotateX(-Math.PI / 2), flat(rgb(pal ? pal.sheet : '#FAF8F0')), [0, 0.6, 0], { id: steamId, cast: false, parent: group })
+  steam.material = kit.mat(flat(rgb(pal ? pal.sheet : '#FAF8F0')), steamId, THREE.FrontSide, STEAM_BODY, params, HEAD, extra())
+  for (const m of [wall, teaMesh, steam]) { m.frustumCulled = false; m.receiveShadow = false }
+  Object.assign(kit.brush, brushWas)
+
+  /** the cup as last placed, u from the frame's left and top: its middle and its lip's radius */
   const boxU: { at: number[]; r: number } = { at: [T.at[0], T.at[1]], r: T.r }
+  const [q0, q1, qr, m4, sh] = [new THREE.Quaternion(), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2), new THREE.Quaternion(), new THREE.Matrix4(), new THREE.Matrix4()]
+  const [ray, axis] = [new THREE.Vector3(), new THREE.Vector3(0, 0, -1)]
+  const clamp = (k: number) => Math.min(1, Math.max(0, k))
 
   return {
     /**
-     * Stand the round. `grow`: 0 the cup's own tea (not drawn) .. 1 at rest in its box; `cup`: the real cup's tea on the
-     * frame now (u: its middle and radius); `w`: the frame's width, u.
+     * Stand the cup. `grow`: 0 on its tray (not drawn: the tray's own cup stands there) .. 1 at rest before the lens;
+     * `home`: the tray's cup on the frame now (u: its lip's middle and radius); `w`: the frame's width, u. It rises for the
+     * first 120 ms of 700, comes to the lens on one arc, lands 10u over size and settles in the last 100.
      */
-    place(grow: number, cup: [number, number, number], w: number) {
-      round.visible = grow > 0
-      if (!round.visible) return
+    place(grow: number, home: [number, number, number], w: number) {
+      group.visible = grow > 0
+      if (!group.visible) return
       camera.updateMatrixWorld()
-      const f = 540 / Math.tan((camera.fov * Math.PI) / 360)
-      const depth = (SLEEVE.size * f) / SLEEVE_VIEW.side
-      const e = grow * grow * (3 - 2 * grow)
-      const r = cup[2] + (T.r - cup[2]) * e + (grow < 1 ? T.over * Math.sin(Math.PI * Math.min(1, Math.max(0, (grow - 0.7) / 0.3))) : 0)
-      const [x, y] = [cup[0] + (T.at[0] - cup[0]) * e, cup[1] + (T.at[1] - cup[1]) * e]
-      round.position.set((x - w / 2) * mm, (540 - y) * mm, -depth).applyMatrix4(camera.matrixWorld)
-      round.quaternion.copy(camera.quaternion)
-      round.scale.setScalar(r / T.r)
-      round.updateMatrixWorld(true)
+      const s = clamp((grow - 0.1) / 0.757)
+      const e = s * s * (3 - 2 * s)
+      // off the tray: away from the plumb point of the frame (where upright things point from under a high lens)
+      const up = 14 * clamp(grow / 0.17)
+      const n = Math.hypot(home[0] - w / 2, home[1] - 1080) || 1
+      const [x0, y0] = [home[0] + (up * (home[0] - w / 2)) / n, home[1] + (up * (home[1] - 1080)) / n]
+      const r = home[2] * (1 + 0.1 * clamp(grow / 0.17)) * (1 - e) + T.r * e + (grow < 1 ? T.over * Math.sin(Math.PI * clamp((grow - 0.714) / 0.286)) : 0)
+      const [x, y] = [x0 + (T.at[0] - x0) * e, y0 + (T.at[1] - y0) * e - 70 * Math.sin(Math.PI * e)]
+      const d = (R * f) / r
+      const [tx, ty] = [(x - w / 2) / f, (540 - y) / f]
+      // on the tray it stands upright in the world, seen along its own ray; at the lens its axis is the lens's
+      q0.copy(camera.quaternion).invert().premultiply(qr.setFromUnitVectors(ray.set(tx, ty, -1).normalize(), axis))
+      q0.slerp(q1, e)
+      // its own lens: drawn on the axis, then sheared to its place on the frame (x' = x - tx z, y' = y - ty z)
+      sh.set(1, 0, -tx, 0, 0, 1, -ty, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+      m4.makeRotationFromQuaternion(q0).setPosition(0, 0, -d)
+      group.matrix.copy(camera.matrixWorld).multiply(sh).multiply(m4)
+      group.updateMatrixWorld(true)
+      params.z = clamp((grow - 0.1) / 0.5)
+      steam.visible = grow >= 1
       boxU.at = [x, y]
       boxU.r = r
     },
@@ -120,9 +212,15 @@ export function buildTeaView(kit: Kit, camera: THREE.PerspectiveCamera) {
     ring(age: number) {
       params.x = age
     },
-    get shown() {
-      return round.visible
+    /** the steam's clock, s */
+    clock(sec: number) {
+      params.y = sec
     },
+    get shown() {
+      return group.visible
+    },
+    /** the resting cup's depth before the lens, m (the print pass's rig) */
+    depth: depth / 1000,
     boxU,
     fieldHex,
     id,

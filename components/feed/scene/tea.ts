@@ -5,6 +5,7 @@
 // nothing, its top third dry-broken; stepped through eight baked phases.
 import * as THREE from 'three'
 
+import { rgb } from './inks'
 import type { Kit, V3 } from './kit'
 import { TOP_Y } from './path'
 import { NOISE, STEAM_BODY } from './shaders'
@@ -81,11 +82,16 @@ export function buildTea(kit: Kit, yawDeg: number) {
   if (!bail) mesh(new THREE.TorusGeometry(36 * S, 7 * S, 16, 48, Math.PI), INK, [POT.x, y0 + 78 * S, POT.z])
 
   const cupId = kit.peekId()
+  // amendment 03 §4: glazed celadon, the tea view's cup's own glaze (tea-view.ts): by night between `glass` and `rain`, by day `top`
+  const pal = kit.look?.pal
+  const CELADON = pal && kit.d04 ? { ...SHEET, col: dark ? (rgb(pal.glass).map((v, i) => v + (rgb(pal.rain)[i] - v) * 0.62) as unknown as typeof SHEET.col) : rgb(pal.top) } : SHEET
   // teacup, paper; tea, jade
   kit.brush.tag = { name: 'cup', group: 2, pale: true }
   kit.brush.round = 1
-  mesh(lathe([[18, 0], [19, 3], [26, 22], [30, 36.25]]), SHEET, [CUP.x, y0, CUP.z], both)
-  mesh(new THREE.CircleGeometry(26 * S, 48).rotateX(-Math.PI / 2), JADE_DEEP, [CUP.x, y0 + 27 * S, CUP.z], { cast: false })
+  const cupParts = [
+    mesh(lathe([[18, 0], [19, 3], [26, 22], [30, 36.25]]), CELADON, [CUP.x, y0, CUP.z], both),
+    mesh(new THREE.CircleGeometry(26 * S, 48).rotateX(-Math.PI / 2), JADE_DEEP, [CUP.x, y0 + 27 * S, CUP.z], { cast: false }),
+  ]
 
   const steamId = kit.peekId()
   kit.brush.tag = null
@@ -147,6 +153,8 @@ export function buildTea(kit: Kit, yawDeg: number) {
 
   return {
     partIds: { tray: [trayId], pot: Array.from({ length: cupId - potId }, (_, i) => potId + i), cup: Array.from({ length: steamId - cupId }, (_, i) => cupId + i), steam: sources.map((_, i) => -(steamId + i)) },
+    /** amendment 06 §1: the cup's own meshes (while the tea view's cup stands before the lens its place on the tray is empty) */
+    cupParts,
     /** Show baked phase `k` (0..7): six steps a second while the scene moves, one phase under reduced motion. */
     steam(k: number) {
       for (const s of sources) {

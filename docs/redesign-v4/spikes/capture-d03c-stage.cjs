@@ -2552,7 +2552,7 @@ async function b4() {
 }
 
 
-// Run B, step B5 (direction 04 amendments 03 and 04, scene side): `--b5 [--only=sleeve,jade,tea,water,bamboo,panda,contact,road,...]` -> captures/b5-scene/.
+// Run B, step B5 (direction 04 amendments 03 and 04, scene side): `--b5 [--only=sleeve,tea,faults,book,look,road]` -> captures/b5-scene/.
 // Harness frames (canvas only, `labels=0&weather=clear`) unless a part says otherwise. One line per test, appended to checks.txt.
 async function b5() {
   const dir = path.resolve(__dirname, '../captures/b5-scene'); fs.mkdirSync(dir, { recursive: true });
@@ -2648,39 +2648,19 @@ async function b5() {
       say('§1 reduced motion: a cut', !cut.busy && cut.home && cut.phase === 'home', `in the same task: busy ${cut.busy}, insertHome ${cut.home}, phase ${cut.phase}`);
       await q.close();
     }
-    if (want('tea')) {
-      // §2: the tea view at rest; the round whole in frame; R's objects whole; the field's hue; the opening and the return
-      const hue = hex => { const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255), mx = Math.max(r, g, b), mn = Math.min(r, g, b); return mx === mn ? 0 : (60 * (mx === r ? ((g - b) / (mx - mn)) % 6 : mx === g ? (b - r) / (mx - mn) + 2 : (r - g) / (mx - mn) + 4) + 360) % 360; };
-      for (const [theme, w, tag] of [['dark', 1920, 'V16-dark'], ['light', 1920, 'V16-light'], ['dark', 2560, 'V21-dark'], ['dark', 3840, 'V32-dark'], ['light', 2560, 'V21-light'], ['light', 3840, 'V32-light']]) {
-        const p = await open(theme, '&rm=1&shot=TEA', w, 1080);
-        const file = await grabTo(p, `TEA-${tag}.png`); if (tag === 'V16-dark') await small(file);
-        const o = await sc(p, s => s.anchors().objects), inf = await sc(p, s => s.info());
-        const whole = o.roundCentre.x - o.roundRadius.y >= 0 && o.roundCentre.y - o.roundRadius.y >= 0 && o.roundCentre.y + o.roundRadius.y <= 1080;
-        const inR = n => { const a = o[n + 'Min'], b = o[n + 'Max']; return a.x > o.roundCentre.x + o.roundRadius.y && b.x < w && a.y > 0 && b.y < 1080; };
-        const r = ['lantern', 'gourd', 'kettle', 'cupRim'].map(n => `${n} ${inR(n) ? 'whole' : 'NOT whole in R'}`);
-        say(`§2 the round and R (${tag})`, whole && !r.join().includes('NOT') && !inf.hidden.includes('tea') && !inf.hidden.includes('gourd'), `round at ${o.roundCentre.x.toFixed(0)}, ${o.roundCentre.y.toFixed(0)}, tea ${o.roundRadius.x.toFixed(0)}u, whole ${o.roundRadius.y.toFixed(0)}u (432 asked: the rim is the Fallback's 32u); ${r.join(', ')}; table's end ${(w - o.tableR.x).toFixed(0)}u inside the right edge (180 asked); not drawn: ${inf.hidden.join(' ') || 'none'}`);
-        if (tag.startsWith('V16')) say(`§2 the field's hex (${theme})`, hue(inf.tea.fieldHex) >= 110 && hue(inf.tea.fieldHex) <= 170, `${inf.tea.fieldHex}, hue ${hue(inf.tea.fieldHex).toFixed(0)} degrees (110 to 170 asked)${theme === 'dark' ? '; the Fallback: no jade token is green and 7:1 under the pale words, the field is the insert\'s hex, the meniscus 6u' : ''}`);
-        await p.close();
-      }
+    if (want('tea')) await tea6(browser, dir, say, errors);
+    if (want('faults')) {
+      // run 3, three faults the stage measured in `setContact` (each line fails without its fix in feed-scene.ts)
       const p = await open('dark', '');
-      const got = await seq(p, 'SEQ-tea-open', s => s.setShot('TEA'), 1700, 100);
-      say('SEQ-tea-open', null, `${got.length} frames at ${got.join(', ')} ms (wall clock)`);
-      await sc(p, s => s.setShot('MAIN')); await sleep(1500);
-      const tr = await p.evaluate(async () => { const s = window.__feedScene.scene; const o = s.anchors().objects; s.setShot('TEA'); const t0 = performance.now(), out = []; let done = null; while (performance.now() - t0 < 1900) { await new Promise(f => requestAnimationFrame(f)); const i = s.info().tea, c = s.anchors().objects.cupRim; if (i.phase !== 'none') out.push([Math.round(performance.now() - t0), i.boxU.at[0], i.boxU.at[1], i.boxU.r, c.x, c.y]); if (done === null && !s.busy()) done = Math.round(performance.now() - t0); } return { out, done, home: s.roundHome() }; });
-      const first = tr.out[0], falls = tr.out.filter((r, i) => i > 0 && r[3] < tr.out[i - 1][3] - 0.01 && tr.out[i - 1][3] <= 444.01).length;
-      say('§2 the round grows from the cup', !!first && Math.hypot(first[1] - first[4], first[2] - first[5]) <= 20 && tr.home, `first box ${first ? Math.hypot(first[1] - first[4], first[2] - first[5]).toFixed(1) : '?'}u from the cup's rim (20 asked), radius ${first ? first[3].toFixed(0) : '?'}u; ${falls} frames where the radius fell before the overshoot; busy fell at ${tr.done} ms (1,500 asked); roundHome ${tr.home}`);
-      const back = await seq(p, 'SEQ-tea-close', s => s.setShot('MAIN'), 800, 120);
-      const end = await sc(p, s => ({ shot: s.info().shot, phase: s.info().tea.phase, busy: s.busy() }));
-      say('§2 the return', end.shot === 'MAIN' && end.phase === 'none' && !end.busy, `${back.length} frames; shot ${end.shot}, phase ${end.phase}, busy ${end.busy}`);
+      const f1 = await p.evaluate(async () => { const s = window.__feedScene.scene; s.setContact(true); await new Promise(r => setTimeout(r, 1250)); const mid = s.info().contact.phase; s.setContact(true, { instant: true }); return { mid, phase: s.info().contact.phase, busy: s.busy(), shot: s.info().shot }; });
+      say('run 3 B1 a key during the card\'s flight', f1.phase === 'handed' && !f1.busy && f1.shot === 'CONTACT', `at 1,250 ms the phase was ${f1.mid}; after setContact(true, { instant: true }), in the same task: phase ${f1.phase}, busy ${f1.busy}, shot ${f1.shot} (handed, false, CONTACT asked)`);
+      const f2 = await p.evaluate(async () => { const s = window.__feedScene.scene; s.setTheme('light'); const a = { phase: s.info().contact.phase, busy: s.busy(), shot: s.info().shot }; await new Promise(r => setTimeout(r, 400)); return { ...a, later: s.info().contact.phase, busy2: s.busy() }; });
+      say('run 3 B2 Night to Day with the card open', f2.phase === 'handed' && !f2.busy && f2.shot === 'CONTACT' && f2.later === 'handed' && !f2.busy2, `after setTheme, in the same task: phase ${f2.phase}, busy ${f2.busy}, shot ${f2.shot}; 400 ms on: phase ${f2.later}, busy ${f2.busy2} (handed and not busy asked: no flight is played again)`);
       await p.close();
-      const q = await open('dark', '&rm=1');
-      const cut = await q.evaluate(() => { const s = window.__feedScene.scene; s.setShot('TEA'); return { busy: s.busy(), home: s.roundHome() }; });
-      say('§2 reduced motion: a cut', !cut.busy && cut.home, `in the same task: busy ${cut.busy}, roundHome ${cut.home}`);
-      // the cup and the kettle are a target in MAIN
-      await q.evaluate(() => window.__feedScene.scene.setShot('MAIN'));
-      const k = await sc(q, s => s.anchors().objects.kettleFoot); await q.mouse.move(k.x, k.y - 30); await sleep(300);
-      say('§2 the kettle is a target in MAIN', (await q.evaluate(() => document.querySelector('canvas').style.cursor)) === 'pointer', `cursor over the kettle: ${await q.evaluate(() => document.querySelector('canvas').style.cursor) || 'default'}`);
-      await grabTo(q, 'TEA-hover-kettle-MAIN.png');
+      const q = await open('dark', '&record=2&shot=SLEEVE&band=0');
+      await q.waitForFunction(() => window.__feedScene.scene.insertHome(), null, { timeout: 8000 });
+      const f3 = await q.evaluate(async () => { const s = window.__feedScene.scene; s.setContact(true, { instant: true }); const open = s.info().shot; s.setContact(false); const t0 = performance.now(); let home = null; while (performance.now() - t0 < 2600 && home === null) { await new Promise(r => requestAnimationFrame(r)); if (s.insertHome()) home = Math.round(performance.now() - t0); } return { open, home, shot: s.info().shot, phase: s.info().sleeve.phase }; });
+      say('run 3 B3 back to the sleeve view after contact', f3.open === 'CONTACT' && f3.home !== null && f3.home <= 1100 && f3.shot === 'SLEEVE', `contact opened (${f3.open}) from the sleeve view at rest, then closed: insertHome() true again at ${f3.home ?? 'never in 2,600'} ms (1,100 or less asked); shot ${f3.shot}, phase ${f3.phase}`);
       await q.close();
     }
     if (want('book')) await book5(browser, dir, say, errors, arg('seq').split(',').filter(Boolean));
@@ -2699,21 +2679,124 @@ async function b5() {
         const stems = await cut(file, { x: o.stemsMin.x, y: 300 }, { x: Math.min(1900, o.stemsMax.x), y: 1060 }, 20), water = await cut(file, { x: 560, y: 760 }, { x: 1500, y: 1070 }, 0);
         await row([file, await sharp(file).resize(320).resize(960, null, { kernel: 'nearest' }).png().toBuffer()], path.join(dir, `LOOK-main-${theme}.png`), 760);
         await row([stems, water], path.join(dir, `LOOK-stems-water-${theme}.png`), 760);
+        // run 3: L2 on the scene's own masks (the slab's top by part id, and its unshadowed part), not on token classification, which took its brightest window on the wall
+        await sc(p, s => s.mask('slab')); const mSlab = await grabTo(p, `L2-slab-${theme}.png`); await sc(p, s => s.mask('slab-lit')); const mLit = await grabTo(p, `L2-slab-lit-${theme}.png`); await sc(p, s => s.mask(false));
         await p.close();
         const q = await open(theme, '&rm=1&shot=TEA');
         const tf = await grabTo(q, `TEA-V16-${theme}.png`); if (theme === 'dark') await small(tf);
         await row([tf, await sharp(tf).resize(320).resize(960, null, { kernel: 'nearest' }).png().toBuffer()], path.join(dir, `LOOK-tea-${theme}.png`), 760);
         await q.close();
         // L2 (rubric H3, 3:1 or less) by capture-v4/lamp.cjs on this canvas frame of MAIN (no DOM over it)
-        const l2 = require('node:child_process').spawnSync(process.execPath, [path.resolve(__dirname, '../capture-v4/lamp.cjs'), file, theme], { encoding: 'utf8' }).stdout || '';
+        const l2 = (await require('../capture-v4/lamp.cjs').measure(file, path.join(dir, `L2-${theme}-out.png`), theme, { masks: { slab: mSlab, 'slab-lit': mLit } })).lines.join('\n');
         const ab = Number((l2.match(/A:B = ([\d.]+):1/) || [])[1]), clip = (l2.match(/Clipping: (.+)/) || [])[1] || '?';
-        say(`L2 the lamp (${theme})`, ab > 0 && ab <= 3, `A:B = ${ab}:1 (3:1 or less asked; amendment 03 §4 holds 2.2 to 2.7 for the top's light of item 9, which is not built); ${clip}`);
+        say(`L2 the lamp (${theme})`, ab > 0 && ab <= 3 && (theme !== 'dark' || (ab >= 2.2 && ab <= 2.7)), `A:B = ${ab}:1 on the scene's slab masks (3:1 or less asked; by night amendment 03 §4 aims at 2.2 to 2.7); ${clip}`);
       }
     }
     if (want('road')) await road5(browser, dir, say, errors);
   } finally { await browser.close(); }
   if (errors.length) say('page errors', false, [...new Set(errors)].slice(0, 4).join(' | ').slice(0, 400));
   fs.appendFileSync(path.join(dir, 'checks.txt'), `-- ${new Date().toISOString()} --only=${only.join(',') || 'all'}\n` + lines.join('\n') + '\n');
+}
+
+// Direction 04 amendment 06 §6 (`--b5 --only=tea`), the scene's half: the tea view from on top of the cup. T1 the pitch and no horizon, T2 the lip and the
+// inner wall, T3 (the scene's part) the flat field under the box grown by 16u, T6 the cup's and the tea's tone, T7 R's picture, T8 the opening on the scene's own
+// clock (the page's clock slowed to a thirty-second). Frames: SHEET-tea-open.png (ordered), TEA-rest-sheet.png (rest, its 320 px copy, the lip at 200%), TEA-<tag>.png.
+async function tea6(browser, dir, say, errors) {
+  const SLOW = () => { const real = performance.now.bind(performance); let scale = 1, r0 = 0, v0 = 0; const now = () => v0 + (real() - r0) * scale; window.__slow = k => { v0 = now(); r0 = real(); scale = k; }; performance.now = now; const raf = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = cb => raf(() => cb(now())); };
+  const open = async (theme, q = '', w = 1920, h = 1080) => {
+    const p = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 1, colorScheme: 'dark' });
+    p.on('pageerror', e => errors.push(String(e))); p.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    await p.addInitScript(SLOW);
+    await p.goto(`http://localhost:3000/v4-scene?labels=0&weather=clear&theme=${theme}${q}`);
+    await p.waitForFunction(() => window.__feedScene?.ready, null, { timeout: 90000 });
+    await sleep(900);
+    return p;
+  };
+  const sc = (p, fn, a) => p.evaluate(`(${fn})(window.__feedScene.scene, ${JSON.stringify(a ?? null)})`);
+  const grabTo = async (p, file) => { const url = await p.evaluate(() => document.querySelector('canvas').toDataURL()); fs.writeFileSync(path.join(dir, file), Buffer.from(url.split(',')[1], 'base64')); return path.join(dir, file); };
+  const rawOf = async file => sharp(file).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const lum = (r, g, b) => { const l = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * l(r) + 0.7152 * l(g) + 0.0722 * l(b); };
+  for (const [theme, w, h, tag] of [['dark', 1920, 1080, 'V16-dark'], ['light', 1920, 1080, 'V16-light'], ['dark', 2560, 1080, 'V21-dark'], ['dark', 3840, 1080, 'V32-dark'], ['dark', 1366, 768, '1366-dark'], ['light', 2560, 1080, 'V21-light'], ['light', 3840, 1080, 'V32-light']]) {
+    const p = await open(theme, '&rm=1&shot=TEA', w, h);
+    if (tag === 'V16-dark') say('renderer', null, await sc(p, s => s.info().renderer));
+    const file = await grabTo(p, `TEA-${tag}.png`);
+    const u = Math.min(h / 1080, w / 1500), o = await sc(p, s => s.anchors().objects), inf = await sc(p, s => s.info());
+    const [cx, cy, rt, rl] = [o.roundCentre.x, o.roundCentre.y, o.roundRadius.x, o.roundRadius.y];
+    // T1: the pitch, and no horizon (no pixel of the frame shows the wall)
+    const wall = await p.evaluate(() => { const s = window.__feedScene.scene; s.mask('wall'); const c = document.createElement('canvas'), src = document.querySelector('canvas'); c.width = src.width; c.height = src.height; const g = c.getContext('2d'); g.drawImage(src, 0, 0); const d = g.getImageData(0, 0, c.width, c.height).data.slice(); let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 127) n++; s.mask(false); g.drawImage(src, 0, 0); const pic = g.getImageData(0, 0, c.width, c.height).data; let seen = 0; const b0 = [pic[0], pic[1], pic[2]]; for (let i = 0; i < d.length; i += 4) if (d[i] > 127 && Math.max(Math.abs(pic[i] - b0[0]), Math.abs(pic[i + 1] - b0[1]), Math.abs(pic[i + 2] - b0[2])) > 2) seen++; s.mask('field'); g.drawImage(src, 0, 0); const e = g.getImageData(0, 0, c.width, c.height).data; const x0 = Math.round(964 * Math.min(innerHeight / 1080, innerWidth / 1500)); let m = 0, all = 0; for (let y = 0; y < c.height; y++) for (let x = x0; x < c.width; x++) { all++; if (e[(y * c.width + x) * 4] > 127) m++; } s.mask(false); return { wall: n, seen, water: m / all }; });
+    say(`06 T1 the pitch, no horizon (${tag})`, inf.tea.pitch >= 62 && inf.tea.pitch <= 78 && wall.seen === 0, `pitch ${inf.tea.pitch} degrees (72 to 78 asked; 62 or more after the Fallback, which was taken: one step of 4); the wall stands behind ${wall.wall} px of the frame's top, and ${wall.seen} of them differ from the frame's first pixel by more than 2/255 (under a lens this steep the wall is not lit: it prints the water's own hex, so no line shows where they meet)`);
+    // T2: the lip's circle inside the frame, 20u under the bar (its lowest box taken at 150u: the bar is the stage's); lip and wall at eight bearings from the frame
+    const f = await rawOf(file), px = (x, y) => { const i = (Math.round(y) * f.info.width + Math.round(x)) * 3; return [f.data[i], f.data[i + 1], f.data[i + 2]]; };
+    const mask = await p.evaluate(id => { const m = window.__feedScene.scene.idMask([id]); return { w: m.w, h: m.h, data: Array.from(m.data) }; }, inf.tea.id);
+    const inCup = (x, y) => { x = Math.round(x); y = Math.round(y); return x >= 0 && y >= 0 && x < mask.w && y < mask.h && mask.data[y * mask.w + x] > 0; };
+    const jade = c => c[1] > c[0] + 40 && c[1] > c[2] + 20 && c[1] > 120;
+    const walls = [];
+    for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4 + 0.2, [dx, dy] = [Math.cos(a), -Math.sin(a)]; let rm = 0, ro = 0; for (let r = rt - 12 * u; r < rl + 14 * u; r += 0.5) { if (r < rt + 3 * u && jade(px(cx + dx * r, cy + dy * r))) rm = r; if (inCup(cx + dx * r, cy + dy * r)) ro = r; } walls.push(((ro - rm) / u - 18).toFixed(0)); }
+    const lipOk = cx - rl >= 0 && cy - rl >= (150 + 20) * u - 0.5 && cy + rl <= h;
+    say(`06 T2 the lip and the inner wall (${tag})`, lipOk && walls.every(v => +v >= 26 && +v <= 46), `lip x ${((cx - rl) / u).toFixed(0)} to ${((cx + rl) / u).toFixed(0)}u, y ${((cy - rl) / u).toFixed(0)} to ${((cy + rl) / u).toFixed(0)}u (whole, 20u under a bar ending at 150u); from the meniscus' outer edge to the silhouette less the lip's 18u, at eight bearings: ${walls.join(', ')}u (26 to 46 asked)`);
+    // T3 (scene): the box 480 x 470 grown by 16 is one flat hex; T6: the tea outside it, and the cup's three tones
+    const want = inf.tea.fieldHex.toUpperCase(), fh = [1, 3, 5].map(i => parseInt(want.slice(i, i + 2), 16));
+    let off = 0, n3 = 0, seg = 0, segOff = 0; const cupL = [];
+    for (let y = Math.floor(cy - rl); y <= cy + rl; y++) for (let x = Math.floor(cx - rl); x <= cx + rl; x++) {
+      if (x < 0 || y < 0 || x >= f.info.width || y >= f.info.height) continue;
+      const r = Math.hypot(x - cx, y - cy), c = px(x, y), isField = Math.max(...c.map((v, i) => Math.abs(v - fh[i]))) <= 1;
+      if (Math.abs(x - cx) <= 256 * u && Math.abs(y - cy) <= 251 * u) { n3++; if (!isField) off++; }
+      else if (r < rt - 5 * u) { seg++; if (!isField) segOff++; }
+      else if (r > rt + 1.5 * u && inCup(x, y)) cupL.push(lum(...c));
+    }
+    cupL.sort((a, b) => a - b);
+    const [lo, hi] = [cupL[Math.floor(cupL.length * 0.03)], cupL[Math.floor(cupL.length * 0.97)]], third = v => v < lo + (hi - lo) / 3 ? 0 : v < lo + 2 * (hi - lo) / 3 ? 1 : 2, share = [0, 0, 0], sum = [0, 0, 0];
+    for (const v of cupL) { share[third(v)]++; sum[third(v)] += v; }
+    const sh = share.map(v => v / cupL.length), ratio = (sum[0] / share[0]) / (sum[2] / share[2]);
+    say(`06 T3 the field under the box + 16 (${tag})`, off === 0, `${off} of ${n3} px inside 512u x 502u about the tea's middle are off ${want} by more than 1/255`);
+    say(`06 T6 the cup's tones and the tea (${tag})`, sh.every(v => v >= 0.08) && ratio >= 0.5 && segOff / seg >= 0.12, `lip and wall: three luminance levels over ${sh.map(v => (v * 100).toFixed(0) + '%').join(', ')} of the mask (8% each asked), shade mean ${ratio.toFixed(2)} of the lit (0.5 or more asked); tea outside the box: ${(100 * segOff / seg).toFixed(0)}% off the field's hex (12% or more asked)`);
+    // T7: R's picture
+    const inR = n => { const a = o[n + 'Min'], b = o[n + 'Max']; return !!a && a.x >= 964 * u && b.x <= w && a.y >= 0 && b.y <= h; };
+    const names = ['lantern', 'gourd', 'tea', 'kettle'], kw = (o.kettleMax.x - o.kettleMin.x) / u;
+    say(`06 T7 R (${tag})`, names.every(inR) && !inf.hidden.includes('tea') && !inf.hidden.includes('gourd') && wall.water >= 0.3, `${names.map(n => `${n} ${inR(n) ? 'whole' : 'NOT whole in R'}`).join(', ')}; the kettle with spout and bail ${kw.toFixed(0)}u across (its body 150u or more asked: the pose is solved for 150 to 190); water over ${(100 * wall.water).toFixed(0)}% of R (30% or more asked); the table's end ${((w - o.tableR.x) / u).toFixed(0)}u inside the right edge (140 or more asked); not drawn: ${[...inf.hidden, ...(inf.crateDrawn ? [] : ['crate'])].join(' ') || 'none'}`);
+    if (tag === 'V16-dark') {
+      // the rest frame, its 320 px copy at three times, the lip at three o'clock at 200%
+      const small = await sharp(file).resize(320).png().toBuffer();
+      fs.writeFileSync(path.join(dir, 'TEA-V16-dark-320.png'), small);
+      const lip = await sharp(file).extract({ left: Math.round(cx + rl - 150), top: Math.round(cy - 135), width: 240, height: 270 }).resize(480, 540, { kernel: 'nearest' }).png().toBuffer();
+      const a = await sharp(file).resize(1152, 648).png().toBuffer(), b = await sharp(small).resize(960, 540, { kernel: 'nearest' }).png().toBuffer();
+      await sharp({ create: { width: 1152 + 8 + 960, height: 648 + 8 + 540, channels: 3, background: '#000' } }).composite([{ input: a, left: 0, top: 0 }, { input: b, left: 0, top: 656 }, { input: lip, left: 968, top: 656 }, { input: await sharp(path.join(dir, 'TEA-V16-dark.png')).extract({ left: 964, top: 300, width: 956, height: 648 }).png().toBuffer(), left: 1160, top: 0 }]).png().toFile(path.join(dir, 'TEA-rest-sheet.png'));
+    }
+    await p.close();
+  }
+  // T8 and the ordered sheet: the opening on the scene's own clock
+  const p = await open('dark', '');
+  await sc(p, s => s.fx?.(true));
+  const at = async (ms, shot) => p.evaluate(async ({ ms, shot }) => { while (performance.now() - window.__t0 < ms) await new Promise(f => requestAnimationFrame(f)); await new Promise(f => requestAnimationFrame(f)); const s = window.__feedScene.scene, i = s.info().tea; return { t: Math.round(performance.now() - window.__t0), pitch: i.pitch, r: i.boxU.r, phase: i.phase, busy: s.busy(), home: s.roundHome(), url: shot ? document.querySelector('canvas').toDataURL() : null }; }, { ms, shot });
+  await p.evaluate('window.__slow(0.03125); window.__feedScene.scene.setShot("TEA"); window.__t0 = performance.now()');
+  const rows = [], tiles = [], SHOTS = [0, 300, 450, 700, 900, 1000, 1150, 1300, 1400, 1500];
+  for (let ms = 0; ms <= 1500; ms += 50) { const r = await at(ms, SHOTS.includes(ms)); if (r.url) tiles.push([ms, Buffer.from(r.url.split(',')[1], 'base64')]); delete r.url; rows.push(r); }
+  const falls = rows.filter((r, i) => i > 0 && r.pitch < rows[i - 1].pitch - 0.01).length, lift = rows.filter(r => r.phase === 'grow' && r.t >= 700);
+  const rFalls = lift.filter((r, i) => i > 0 && r.r < lift[i - 1].r - 0.01 && r.t < 1300).length, busyEnd = rows.find(r => !r.busy), homeAt = rows.find(r => r.home);
+  say('06 T8 the opening', falls === 0 && rFalls === 0 && !!homeAt && homeAt.t >= 1380 && homeAt.t <= 1460, `${rows.length} samples every 50 ms of the scene's clock: the pitch fell in ${falls}; the cup's radius fell in ${rFalls} before the last 100 ms; pitch at 150, 450, 900: ${[150, 450, 900].map(t => rows.find(r => r.t >= t).pitch).join(', ')}; the cup's radius at 700, 1,000, 1,300, 1,400: ${[700, 1000, 1300, 1400].map(t => rows.find(r => r.t >= t).r.toFixed(0)).join(', ')}u; roundHome at ${homeAt ? homeAt.t : '?'} ms, busy fell at ${busyEnd ? busyEnd.t : '?'} ms (1,400 asked)`);
+  // the return at 400, then at rest in MAIN
+  await p.evaluate('window.__feedScene.scene.setShot("MAIN"); window.__t0 = performance.now()');
+  const back = []; for (let ms = 0; ms <= 900; ms += 50) { const r = await at(ms, ms === 400 || ms === 900); if (r.url) tiles.push([2000 + ms, Buffer.from(r.url.split(',')[1], 'base64')]); delete r.url; back.push(r); }
+  await p.evaluate('window.__slow(1)'); await sleep(300);
+  const end = await sc(p, s => ({ shot: s.info().shot, phase: s.info().tea.phase, busy: s.busy(), pitch: s.info().tea.pitch }));
+  say('06 the return', end.shot === 'MAIN' && end.phase === 'none' && !end.busy && back.find(r => !r.busy)?.t <= 860, `shot ${end.shot}, phase ${end.phase}, busy fell at ${back.find(r => !r.busy)?.t} ms (800 asked), pitch back at ${end.pitch} degrees`);
+  for (const [ms, buf] of tiles) fs.writeFileSync(path.join(dir, `TEA-${ms >= 2000 ? 'back' : 'open'}-${String(ms % 2000).padStart(4, '0')}ms.png`), buf);
+  { const cols = 4, [cw, ch] = [640, 360], t = await Promise.all(tiles.map(([, b]) => sharp(b).resize(cw, ch).png().toBuffer()));
+    await sharp({ create: { width: cols * cw, height: Math.ceil(t.length / cols) * ch, channels: 3, background: '#000' } }).composite(t.map((input, k) => ({ input, left: (k % cols) * cw, top: Math.floor(k / cols) * ch }))).png().toFile(path.join(dir, 'SHEET-tea-open.png'));
+    say('SHEET-tea-open.png', null, `tiles, in order: the opening at ${SHOTS.join(', ')} ms; the return at 400 and 900 ms (the scene's own clock)`); }
+  // a key at 300 gives the resting frame in the same task
+  await p.evaluate('window.__slow(0.03125); window.__feedScene.scene.setShot("TEA"); window.__t0 = performance.now()');
+  await at(300, false);
+  const key = await p.evaluate(() => { const s = window.__feedScene.scene; s.setShot('TEA', { instant: true }); const i = s.info().tea; return { home: s.roundHome(), busy: s.busy(), pitch: i.pitch, r: i.boxU.r, phase: i.phase }; });
+  await p.evaluate('window.__slow(1)');
+  say('06 T8 a key at 300', key.home && !key.busy && key.phase === 'home' && key.r === 436, `in the same task: roundHome ${key.home}, busy ${key.busy}, phase ${key.phase}, pitch ${key.pitch}, the lip ${key.r}u`);
+  await p.close();
+  const q = await open('dark', '&rm=1');
+  const cut = await q.evaluate(() => { const s = window.__feedScene.scene; s.setShot('TEA'); const a = { busy: s.busy(), home: s.roundHome() }; s.setShot('MAIN'); return { ...a, back: s.info().shot, busy2: s.busy(), phase: s.info().tea.phase }; });
+  say('06 reduced motion: a cut each way', !cut.busy && cut.home && cut.back === 'MAIN' && !cut.busy2 && cut.phase === 'none', `in: busy ${cut.busy}, roundHome ${cut.home}; back: shot ${cut.back}, busy ${cut.busy2}, phase ${cut.phase}`);
+  const k = await sc(q, s => s.anchors().objects.kettleFoot); await q.mouse.move(k.x, k.y - 30); await sleep(300);
+  say('§2 the kettle is a target in MAIN', (await q.evaluate(() => document.querySelector('canvas').style.cursor)) === 'pointer', `cursor over the kettle: ${await q.evaluate(() => document.querySelector('canvas').style.cursor) || 'default'}`);
+  await q.close();
 }
 
 // Direction 04 amendment 05 §4 (`--b5 --only=book [--seq=open,swap,next,crate,rm]`): the book and the disc. The page's clock runs at an

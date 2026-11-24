@@ -213,7 +213,16 @@ export type Cut = { kind: Device; back: boolean; ms: number; pre: number }
 export const DEVICES = { arrive: 'light', arm: 'sweep' } as const
 const rank = (s: ShotName) => (s === 'MAIN' || s === 'PLATE' || s === 'PLATE-P' || s === 'TEA' || s === 'CONTACT' ? 0 : s === 'CRATE' ? 1 : s === 'DECK' || s === 'SLEEVE' ? 2 : s === 'ASK' ? 4 : 3)
 /** Direction 04 amendment 03 §1, §2: the new views' own times, ms: the sleeve's one camera move, its whole opening (the insert home), its return; the tea's rise over the cup, its whole opening, its return. */
-export const VIEW_MS = { sleeve: 900, sleeveOpen: 2020, sleeveBack: 700, sleeveChange: 2600, teaOver: 700, teaOpen: 1500, teaBack: 700 }
+// (amendment 06 §1: the tea view's crane, 0 to 900; the cup's lift, 700 to 1,400, where `busy` falls; the way back, 800: the cup home in 500, the lens from 150)
+export const VIEW_MS = { sleeve: 900, sleeveOpen: 2020, sleeveBack: 700, sleeveChange: 2600, teaCrane: 900, teaLift: 700, teaOpen: 1400, teaBack: 800, teaHome: 500, teaLens: 150 }
+/**
+ * Direction 04 amendment 06 §1: the tea view's resting lens, on top of the tea set looking down: `pitch` degrees below
+ * level (71: the Fallback, one step of 4 from 75, where the gourd was a round over its own foot and the kettle a disc
+ * with a spout; never under 62), square to the table (its long edge level on the frame, the
+ * wall's side up), MAIN's field of view; so high that the kettle's body is `kettle` u across (the most that holds, no less than the least); the table's right end
+ * `end` u or more inside the frame's right edge; what it holds stands between `top` (the bar and 20u) and `foot` u.
+ */
+export const TEA_POSE = { pitch: 71, kettle: [150, 190] as [number, number], end: 140, top: 176, foot: 1040 }
 export function cutFor(from: ShotName, to: ShotName): Cut {
   const [a, b] = [rank(from), rank(to)]
   const cut = (kind: Device, ms: number, back = false, pre = 0): Cut => ({ kind, back, ms, pre })

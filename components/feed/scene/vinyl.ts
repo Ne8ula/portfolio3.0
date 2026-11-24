@@ -165,6 +165,8 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
     if (u <= 1) {
       g.position.set(p0[0] + (x1 - p0[0]) * u, p0[1], p0[2])
       g.rotation.set(tiltNow(), spin, 0)
+      // run 3 (amendment 05 §4(2)): not shown until its edge stands 4 mm past the mouth (a crescent under a pixel wide read as a second piece)
+      if (u < 1) g.visible = (x1 - p0[0]) * u + RECORD.r >= half + 4
     } else if (u <= 2) {
       const e = easeInOut(u - 1)
       g.position.set(x1, p0[1] + DRAW.rise * e, p0[2])

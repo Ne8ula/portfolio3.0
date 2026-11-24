@@ -86,6 +86,13 @@ export function createKit(look?: { theme: InkTheme; pal: Palette; han?: string; 
   const uD0 = { value: 0 }
   /** direction 04 amendment 01 §3: 1 while passes.ts draws the scene a second time, mirrored about the water */
   const uMir = { value: 0 }
+  /**
+   * Amendment 03 §4: what each tagged object is made of, for the site's print pass (light.ts `lit`): 1 frosted glass (the
+   * table top, the plinth, the crate), 2 satin lacquer (the table's body), 3 blackened steel (the post), 4 satin
+   * aluminium (the arm), 5 cast iron (the kettle), 6 glazed celadon (the cup), 7 honed slate (the tray); 0 printed card,
+   * paper and everything else. It rides the flag buffer's stroke byte (32 a step), which direction 04 leaves empty.
+   */
+  const MATTER: Record<string, number> = { slab: 1, plinth: 1, crate: 1, base: 2, mast: 3, arm: 4, kettle: 5, cup: 6, tray: 7 }
   const cache = new Map<string, THREE.ShaderMaterial>()
   let nextId = 1
 
@@ -110,7 +117,7 @@ export function createKit(look?: { theme: InkTheme; pal: Palette; han?: string; 
     // amendment 08 §1(f): bit 1, a mass: it has no contour (its line is its bone stroke); a protected part keeps one closed contour
     const flags = (brush.tag && !brush.tag.protect ? 1 : 0) + 2 * brush.round + 4 * brush.warp + 16 * (brush.tag?.protect ? 1 : 0)
     const group = brush.tag?.group ?? 0
-    const stroke = brush.stroke ? 1 : 0
+    const stroke = (brush.stroke ? 1 : 0) + (d04 ? 32 * (MATTER[brush.tag?.name ?? ''] ?? 0) : 0)
     const key = params || extra ? '' : `${ink.fam}|${ink.weight}|${ink.col.join(',')}|${id}|${side}|${body}|${rim.value}|${soft}|${flags}|${group}|${stroke}`
     const hit = key && cache.get(key)
     if (hit) return hit
