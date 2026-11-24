@@ -56,7 +56,7 @@ export function buildLantern(kit: Kit) {
   const bodyHex = kit.look?.lantern === 'lit' ? LANTERN_LIT : kit.look!.pal.warm
   const BODY = { ...WARM, col: rgb(bodyHex) }
   const shade = mesh(new THREE.LatheGeometry(profile.map(([pr, py]) => new THREE.Vector2(pr * r, py * h)), 64), BODY, [0, cy, 0], { object, parent, side: THREE.DoubleSide })
-  const shadeMat = kit.mat(BODY, shade.userData.id as number, THREE.DoubleSide, SHADE_BODY, new THREE.Vector4(0, 0.84, 0.053))
+  const shadeMat = kit.mat(BODY, shade.userData.id as number, THREE.DoubleSide, SHADE_BODY, new THREE.Vector4(0, 0.84, 0.31)) // (z: a rib toward MAIN's lens, 19.6 degrees left of the lantern's front)
   shade.material = shadeMat
 
   // tassel (the pull chain: it switches the theme)

@@ -235,8 +235,12 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
   const tv = { grow: 0 }
   /** amendment 06 §3: from this much of its lift on, the cup covers what stands under it */
   /** run 4: from this share of the lift a round opens from the cup's lip over the player and the crate (to WIPE_TO lip radii as it lands): they go under the cup, not in one frame */
-  const WIPE_FROM = 0.55
-  const WIPE_TO = 2.7
+  /** run 5: it opens from WIPE_FROM of the lift and has passed over all of them by WIPE_BY (1,085 ms of the opening): from then to the landing nothing of the
+   * player or the crate shows beside the cup (it reached 2.7 lip radii only as the cup landed, and a corner of the plinth with its pilot lamp stood out until then) */
+  const WIPE_FROM = 0.3
+  const WIPE_BY = 0.55
+  /** what the round is passing over, or has: its ink stroke goes with it (run 5: the plinth's stayed on the bare top until the cup landed) */
+  let wiping = { deck: false, crate: false }
   let teaTick = -1
   /** the leader's DOM end, CSS px of the canvas (`setLeader`) */
   let leaderFrom: { x: number; y: number } | null = null
@@ -501,16 +505,22 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
   const setGrow = (k: number) => {
     const was = tv.grow
     tv.grow = k
-    if ((was >= 1) !== (k >= 1)) layout(true)
+    // (run 5: and once the round has passed over them they are not drawn at all, so their shadows leave the top with them: a soft bar of the plinth's stayed beside the cup)
+    if ((was >= 1) !== (k >= 1) || (was >= WIPE_BY) !== (k >= WIPE_BY)) layout(true)
     layTea()
     // the round that covers the player and the crate as the cup arrives (and uncovers them as it leaves), on the aux target:
     // only what will not be drawn once the cup has landed (a frame wide enough to hold one whole beside the cup keeps it)
     const ids = (on: boolean, ms: THREE.Mesh[]): [number, number] => { const n = on ? ms.map((m) => Math.abs(m.userData.id as number)).filter((v) => v > 0) : []; return n.length ? [Math.min(...n), Math.max(...n)] : [-1, -1] }
     const under = (b: { min: V3; max: V3 }) => boxCss(b.min, b.max).left < (TEA_VIEW.at[0] + TEA_VIEW.r + 16) * size.u
-    const open = k < 1 ? Math.min(1, Math.max(0, (k - WIPE_FROM) / (1 - WIPE_FROM))) : 0
+    const open = k < 1 ? Math.min(1, Math.max(0, (k - WIPE_FROM) / (WIPE_BY - WIPE_FROM))) : 0
     const px = size.u * size.dpr * SS
-    if (open > 0) kit.uWipeIds.value.set(...ids(under(deck.box), neighbours.deck), ...ids(under(crate.box), pickable.filter((m) => m.userData.object === 'crate' || String(m.userData.object).startsWith('sleeve-'))))
-    kit.uWipe.value.set(teaView.boxU.at[0] * px, (size.h / size.u - teaView.boxU.at[1]) * px, open > 0 ? teaView.boxU.r * px * (1 + (WIPE_TO - 1) * open * open) : 0, 0)
+    const now = { deck: open > 0 && under(deck.box), crate: open > 0 && under(crate.box) }
+    if (open > 0) kit.uWipeIds.value.set(...ids(now.deck, neighbours.deck), ...ids(now.crate, pickable.filter((m) => m.userData.object === 'crate' || String(m.userData.object).startsWith('sleeve-'))))
+    // the round's reach, u: from the lip out to the farthest corner of what it covers, and 24u on
+    const [cx, cy] = teaView.boxU.at
+    const reach = Math.max(teaView.boxU.r, ...[now.deck ? deck.box : null, now.crate ? crate.box : null].flatMap((b) => { if (!b) return []; const c = boxCss(b.min, b.max); return [c.left, c.right].flatMap((x) => [c.top, c.bottom].map((y) => Math.hypot(x / size.u - cx, y / size.u - cy) + 24)) }))
+    kit.uWipe.value.set(cx * px, (size.h / size.u - cy) * px, open > 0 ? (teaView.boxU.r + (reach - teaView.boxU.r) * open * open) * px : 0, 0)
+    if (now.deck !== wiping.deck || now.crate !== wiping.crate) { wiping = now; invalidate(true) }
   }
   /** the sleeve that is out of the row (null: none): its own place is not drawn, and the ring stands the next one in front */
   const setOut = (k: number | null, instant = false) => {
@@ -657,11 +667,11 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       const run = (x0: number, x1: number, y: number, z: number, share: number): V3[] => [[x0, y, z], [x0 + (x1 - x0) * share, y, z]]
       // (run 4: the plinth's stroke goes with the plinth: in the tea view at rest it lay on the bare top as a black line)
       const six: Bone[] = [
-        ...(neighboursOut.deck ? [] : [{ name: 'plinth', group: 0, pts: run(p.min[0], p.max[0], TOP_Y + 4, p.max[2] + 1, 0.78), wide: 15, peak: 0.3, tail: 4, seed: 2.9 } as Bone]),
+        ...(neighboursOut.deck || wiping.deck ? [] : [{ name: 'plinth', group: 0, pts: run(p.min[0], p.max[0], TOP_Y + 4, p.max[2] + 1, 0.78), wide: 15, peak: 0.3, tail: 4, seed: 2.9 } as Bone]),
         { name: 'slab', group: 0, pts: run(s.min[0] + TABLE.r, s.max[0], s.min[1] - 4, s.max[2] - TABLE.chamfer, 0.7), wide: 17, peak: 0.25, tail: 4, seed: 1.3 },
       ]
       if (lantern?.shown) six.push({ name: 'post', group: 0, pts: lantern.path, wide: 14, peak: 0.3, tail: 4, seed: 6.1, knuckle: 1 })
-      if (pickable.some((m) => m.userData.object === 'crate' && m.visible)) six.push({ name: 'crate', group: 0, pts: run(c.min[0], c.max[0], TOP_Y + 4, c.max[2] + 1, 0.78), wide: 15, peak: 0.3, tail: 4, seed: 8.4 })
+      if (!wiping.crate && pickable.some((m) => m.userData.object === 'crate' && m.visible)) six.push({ name: 'crate', group: 0, pts: run(c.min[0], c.max[0], TOP_Y + 4, c.max[2] + 1, 0.78), wide: 15, peak: 0.3, tail: 4, seed: 8.4 })
       if (gourd.group.visible) {
         const K = GOURD.h / 216
         const flank = (30 * Math.PI) / 180
@@ -947,8 +957,8 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       // each stands partly under it in a frame narrower than 32:9) is not drawn once the cup has all but landed; the three
       // real stems, which a high lens turns to bars at the frame's edge, are not drawn in the tea view at rest
       const cupEdge = (TEA_VIEW.at[0] + TEA_VIEW.r + 16) * u // (run 4: 16u, not 40: at 32:9 the crate stands whole 32u clear of the lip and was not drawn, the table's end left bare)
-      // (run 4: they are covered by the round that opens from the cup's lip (setGrow), and are not drawn only once it has landed)
-      const sliver = (b: { min: V3; max: V3 }) => shot === 'TEA' && tv.grow >= 1 && boxCss(b.min, b.max).left < cupEdge
+      // (run 4: they are covered by the round that opens from the cup's lip (setGrow); run 5: and are not drawn from the moment it has passed over them, on the way in and on the way back)
+      const sliver = (b: { min: V3; max: V3 }) => tv.grow >= WIPE_BY && boxCss(b.min, b.max).left < cupEdge
       // (run 4: nor in a plate whose side edge would cut them: a cane standing across a plate's edge column is an object cut by
       // the frame, and it is what failed make-plate.cjs's F-1 on the summary and phone plates since they were planted)
       if (stems) stems.group.visible = !(shot === 'TEA' && !whip && !trial) && !((shot === 'PLATE' || shot === 'PLATE-P') && stems.points.some((q) => { const c = toCss(...q); return c.x < 0 || c.x > w }) && stems.points.some((q) => { const c = toCss(...q); return c.x >= 0 && c.x <= w }))
@@ -1868,6 +1878,8 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       awningShape: weather && weather.info.awning > 0
         ? {
             canopy: awnNow() === 'object' ? weather.shape.canopy.map((p) => toCss(...p)) : null,
+            /** run 5: canopy and poles: the hull of these is the outline no rain mark stands inside */
+            outline: awnNow() === 'object' ? weather.outline.map((p) => toCss(...p)) : null,
             top: awnNow() === 'object' ? weather.shape.top.map((p) => toCss(...p)) : null,
             plan: awningIn(shot) === 'plan' ? weather.shape.dry(camera.position.y - 100).map((p) => toCss(...p)) : null,
           }
@@ -2640,7 +2652,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       if (layout()) print() // synchronous: resizing the buffer clears it
     },
     anchors,
-    info: () => ({ ...info(), figure: { count: gourd.count, ...gourd.counts, at: gourd.at, formed: askFormed, pose: gourd.pose, clock: gourd.clock, tones: ['rain', 'glass', 'jade'] }, lantern: { level: lampLevel, at: lantern.centre() }, crateDrawn: crate.caster?.visible ?? true, hidden: [...(['deck', 'gourd', 'tea'] as const).filter((k) => neighboursOut[k]), ...(lantern.shown ? [] : ['lantern'])], crateFront: vinyl.front, part: band, sleeve: { phase: shot !== 'SLEEVE' ? (sv.fly > 0 ? 'back' : 'none') : sv.fly < 1 ? 'fly' : sv.theta <= 0 ? 'cover' : !sv.home ? 'slide' : 'home', record: sleeveOut, insertHome: shot === 'SLEEVE' && sv.home, theta: sv.theta, back: sv.back, lead: vinyl.plan.p, quads: sleeveQuads(), marks: marks ? marks.dots + marks.quads : 0, discs: deck.records.filter((r) => r.group.visible).length, discIds: deck.records.map((r) => r.label.userData.id as number), armIds: [...deck.cartridge, deck.weight].map((m) => m.userData.id as number), platterIds: deck.platter.children.map((m) => m.userData.id as number), arc, boxU: { sleeve: [...sleeveView.boxU.sleeve], insert: [...sleeveView.boxU.insert] }, sheetHex: sleeveView.sheetHex, ids: sleeveView.ids }, tea: { phase: shot === 'TEA' ? (tv.grow >= 1 ? 'home' : 'grow') : tv.grow > 0 ? 'sink' : 'none', roundHome: shot === 'TEA' && tv.grow >= 1 && !whip, boxU: { at: [...teaView.boxU.at], r: teaView.boxU.r }, fieldHex: teaView.fieldHex, id: teaView.id, pitch: Math.round(pitchNow() * 100) / 100 }, contact: { on: contact, phase: !contact ? (card.shown && cd.fly > 0 ? 'return' : 'seated') : handed ? 'handed' : cd.fly > 0 ? 'flight' : cd.out > 1 ? 'pop' : shot === 'CONTACT' && !card.shown ? 'move' : 'latch', from: contactFrom, box: cardBox, segments: { radial: gourd.built.radial, profile: gourd.built.profile }, glyphCell: gourd.built.glyphCell, cardId: card.id } }),
+    info: () => ({ ...info(), figure: { count: gourd.count, ...gourd.counts, at: gourd.at, formed: askFormed, pose: gourd.pose, clock: gourd.clock, tones: ['rain', 'glass', 'jade'] }, lantern: { level: lampLevel, at: lantern.centre() }, crateDrawn: crate.caster?.visible ?? true, hidden: [...(['deck', 'gourd', 'tea'] as const).filter((k) => neighboursOut[k]), ...(lantern.shown ? [] : ['lantern'])], crateFront: vinyl.front, part: band, sleeve: { phase: shot !== 'SLEEVE' ? (sv.fly > 0 ? 'back' : 'none') : sv.fly < 1 ? 'fly' : sv.theta <= 0 ? 'cover' : !sv.home ? 'slide' : 'home', record: sleeveOut, insertHome: shot === 'SLEEVE' && sv.home, theta: sv.theta, back: sv.back, lead: vinyl.plan.p, quads: sleeveQuads(), marks: marks ? marks.dots + marks.quads : 0, discs: deck.records.filter((r) => r.group.visible).length, discIds: deck.records.map((r) => r.label.userData.id as number), armIds: [...deck.cartridge, deck.weight].map((m) => m.userData.id as number), platterIds: deck.platter.children.map((m) => m.userData.id as number), arc, boxU: { sleeve: [...sleeveView.boxU.sleeve], insert: [...sleeveView.boxU.insert] }, sheetHex: sleeveView.sheetHex, ids: sleeveView.ids }, tea: { /** run 5: what the round is passing over, or has (its stroke is not drawn) */ wiping, phase: shot === 'TEA' ? (tv.grow >= 1 ? 'home' : 'grow') : tv.grow > 0 ? 'sink' : 'none', roundHome: shot === 'TEA' && tv.grow >= 1 && !whip, boxU: { at: [...teaView.boxU.at], r: teaView.boxU.r }, fieldHex: teaView.fieldHex, id: teaView.id, pitch: Math.round(pitchNow() * 100) / 100 }, contact: { on: contact, phase: !contact ? (card.shown && cd.fly > 0 ? 'return' : 'seated') : handed ? 'handed' : cd.fly > 0 ? 'flight' : cd.out > 1 ? 'pop' : shot === 'CONTACT' && !card.shown ? 'move' : 'latch', from: contactFrom, box: cardBox, segments: { radial: gourd.built.radial, profile: gourd.built.profile }, glyphCell: gourd.built.glyphCell, cardId: card.id } }),
     /** amendment 01 §3, measurement only: draw the mirror image under the water or not, at once */
     mirror(on: boolean) {
       passes.setMirror(on)

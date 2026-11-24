@@ -2552,7 +2552,7 @@ async function b4() {
 }
 
 
-// Run B, step B5 (direction 04 amendments 03 and 04, scene side): `--b5 [--only=sleeve,tea,faults,book,look,r4,road]` -> captures/b5-scene/.
+// Run B, step B5 (direction 04 amendments 03 and 04, scene side): `--b5 [--only=sleeve,tea,faults,book,look,r4,r5,road]` -> captures/b5-scene/.
 // Harness frames (canvas only, `labels=0&weather=clear`) unless a part says otherwise. One line per test, appended to checks.txt.
 async function b5() {
   const dir = path.resolve(__dirname, '../captures/b5-scene'); fs.mkdirSync(dir, { recursive: true });
@@ -2711,7 +2711,7 @@ async function b5() {
       const file = await grabTo(p, 'R4-MAIN-V16-dark.png'); await small(file);
       const o = await sc(p, s => s.anchors().objects), f = await rawOf(file), at = (x, y) => { const i = (Math.round(y) * f.info.width + Math.round(x)) * 3; return [f.data[i], f.data[i + 1], f.data[i + 2]]; };
       const lan = await lanternOf(file, o);
-      say('02 §3 the lantern (MAIN): core to limb, ribs', lan.ratio >= 1.8 && lan.ribs >= 7, `core mean to limb-ring mean ${lan.ratio.toFixed(2)}:1 (1.8 or more asked); ${lan.ribs} rib crossings found inside its middle row (seven asked on the near face: sixteen meridians are built, twelve ruled; the two nearest the limb are under a pixel apart); shade ${lan.box.join(', ')}`);
+      say('02 §3 the lantern (MAIN): core to limb, ribs', lan.ratio >= 1.8 && lan.ribs >= 7, `core mean to limb-ring mean ${lan.ratio.toFixed(2)}:1 (1.8 or more asked); ${lan.ribs} rib crossings found inside its middle row (seven asked on the near face; run 5: twenty-four meridians are built, twelve ruled: of sixteen two of the seven stood in the limb's dark red); shade ${lan.box.join(', ')}`);
       // the front cover: its paper (the palest tenth of its face) against the painter's sheet, and its lettering (the darkest twentieth)
       { const xs = [o.sleeveL.x, o.sleeveR.x], top = o['sleeveTop-0'].y, foot = Math.min(o.sleeveL.y, o.sleeveR.y), px = []; for (let y = Math.round(top + 30); y < foot - 12; y += 2) for (let x = Math.round(xs[0] + 14); x < xs[1] - 14; x += 2) px.push(at(x, y)); px.sort((m, n) => L(m) - L(n));
         const paper = px[Math.floor(px.length * 0.9)], ink = px[Math.floor(px.length * 0.05)], sheet = [0xCF, 0xCB, 0xB8], bed = [0x0A, 0x13, 0x10], lvl = paper.reduce((m, v, k) => m + (v - bed[k]) / (sheet[k] - bed[k]), 0) / 3, cr = (L(paper) + 0.05) / (L(ink) + 0.05);
@@ -2753,6 +2753,38 @@ async function b5() {
       await rows(tiles.slice(0, 3), path.join(dir, 'R4-light-a.png'), 540); await rows(tiles.slice(3), path.join(dir, 'R4-light-b.png'), 540);
       { const [ma, mb] = await Promise.all(['a', 'b'].map(k => sharp(path.join(dir, `R4-light-${k}.png`)).metadata())); await sharp({ create: { width: Math.max(ma.width, mb.width), height: 1088, channels: 3, background: '#303030' } }).composite([{ input: path.join(dir, 'R4-light-a.png'), left: 0, top: 0 }, { input: path.join(dir, 'R4-light-b.png'), left: 0, top: 548 }]).png().toFile(path.join(dir, 'R4-light-sheet.png')); }
       say('R4-light-sheet.png', null, 'the light theme: MAIN, the sleeve view, the tea view; then ASK and contact (canvas only)');
+    }
+    if (want('r5')) {
+      // run 5: the rain at amendment 03 §5's counts (amendment 02 §2), nothing of it inside the awning's outline; CRATE, the sleeve view and contact in the dark
+      // theme after the under-water discard. Frames: R5-rain-MAIN.png (and its 320 px copy), R5-awning-clear.png, R5-dark-views.png. (The tea view's opening: --only=tea.)
+      const lin = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }, L = (d, i) => 0.2126 * lin(d[i]) + 0.7152 * lin(d[i + 1]) + 0.0722 * lin(d[i + 2]);
+      const RULED = { far: [80, 110], mid: [28, 40], near: [2, 4], rings: [14, 22] }, inR = r => Object.entries(RULED).every(([k, [a, b]]) => r[k] >= a && r[k] <= b);
+      const r = await open('dark', '&rm=1', 1920, 1080, 'rain'); await sleep(1500);
+      const rf = await grabTo(r, 'R5-rain-MAIN.png'); await small(rf);
+      const still = (await sc(r, s => s.info().weather)).rain, shape = await sc(r, s => s.info().awningShape); await r.close();
+      const m = await open('dark', '', 1920, 1080, 'rain'); await sleep(2500);
+      const rows = []; for (let k = 0; k < 30; k++) { rows.push((await sc(m, s => s.info().weather)).rain); await sleep(137); } await m.close();
+      const span = k => `${Math.min(...rows.map(x => x[k]))} to ${Math.max(...rows.map(x => x[k]))}`;
+      say('03 §5 the rain\'s counts (MAIN, awning up)', inR(still) && rows.every(inR), `the held still: far ${still.far}, mid ${still.mid}, near ${still.near} streaks in the frame, ${still.rings} rings alive; thirty samples of the falling rain over 4 s: far ${span('far')} (80 to 110), mid ${span('mid')} (28 to 40), near ${span('near')} (2 to 4), rings ${span('rings')} (14 to 22); ${still.splashes} splashes on the roof and ${still.drips} drips in the still (as built; a drip shows only off the awning's outline)`);
+      // the same lens with the awning stood up in clear weather: what differs is the rain. None of it inside the awning's outline (canopy and poles) but on the roof's own planes (its splashes)
+      const c = await open('dark', '&rm=1'); await sc(c, s => s.roofAt(2600)); await sleep(900); const cf = await grabTo(c, 'R5-awning-clear.png'); await c.close();
+      const [fa, fb] = [await rawOf(rf), await rawOf(cf)], W = fa.info.width, H = fa.info.height;
+      const hullOf = pts => { const p = [...pts].sort((a, b) => a.x - b.x || a.y - b.y), t = (o, a, b) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x), half = l => { const out = []; for (const q of l) { while (out.length > 1 && t(out[out.length - 2], out[out.length - 1], q) <= 0) out.pop(); out.push(q); } return out.slice(0, -1); }; return [...half(p), ...half(p.reverse())]; };
+      const inside = (h, x, y, pad) => h.every((a, i) => { const b = h[(i + 1) % h.length], len = Math.hypot(b.x - a.x, b.y - a.y) || 1; return ((b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x)) / len >= -pad; });
+      const out = hullOf(shape.outline), top = hullOf(shape.top); let under = 0, roof = 0, n = 0; const ratios = [];
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = (y * W + x) * 3; if (Math.max(Math.abs(fa.data[i] - fb.data[i]), Math.abs(fa.data[i + 1] - fb.data[i + 1]), Math.abs(fa.data[i + 2] - fb.data[i + 2])) <= 6) continue; n++;
+        if (inside(out, x, y, 0)) { if (inside(top, x, y, 4)) roof++; else under++; } else if (!inside(out, x, y, 6)) { const [a, b] = [L(fa.data, i) + 0.05, L(fb.data, i) + 0.05]; ratios.push(Math.max(a, b) / Math.min(a, b)); } }
+      ratios.sort((a, b) => a - b);
+      say('01 §7 nothing of the rain inside the awning (MAIN)', under === 0, `${n} px of the rain still differ from the same lens with the awning up in clear weather by more than 6/255; inside the awning's outline (the hull of canopy and poles) and off its roof's planes: ${under}; on the roof's planes (its splashes): ${roof}`);
+      say('02 §2 the rain\'s tones on what is behind', ratios.length > 0 && ratios[ratios.length - 1] <= 2.05, `${ratios.length} rain px more than 6 px outside the awning's outline (a roof splash at the roof's edge lies across it: the first run of this line read those as the layers' and failed at 2.18:1): on the same px of the clear frame the strongest stands ${ratios.length ? ratios[ratios.length - 1].toFixed(2) : '?'}:1, the median ${ratios.length ? ratios[ratios.length >> 1].toFixed(2) : '?'}:1 (ruled: mid 2:1 or less, rings from 1.8:1, near 1.4:1, far 1.3:1; the layers are not told apart here; each tone is its token drawn toward bed until it stands at its ratio on ink, the darkest ground: weather.ts toward)`);
+      // CRATE, the sleeve view at rest and contact at the handoff, dark, V16
+      const tiles = [];
+      for (const [tag, q, act] of [['CRATE', '&rm=1&shot=CRATE', s => { s.setFan(true); s.setHighlight(0); }], ['SLEEVE', '&rm=1&record=2&shot=SLEEVE&band=0', null], ['CONTACT', '&rm=1', s => s.setContact(true, { instant: true })]]) {
+        const p = await open('dark', q); if (act) { await sc(p, act); await sleep(900); }
+        tiles.push(await sharp(await grabTo(p, `R5-dark-${tag}.png`)).resize(960, 540).png().toBuffer());
+        say(`run 5: ${tag} dark at V16`, null, `${await cutOf(p)}; shot ${await sc(p, s => s.info().shot)}; frame R5-dark-${tag}.png`); await p.close();
+      }
+      await sharp({ create: { width: 3 * 960 + 16, height: 540, channels: 3, background: '#303030' } }).composite(tiles.map((input, k) => ({ input, left: k * 968, top: 0 }))).png().toFile(path.join(dir, 'R5-dark-views.png'));
     }
     if (want('road')) await road5(browser, dir, say, errors);
   } finally { await browser.close(); }
@@ -2829,13 +2861,21 @@ async function tea6(browser, dir, say, errors) {
   // T8 and the ordered sheet: the opening on the scene's own clock
   const p = await open('dark', '');
   await sc(p, s => s.fx?.(true));
-  const at = async (ms, shot) => p.evaluate(async ({ ms, shot }) => { while (performance.now() - window.__t0 < ms) await new Promise(f => requestAnimationFrame(f)); await new Promise(f => requestAnimationFrame(f)); const s = window.__feedScene.scene, i = s.info().tea; return { t: Math.round(performance.now() - window.__t0), pitch: i.pitch, r: i.boxU.r, phase: i.phase, busy: s.busy(), home: s.roundHome(), url: shot ? document.querySelector('canvas').toDataURL() : null }; }, { ms, shot });
+  const at = async (ms, shot) => p.evaluate(async ({ ms, shot }) => { while (performance.now() - window.__t0 < ms) await new Promise(f => requestAnimationFrame(f)); await new Promise(f => requestAnimationFrame(f)); const s = window.__feedScene.scene, inf = s.info(), i = inf.tea;
+    // run 5: what is left of the player and the crate on the frame (their part ids on the id target), and whether their ink strokes are drawn
+    let left = null; if (shot) { const ids = inf.partIds, list = [...ids.objects.crate]; for (let k = ids.deck[0]; k <= ids.deck[1]; k++) list.push(k); const m = s.idMask(list); left = 0; for (let k = 0; k < m.data.length; k++) if (m.data[k] > 0) left++; }
+    return { t: Math.round(performance.now() - window.__t0), pitch: i.pitch, r: i.boxU.r, phase: i.phase, busy: s.busy(), home: s.roundHome(), left, wiping: i.wiping, url: shot ? document.querySelector('canvas').toDataURL() : null }; }, { ms, shot });
   await p.evaluate('window.__slow(0.03125); window.__feedScene.scene.setShot("TEA"); window.__t0 = performance.now()');
-  const rows = [], tiles = [], SHOTS = [0, 300, 450, 700, 900, 1000, 1150, 1300, 1400, 1500];
+  const rows = [], tiles = [], SHOTS = [0, 300, 450, 700, 900, 1000, 1100, 1150, 1250, 1300, 1350, 1400, 1500];
   for (let ms = 0; ms <= 1500; ms += 50) { const r = await at(ms, SHOTS.includes(ms)); if (r.url) tiles.push([ms, Buffer.from(r.url.split(',')[1], 'base64')]); delete r.url; rows.push(r); }
   const falls = rows.filter((r, i) => i > 0 && r.pitch < rows[i - 1].pitch - 0.01).length, lift = rows.filter(r => r.phase === 'grow' && r.t >= 700);
   const rFalls = lift.filter((r, i) => i > 0 && r.r < lift[i - 1].r - 0.01 && r.t < 1300).length, busyEnd = rows.find(r => !r.busy), homeAt = rows.find(r => r.home);
   say('06 T8 the opening', falls === 0 && rFalls === 0 && !!homeAt && homeAt.t >= 1380 && homeAt.t <= 1460, `${rows.length} samples every 50 ms of the scene's clock: the pitch fell in ${falls}; the cup's radius fell in ${rFalls} before the last 100 ms; pitch at 150, 450, 900: ${[150, 450, 900].map(t => rows.find(r => r.t >= t).pitch).join(', ')}; the cup's radius at 700, 1,000, 1,300, 1,400: ${[700, 1000, 1300, 1400].map(t => rows.find(r => r.t >= t).r.toFixed(0)).join(', ')}u; roundHome at ${homeAt ? homeAt.t : '?'} ms, busy fell at ${busyEnd ? busyEnd.t : '?'} ms (1,400 asked)`);
+  // run 5: from 1,100 ms to the landing nothing of the player or the crate shows beside the cup, and their ink strokes are gone with them (R5-tea-open.png: 1,150, 1,250, 1,350 ms)
+  { const late = rows.filter(r => r.left !== null && r.t >= 1090 && r.t < 1400);
+    say('run 5: the tea view, its opening from 1,100 to 1,400 ms', late.length >= 4 && late.every(r => r.left === 0 && r.wiping.deck && r.wiping.crate), `px of the player and the crate left on the frame (their part ids on the id target) at ${late.map(r => `${r.t} ms: ${r.left}`).join(', ')}; before the round opens, at ${rows.filter(r => r.left !== null && r.t < 900).map(r => `${r.t} ms: ${r.left}`).join(', ')}; the plinth's and the crate's ink strokes are not laid while the round stands over them (info().tea.wiping ${JSON.stringify(late[0]?.wiping)})`);
+    const three = await Promise.all([1150, 1250, 1350].map(ms => sharp(tiles.find(t => t[0] === ms)[1]).resize(960, 540).png().toBuffer()));
+    await sharp({ create: { width: 3 * 960 + 16, height: 540, channels: 3, background: '#303030' } }).composite(three.map((input, k) => ({ input, left: k * 968, top: 0 }))).png().toFile(path.join(dir, 'R5-tea-open.png')); }
   // the return at 400, then at rest in MAIN
   await p.evaluate('window.__feedScene.scene.setShot("MAIN"); window.__t0 = performance.now()');
   const back = []; for (let ms = 0; ms <= 900; ms += 50) { const r = await at(ms, ms === 400 || ms === 900); if (r.url) tiles.push([2000 + ms, Buffer.from(r.url.split(',')[1], 'base64')]); delete r.url; back.push(r); }

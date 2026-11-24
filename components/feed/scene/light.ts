@@ -527,7 +527,7 @@ vec3 sampleAt(vec2 uv, float bam, out float isLine) {
   // the lantern's body: lit from inside, warm at its rim to glow at its core
   // (run 4, amendment 02 §3: it was one flat orange mass. Paper over ribs, lit from inside: a glow core low in the globe, 0.38
   // of its width, a warm body, the paper deepening to its darker red at the limb (by the face's turn from the lens, so the
-  // ramp follows the true outline); sixteen ribs in the darker red, each gore swelling 12% between two of them; a glow line
+  // ramp follows the true outline); twenty-four ribs in the darker red (run 5: seven on the near face clear of the limb's ramp), each gore swelling 12% between two of them; a glow line
   // under the top cap. Dimmed (ASK, 40%) every part of that stays and only its level falls: never a flat disc. By day: no core)
   if (fam > 4.5 && distance(tok, WARM) < 0.02 && uHalo.w > 0.0) {
     vec2 o = (uv * uRes - uHalo.xy) / max(uHalo.zw, vec2(1.0));

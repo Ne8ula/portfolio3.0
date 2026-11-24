@@ -414,9 +414,9 @@ export const RECORD_BODY = /* glsl */ `
  */
 export const SHADE_BODY = /* glsl */ `
   if (uP.x > 0.5 && abs(vUv.x - uP.y) < 0.01) col = C_SHEET;
-  // run 4 (amendment 02 §3): paper over ribs. Sixteen meridians cap to cap (one faces MAIN's lens: uP.z), each a line two
-  // samples wide; between two ribs the paper swells: gv -1 on a rib, else 0 at the rib .. 1 at mid gore. tv: the height along the shade
-  float gore = vUv.x * 16.0 + uP.z;
+  // run 4 (amendment 02 §3): paper over ribs. Twenty-four meridians cap to cap (one faces MAIN's lens: uP.z), each a line two
+  // samples wide (run 5: sixteen stood two of the near face's seven in the limb's dark red, where a rib cannot show: five showed; of twenty-four, seven stand within 0.71 of the radius); between two ribs the paper swells: gv -1 on a rib, else 0 at the rib .. 1 at mid gore. tv: the height along the shade
+  float gore = vUv.x * 24.0 + uP.z;
   float rib = abs(fract(gore + 0.5) - 0.5);
   gv = rib < max(fwidth(gore), 0.02) ? -1.0 : sin(3.14159 * fract(gore));
   tv = vUv.y;

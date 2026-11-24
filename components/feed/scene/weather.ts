@@ -31,16 +31,19 @@ const DWELL: Record<Hold, Phase> = { clear: 'CLEAR', rain: 'RAIN' }
  * Direction 04 amendment 01 §7: rain is streaks and rings; no glyph. One slant, 7 degrees from upright, falling toward
  * the lower right. Per layer: `n` streaks (so many that the frame holds §7's count at any moment: a streak is in the
  * frame for its fall only), each `len` u long and `wide` u wide at `speed` u a second, one fall a `period` ms; `z`: where
- * it lands, mm (far: between wall and table; mid: over and round the table; near: its depth before the lens); `dim`:
- * how far its tone is drawn toward what is behind it. `pad`: no mid or near mark within this of a text rect (16c).
+ * it lands, mm (far: between wall and table; mid: over and round the table; near: its depth before the lens); `on`:
+ * its tone's contrast on the ground behind it. `pad`: no mid or near mark within this of a text rect (16c).
  */
 const RAIN = {
   slant: (7 * Math.PI) / 180,
-  far: { n: 560, len: [60, 110], wide: 1, speed: 1500, period: 1650, dim: 0.55, z: [0, 0] as [number, number] },
-  // (run 3: `n` is what falls round a standing awning, whose volume stops four in ten of them; `open`: with no awning over the table)
-  mid: { n: 570, open: 290, len: [110, 190], wide: 1.5, speed: 2300, period: 1400, dim: 0, z: [0, 0] as [number, number] },
-  near: { n: 16, len: [300, 460], wide: 2.5, speed: 3800, period: 720, dim: 0.6, z: [500, 900] as [number, number] },
-  ring: { r: 55, ms: 650, share: 0.3 },
+  // (run 5, amendment 03 §5 carrying amendment 02 §2: in frame far 80 to 110, mid 28 to 40, near 2 to 4; `on`: how it stands on the ground behind it, x:1)
+  far: { n: 486, open: 316, len: [60, 110], wide: 1, speed: 1500, period: 1650, on: 1.3, z: [0, 0] as [number, number] },
+  // (run 3: `n` is what falls round a standing awning, which stops four in ten of them; `open`: with no awning over the table)
+  // (run 5) `rings`: its first streaks are the drops that leave a ring: each comes down on open water the lens sees, at even turns
+  mid: { n: 292, open: 129, rings: 33, len: [110, 190], wide: 1.5, speed: 2300, period: 1400, on: 2, z: [0, 0] as [number, number] },
+  near: { n: 6, len: [300, 460], wide: 2.5, speed: 3800, period: 720, on: 1.4, z: [500, 900] as [number, number] },
+  // rings: 14 to 22 alive, to 45 mm, from `on`:1 to nothing, no two crossing, a second 150 ms later on every fifth
+  ring: { r: 45, ms: 650, on: 1.8 },
   splash: { r: 18, ms: 220, share: 0.6 },
   roof: { n: 20 },
   pad: 16,
@@ -323,8 +326,24 @@ void main() {
   const GLOW = rgb(o.pal.glow)
   /** the line's own token (light.ts `LINE`) */
   const LINE = rgb(o.kit?.look?.theme === 'light' ? o.pal.ink : o.pal.row)
-  /** each layer's tone: `rain` drawn toward what is behind it (§7's table); a far streak beside lettering: 1.25:1 or less */
-  const TONE = { far: blend(TOK.rain, BED, RAIN.far.dim), mid: TOK.rain, near: blend(TOK.rain, BED, RAIN.near.dim), text: blend(TOK.rain, BED, 0.93) }
+  const lum = (c: Rgb) => { const l = (x: number) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4); return 0.2126 * l(c[0]) + 0.7152 * l(c[1]) + 0.0722 * l(c[2]) }
+  /**
+   * A token drawn toward `bed` (the room round the table by night, the page by day) until it stands `r`:1 on the ground behind it. By night that is measured
+   * on `ink`, the darkest thing a streak crosses (a line, a shadow on the water: on `bed` itself the mid layer then stands 1.86:1), so the ratio is "or less" everywhere.
+   */
+  const GROUND = o.kit?.look?.theme === 'light' ? BED : rgb(o.pal.ink)
+  const toward = (tok: Rgb, r: number): Rgb => {
+    let [lo, hi] = [0, 1]
+    for (let k = 0; k < 20; k++) { const m = (lo + hi) / 2; const [x, y] = [lum(blend(tok, BED, m)) + 0.05, lum(GROUND) + 0.05]; if (Math.max(x, y) / Math.min(x, y) > r) lo = m; else hi = m }
+    return blend(tok, BED, hi)
+  }
+  /** each layer's tone (run 5, amendment 02 §2: far 1.3:1, mid 2:1, near 1.4:1 on what is behind; the same of `glow` beside the lantern); a far streak beside lettering: 1.25:1 or less */
+  const TONE = { far: toward(TOK.rain, RAIN.far.on), mid: toward(TOK.rain, RAIN.mid.on), near: toward(TOK.rain, RAIN.near.on), text: blend(TOK.rain, BED, 0.93), ring: toward(TOK.rain, RAIN.ring.on) }
+  const WARM = { far: toward(GLOW, RAIN.far.on), mid: toward(GLOW, RAIN.mid.on), near: toward(GLOW, RAIN.near.on) }
+  /** every point of the awning (canopy and poles): its outline on a frame is the hull of them */
+  const OUTLINE = [...roof.canopy, ...roof.posts.flat()]
+  /** two steps that never fall in step (the R2 sequence): streak i's column of the frame and its depth in the layer, evenly spread */
+  const PHI = [0.7548776662, 0.569840291]
   /** how much of each layer falls, 0..1, from the rain's amount `g` (ms): far first, mid after 600 ms, near after 1,200 */
   const shares = () => ({ far: Math.min(1, g / 400), mid: Math.min(1, Math.max(0, (g - 600) / 400)), near: Math.min(1, Math.max(0, (g - 1200) / 400)) })
   const quad = (a: V3, b: V3, c: V3, d: V3, tint: Rgb) => {
@@ -356,11 +375,11 @@ void main() {
     ribbon(v, Array.from({ length: n + 1 }, (_, k): V3 => { const [x, y] = [r * Math.cos((k * 2 * Math.PI) / n), r * Math.sin((k * 2 * Math.PI) / n)]; return [c[0] + e1[0] * x + e2[0] * y, c[1] + e1[1] * x + e2[1] * y, c[2] + e1[2] * x + e2[2] * y] }), 1, tint, null)
   const X: V3 = [1, 0, 0]
   const Z: V3 = [0, 0, 1]
-  /** a ring on the water at `a`, `age` ms after its drop landed: out to 55 mm in 650 ms, mixing into the water as it grows */
+  /** a ring on the water at `a`, `age` ms after its drop landed: out to 45 mm in 650 ms, from 1.8:1 mixing into the water as it grows */
   const poolRing = (v: WeatherView, a: V3, age: number) => {
     if (age < 0 || age >= RAIN.ring.ms) return
     const k = age / RAIN.ring.ms
-    ringAt(v, [a[0], FLOOR_Y + 1.5, a[2]], X, Z, RAIN.ring.r * (1 - (1 - k) * (1 - k)), blend(TOK.rain, BED, 0.2 + 0.72 * k))
+    ringAt(v, [a[0], FLOOR_Y + 1.5, a[2]], X, Z, RAIN.ring.r * (1 - (1 - k) * (1 - k)), blend(TONE.ring, BED, k))
     count.rings += inFrame(v, v.proj(a)) && !v.keep.some((b) => inBox(v.proj(a), b)) ? 1 : 0
   }
   /** a splash on a face (the table's top, a panel of the awning): a 5 mm dot, and a ring to 18 mm in 220 ms */
@@ -399,62 +418,141 @@ void main() {
       return parts
     }
     const now = rainClock
+    // run 5: with the awning up nothing of the rain shows inside its outline on the frame (canopy and poles), nor under it
+    const dry = roofed && v.awn === 'object' ? hull(OUTLINE.filter((p) => depth(v, p) > v.near).map((p) => v.proj(p))) : []
+    /** the stretch of a fall through `q` (u up the slant from it) that lies inside the awning's outline let out by `pad` u; null: none */
+    const inDry = (q: P2, pad: number): [number, number] | null => {
+      if (dry.length < 3) return null
+      let [s0, s1] = [-1e9, 1e9]
+      for (let k = 0; k < dry.length; k++) {
+        const [a, b] = [dry[k], dry[(k + 1) % dry.length]]
+        const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
+        // inside this edge where f + s d >= 0 (weather.ts `inHull`, along the point q - s (sx, sy))
+        const f = ((b[0] - a[0]) * (q[1] - a[1]) - (b[1] - a[1]) * (q[0] - a[0])) / len + pad
+        const d = ((b[1] - a[1]) * sx - (b[0] - a[0]) * sy) / len
+        if (d > 1e-9) s0 = Math.max(s0, -f / d)
+        else if (d < -1e-9) s1 = Math.min(s1, -f / d)
+        else if (f < 0) return null
+      }
+      return s1 > s0 ? [s0, s1] : null
+    }
+    /** the columns a near streak may come down in (where it lands, 40u under the frame): all whose whole fall is in the frame (it leans 137u to the left over the frame's height), less the awning's outline carried down the slant */
+    const shade = dry.map((p) => p[0] + ((v.frame.h + 40 - p[1]) * sx) / sy)
+    const open = (shade.length ? [[v.frame.x0 + 150, Math.min(...shade) - RAIN.near.wide - 2], [Math.max(...shade) + RAIN.near.wide + 2, v.frame.x1 - 20]] : [[v.frame.x0 + 150, v.frame.x1 - 20]]).filter(([x0, x1]) => x1 > x0)
+    const nOf = (name: 'far' | 'mid' | 'near') => (name !== 'near' && dry.length < 3 ? RAIN[name].open : RAIN[name].n)
+    /** every streak of a layer takes its turn in the layer's cycle, the turns evenly apart (the mid layer's ring drops among themselves): with the columns and depths below, the frame's counts hold steady */
+    const turn = (name: 'far' | 'mid' | 'near', i: number) => (name === 'mid' ? (i < RAIN.mid.rings ? i / RAIN.mid.rings : (i - RAIN.mid.rings) / (nOf('mid') - RAIN.mid.rings)) : i / nOf(name))
+    /** streak i's cycle now, and the ms into it (one period a layer, every streak at its own place in it) */
+    const when = (name: 'far' | 'mid' | 'near', i: number) => {
+      const u = now / RAIN[name].period + turn(name, i)
+      return { cyc: Math.floor(u), tau: (u - Math.floor(u)) * RAIN[name].period }
+    }
+    /** where the lens sees height `y` in column `xs` of the frame at depth `z` of the world (null: behind it) */
+    const seen = (xs: number, z: number, y: number): V3 | null => {
+      const [dy, dz, k] = [y - v.cam[1], z - v.cam[2], (xs - c0[0]) / v.f]
+      const dx = (k * (v.fwd[1] * dy + v.fwd[2] * dz) - (v.right[1] * dy + v.right[2] * dz)) / (v.right[0] - k * v.fwd[0])
+      const p: V3 = [v.cam[0] + dx, y, z]
+      return depth(v, p) > v.near ? p : null
+    }
+    // under the awning's footprint: no streak, splash or ring (while it stands whole)
+    // run 3: nor a streak whose fall passes through the canopy's volume (it lands beside the footprint, but the lens saw it
+    // hang under the roof, warm beside the lantern): the roof stops that drop
+    const stopped = (p: V3) => roofed && (inPlan(p[0], p[2]) || Array.from({ length: 10 }, (_, k) => ((k + 1) * (ROOF.eave + ROOF.band + ROOF.rise - p[1])) / 10).some((dy) => { const h = roof.height(p[0] + (along[0] * dy) / along[1], p[2] + (along[2] * dy) / along[1]); return h !== null && p[1] + dy < h }))
+    /** a fall that comes down at `a` in column `xs`: its place on the frame, its length, and how far up the slant its head starts (so that its tail is over the frame's top) */
+    const land = (name: 'far' | 'mid' | 'near', xs: number, a: V3, top: boolean, i: number, cyc: number) => {
+      const q: P2 = [xs, c0[1] - (v.f * ((a[0] - v.cam[0]) * v.up[0] + (a[1] - v.cam[1]) * v.up[1] + (a[2] - v.cam[2]) * v.up[2])) / Math.max(depth(v, a), v.near)]
+      const len = lerp(RAIN[name].len[0], RAIN[name].len[1], hash(i, cyc, 5))
+      return { a, top, q, len, start: (Math.max(0, q[1]) + len + 30) / sy }
+    }
+    const life = (r: { two: boolean }) => RAIN.ring.ms + (r.two ? 150 : 0)
+    // (run 5) a drip only from a side the lens stands outside of (far, right, near, left): one seen through the room under the roof is a mark under the awning;
+    // and of that drip, and of its ring, only what stands outside the awning's outline on the frame (`bare`): in MAIN that is none of them, the near valance's
+    // drips fall before the lit room (round 11's still: three bright marks under the canopy). Amendment 01 §7's drips stand where a lens sees them off the outline.
+    const bare = (p: V3, pad: number) => depth(v, p) > v.near && !inHull(v.proj(p), dry, pad)
+    const outer = [v.cam[2] < roof.plan.z[0], v.cam[0] > roof.plan.x[1], v.cam[2] > roof.plan.z[1], v.cam[0] < roof.plan.x[0]]
+    const tips = roofed && v.awn === 'object' ? roof.sides.flatMap((side, s) => side.piping.flatMap((tip, j) => (outer[s] && j % ROOF.cuts === ROOF.cuts / 2 ? [{ tip, id: s * 100 + j }] : []))) : []
+    // The ring drops (run 5, amendment 02 §2: 14 to 22 rings alive, no two crossing: "a new ring waits or lands elsewhere"). Each comes down on open water
+    // the lens sees (in the frame, off the table, the awning's outline and the lettering), at the first of sixteen places where its ring meets no ring that
+    // is alive with it. They are placed in the order they start to fall, from two whole turns back, so a frame's answer does not hang on where the count began.
+    type Drop = ReturnType<typeof land> & { at: number; two: boolean }
+    const drops = new Map<number, Drop>()
+    {
+      const [R, P] = [RAIN.mid.rings, RAIN.mid.period]
+      const last = Math.floor((now / P) * R)
+      for (let d = (Math.floor(last / R) - 2) * R; d <= last; d++) {
+        // drop d starts at d P / R: streak i's cycle `cyc` (`when`: its turn is i / R)
+        const i = (((-d) % R) + R) % R
+        const cyc = (d + i) / R
+        if (hash(i, 0, 9) >= share.mid) continue
+        for (let k = 0; k < 16; k++) {
+          const xs = lerp(v.frame.x0 + 20, v.frame.x1 - 20, hash(i, cyc, 40 + k))
+          const p = seen(xs, lerp(RAIN.far.z[0], RAIN.mid.z[1], hash(i, cyc, 60 + k)), FLOOR_Y)
+          if (!p || onTop(p[0], p[2]) || stopped(p) || tips.some((t) => Math.hypot(t.tip[0] - p[0], t.tip[2] - p[2]) < 2 * RAIN.ring.r)) continue
+          const f = land('mid', xs, p, false, i, cyc)
+          const pad = RAIN.ring.r / mmPerU(v, p) + 2
+          if (!inFrame(v, f.q, pad) || (dry.length > 2 && inHull(f.q, dry, pad)) || v.keep.some((b) => inBox(f.q, b, pad)) || zones.some((b) => inBox(f.q, b, 40))) continue
+          const drop = { ...f, at: (d * P) / R + (f.start * 1000) / RAIN.mid.speed, two: i % 5 === 0 }
+          let free = true
+          for (const e of drops.values()) if (drop.at < e.at + life(e) && e.at < drop.at + life(drop) && Math.hypot(e.a[0] - p[0], e.a[2] - p[2]) < 2 * RAIN.ring.r) { free = false; break }
+          if (!free) continue
+          drops.set(d, drop)
+          break
+        }
+      }
+    }
+    /** where streak i of a layer comes down in cycle `cyc` (null: nowhere before the lens, or the awning stops it): a column of the frame, a depth of the layer */
+    const fall = (name: 'far' | 'mid' | 'near', i: number, cyc: number) => {
+      const lay = RAIN[name]
+      if (name === 'mid' && i < RAIN.mid.rings) return drops.get(cyc * RAIN.mid.rings - i) ?? null
+      // its column: its own share of the width, moved on by a golden step each fall (and a little by chance)
+      const k = (i * PHI[0] + cyc * 0.381966 + 0.03 * hash(i, cyc, 3)) % 1
+      const xs = lerp(v.frame.x0 - 80, v.frame.x1 + 80, k)
+      if (name === 'near') {
+        // (run 5) the near layer falls only in the columns where its whole fall misses the awning
+        let w = k * open.reduce((sum, [x0, x1]) => sum + x1 - x0, 0)
+        const col = open.find(([x0, x1]) => { if (w <= x1 - x0) return true; w -= x1 - x0; return false })
+        if (!col) return null
+        const d = v.ray(col[0] + w, v.frame.h + 40)
+        const m = lerp(lay.z[0], lay.z[1], hash(i, cyc, 4)) / dot(d, v.fwd)
+        return land(name, col[0] + w, [v.cam[0] + d[0] * m, v.cam[1] + d[1] * m, v.cam[2] + d[2] * m], false, i, cyc)
+      }
+      const z = lerp(lay.z[0], lay.z[1], (i * PHI[1] + cyc * 0.618034 + 0.03 * hash(i, cyc, 4)) % 1)
+      const t = name === 'mid' ? seen(xs, z, TOP_Y) : null
+      const top = !!t && onTop(t[0], t[2])
+      const hit = top ? t : seen(xs, z, FLOOR_Y)
+      return hit && !stopped(hit) ? land(name, xs, hit, top, i, cyc) : null
+    }
     for (const name of ['far', 'mid', 'near'] as const) {
       const lay = RAIN[name]
       const tone = TONE[name]
-      for (let i = 0, n = name === 'mid' && !roofed ? RAIN.mid.open : lay.n; i < n; i++) {
+      for (let i = 0, n = nOf(name); i < n; i++) {
         if (hash(i, 0, 9) >= share[name]) continue
-        const period = lay.period * (0.9 + 0.2 * hash(i, 0, 1))
-        const u = now / period + hash(i, 0, 2)
-        const cyc = Math.floor(u)
-        const tau = (u - cyc) * period
-        // where it lands this cycle: a column of the frame, a depth of the layer
-        const xs = lerp(v.frame.x0 - 80, v.frame.x1 + 80, hash(i, cyc, 3))
-        let a: V3
-        let top = false
-        if (name === 'near') {
-          const d = v.ray(xs, v.frame.h + 40)
-          const k = lerp(lay.z[0], lay.z[1], hash(i, cyc, 4)) / dot(d, v.fwd)
-          a = [v.cam[0] + d[0] * k, v.cam[1] + d[1] * k, v.cam[2] + d[2] * k]
-        } else {
-          const z = lerp(lay.z[0], lay.z[1], hash(i, cyc, 4))
-          const at = (y: number): V3 | null => {
-            const [dy, dz, k] = [y - v.cam[1], z - v.cam[2], (xs - c0[0]) / v.f]
-            const dx = (k * (v.fwd[1] * dy + v.fwd[2] * dz) - (v.right[1] * dy + v.right[2] * dz)) / (v.right[0] - k * v.fwd[0])
-            const p: V3 = [v.cam[0] + dx, y, z]
-            return depth(v, p) > v.near ? p : null
-          }
-          const t = name === 'mid' ? at(TOP_Y) : null
-          top = !!t && onTop(t[0], t[2])
-          const hit = top ? t : at(FLOOR_Y)
-          if (!hit) continue
-          a = hit
-          // under the awning's footprint: no streak, splash or ring (while it stands whole)
-          if (roofed && inPlan(a[0], a[2])) continue
-        }
+        const { cyc, tau } = when(name, i)
+        const f = fall(name, i, cyc)
+        if (!f) continue
+        const { a, top, q, len, start } = f
         const mm = mmPerU(v, a)
-        // run 3: nor a streak whose fall passes through the canopy's volume (it lands beside the footprint, but the lens saw it
-        // hang under the roof, warm beside the lantern): the roof stops that drop
-        if (roofed && name !== 'near' && Array.from({ length: 10 }, (_, k) => ((k + 1) * (ROOF.eave + ROOF.band + ROOF.rise - a[1])) / 10).some((dy) => { const h = roof.height(a[0] + (along[0] * dy) / along[1], a[2] + (along[2] * dy) / along[1]); return h !== null && a[1] + dy < h })) continue
-        const q: P2 = [xs, c0[1] - (v.f * ((a[0] - v.cam[0]) * v.up[0] + (a[1] - v.cam[1]) * v.up[1] + (a[2] - v.cam[2]) * v.up[2])) / Math.max(depth(v, a), v.near)]
-        const len = lerp(lay.len[0], lay.len[1], hash(i, cyc, 5))
-        // its head starts so far up the slant that its tail is over the frame's top, and falls at the layer's speed
-        const start = (Math.max(0, q[1]) + len + 30) / sy
         const head = start - (tau * lay.speed) / 1000
         if (head + len > 0) {
           const at = (s: number, w: number): V3 => [a[0] + (along[0] * s + across[0] * w) * mm, a[1] + (along[1] * s + across[1] * w) * mm, a[2] + (along[2] * s + across[2] * w) * mm]
+          // (run 5) a far streak ends where its fall meets the awning's outline: nothing of it inside, nothing under; a mid streak whose fall meets it
+          // is not drawn (it would stand before the canopy, or show as a glimpse over the roof that the far layer gives already)
+          const hit = name === 'near' ? null : inDry(q, lay.wide + 2)
+          if (name === 'mid' && hit && hit[1] > 0) continue
+          const lo = Math.max(0, head, hit ? hit[1] : 0)
           // a far streak beside lettering is dimmed; a mid or near one does not cross it
-          const beside = name === 'far' && outside(q, Math.max(0, head), head + len).reduce((sum, [p0, p1]) => sum + p1 - p0, 0) < head + len - Math.max(0, head) - 1
+          const beside = name === 'far' && outside(q, lo, head + len).reduce((sum, [p0, p1]) => sum + p1 - p0, 0) < head + len - lo - 1
           let tint = beside ? TONE.text : tone
           if (lampAt && name !== 'near' && !beside) {
-            const m = at(Math.max(0, head) + len / 2, 0)
+            const m = at(lo + len / 2, 0)
             const d = Math.hypot(m[0] - lampAt[0], m[1] - lampAt[1], m[2] - lampAt[2])
-            if (d < 500) tint = blend(tint, GLOW, Math.min(1, (500 - d) / 350))
+            if (d < 500) tint = blend(tint, WARM[name], Math.min(1, (500 - d) / 350))
           }
           const w = lay.wide / 2
           const full = head + len * 0.6
           let any = false
-          for (const [s0, s1] of name === 'far' ? ([[Math.max(0, head), head + len]] as [number, number][]) : outside(q, Math.max(0, head), head + len)) {
+          for (const [s0, s1] of name === 'far' ? ([[lo, head + len]] as [number, number][]) : outside(q, lo, head + len)) {
+            if (s1 - s0 <= 1) continue
             // the lower end full, the upper 40% thinning to nothing
             const wAt = (s: number) => (s <= full ? w : (w * (head + len - s)) / (len * 0.4))
             const cut = Math.min(s1, Math.max(s0, full))
@@ -462,21 +560,18 @@ void main() {
             if (s1 > cut) quad(at(cut, -wAt(cut)), at(cut, wAt(cut)), at(s1, wAt(s1)), at(s1, -wAt(s1)), tint)
             any = true
           }
-          if (any && q[0] - sx * Math.max(0, head) > v.frame.x0 && q[0] - sx * Math.max(0, head) < v.frame.x1 && q[1] - sy * (head + len) < v.frame.h && q[1] - sy * Math.max(0, head) > 0) count[name]++
+          if (any && q[0] - sx * lo > v.frame.x0 && q[0] - sx * lo < v.frame.x1 && q[1] - sy * (head + len) < v.frame.h && q[1] - sy * lo > 0) count[name]++
         }
-        // landed: a ring on the water (and a second 150 ms later, every third), or a splash on the table's top
-        const age = tau - (start * 1000) / lay.speed
-        if (name === 'near' || age < 0) continue
-        const lettered = zones.some((b) => inBox(q, b, 40))
-        if (lettered) continue
-        if (top) { if (hash(i, cyc, 6) < RAIN.splash.share) splash(v, [a[0], TOP_Y + 1, a[2]], X, Z, age) }
-        else if (!onTop(a[0], a[2]) && hash(i, cyc, 6) < RAIN.ring.share) {
-          poolRing(v, a, age)
-          if (hash(i, cyc, 7) < 1 / 3) poolRing(v, a, age - 150)
-        }
+        // landed on the table's top (while no awning stands): a splash
+        if (top && !zones.some((b) => inBox(q, b, 40)) && hash(i, cyc, 6) < RAIN.splash.share) splash(v, [a[0], TOP_Y + 1, a[2]], X, Z, tau - (start * 1000) / lay.speed)
       }
     }
-    if (!roofed || v.awn !== 'object') return
+    // each ring drop's ring, and a second 150 ms later on every fifth
+    for (const e of drops.values()) {
+      poolRing(v, e.a, now - e.at)
+      if (e.two) poolRing(v, e.a, now - e.at - 150)
+    }
+    if (!tips.length) return
     // on the awning: splashes on its roof (10 to 16 alive), and from each point of its valance a drip that falls to the pool and leaves its ring
     const faces = roof.sides.flatMap((side) => [...side.parts[0].faces, ...side.parts[1].faces].filter((f) => f.tone !== 'ink'))
     for (let i = 0; i < RAIN.roof.n; i++) {
@@ -490,22 +585,24 @@ void main() {
       const unit = (p: V3, r: V3): V3 => { const d: V3 = [r[0] - p[0], r[1] - p[1], r[2] - p[2]]; const l = Math.hypot(...d) || 1; return [d[0] / l, d[1] / l, d[2] / l] }
       splash(v, [c[0], c[1] + 2, c[2]], unit(f.p[0], f.p[1]), unit(f.p[1], f.p[2]), (u - cyc) * period)
     }
-    roof.sides.forEach((side, sIdx) => side.piping.forEach((tip, j) => {
-      if (j % ROOF.cuts !== ROOF.cuts / 2) return
-      const id = sIdx * 100 + j
+    // the drips: this drop, and the ones before it whose ring may still stand, or stand in a later ring's way (no ring drop lands within two radii of a point)
+    const rings: { a: V3; at: number }[] = []
+    for (const { tip, id } of tips) {
       const period = 600 + 1000 * hash(id, 0, 21)
       const u = now / period + hash(id, 0, 22)
-      const fall = Math.sqrt((2 * (tip[1] - FLOOR_Y)) / 9800) * 1000
-      // this drop and the one before it (its ring may still stand)
-      for (const back of [0, 1]) {
+      const fell = Math.sqrt((2 * (tip[1] - FLOOR_Y)) / 9800) * 1000
+      for (const back of [0, 1, 2]) {
         const tau = (u - Math.floor(u) + back) * period
-        if (tau < fall) {
+        if (tau < fell) {
           const y = tip[1] - 4.9e-3 * tau * tau
+          if (!bare([tip[0], y + 30, tip[2]], 3)) continue
           ribbon(v, [[tip[0], y + 30, tip[2]], [tip[0], y, tip[2]]], 1.5, TOK.rain, null)
           count.drips++
-        } else poolRing(v, [tip[0], FLOOR_Y, tip[2]], tau - fall)
+        } else if (bare([tip[0], FLOOR_Y, tip[2]], RAIN.ring.r / mmPerU(v, [tip[0], FLOOR_Y, tip[2]]) + 2)) rings.push({ a: [tip[0], FLOOR_Y, tip[2]], at: now - (tau - fell) })
       }
-    }))
+    }
+    // a drip's ring that would land within two radii of an earlier one still alive is not laid (it is asked of every one that landed there, laid or not)
+    for (const b of rings) if (!rings.some((e) => e.at < b.at && b.at - e.at < RAIN.ring.ms && Math.hypot(e.a[0] - b.a[0], e.a[2] - b.a[2]) < 2 * RAIN.ring.r)) poolRing(v, b.a, now - b.at)
   }
   /** True when the awning's parts changed (the caller bakes its shadows and glow anew). */
   const draw = (view: () => WeatherView) => {
@@ -620,7 +717,7 @@ void main() {
     /** Direction 03 §5: the points of its solid parts (the edge's sides, the posts), mm: what may not stand in the top band's lettering. */
     roofPoints: { eave: roof.solids.eave.flat(), post: roof.solids.post.flat() },
     /** Round 5: the canopy's points (valance foot, edge top, ridge) and its posts' ends, mm: its outline on a frame is the hull of them. */
-    outline: [...roof.canopy, ...roof.posts.flat()],
+    outline: OUTLINE,
     /** Round 5, for `info().awningShape`: the canopy's points, its planes' points, and its plan's corners on the floor and at the edge, mm. */
     shape: {
       canopy: roof.canopy,
