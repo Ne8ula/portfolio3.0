@@ -204,10 +204,35 @@ commits named below are shared with `redesign/v4`):**
     to CONTACT 1); items 2 to 10 not begun. SPEED after this run (the
     engineer's, flagged by a hand-off hook at its end): all seven views
     16.7 / 16.8 ms.
-  - **Scene r27 run 2 LAUNCHED 2026-11-24:** item 2 (the water) then
-    item 3 (the tea's scene half, the contract's answers first); told
-    not to run SPEED or the full suites (the orchestrator runs SPEED
-    between runs; a closing run does the suites).
+  - **Scene r27 run 2 = scene run 11 DONE IN PART (58db657;
+    `claude-fable-5-2` confirmed; lint, tsc clean; unit 164 of 166, the
+    second fail the stage's contact test in work):** amendment 09
+    section 1, the water (lighter, jade, the table's whole mirror,
+    level gaps, the lantern's column; the waterline's step 1.14 to
+    1.22:1, it was 1.57 to 2.15; the water's mean 2.09 times round
+    13's), all but the rings; section 2's scene half (the cup empty at
+    rest, the pour, three panes, the sip, the tide line, wisps), the
+    contract's `setTeaLayer`, `tea()`, `fieldRadius` answering; the
+    awning out of the tea view; the fragment 2,490 slots by night; 14
+    of 14 plates. **Kept:** W over 0.85 in three columns; the column's
+    runs taller and wider than ruled; no rings; the tea's bands built
+    to the ratio, not the ruled tones; no 7 degree tilt; fewer wisps;
+    the side-cut ruling not built; `--b5`, `--b6` not run and their
+    water and tea lines stale; the arrive plate's last rows end in
+    `bed` while the live water does not.
+  - **SPEED by the orchestrator after scene run 11** (V16, night; the
+    GPU quiet until the last seconds, when the stage's own capture
+    flagged the run): cold first visit 3,175, 3,159, 3,209 ms (budget
+    3,000); every view 16.70 / 16.80 ms; 0 draws at rest in the tea
+    view and CONTACT; intervals over 33 ms: the tea view 1, ASK 1 at
+    rest; moves: CRATE to sleeve 1, a record change 2, MAIN to tea 1,
+    MAIN to ASK 5, MAIN to CONTACT 1, the other four 0.
+  - **Scene r27 run 3 LAUNCHED 2026-11-24:** (A) `coverBox`,
+    `coverBoxAt`, `startSleeve` for the projects transition; (B) the
+    focus pass behind the contact object; (C) the stalls in the moves
+    and the cold visit; (D) the side-cut cures. Runs 4 and 5 are the
+    panda, the short bamboo and rain, the lantern's numbers, the
+    rings, the bake-off's candidates and the full suites.
   - ASSUMPTIONS given to the scene as rulings: (1) section 7's law is
     relaxed to his own reading, "an object may run off the frame's
     edge": the V16 poses stand, nothing is dollied back; a side cut is
