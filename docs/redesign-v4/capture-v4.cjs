@@ -64,8 +64,9 @@ async function main() {
   const options = args(process.argv.slice(2));
   const run = createRun(options.name, options);
   if (options.only?.includes('SPEED')) {
+    require('./capture-v4/speed.cjs').noOtherCapture();
     const browser = await launch();
-    try { await require('./capture-v4/speed.cjs').capture(run, browser); }
+    try { await require('./capture-v4/speed.cjs').capture(run, browser); process.exitCode = run.speed.pass ? 0 : 5; }
     finally { await browser.close(); console.log('CLOSED speed browser; connected=' + browser.isConnected()); }
     return;
   }
@@ -103,7 +104,10 @@ async function main() {
   try {
     browser = await launch();
     if (!options.only || options.only.includes('GATE')) {
+      await require('./capture-v4/speed.cjs').capture(run, browser);
       await gate.capture(run, browser);
+      run.gate.pass = run.gate.pass && run.speed.pass;
+      run.gate.lines.push(...run.speed.lines);
       if (options.only?.every(group => group === 'GATE')) {
         for (const item of run.items.values()) item.status = 'skipped';
         const exit = run.gate.pass ? 0 : 5;

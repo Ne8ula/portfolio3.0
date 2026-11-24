@@ -2,6 +2,7 @@
 export const TRACK_NAMES = ['WHAT IT IS', 'THE PROBLEM', 'THE WORK', 'OUTCOMES', 'MADE WITH'] as const
 export const NUMERALS = ['壹', '贰', '叁', '肆', '伍', '陆', '柒', '捌', '玖'] as const
 export const LABELS = {
+  welcome: 'Hi! Welcome to my project player.',
   records: 'RECORDS', cue: 'PICK A RECORD', blank: 'NOT YET PRESSED', ask: 'ASK',
   pressed: 'PRESSED · WORD FOR WORD', answer: 'ANSWER', weather: 'WEATHER',
   holds: 'W HOLDS', releases: 'W RELEASES', steps: 'W STEPS',

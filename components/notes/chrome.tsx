@@ -13,6 +13,7 @@ import { AskSheet } from './ask-sheet'
 import { ListPlayer, LooseSide, Player } from './player'
 import { fitTitleRules } from './title-rule'
 import { canPlayRecords } from './project-route'
+import { NameBlock } from './name-block'
 import './notes.css'
 
 import { NUMERALS } from './labels'
@@ -44,7 +45,8 @@ export function SilkText({ text }: { text: string; phone?: boolean }) {
   return <span className="notes-han notes-silk" lang="zh-Hans" data-device="name-block">{text}</span>
 }
 export function HeaderB({ compact = false, main = false }: { compact?: boolean; main?: boolean }) {
-  return <header className={`notes-header-b ${compact ? 'notes-header-compact' : ''} ${main ? 'notes-header-main' : ''}`} data-device="name-block">
+  if (main) return <NameBlock />
+  return <header className={`notes-header-b ${compact ? 'notes-header-compact' : ''}`} data-device="name-block">
     <div data-group="header-b" data-device="name-block" data-part="name">
       <span data-fact="profile.chineseName"><SilkText text={PROFILE.chineseName} phone={compact} /></span>
       <h1 className="notes-name" data-fact="profile.name" data-device="name-block">{PROFILE.name}</h1>

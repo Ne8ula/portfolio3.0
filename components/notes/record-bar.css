@@ -9,7 +9,10 @@ html[data-theme='light'] .record-bar-rail { background: var(--nd-rule); }
 .record-bar-desk svg { display: block; width: 100%; height: calc(51 * var(--bc)); overflow: visible; }
 [data-bar-record] { --bar-disc-light: var(--nd-rain); }
 html[data-theme='light'] [data-bar-record] { --bar-disc-light: var(--nd-glass); }
-.record-bar-label { animation: bar-turn 4s linear infinite; }
+.record-bar-label { animation: none; }
+@media (prefers-reduced-motion: no-preference) {
+  [data-nd-stage][data-ready='true'][data-reduced='false'][data-page-hidden='false']:is([data-shot='MAIN'], [data-shot='CRATE'], [data-shot='SLEEVE']) .record-bar-label { animation: bar-turn 4s linear infinite; }
+}
 @keyframes bar-turn { to { transform: rotate(360deg); } }
 .record-bar-row { position: absolute; left: calc(192 * var(--bc)); right: calc(240 * var(--bc)); top: calc(88 * var(--bc)); display: flex; align-items: flex-start; gap: calc(48 * var(--bc)); }
 .notes .record-bar-band { position: relative; inset: auto; flex: 0 0 auto; display: block; min-width: 44px; min-height: 44px; padding: 0; text-align: left; white-space: nowrap; background: none; }

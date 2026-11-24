@@ -58,7 +58,12 @@ export function NeedleStage() {
 
   useEffect(() => {
     if (!hydrated) return
-    let disposed = false, applying = false, frame = 0, wheelAt = 0, started = false
+    let disposed = false, applying = false, frame = 0, wheelAt = 0, started = false, layoutUntil = 0
+    function wakeLayout() {
+      if (disposed || document.hidden) return
+      layoutUntil = performance.now() + 1000
+      if (!frame) frame = requestAnimationFrame(tick)
+    }
     let scene: SceneHandle | null = null, insertWasHome = false, insertCut = false, insertWritingUntil = 0, leaderKey = ''
     let teaWasHome = false, teaCut = false, teaWritingUntil = 0
     let notesIndex: number | null = null, handoffFrame = 0, readyTimer: ReturnType<typeof setTimeout> | undefined
@@ -193,6 +198,7 @@ export function NeedleStage() {
       else go(target)
     }
     command.current = (name, n = 0) => {
+      wakeLayout()
       const s = stateRef.current
       if (!['raise', 'band'].includes(name) && skip()) return
       if (name === 'about') go({ ...MAIN, shot: 'TEA', raised: s.record ?? s.raised })
@@ -240,6 +246,8 @@ export function NeedleStage() {
     }
     const onEvent = (event: SceneEvent) => {
       if (disposed) return
+      if (event.type !== 'hover') wakeLayout()
+      if (event.type === 'weather' && !rm && !document.hidden) layoutUntil = performance.now() + 3000
       window.dispatchEvent(new CustomEvent('needle-drop:scene', { detail: event }))
       if (event.type === 'ready') {
         setLeadReady(true); setMode('live')
@@ -357,12 +365,13 @@ export function NeedleStage() {
     const observer = new MutationObserver(theme)
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
     const preference = () => { rm = motion.matches; setReduced(rm); scene?.setReducedMotion?.(rm); if (rm) { apply(stateRef.current, true); scene?.setWeather?.('clear', { instant: true }) } }
-    const fit = () => scene?.resize(0)
+    const fit = () => { scene?.resize(0); wakeLayout() }
     const lost = (event: Event) => { event.preventDefault(); setMode('failed'); scene?.dispose(); scene = null; sceneRef.current = null; delete window.__nd }
     const target = canvas.current
     let keepOutKey = ''
-    const tick = () => {
-      if (disposed) return
+    function tick() {
+      frame = 0
+      if (disposed || document.hidden || notesIndex !== null) return
       if (scene && root.current) {
         const anchors = scene.anchors(), u = Math.min(innerHeight / 1080, innerWidth / 1500), c = Math.min(u, 1)
         const { gourdMin, gourdMax, gourdMouth, figureMin, figureMax, lanternMin, slotMin, slotMax, insertMin, insertMax, crateMin, crateMax, roundCentre, roundRadius, teaMin, teaMax } = anchors.objects
@@ -432,14 +441,24 @@ export function NeedleStage() {
         const line = root.current.querySelector<SVGLineElement>('[data-stylus-leader]')
         if (line && tip && row) { line.setAttribute('x1', String(tip.x)); line.setAttribute('y1', String(tip.y)); line.setAttribute('x2', String(row.right)); line.setAttribute('y2', String((row.top + row.bottom) / 2)) }
       }
-      frame = requestAnimationFrame(tick)
+      // Track a move and its word reveal, not the scene's unrelated idle animation.
+      if (scene && (scene.busy?.() || performance.now() < layoutUntil)) frame = requestAnimationFrame(tick)
     }
+    const layoutObserver = new MutationObserver(wakeLayout)
+    if (root.current) layoutObserver.observe(root.current, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['data-shot', 'data-ready', 'data-busy', 'data-home', 'data-ask-phase', 'data-contact-open', 'hidden', 'inert', 'aria-selected', 'aria-pressed'] })
+    const visibility = () => {
+      cancelAnimationFrame(frame); frame = 0
+      if (root.current) root.current.dataset.pageHidden = String(document.hidden)
+      if (!document.hidden) wakeLayout()
+    }
+    document.addEventListener('visibilitychange', visibility); visibility()
     const click = (event: MouseEvent) => { if (skip()) { event.preventDefault(); event.stopImmediatePropagation() } }
     window.addEventListener('keydown', key)
     window.addEventListener('click', click, true)
     window.addEventListener('popstate', pop)
     window.addEventListener('resize', fit)
     window.addEventListener('wheel', wheel, { passive: false })
+    window.addEventListener('scroll', wakeLayout, true)
     motion.addEventListener('change', preference)
     target?.addEventListener('webglcontextlost', lost)
     if (innerWidth < 768) setMode('phone')
@@ -454,13 +473,14 @@ export function NeedleStage() {
           const printed = document.createElement('canvas')
           scene = createFeedScene(target, { printed, look: { name: 'ink', theme: document.documentElement.dataset.theme === 'light' ? 'light' : 'dark', hanFont: getComputedStyle(target).getPropertyValue('--font-nd-xiaowei').trim() }, reducedMotion: rm, onEvent })
           sceneRef.current = scene; window.__nd = { scene }
-          apply(stateRef.current, true); fit(); tick()
+          apply(stateRef.current, true); fit()
         }).catch(() => { if (!disposed) setMode('failed') })
       }
     }
     return () => {
       disposed = true; clearTimeout(readyTimer); clearTimeout(askTimer); clearTimeout(mistTimer); clearTimeout(answerTimer); cancelAnimationFrame(handoffFrame); cancelAnimationFrame(landFrame); cancelAnimationFrame(frame); observer.disconnect(); scene?.dispose(); sceneRef.current = null; delete window.__nd
       window.removeEventListener('keydown', key); window.removeEventListener('click', click, true); window.removeEventListener('popstate', pop); window.removeEventListener('resize', fit); window.removeEventListener('wheel', wheel)
+      layoutObserver.disconnect(); document.removeEventListener('visibilitychange', visibility); window.removeEventListener('scroll', wakeLayout, true)
       motion.removeEventListener('change', preference); target?.removeEventListener('webglcontextlost', lost)
     }
   }, [hydrated])

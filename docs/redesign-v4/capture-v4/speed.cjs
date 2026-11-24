@@ -1,4 +1,4 @@
-// --only=SPEED: real clocks, one page, no screenshots/readbacks during the timed windows.
+// --only=SPEED: one page at a time, no screenshots/readbacks during timed windows.
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
@@ -10,34 +10,59 @@ function noOtherCapture() {
   const other = execFileSync('powershell.exe', ['-NoProfile', '-Command', `Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'node.exe' -and $_.ProcessId -ne ${process.pid} -and $_.CommandLine -match 'capture|make-plate' } | ForEach-Object { $_.CommandLine }`], { encoding: 'utf8' }).trim()
   assert.equal(other, '', `competing capture detected; discard this run and repeat when quiet: ${other}`)
 }
-
 const VIEWS = [
-  ['MAIN-idle', '/', 'clear'],
-  ['MAIN-rain', '/', 'rain'],
-  ['SLEEVE', '/?record=songofmaka', 'clear'],
-  ['TEA', '/?about=1', 'clear'],
-  ['ASK-ready', '/?ask=1', 'clear'],
-  ['CONTACT', '/?contact=1', 'clear'],
+  ['MAIN-idle', '/', 'clear'], ['MAIN-rain', '/', 'rain'], ['CRATE', '/?view=crate', 'clear'],
+  ['SLEEVE', '/?record=songofmaka', 'clear'], ['TEA', '/?about=1', 'clear'],
+  ['ASK-ready', '/?ask=1', 'clear'], ['CONTACT', '/?contact=1', 'clear'],
+]
+const MOVES = [
+  ['MAIN-CRATE', 0, { key: 'Enter', target: '[data-nd-stage][data-shot="CRATE"][data-busy="false"]' }],
+  ['CRATE-SLEEVE', 2, { key: 'Enter', target: '[data-sleeve-insert][data-home="true"]' }],
+  ['SLEEVE-part', 3, { key: '2', target: '[data-sleeve-insert][data-home="true"]' }],
+  ['SLEEVE-record', 3, { key: 'ArrowRight', target: '[data-sleeve-insert][data-home="true"]' }],
+  ['MAIN-TEA', 0, { selector: '[data-tea-hit]', target: '[data-nd-stage][data-shot="TEA"][data-busy="false"]' }],
+  ['TEA-MAIN', 4, { key: 'Escape', target: '[data-nd-stage][data-shot="MAIN"][data-busy="false"]' }],
+  ['MAIN-ASK', 0, { key: 'q', target: '[data-nd-stage][data-ask-phase="ready"][data-shot="ASK"]' }],
+  ['ASK-MAIN', 5, { key: 'Escape', target: '[data-nd-stage][data-shot="MAIN"][data-busy="false"]' }],
+  ['MAIN-CONTACT', 0, { key: 'c', target: '[data-contact-card][data-ready="true"]' }],
 ]
 const percentile = (sorted, p) => sorted[Math.max(0, Math.ceil(sorted.length * p) - 1)]
 function summarize(intervals) {
   assert(intervals.length > 0, 'no animation frames sampled')
-  const sorted = [...intervals].sort((a, b) => a - b)
-  const mid = sorted.length >> 1
+  const sorted = [...intervals].sort((a, b) => a - b), mid = sorted.length >> 1
   return { median: sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2, p95: percentile(sorted, .95), over33: intervals.filter(ms => ms > 33).length }
 }
+const withinBudget = stats => stats.p95 <= 16.7 && stats.over33 === 0
 function selfCheck() {
   assert.deepEqual(summarize([50, 10, 30, 20]), { median: 25, p95: 50, over33: 1 })
   assert.deepEqual(summarize([16, 33, 34]), { median: 33, p95: 34, over33: 1 })
   assert.throws(() => summarize([]), /no animation frames/)
+  assert(withinBudget(summarize([16.6, 16.7])))
+  assert(!withinBudget(summarize([16.8])))
+  assert(!withinBudget(summarize([...Array(99).fill(16), 34])))
 }
-
-async function enter(page, base, view) {
+async function instrument(page) {
+  await page.addInitScript(() => {
+    const probe = window.__ndSpeed = { ready: null, active: false, draws: 0 }
+    const ready = new MutationObserver(() => {
+      if (document.querySelector('[data-nd-stage]')?.dataset.ready === 'true') { probe.ready = performance.now(); ready.disconnect() }
+    })
+    ready.observe(document, { attributes: true, attributeFilter: ['data-ready'], childList: true, subtree: true })
+    // info() can itself render/read pixels; count GL submissions without calling it.
+    for (const name of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced']) {
+      const original = WebGL2RenderingContext.prototype[name]
+      WebGL2RenderingContext.prototype[name] = function (...args) {
+        if (probe.active) probe.draws++
+        return original.apply(this, args)
+      }
+    }
+  })
+}
+async function enter(page, base, [name, route, weather]) {
   noOtherCapture()
-  const [name, route, weather] = view
   const response = await page.goto(base + route, { waitUntil: 'domcontentloaded', timeout: 120000 })
   assert(response?.ok(), `${route}: HTTP ${response?.status()}`)
-  await page.waitForFunction(() => window.__ndSpeed?.ready !== null && document.querySelector('[data-nd-stage]')?.dataset.ready === 'true', null, { timeout: 120000 })
+  await page.waitForFunction(() => window.__ndSpeed?.ready != null && document.querySelector('[data-nd-stage]')?.dataset.ready === 'true', null, { timeout: 120000 })
   const ready = await page.evaluate(() => window.__ndSpeed.ready)
   await page.evaluate(weather => window.__nd.scene.setWeather(weather, { instant: true }), weather)
   await page.waitForSelector('[data-nd-stage][data-busy="false"]', { timeout: 120000 })
@@ -46,105 +71,96 @@ async function enter(page, base, view) {
   if (name === 'CONTACT') await page.waitForSelector('[data-contact-card][data-ready="true"]', { timeout: 120000 })
   await page.evaluate(() => document.fonts.ready)
   await page.mouse.move(-100, -100)
-  await page.waitForTimeout(3000)
+  await page.waitForTimeout(4500)
   assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark')
   return ready
 }
-
-async function sample(page, duration) {
+async function sample(page, duration, action = null) {
   noOtherCapture()
-  const result = await page.evaluate(duration => new Promise(resolve => {
-    const probe = window.__ndSpeed
-    const intervals = [], tasks = []
+  const result = await page.evaluate(({ duration, action }) => new Promise((resolve, reject) => {
+    const probe = window.__ndSpeed, intervals = [], tasks = []
     const observer = new PerformanceObserver(list => tasks.push(...list.getEntries()))
     observer.observe({ type: 'longtask', buffered: false })
-    let start, previous, draws = 0, renderedIntervals = 0
+    let start, previous, draws = 0, renderedIntervals = 0, moveReady = null
     const tick = now => {
-      if (start === undefined) { start = previous = now; probe.draws = 0; probe.active = true }
-      else {
+      if (start === undefined) {
+        start = previous = now; probe.draws = 0; probe.active = true
+        if (action?.key) window.dispatchEvent(new KeyboardEvent('keydown', { key: action.key, bubbles: true }))
+        if (action?.selector) {
+          const node = document.querySelector(action.selector)
+          if (!node) { probe.active = false; observer.disconnect(); reject(new Error(`missing move input ${action.selector}`)); return }
+          node.click()
+        }
+      } else {
         intervals.push(now - previous); previous = now
         if (probe.draws > draws) renderedIntervals++
         draws = probe.draws
+        if (action && moveReady === null && document.querySelector(action.target)) moveReady = now - start
       }
       if (now - start < duration) return requestAnimationFrame(tick)
-      probe.active = false
-      tasks.push(...observer.takeRecords()); observer.disconnect()
-      resolve({ intervals, elapsed: now - start, draws, renderedIntervals, longTasks: tasks.filter(t => t.startTime >= start && t.startTime < now && t.duration > 50).length })
+      probe.active = false; tasks.push(...observer.takeRecords()); observer.disconnect()
+      resolve({ intervals, elapsed: now - start, draws, renderedIntervals, moveReady, longTasks: tasks.filter(t => t.startTime >= start && t.startTime < now && t.duration > 50).length })
     }
     requestAnimationFrame(tick)
-  }), duration)
+  }), { duration, action })
   noOtherCapture()
   return result
 }
-
+async function renderer(page, run) {
+  const name = await page.evaluate(() => {
+    const gl = document.querySelector('[data-nd-stage] canvas').getContext('webgl2'), ext = gl.getExtension('WEBGL_debug_renderer_info')
+    return ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)
+  })
+  run.renderer = name; run.software = SOFTWARE.test(name)
+  assert(!run.software, `software renderer: ${name}`)
+  return name
+}
 async function capture(run, browser) {
   selfCheck()
   const lines = [
     `SPEED ${new Date().toISOString()} | ${run.base} | 1920x1080 DPR1 night | dev server`,
-    'fresh=empty browser context; warm=same context/cache after all fresh views. ready=MAIN navigation start to first data-ready=true (MutationObserver).',
-    'Each normal-motion sample: 10000ms after ready/busy/target checks and 3000ms settling; rAF intervals, not GPU frame duration. No input during sampling.',
-    'static=separate 1000ms reduced-motion probe after the same settling (rain held); counts WebGL draw submissions, not rAF callbacks. Zero is no render; >0 means static path still submits.',
-    process.platform === 'win32' ? 'Contention: no other node capture/make-plate command before navigation and before/after each sample (otherwise this run aborts). Other GPU application load is not measured.' : 'Contention: capture processes not checked on this platform; other GPU application load is not measured.',
+    'ready=first data-ready from navigation start; three empty browser contexts, worst kept. Browser/driver shader caches and dev-server compilation are NOT cleared: uncompiled-first-visit remains unverified.',
+    '10000ms rAF intervals (not GPU duration); moves include their transition, views settle 4500ms. All misses retained, no rounding tolerance.',
+    'rest/reduced probes count GL draw submissions, NOT scene frames. Frame-counter contract and shader slot/character measurements are pending scene integration.',
+    'Contention: abort if another node capture/make-plate is present before navigation or before/after a sample. Other GPU application load is not measured.',
   ]
-  const file = path.join(run.out, 'SPEED.txt')
-  const write = () => fs.writeFileSync(file, lines.join('\n') + '\n')
-  const page = await open(run, browser, 'V16', 'dark')
+  const file = path.join(run.out, 'SPEED.txt'), write = () => fs.writeFileSync(file, lines.join('\n') + '\n')
+  const record = line => { lines.push(line); write(); console.log(line) }
+  const readyTakes = []
+  let page
   try {
-    await page.addInitScript(() => {
-      const probe = window.__ndSpeed = { ready: null, active: false, draws: 0 }
-      const ready = new MutationObserver(() => {
-        if (document.querySelector('[data-nd-stage]')?.dataset.ready === 'true') { probe.ready = performance.now(); ready.disconnect() }
-      })
-      ready.observe(document, { attributes: true, attributeFilter: ['data-ready'], childList: true, subtree: true })
-      // Count real GL submissions without calling scene.info(), which can itself render/read pixels.
-      for (const name of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced']) {
-        const original = WebGL2RenderingContext.prototype[name]
-        WebGL2RenderingContext.prototype[name] = function (...args) {
-          if (probe.active) probe.draws++
-          return original.apply(this, args)
-        }
-      }
-    })
-    for (const profile of ['fresh', 'warm']) {
-      await page.emulateMedia({ reducedMotion: 'no-preference' })
-      const rows = []
-      let ready
-      for (const view of VIEWS) {
-        const navigationReady = await enter(page, run.base, view)
-        if (view[0] === 'MAIN-idle') ready = navigationReady
-        if (!run.renderer) {
-          run.renderer = await page.evaluate(() => {
-            const gl = document.querySelector('[data-nd-stage] canvas').getContext('webgl2')
-            const ext = gl.getExtension('WEBGL_debug_renderer_info')
-            return ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)
-          })
-          lines.push(`renderer=${run.renderer}`); write()
-          run.software = SOFTWARE.test(run.renderer)
-          assert(!run.software, `software renderer: ${run.renderer}`)
-        }
-        const result = await sample(page, 10000)
-        rows.push({ name: view[0], result, stats: summarize(result.intervals) })
-        console.log(`SPEED sampled ${profile} ${view[0]}`)
-      }
-      await page.emulateMedia({ reducedMotion: 'reduce' })
-      for (const [i, view] of VIEWS.entries()) {
-        await enter(page, run.base, view)
-        const still = await sample(page, 1000)
-        const { name, result, stats } = rows[i]
-        const line = `${profile} ${name} | ready=${ready.toFixed(1)}ms | n=${result.intervals.length} duration=${result.elapsed.toFixed(1)}ms | median=${stats.median.toFixed(2)}ms p95=${stats.p95.toFixed(2)}ms >33ms=${stats.over33} longtasks>50ms=${result.longTasks} | rendered-intervals=${result.renderedIntervals} draws=${result.draws} | static-renders=${still.draws > 0 ? 'YES' : 'NO'} draws=${still.draws}/${still.elapsed.toFixed(1)}ms`
-        lines.push(line); write(); console.log(line)
-      }
+    for (let take = 1; take <= 3; take++) {
+      page = await open(run, browser, 'V16', 'dark'); await instrument(page)
+      const ready = await enter(page, run.base, VIEWS[0]); readyTakes.push(ready)
+      record(`${ready <= 3000 ? 'PASS' : 'FAIL'} fresh-ready-${take}=${ready.toFixed(1)}ms | renderer=${await renderer(page, run)}`)
+      if (take < 3) { await page.context().close(); page = null }
     }
+    const worst = Math.max(...readyTakes)
+    record(`${worst <= 3000 ? 'PASS' : 'FAIL'} fresh-ready-worst=${worst.toFixed(1)}ms (3 takes)`)
+    for (const view of VIEWS) {
+      const ready = await enter(page, run.base, view), result = await sample(page, 10000), stats = summarize(result.intervals)
+      const still = ['TEA', 'CONTACT'].includes(view[0]) ? await sample(page, 5000) : null
+      record(`${withinBudget(stats) ? 'PASS' : 'FAIL'} view ${view[0]} | ready=${ready.toFixed(1)}ms median=${stats.median.toFixed(2)}ms p95=${stats.p95.toFixed(2)}ms >33ms=${stats.over33} longtasks>50ms=${result.longTasks} | draws=${result.draws} rendered-intervals=${result.renderedIntervals} | rest-draws=${still ? `${still.draws}/5000ms ${still.draws === 0 ? 'PASS' : 'FAIL'}` : 'motion allowed'} | renderer=${run.renderer}`)
+    }
+    for (const [name, from, action] of MOVES) {
+      const ready = await enter(page, run.base, VIEWS[from]), result = await sample(page, 10000, action), stats = summarize(result.intervals)
+      record(`${withinBudget(stats) && result.moveReady !== null ? 'PASS' : 'FAIL'} move ${name} | ready=${ready.toFixed(1)}ms target=${result.moveReady?.toFixed(1) ?? 'MISSING'}ms median=${stats.median.toFixed(2)}ms p95=${stats.p95.toFixed(2)}ms >33ms=${stats.over33} longtasks>50ms=${result.longTasks} draws=${result.draws} | renderer=${run.renderer}`)
+    }
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    for (const view of VIEWS) {
+      await enter(page, run.base, view)
+      const still = await sample(page, 5000)
+      record(`${still.draws === 0 ? 'PASS' : 'FAIL'} reduced ${view[0]} draws=${still.draws}/5000ms | renderer=${run.renderer}`)
+    }
+    record('UNVERIFIED scene frame-counter at rest/hidden; shader slots/chars against 2686/1430/53501; tea-sip/pour-back and projects-record/deal moves await those implementations.')
     assert.equal(run.errors.length, 0, 'console, page or HTTP errors: see SPEED.txt')
+    run.speed = { pass: !lines.some(line => /^(FAIL|UNVERIFIED)/.test(line)), lines }
   } catch (error) {
-    lines.push(`ABORTED ${error.message}`)
-    throw error
+    lines.push(`ABORTED ${error.message}`); throw error
   } finally {
     if (run.errors.length) lines.push(...run.errors.map(error => `ERROR ${error.type}: ${error.text}`))
-    write()
-    await page.context().close()
+    write(); if (page) await page.context().close()
   }
   console.log(`SPEED saved ${file}`)
 }
-
-module.exports = { capture, selfCheck }
+module.exports = { capture, selfCheck, noOtherCapture }
