@@ -37,13 +37,15 @@ const DWELL: Record<Hold, Phase> = { clear: 'CLEAR', rain: 'RAIN' }
 const RAIN = {
   slant: (7 * Math.PI) / 180,
   // (run 5, amendment 03 §5 carrying amendment 02 §2: in frame far 80 to 110, mid 28 to 40, near 2 to 4; `on`: how it stands on the ground behind it, x:1)
-  far: { n: 486, open: 316, len: [60, 110], wide: 1, speed: 1500, period: 1650, on: 1.3, z: [0, 0] as [number, number] },
+  // (amendment 09 §5, the owner: "the scene feels too busy especially when its raining": 60 streaks in frame at most (130 before: far 30 to 42, mid 11 to 15,
+  // near 1 or 2), each 1u by 40 to 120u at 1.2:1 or less on its ground; 12 rings alive at most (14 to 22 before), 1.2:1 or less)
+  far: { n: 185, open: 120, len: [60, 110], wide: 1, speed: 1500, period: 1650, on: 1.2, z: [0, 0] as [number, number] },
   // (run 3: `n` is what falls round a standing awning, which stops four in ten of them; `open`: with no awning over the table)
   // (run 5) `rings`: its first streaks are the drops that leave a ring: each comes down on open water the lens sees, at even turns
-  mid: { n: 292, open: 129, rings: 33, len: [110, 190], wide: 1.5, speed: 2300, period: 1400, on: 2, z: [0, 0] as [number, number] },
-  near: { n: 6, len: [300, 460], wide: 2.5, speed: 3800, period: 720, on: 1.4, z: [500, 900] as [number, number] },
+  mid: { n: 111, open: 49, rings: 17, len: [80, 120], wide: 1, speed: 2300, period: 1400, on: 1.2, z: [0, 0] as [number, number] },
+  near: { n: 3, len: [100, 120], wide: 1, speed: 3800, period: 720, on: 1.2, z: [500, 900] as [number, number] },
   // rings: 14 to 22 alive, to 45 mm, from `on`:1 to nothing, no two crossing, a second 150 ms later on every fifth
-  ring: { r: 45, ms: 650, on: 1.8 },
+  ring: { r: 45, ms: 650, on: 1.2 },
   splash: { r: 18, ms: 220, share: 0.6 },
   roof: { n: 20 },
   pad: 16,

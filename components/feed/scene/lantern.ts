@@ -56,7 +56,9 @@ export function buildLantern(kit: Kit) {
   const bodyHex = kit.look?.lantern === 'lit' ? LANTERN_LIT : kit.look!.pal.warm
   const BODY = { ...WARM, col: rgb(bodyHex) }
   const shade = mesh(new THREE.LatheGeometry(profile.map(([pr, py]) => new THREE.Vector2(pr * r, py * h)), 64), BODY, [0, cy, 0], { object, parent, side: THREE.DoubleSide })
-  const shadeMat = kit.mat(BODY, shade.userData.id as number, THREE.DoubleSide, SHADE_BODY, new THREE.Vector4(0, 0.84, 0.31)) // (z: a rib toward MAIN's lens, 19.6 degrees left of the lantern's front)
+  // (amendment 09 §4, r27 run 5: the paper is shaded here, in the shade's own fragment, and printed as a mark: flat as written, no contour, no rib. x: its level by night, 0 by day)
+  const uShade = new THREE.Vector4(0, 0, 0, 0)
+  const shadeMat = kit.mat(BODY, shade.userData.id as number, THREE.DoubleSide, SHADE_BODY, uShade, `const vec3 C_GLOW = vec3(${rgb(kit.look!.pal.glow).map((c) => c.toFixed(4)).join(', ')});`)
   shade.material = shadeMat
 
   // tassel (the pull chain: it switches the theme)
@@ -88,6 +90,8 @@ export function buildLantern(kit: Kit) {
     chainY: under,
     /** §4: the angle it hangs at on its hook, rad (it swings left and right on the frame) */
     swing(angle: number) { hang.rotation.z = angle; hang.updateMatrixWorld(true) },
+    /** amendment 09 §4: how far its paper is lit from inside (0: by day, or off) */
+    level(k: number) { uShade.x = k },
     /** where its body hangs now: the light */
     centre,
     /** the way its mouth points now (down its cord): the axis of the light it throws under itself */

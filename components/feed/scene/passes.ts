@@ -66,7 +66,9 @@ export function createPasses(
   const rtGround = new THREE.WebGLRenderTarget(4, 4, { ...linear, depthBuffer: false })
   // run 8: the bamboo's own pass (light.ts bamPassFrag), the size of the frame: r the wall's leaf shadow at each pixel, g the tea view's crown. Whole
   // floats where the context draws to them (the print pass took these numbers straight from the function until now), half floats elsewhere
-  const rtBam = d04 ? new THREE.WebGLRenderTarget(4, 4, { ...nearest, depthBuffer: false, format: THREE.RGFormat, type: renderer.extensions.has('EXT_color_buffer_float') && renderer.extensions.has('EXT_float_blend') ? THREE.FloatType : THREE.HalfFloatType }) : null // (r26: the twigs are blended into it, the brighter winning: whole floats only where they blend)
+  // (amendment 09 §5: read with an offset under a px a frame, so filtered where the context filters its type; else the sway goes by whole px)
+  const bamFloat = renderer.extensions.has('EXT_color_buffer_float') && renderer.extensions.has('EXT_float_blend')
+  const rtBam = d04 ? new THREE.WebGLRenderTarget(4, 4, { ...(!bamFloat || renderer.extensions.has('OES_texture_float_linear') ? linear : nearest), depthBuffer: false, format: THREE.RGFormat, type: bamFloat ? THREE.FloatType : THREE.HalfFloatType }) : null // (r26: the twigs are blended into it, the brighter winning: whole floats only where they blend)
   // the measure target's size (r26: the glow mask of this size is gone: nothing had read it since direction 04, and its 289 taps a pixel were most of a baked frame)
   const GLOW = { w: 480, h: 270 }
   // amendment 01 §A7 `info().wall`: the wall's zones, read on demand into a target of the glow mask's size
@@ -168,6 +170,7 @@ export function createPasses(
         tFlag: { value: rtAux.textures[2] },
         tLine: { value: rtLine.texture },
         tBam: { value: rtBam?.texture ?? null },
+        uBamX: { value: 0 },
         uEdge: { value: new THREE.Vector4(0, 0, 0, 0) }, // (a Vector4's own w is 1: a ramp one px wide down both sides)
         uStage: { value: [2, 2, 2, 2] },
         uHaloStep: { value: 2 },
@@ -198,6 +201,17 @@ export function createPasses(
   const [wallCs, wallSn] = [Math.cos((SCREEN.yawDeg * Math.PI) / 180), Math.sin((SCREEN.yawDeg * Math.PI) / 180)]
   const twigAt = new THREE.Vector4()
   const lensNow = new THREE.Matrix4()
+  /** how many times the bamboo's target was printed (amendment 09 §5's test: 1 over 10 s at rest), and what it was last printed for */
+  let bamPrints = 0
+  const BAM_KEYS = ['uU', 'uCam', 'uRay0', 'uRayX', 'uRayY', 'uKeep', 'uS', 'uFigHead', 'uHalo', 'uTea', 'uTeaC'] as const
+  let bamFor: number[] = []
+  const bamChanged = (W: number, H: number) => {
+    const u = printMat.uniforms
+    const now = [W, H, (u.uLk.value as THREE.Vector4).z, ...BAM_KEYS.flatMap((k) => { const v = u[k]?.value as number | { toArray(): number[] } | undefined; return v === undefined ? [] : typeof v === 'number' ? [v] : v.toArray() })]
+    if (now.length === bamFor.length && now.every((n, i) => n === bamFor[i])) return false
+    bamFor = now
+    return true
+  }
   /** each twig's box on the frame as the lens stands (clip space, 2 px let out), and its mirror image's in the water; the whole frame where the lens cuts the box, and in the tea view for a twig of the crown */
   const layTwigs = (W: number, H: number) => {
     lensNow.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
@@ -231,21 +245,23 @@ export function createPasses(
    * to three (the output's colour space is in its key), and that variant took 1.9 s to link on contact's first frame.
    */
   // (`step`: the taps stand 1.5 texels of the quarter frame apart, 6 px: a far lamp, a point, comes out a disc about 28 px across: 24 to 32u asked)
-  const FOCUS = { near: 0.12, far: 0.6, step: 1.5 }
+  const FOCUS = { near: 0.12, far: 0.6, step: 1.5, edge: 1.35 }
   const focus = { k: 0, depth: 0, keep: -1 }
   const FOCUS_K = /* glsl */ `
 uniform sampler2D tND;
 uniform vec3 uFocus; // the depth in focus (m), the pass's strength, the part kept sharp
+uniform vec4 uFocusAt; // r27 run 5: the subject on the frame (its middle and radii, uv): outside it everything is soft, whatever its depth
 float softAt(vec2 uv) {
   vec4 nd = textureLod(tND, uv, 0.0);
   if (abs(abs(nd.a) - uFocus.z) < 0.5) return 0.0;
   if (abs(nd.a) < 0.5 || nd.b < 0.0) return 1.0;
-  return smoothstep(${FOCUS.near.toFixed(2)}, ${FOCUS.far.toFixed(2)}, abs(nd.b - uFocus.x));
+  return max(smoothstep(${FOCUS.near.toFixed(2)}, ${FOCUS.far.toFixed(2)}, abs(nd.b - uFocus.x)), smoothstep(1.0, ${FOCUS.edge.toFixed(2)}, length((uv - uFocusAt.xy) / uFocusAt.zw)));
 }`
   let printed: THREE.FramebufferTexture | null = null
   const tPrint = { value: null as THREE.Texture | null }
   const rtSoft = look ? [0, 1].map(() => new THREE.WebGLRenderTarget(4, 4, { ...linear, depthBuffer: false, type: THREE.HalfFloatType })) : null
   const uFocus = { value: new THREE.Vector3() }
+  const uFocusAt = { value: new THREE.Vector4(0.5, 0.5, 1e6, 1e6) }
   const focusDown = rtSoft && fsMat(/* glsl */ `precision highp float;
 uniform sampler2D tPrint;
 uniform vec2 uRes;${FOCUS_K}
@@ -258,7 +274,7 @@ void main() {
     sum += vec4(textureLod(tPrint, at, 0.0).rgb * k, k);
   }
   gl_FragColor = sum * 0.25;
-}`, { tPrint, tND: shared.tND, uFocus, uRes: { value: new THREE.Vector2() } })
+}`, { tPrint, tND: shared.tND, uFocus, uFocusAt, uRes: { value: new THREE.Vector2() } })
   const focusBlur = rtSoft && fsMat(/* glsl */ `precision highp float;
 uniform sampler2D tSoft;
 uniform vec2 uStep;
@@ -281,7 +297,7 @@ void main() {
   vec4 sharp = textureLod(tPrint, uv, 0.0);
   vec4 soft = textureLod(tSoft, uv, 0.0);
   gl_FragColor = vec4(mix(sharp.rgb, soft.rgb / max(soft.a, 0.001), softAt(uv) * uFocus.y * step(0.004, soft.a)), sharp.a);
-}`, { tPrint, tSoft: { value: rtSoft[0].texture }, tND: shared.tND, uFocus, uRes: shared.uRes })
+}`, { tPrint, tSoft: { value: rtSoft[0].texture }, tND: shared.tND, uFocus, uFocusAt, uRes: shared.uRes })
   const quad = new THREE.Mesh(tri, printMat)
   quad.frustumCulled = false
   const fsScene = new THREE.Scene()
@@ -431,15 +447,16 @@ void main() {
     }
 
     // 3d. run 8: the bamboo, once a pixel, for the print pass to read (the print's own box when only a part is printed)
-    if (bamMat && rtBam) {
+    // (amendment 09 §5, r27 run 5: printed once for a size, a lens and its keep-outs and not again: it holds no clock (the sway is the print pass's read of
+    // it, offset), so at rest more culms cost nothing in a frame; always the whole frame, so a part's print reads what stands)
+    if (bamMat && rtBam && bamChanged(W, H)) {
       rtBam.setSize(W, H)
-      rtBam.scissorTest = !!part
-      if (part) rtBam.scissor.set(part.x, part.y, part.w, part.h)
       fullscreen(bamMat, rtBam)
       layTwigs(W, H)
       renderer.autoClear = false
       renderer.render(twigScene, fsCam)
       renderer.autoClear = true
+      bamPrints++
     }
 
     // 4. print
@@ -473,8 +490,14 @@ void main() {
       fullscreen(focusMix, null)
     }
   }
-  /** amendment 09 §6: the focus pass: its strength (0: not run), the depth in focus before the lens (m), the part kept sharp at any depth */
-  const setFocus = (k: number, depth: number, keep = -1) => Object.assign(focus, { k: Math.min(1, Math.max(0, k)), depth, keep })
+  /**
+   * amendment 09 §6: the focus pass: its strength (0: not run), the depth in focus before the lens (m), the part kept sharp at any depth; `at`
+   * (r27 run 5) the subject's ellipse on the frame, uv from the bottom left: its middle and radii (none: the depth alone decides, as before)
+   */
+  const setFocus = (k: number, depth: number, keep = -1, at?: [number, number, number, number]) => {
+    Object.assign(focus, { k: Math.min(1, Math.max(0, k)), depth, keep })
+    uFocusAt.value.set(...(at ?? [0.5, 0.5, 1e6, 1e6]))
+  }
 
   /**
    * Direction 04 §4: the light as it stands this frame. `at`: the lantern's body (by night the shadow's light stands there too);
@@ -486,6 +509,8 @@ void main() {
     if (!u.uL) return
     if (dark) { key.position.set(...v.at); u.uL.value.set(...v.at); if (v.axis) u.uAxis.value.set(...v.axis) }
     u.uLk.value.set(dark ? v.level : 0, v.clock, v.keep ? 1 : 0, v.screen ?? 1)
+    // amendment 09 §5: the bamboo sways 2u at most over 7.5 s: the read of its target, offset (the clock is 0 under reduced motion and held in the still views)
+    if (u.uBamX) u.uBamX.value = 2 * (u.uU.value as number) * Math.sin((2 * Math.PI * v.clock) / 7.5)
     u.uDisc.value.set(...v.disc)
     if (u.uSpin) u.uSpin.value = v.spin ?? 0
     if (u.uRig) u.uRig.value = v.rig ?? 0
@@ -689,5 +714,5 @@ void main() {
     }
     return { w, h, data }
   }
-  return { idMask, render, linked, warm, compileAll, setFocus, setEdge, lines, setLight, setSmall, setTea, setMirror, d04, setStrokes, setDry, setStage, setLamp, setHot, setInk, setBreaks, setOnly, setFlat, setWall, setPool, measureWall, uniformNames, dispose }
+  return { idMask, render, linked, warm, compileAll, setFocus, bamPrints: () => bamPrints, setEdge, lines, setLight, setSmall, setTea, setMirror, d04, setStrokes, setDry, setStage, setLamp, setHot, setInk, setBreaks, setOnly, setFlat, setWall, setPool, measureWall, uniformNames, dispose }
 }

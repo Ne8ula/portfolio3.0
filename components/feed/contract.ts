@@ -29,7 +29,9 @@ export type SceneEvent =
   /** Direction 04 amendment 04 §2: the contact card: `open` at `setContact(true)`, `handoff` in the frame the mesh stands on the DOM card's box with flat faces and is no longer drawn (1,700 ms; at once when instant), `closed` when the card is seated again and the lens is back. */
   | { type: 'contact'; phase: 'open' | 'handoff' | 'closed' }
   /** Direction 04 amendment 09 §7 (the owner's direction 13, point 7): a click on an object that is not the present view's own: `target` is what the click would have picked in MAIN. The scene does nothing else with it; no `hover` and no `pick` is sent. */
-  | { type: 'inert'; target: SceneTarget };
+  | { type: 'inert'; target: SceneTarget }
+  /** Direction 04 amendment 09 §8 "Back" (amendment 07 §7's deal): `landed` in the frame the six sleeves stand on the six boxes given to `dealToList` (700 ms after the call): the stage changes the route in this event's own task. Sent once a call. */
+  | { type: 'deal'; phase: 'landed' };
 
 /** Direction 04 amendment 09 §7: the eight objects of the table, always in this order. */
 export type SceneObjectName = 'crate' | 'player' | 'lantern' | 'gourd' | 'tray' | 'kettle' | 'cup' | 'table';
@@ -241,6 +243,16 @@ export type FeedScene = {
    * Reduced motion: the sleeve view at rest in one cut, no `busy`.
    */
   startSleeve?(index: number, options?: { angle?: number; out?: number }): void;
+  /**
+   * Direction 04 amendment 09 §8 "Back" (amendment 07 §7's deal; the owner: "There should be a clean transition between the project's page to any of
+   * the 3D scene"). **PLANNED in r27 run 5: typed, not yet answered by the scene: call it with `?.` and take the route as built when it is absent or
+   * answers false.** `boxes`: the six cover boxes of `/projects` as they will stand, CSS px of the canvas, in the catalogue's order. From any view:
+   * the lens goes to the crate, the six sleeves leave it in order 80 ms apart and deal into one row facing the lens, each cover's four corners
+   * within 1 px of its box; `busy` is true from the call; `{ type: 'deal', phase: 'landed' }` is sent once, 700 ms after the call, in the frame they
+   * stand there (the stage changes the route in that task and its own covers take their place). True: the deal has begun. False: nothing was done
+   * (before `ready`, under reduced motion, or fewer than six boxes): the route as built. `{ instant: true }`: landed in the call, the event sent in it.
+   */
+  dealToList?(boxes: AnchorBox[], options?: { instant?: boolean }): boolean;
   /** Direction 04 amendment 03 §1: the open part (the band the needle is on), 0 to 4; null while the arm is parked. Set by `setBand`. */
   part?(): number | null;
   /** Direction 04 amendment 03 §1: the leader's DOM end (the open emblem's right edge), CSS px of the canvas; the scene draws the jade line from there to the stylus, behind the crate. Null: no leader. */

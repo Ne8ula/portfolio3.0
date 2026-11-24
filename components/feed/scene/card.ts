@@ -1,6 +1,6 @@
 // Direction 04 amendment 04 §2, §3: the contact card as an object of the scene: it sits in the gourd's slot, answers a
 // hover by standing out of it, pops, tips up about its grip edge and crosses the room to the lens, where the DOM card
-// takes its place. Flat fields only: shell, label, tab, plate, strip, switch, grip stripe. No lettering at any time.
+// takes its place. Flat fields only: shell, label window, five caps, ridges, the eject's track and slider, grip stripe. No lettering at any time.
 import * as THREE from 'three'
 
 import type { AnchorBox } from '../contract'
@@ -12,8 +12,11 @@ import type { Kit, V3 } from './kit'
 /** the card's own space (amendment 04 §3: 1,000 x 680, y down from its top edge): each field's box */
 export const CARD = {
   w: 1000, h: 680,
-  label: [64, 44, 956, 572], tab: [868, 44, 956, 572], plate: [380, 76, 612, 308], window: [430, 126, 562, 258], strip: [64, 496, 868, 572],
-  track: [4, 132, 60, 268], switch: [8, 136, 56, 200], grip: [80, 652, 920, 662],
+  // (amendment 09 §6, r27 run 5: the stage's cartridge: a label window, five caps of one make with their side faces, the eject track in the left edge)
+  label: [64, 44, 936, 292], caps: [[64, 212], [215, 363], [366, 514], [517, 785], [788, 936]], cap: [316, 476, 484],
+  track: [0, 132, 56, 268], switch: [4, 132, 52, 196], grip: [80, 637, 920, 653], ridges: [[200, 541, 800, 547], [200, 577, 800, 583], [200, 613, 800, 619]],
+  /** the shell's outline (the DOM shell's own path: the cut corner at the top right, two notches in the right edge), corner radius 19 */
+  shell: [[20, 1], [928, 1], [999, 72], [999, 220], [991, 220], [991, 256], [999, 256], [999, 402], [991, 402], [991, 438], [999, 438], [999, 660], [980, 679], [20, 679], [1, 660], [1, 20]],
 } as const
 /** its beats, ms from the call: the latch, the pop out of the slot (55% of its depth, 6% past and back), the flight, the handoff; and the way back */
 export const CARD_MS = { latch: 200, pop: [850, 1100], flight: [1100, 1700], tip: 250, back: [120, 620], close: 900, hover: 160 }
@@ -31,7 +34,8 @@ export function buildCard(kit: Kit, camera: THREE.PerspectiveCamera, slot: { at:
   const id = kit.newId()
   const RIG = 'if (uMir > 0.5) discard;'
   const mat = (hex: string) => kit.mat(flat(hex), id, THREE.FrontSide, RIG, new THREE.Vector4())
-  const shell = kit.mesh(new THREE.BoxGeometry(wide, deep, thick), kit.ink.INK, [0, 0, 0], { parent: group, id, cast: false })
+  const outline = new THREE.Shape(CARD.shell.map(([x, y]) => new THREE.Vector2((x - CARD.w / 2) * mm, (CARD.h / 2 - y) * mm)))
+  const shell = kit.mesh(new THREE.ExtrudeGeometry(outline, { depth: thick, bevelEnabled: false }).translate(0, 0, -thick / 2), kit.ink.INK, [0, 0, 0], { parent: group, id, cast: false })
   shell.material = mat(pal?.ink ?? '#13251E')
   /** a flat field on the card's face: its box in the card's space, a step over the one under it */
   const field = (b: readonly number[], hex: string, step: number) => {
@@ -39,12 +43,14 @@ export function buildCard(kit: Kit, camera: THREE.PerspectiveCamera, slot: { at:
     m.material = mat(hex)
     return m
   }
-  const paper = pal ? (dark ? pal.top : pal.sheet) : '#C3D8C8'
+  // (the DOM cartridge's own tokens: the paper `topShade` by night and `sheet` by day; a cap's side face `bed` by night and `rule` by day)
+  const paper = pal ? (dark ? pal.topShade : pal.sheet) : '#C3D8C8'
   field(CARD.label, paper, 1)
-  field(CARD.strip, pal?.ink ?? '#13251E', 2)
-  field(CARD.tab, pal?.jade ?? '#0E9F6E', 2)
-  field(CARD.plate, pal?.glass ?? '#4C7B64', 2)
-  field(CARD.window, paper, 3)
+  for (const [x0, x1] of CARD.caps) {
+    field([x0, CARD.cap[0], x1, CARD.cap[1]], paper, 2)
+    field([x0, CARD.cap[1], x1, CARD.cap[2]], pal ? (dark ? pal.bed : pal.rule) : '#0A1310', 1)
+  }
+  for (const r of CARD.ridges) field(r, pal?.row ?? '#435A4D', 1)
   field(CARD.track, pal?.bed ?? '#0A1310', 1)
   field(CARD.switch, pal?.warm ?? '#BE2A1F', 2)
   // the grip stripe (the edge seen in the slot): `jade` seated, `rain` while it stands out for a hover

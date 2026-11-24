@@ -12,8 +12,8 @@ export const CULMS: [number, number, number][] = MASSES.map((x, m) => [x + (rnd(
  * A twig: its base (x, height), its bearing (rad), its length (80 to 200 mm); its depth behind the glass (20 to 400 mm:
  * the edge's ramp and the tone), its seed, its leaves (3 to 7); and where the branch comes from (the twig before it, or the node).
  */
-export type Twig = { at: [number, number]; ang: number; len: number; depth: number; seed: number; leaves: number; from: [number, number] }
-export const TWIGS: Twig[] = MASSES.flatMap((_, m) => {
+export type Twig = { at: [number, number]; ang: number; len: number; depth: number; seed: number; leaves: number; from: [number, number]; short?: number }
+const TALL_TWIGS: Twig[] = MASSES.flatMap((_, m) => {
   const [x0, lean] = CULMS[m]
   const out: Twig[] = []
   // two or three nodes of the culm bear branches, 180 to 300 mm apart, in the band the lens sees (to 1,150 mm)
@@ -48,6 +48,38 @@ export const TWIGS: Twig[] = MASSES.flatMap((_, m) => {
 })
 
 /**
+ * Direction 04 amendment 09 §5 (the owner: "Add more short bamboos on the screen, keep the ones already here.", "7A"): young culms as shadows on the
+ * glass, in groves that rise from the wall's foot; nearer the glass than the tall ones, so a step sharper and darker. A grove: where it stands (x of
+ * its first culm, mm along the wall), whether it stands in the 16:9 frame (the others are the field a wider frame adds: one for each 480u), and its
+ * culms' heights (mm; 120 to 240u at MAIN's pose, no two in a grove within 12%).
+ * At MAIN's pose a mm of the wall is 0.455 px along it and 0.47 px up; the wall's foot is at y 540u and x 915u is the wall's 0.
+ */
+// (the tone is how far the wall falls toward its shade there, the tall ones' nearest leaf 1. By night the wall's own light runs from 0.052 beside the
+// lantern to 0.019 at the right, and one tone printed 1.72:1, 1.36:1 and 1.22:1 in three groves: so by night it goes by the place along the wall)
+export const SHORT_TONE = { day: 1.55, night: { lantern: 0.52, left: 1.05, right: 1.7 }, culm: 0.88 }
+export const GROVES: { x: number; wide?: boolean; heights: number[] }[] = [
+  { x: -1450, heights: [310, 480, 390, 260] }, // left of the crate
+  { x: -430, heights: [430, 290, 360] }, // across the subject's width (07 §4: 1.10:1 there, by the pass's own rule)
+  { x: 715, heights: [290, 430, 360] }, // between the lantern and the kettle
+  { x: 1560, heights: [390, 260, 480, 310] }, // where the stems stood (its tops at y 314u: 250u or lower asked)
+  { x: -2700, wide: true, heights: [360, 430, 290] },
+  { x: -3800, wide: true, heights: [290, 430, 360] },
+  { x: 2900, wide: true, heights: [430, 290, 360] },
+  { x: 4000, wide: true, heights: [360, 290, 430] },
+]
+/** a short culm's shadow: its foot (x), its lean, its half width (0.5 to 0.7 of the tall canes': 12 to 18 mm wide), its height */
+export const SHORT: [number, number, number, number][] = GROVES.flatMap((g, i) => g.heights.map((h, c): [number, number, number, number] => [g.x + c * (62 + 22 * rnd(i * 9 + c + 0.2)), (c % 2 ? -1 : 1) * (0.02 + 0.07 * rnd(i * 5 + c + 0.6)), 6 + 3 * rnd(i * 3 + c + 1.4), h]))
+/** one or two sprays of three to five leaves in a short culm's top third (03 §5's leaf shapes, 0.65 of their length) */
+const SHORT_TWIGS: Twig[] = SHORT.flatMap(([x, lean, , H], c) => Array.from({ length: 1 + (c % 2) }, (_, i): Twig => {
+  const k = 4000 + c * 13 + i * 5
+  const h = H * (0.72 + 0.22 * rnd(k) - 0.1 * i)
+  const side = (c + i) % 2 ? -1 : 1
+  const a = 0.6 + 0.45 * rnd(k + 1)
+  return { at: [x + lean * h, h], ang: side > 0 ? a : Math.PI - a, len: 55 + 35 * rnd(k + 2), depth: 20, seed: 900 + k * 1.37, leaves: 3 + Math.floor(2.99 * rnd(k + 3)), from: [x + lean * (h - 14), h - 14], short: 1 }
+}))
+export const TWIGS: Twig[] = [...TALL_TWIGS, ...SHORT_TWIGS]
+
+/**
  * Amendment 07 §2 (run 7): where the tea view's crown is read off the grown bamboo, in the wall's own axes: the top node of the fourth mass. Its sprays
  * alone (no culm) are laid on the far water as the crown's reflection.
  */
@@ -70,8 +102,12 @@ const f1 = (n: number) => n.toFixed(1)
 export const BAMBOO_GLSL = /* glsl */ `
 const vec3 CULM[${CULMS.length}] = vec3[${CULMS.length}](${CULMS.map((c) => `vec3(${f1(c[0])}, ${c[1].toFixed(3)}, ${f1(c[2])})`).join(', ')});
 const vec4 TWA[${TWIGS.length}] = vec4[${TWIGS.length}](${TWIGS.map((t) => `vec4(${f1(t.at[0])}, ${f1(t.at[1])}, ${t.ang.toFixed(3)}, ${f1(t.len)})`).join(', ')});
-const vec4 TWB[${TWIGS.length}] = vec4[${TWIGS.length}](${TWIGS.map((t) => `vec4(${f1(t.depth)}, ${t.seed.toFixed(2)}, ${f1(t.leaves)}, 0.0)`).join(', ')});
+const vec4 SHORT[${SHORT.length}] = vec4[${SHORT.length}](${SHORT.map((c) => `vec4(${f1(c[0])}, ${c[1].toFixed(3)}, ${f1(c[2])}, ${f1(c[3])})`).join(', ')});
+// (w: 0 a tall culm's twig; 1 a short culm's spray: its tone shortK, its ramp half, its leaves 0.65 as long)
+const vec4 TWB[${TWIGS.length}] = vec4[${TWIGS.length}](${TWIGS.map((t) => `vec4(${f1(t.depth)}, ${t.seed.toFixed(2)}, ${f1(t.leaves)}, ${(t.short ?? 0).toFixed(2)})`).join(', ')});
 const vec2 TWC[${TWIGS.length}] = vec2[${TWIGS.length}](${TWIGS.map((t) => `vec2(${f1(t.from[0] - t.at[0])}, ${f1(t.from[1] - t.at[1])})`).join(', ')});
+// a short culm's tone at a place along the wall (1.18 to 1.25:1 against the wall asked)
+float shortK(float x) { return uDark > 0.5 ? mix(${SHORT_TONE.night.lantern.toFixed(2)}, ${SHORT_TONE.night.right.toFixed(2)}, smoothstep(800.0, 1700.0, x)) + ${(SHORT_TONE.night.left - SHORT_TONE.night.lantern).toFixed(2)} * smoothstep(-400.0, -1350.0, x) : ${SHORT_TONE.day.toFixed(2)}; }
 // 0: the culms are left out (the tea view's crown on the water is sprays alone)
 float gCulm = 1.0;
 float culms(vec2 w) {
@@ -84,6 +120,14 @@ float culms(vec2 w) {
     float node = smoothstep(0.0, 2.0, abs(abs(m) - 5.0) - 1.2);
     b = max(b, 0.3 * gCulm * node * (1.0 - smoothstep(c.z - 6.0, c.z + 6.0, abs(w.x - c.x - c.y * h))));
   }
+  // amendment 09 §5: the short culms: half the tall ones' ramp, a node every 96 to 123 mm, tapering to the tip over the last fifth
+  for (int i = 0; i < ${SHORT.length}; i++) {
+    vec4 c = SHORT[i];
+    float m = mod(h + 31.0 * float(i), 96.0 + 9.0 * float(i % 4)) - 48.0;
+    float node = smoothstep(0.0, 1.5, abs(abs(m) - 3.0) - 0.8);
+    float hw = c.z * min(1.0, (c.w - h) / (0.2 * c.w));
+    b = max(b, ${SHORT_TONE.culm.toFixed(2)} * shortK(w.x) * gCulm * node * step(0.0, h) * (1.0 - smoothstep(hw - 3.0, hw + 3.0, abs(w.x - c.x - c.y * h))));
+  }
   return b;
 }
 float twig(int i, vec2 w) {
@@ -92,13 +136,13 @@ float twig(int i, vec2 w) {
     vec4 A = TWA[i];
     vec4 B = TWB[i];
     vec2 e = TWC[i];
-    float ramp = 6.0 + 0.12 * B.x;
-    // each twig sways 6 mm at most, on its own period (5 to 9 s) and phase
-    vec2 q0 = w - vec2(A.x + 6.0 * sin(uLk.y * 6.2832 / (5.0 + 4.0 * hash(B.y)) + B.y * 2.4), FLOOR_Y + A.y);
+    float ramp = (6.0 + 0.12 * B.x) * (B.w > 0.0 ? 0.5 : 1.0);
+    // (amendment 09 §5: no sway in here: the target is printed once and the print pass's read of it is offset)
+    vec2 q0 = w - vec2(A.x, FLOOR_Y + A.y);
     float reach = max(A.w + 175.0, length(e)) + ramp;
     if (dot(q0, q0) > reach * reach) return b;
     // 1.45:1 on the wall at 20 mm behind the glass, 1.1:1 at 400
-    float tone = mix(1.0, 0.22, clamp((B.x - 20.0) / 380.0, 0.0, 1.0));
+    float tone = B.w > 0.0 ? shortK(w.x) : mix(1.0, 0.22, clamp((B.x - 20.0) / 380.0, 0.0, 1.0));
     // the branch's run from the twig before it (5 mm), and the twig (3 mm)
     vec2 dT = vec2(cos(A.z), sin(A.z));
     float sdB = length(q0 - e * clamp(dot(q0, e) / dot(e, e), 0.0, 1.0)) - 2.5;
@@ -115,7 +159,7 @@ float twig(int i, vec2 w) {
       float dd = atan(sin(-1.5708 - ang), cos(-1.5708 - ang));
       ang += sign(dd) * min(abs(dd), 0.17 + 0.35 * hash(k + 4.0));
       // 70 to 160 mm; one in four is turned toward the lens (40 to 70% of its length)
-      float len = (last ? 125.0 + 35.0 * hash(k + 5.0) : 70.0 + 70.0 * hash(k + 5.0)) * (hash(k + 9.0) < 0.25 ? 0.4 + 0.3 * hash(k + 10.0) : 1.0);
+      float len = (last ? 125.0 + 35.0 * hash(k + 5.0) : 70.0 + 70.0 * hash(k + 5.0)) * (hash(k + 9.0) < 0.25 ? 0.4 + 0.3 * hash(k + 10.0) : 1.0) * (B.w > 0.0 ? 0.65 : 1.0);
       vec2 d = vec2(cos(ang), sin(ang));
       // (its stalk, 6 mm, stands between the twig and the blade)
       vec2 o = q0 - dT * A.w * (last ? 1.0 : (float(j) + 0.35 + 0.3 * hash(k)) / B.z) - d * 6.0;

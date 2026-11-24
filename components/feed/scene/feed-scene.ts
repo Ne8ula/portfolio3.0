@@ -11,6 +11,7 @@ import { buildCrate, SLEEVE, UP, face } from './crate'
 import type { SleevePose } from './crate'
 import { BANDS, armYaw, buildDeck, PLATTER, RECORD } from './deck'
 import { buildDesk, FLOOR_Y, TABLE, TOP_Y, VALVES } from './desk'
+import { CULMS, GROVES, SHORT, SHORT_TONE, TWIGS } from './bamboo'
 import { CARD_MS, buildCard } from './card'
 import { createDevices } from './devices'
 import { INK_DARK, INK_LIGHT, RIM } from './inks'
@@ -54,6 +55,8 @@ export type FeedSceneWithInfo = FeedScene & {
   holdFigureLight?(level: number | null): void
   /** amendment 09 §6, captures: the focus pass held at a strength (0: off; null: its own) */
   holdFocus?(level: number | null): void
+  /** captures (r27 run 5): the card's mesh held on the DOM card's box as it stands the frame before the handoff (false: hidden again) */
+  holdCard?(on: boolean): void
   /** capture tooling (amendment 05 §4): one byte a pixel, 1 where the part drawn there is one of `ids` */
   idMask?(ids: number[], any?: boolean): { w: number; h: number; data: Uint8Array }
   mirror?(on: boolean): void
@@ -1145,6 +1148,8 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
   let lampLevel = 1
   /** amendment 09 §6: the focus pass's strength: 0 but in contact, where the room goes soft behind the gourd as the lens arrives (400 to 1,000 ms) and comes back as it leaves */
   let focus = 0
+  /** the sharp ellipse about the gourd, in its height on the frame: its middle over the foot, its radii */
+  const FOCUS_AT = { mid: 0.44, rx: 0.36, ry: 0.62 }
   /** captures (amendment 09 §6's edge test): the focus pass held at a strength (null: its own) */
   let focusHeld: number | null = null
   /** amendment 01 §9: the figure's two halos on the frame (centre and radius, device px from the bottom-left; level): 0.9 H round the head, 0.3 H at the waist */
@@ -1175,7 +1180,12 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     if (bake || !subject) { const o = anchors().objects; subject = o.crateMin && o.deckMin && o.deckMax ? [(Math.min(o.crateMin.x, o.deckMin.x) - 48 * size.u) * size.dpr, (Math.max(o.crateMax.x, o.deckMax.x) + 48 * size.u) * size.dpr, (size.h - Math.min(o.crateMin.y, o.deckMin.y) + 48 * size.u) * size.dpr] : [0, -1, 0] }
     // amendment 07 §2 (run 7): the tea view's far water comes with the round's last third (it is laid for the frame the lens rests on)
     passes.setTea(tea && tv.grow > 0.66 ? { level: Math.min(1, (tv.grow - 0.66) / 0.34), ...teaWater(frameW()) } : { level: 0 })
-    passes.setFocus(focusHeld ?? focus, -v.set(GOURD.x, TOP_Y + GOURD.h / 2, GOURD.z).applyMatrix4(camera.matrixWorldInverse).z / 1000, card.id)
+    // (r27 run 5: sharp only on the gourd, its stand and the patch of table under it: an ellipse about it on the frame, FOCUS_AT of its height each way; the player and the pole share its depth and go soft)
+    const [gTop, gFoot] = [toCss(GOURD.x, TOP_Y + GOURD.h, GOURD.z), toCss(GOURD.x, TOP_Y, GOURD.z)]
+    const gH = Math.max(1, gFoot.y - gTop.y)
+    passes.setFocus(focusHeld ?? focus, -v.set(GOURD.x, TOP_Y + GOURD.h / 2, GOURD.z).applyMatrix4(camera.matrixWorldInverse).z / 1000, card.id,
+      [gFoot.x / size.w, 1 - (gFoot.y - FOCUS_AT.mid * gH) / size.h, (FOCUS_AT.rx * gH) / size.w, (FOCUS_AT.ry * gH) / size.h])
+    lantern.level(look?.theme === 'dark' && lampOn ? (lantern.shown || !over(shot) ? lampLevel : 0.6 * lampLevel) : 0)
     passes.setLight({
       subject,
       at: lantern.centre(),
@@ -1192,7 +1202,8 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       spin: vinyl.disc?.rotation.y ?? 0,
       fig: figLight === null ? gourd.light() : [...gourd.light().slice(0, 3), figLight] as [number, number, number, number],
       // the name block: L+48 to L+420, 84u to 320u from the top (shots.ts NAME_BLOCK)
-      keep: named ? [48 * k, canvas.height - 320 * k, 420 * k, canvas.height - 84 * k] : null,
+      // (r27 run 5: the summary's plate (PLATE, 3840 by 560) has its name ground left of the table, x 1040 to 1740, y 20 to 380 of that frame: the short groves a wide wall carries stood in it)
+      keep: shot === 'PLATE' ? [1040, 180, 1740, 540].map((n) => (n * canvas.width) / 3840) as [number, number, number, number] : named ? [48 * k, canvas.height - 320 * k, 420 * k, canvas.height - 84 * k] : null,
       rig: sleeveView.shown || teaView.shown ? sleeveView.depth + 0.2 : card.shown && cd.fly > 0.5 ? 0.6 : 0,
     })
   }
@@ -1905,12 +1916,23 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       const sorted = [...list].sort((a, b) => a - b)
       return { mean: sorted.length ? sorted.reduce((sum, v) => sum + v, 0) / sorted.length : 0, p95: sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] ?? 0 }
     }
-    const { wall, zones, lit: litNow } = measure()
+    // (r27 run 5: the frame is read back (three reads and two prints of the whole frame: 105 ms) only when one of its seven readings is asked for: the
+    // stage asks `info().shot` as contact opens, and that was MAIN to CONTACT's long task)
     const sprigs = SPRIG_AT.filter(([x, y]) => x > PANEL.x[1] && v.set(x, y, WALL.z).applyMatrix4(camera.matrixWorldInverse).z < -camera.near && ((p) => p.x > 0 && p.x < size.w && p.y > 0 && p.y < size.h)(toCss(x, y, WALL.z))).length
     const d = Math.hypot(cut.c[0] - cut.t[0], cut.c[1] - cut.t[1], cut.c[2] - cut.t[2])
     /** the wall's base line (and the panel's) where it stands in the frame, block points left to right */
     const base = (z: number, x0: number, x1: number) => clipFace([[x0, WALL.y[0], z], [x1, WALL.y[0], z]]).map(block)
-    return {
+    // (the seven readings of the frame, each read when asked for; in a literal of their own: a literal with a spread in it is copied by the build's helper, which runs every getter)
+    const lazy = {
+      get disc() { return measure().lit.disc },
+      get lantern() { return measure().lit.lantern },
+      get crate() { return measure().lit.crate },
+      get glass() { const { wall } = measure(); return { share: wall?.core ?? 0, lum: wall?.coreLum ?? 0, mid: wall?.mid ?? 0, sprigs } },
+      get wall() { return measure().wall },
+      get zone() { return measure().zones.text.share },
+      get zones() { return measure().zones },
+    }
+    return lazyUnder(lazy, {
       shot,
       sleeveTurn: { index: sleeveTurn.index, amount: sleeveTurn.amount, target: coverTarget, id: sleeveTurn.cover.userData.id },
       ask: { on: ask, over: askOver, question, answering, progress: answerProgress, blankBand, flight: single?.progress ?? 0, sourceBand: playedBand() },
@@ -1919,11 +1941,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
        * one's share of the frame and median relative luminance (`glass`: its core; `mid`: the fall's share; `sprigs`:
        * leaf sprigs whose middle stands in the frame, right of the ribbed panel).
        */
-      disc: litNow.disc,
-      lantern: litNow.lantern,
-      crate: litNow.crate,
       haloCssPx: haloCss(),
-      glass: { share: wall?.core ?? 0, lum: wall?.coreLum ?? 0, mid: wall?.mid ?? 0, sprigs },
       /** direction 03 §14: the slab, the plinth and every object on the frame (u from the left edge), whole, absent or cut */
       boxes: boxesU(),
       /** direction 03 §3: the disc's size on the frame, u */
@@ -1979,7 +1997,6 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       band,
       bar,
       /** amendment 01 §A7: the wall's zones as shares of the frame (what stands before the wall is not counted) and the core's median luminance (a fraction of jade's) */
-      wall,
       /** round 5: `ready` and the first `arrive()`, ms on the page's clock, and the time between them (null until both) */
       /** r27 run 3, speed: the programs three holds now, by material type and whether each is linked (a move that adds one compiled it on the move) */
       programs: (renderer.info.programs ?? []).map((p) => `${p.name}${(p as unknown as { isReady?: () => boolean }).isReady?.() === false ? '?' : ''}`),
@@ -2013,9 +2030,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       /** amendment 01 §A6: the leaf shadows' edges in this shot, u (ceiling 22) */
       blur: wallBlur(),
       /** amendment 01 §A7: the share of the present text zone's pixels within 0.04 lum of its median */
-      zone: zones.text.share,
       /** the same for MAIN's two zones, with each median (lum as a fraction of jade's) */
-      zones,
       /** amendment 01 §A7: the last frames, ms: what a frame cost this thread (script and GL calls), and the time between frames */
       // `change`: the frames of the change last played and of its marks alone
       frameMs: { ...stats(frames.cost), interval: stats(frames.gap), frames: frames.cost.length, change: { ...stats(frames.change.cost), interval: stats(frames.change.gap), frames: frames.change.cost.length } },
@@ -2087,13 +2102,16 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
         printUniforms: passes.uniformNames(),
         probes: { platter: toCss(at.x - 120, PLATTER.top, at.z + 30), screen: toCss(...glass.probe), tea: toCss(...set.tea) },
       },
-    }
+    })
   }
 
+  /** `b` over `a` as a spread would lay them, but `a`'s getters stay getters (a spread runs each: `info()`'s frame read-back) */
+  const lazyUnder = <A extends object, B extends object>(a: A, b: B) => Object.defineProperties(b, Object.fromEntries(Object.entries(Object.getOwnPropertyDescriptors(a)).filter(([k]) => !(k in b)))) as Omit<A, keyof B> & B
   /** Solved numbers for the harness and the capture script; u = CSS px / u unless named otherwise. */
   const info = () => {
     const a = anchors()
-    return {
+    const inkPart: Partial<ReturnType<typeof inkInfo>> = look && lantern && tea && screen ? inkInfo(lantern, tea, screen) : {}
+    return lazyUnder(inkPart, {
       renderer: rendererString,
       turn: turn(),
       canvas: size,
@@ -2125,7 +2143,6 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       }),
       state: { ...state, fan: vinyl.fan, highlight: vinyl.highlight, lamp: lampOn, busy: timeline.active('move'), carriageX: desk.carriage.position.x },
       // direction 02 (direction-02.md §3, §5), ink look: the shot, and where its things stand
-      ...(look && lantern && tea && screen ? inkInfo(lantern, tea, screen) : {}),
       anchors: a,
       /**
        * Amendment 07 §1, for the capture script's tests: every stroke of the brush line under this lens (its object, 0
@@ -2159,7 +2176,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
         jade: toCss(deck.platter.position.x - 120, PLATTER.top, deck.platter.position.z + 30),
         ink: toCss(-860, 18, 300),
       },
-    }
+    })
   }
 
   /**
@@ -2890,7 +2907,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       if (layout()) print() // synchronous: resizing the buffer clears it
     },
     anchors,
-    info: () => ({ ...info(), /** amendment 07 §1, captures: the disc's top on the frame (its centre, the ends of its world x and z radii, the end of the radius toward the lantern: CSS px) and the gourd's axis toward the lantern */ jade: (() => { const [c, y, L] = [deck.platter.position, PLATTER.top + RECORD.h, lantern.centre()]; const d = Math.hypot(L[0] - c.x, L[2] - c.z) || 1; const g = Math.hypot(L[0] - GOURD.x, L[2] - GOURD.z) || 1; return { centre: toCss(c.x, y, c.z), x: toCss(c.x + RECORD.r, y, c.z), z: toCss(c.x, y, c.z + RECORD.r), lantern: toCss(c.x + (RECORD.r * (L[0] - c.x)) / d, y, c.z + (RECORD.r * (L[2] - c.z)) / d), mat: PLATTER.r / RECORD.r, label: RECORD.label / RECORD.r, gourdAxis: [toCss(GOURD.x, TOP_Y + 20, GOURD.z), toCss(GOURD.x, TOP_Y + GOURD.h, GOURD.z)], gourdLantern: toCss(GOURD.x + (60 * (L[0] - GOURD.x)) / g, TOP_Y + 70, GOURD.z + (60 * (L[2] - GOURD.z)) / g), gourdMid: toCss(GOURD.x, TOP_Y + 70, GOURD.z), gourdBody: gourd.ids[0] + 1 } })(), /** amendment 07 §4, captures: the far lamps (their middle and the end of their radius on the frame, their level), the waterline under each, the two leaves afloat, the stems' lit leaves: CSS px */ field: (() => { const [cs, sn] = [Math.cos((SCREEN.yawDeg * Math.PI) / 180), Math.sin((SCREEN.yawDeg * Math.PI) / 180)]; const wall = (x: number, h: number) => toCss(cs * x - sn * SCREEN.z, FLOOR_Y + h, sn * x + cs * SCREEN.z); return { lamps: FAR_LAMPS.map(([x, h, r, k]) => ({ at: wall(x, h), edge: wall(x + r, h), foot: wall(x, 0), level: k })), leaves: AFLOAT.map(([x, z]) => toCss(x, FLOOR_Y, z)), stemsLit: [] as { x: number; y: number }[], wall: [-3000, -2000, -1000, 0, 1000, 2000, 3000].map((x) => ({ x, foot: wall(x, 0), up: wall(x, 500) })) } })(), figure: { halo: figureHalo(), count: gourd.count, ...gourd.counts, at: gourd.at, formed: askFormed, pose: gourd.pose, clock: gourd.clock, tones: look?.theme === 'dark' ? ['rain', 'jade'] : ['ink'], /** amendment 09 §3: the ten marks as they lie now, CSS px of the canvas */ marks: gourd.marks().map((m) => { const [c, a, b] = [toCss(...m.at), toCss(...m.min), toCss(...m.max)]; return { name: m.name, x: c.x, y: c.y, left: Math.min(a.x, b.x), top: Math.min(a.y, b.y), right: Math.max(a.x, b.x), bottom: Math.max(a.y, b.y), particles: m.particles, cuts: m.cuts.map(([p, q]) => { const [u, w] = [toCss(...p), toCss(...q)]; return [u.x, u.y, w.x, w.y] }) } }) }, lantern: { level: lampLevel, at: lantern.centre() }, crateDrawn: crate.caster?.visible ?? true, hidden: [...(['deck', 'gourd', 'tea'] as const).filter((k) => neighboursOut[k]), ...(lantern.shown ? [] : ['lantern'])], crateFront: vinyl.front, part: band, sleeve: { phase: shot !== 'SLEEVE' ? (sv.fly > 0 ? 'back' : 'none') : sv.fly < 1 ? 'fly' : sv.theta <= 0 ? 'cover' : !sv.home ? 'slide' : 'home', record: sleeveOut, insertHome: shot === 'SLEEVE' && sv.home, theta: sv.theta, back: sv.back, lead: vinyl.plan.p, quads: sleeveQuads(), /** amendment 09 §8: the cover's printed face at the lens, CSS px (top left, top right, bottom right, bottom left); null while it is not shown */ cover: sleeveView.shown ? sleeveView.corners().map((c) => toCss(c[0], c[1], c[2])) : null, /** the disc's top face where it is now: its middle and a point of its rim, CSS px */ disc: (() => { const g = vinyl.disc; if (!g) return null; g.updateWorldMatrix(true, false); const [c, e] = [g.localToWorld(new THREE.Vector3(0, RECORD.h, 0)), g.localToWorld(new THREE.Vector3(RECORD.r, RECORD.h, 0))]; return { centre: toCss(c.x, c.y, c.z), edge: toCss(e.x, e.y, e.z) } })(), marks: marks ? marks.dots + marks.quads : 0, discs: deck.records.filter((r) => r.group.visible).length, discIds: deck.records.map((r) => r.label.userData.id as number), armIds: [...deck.cartridge, deck.weight].map((m) => m.userData.id as number), platterIds: deck.platter.children.map((m) => m.userData.id as number), arc, boxU: { sleeve: [...sleeveView.boxU.sleeve], insert: [...sleeveView.boxU.insert] }, sheetHex: sleeveView.sheetHex, ids: sleeveView.ids }, /** amendment 09 §1: the water's counts: tone W by night as measured in MAIN at V16 (along the far waterline, at the frame's foot; null by day: 08 §2's field stands), the rings drawn (none yet), the dashes of the lantern's column in MAIN, the far lamps marked, no fade with depth */ water: { W: look?.theme === 'dark' ? { far: '#1A2D25', foot: '#12201A' } : null, rings: 0, lantern: 6, farLamps: FAR_LAMPS.length, fade: false as const }, tea: { /** run 5: what the round is passing over, or has (its stroke is not drawn) */ wiping, phase: shot === 'TEA' ? (tv.grow >= 1 ? 'home' : 'grow') : tv.grow > 0 ? 'sink' : 'none', roundHome: shot === 'TEA' && tv.grow >= 1 && !whip, boxU: { at: [...teaView.boxU.at], r: teaView.boxU.r }, fieldHex: teaView.fieldHexes[shot === 'TEA' ? teaL.layer : 0], /** amendment 09 §2 */ layer: shot === 'TEA' ? teaL.layer : 0, level: shot === 'TEA' ? Math.round((0.85 * teaL.panes / 3) * 1000) / 1000 : 0, bands: shot === 'TEA' ? Math.ceil(teaL.panes - 1e-6) : 0, panes: teaView.paneHexes, steam: teaView.steamOn, id: teaView.id, pitch: Math.round(pitchNow() * 100) / 100 }, contact: { on: contact, phase: !contact ? (card.shown && cd.fly > 0 ? 'return' : 'seated') : handed ? 'handed' : cd.fly > 0 ? 'flight' : cd.out > 1 ? 'pop' : shot === 'CONTACT' && !card.shown ? 'move' : 'latch', from: contactFrom, box: cardBox, segments: { radial: gourd.built.radial, profile: gourd.built.profile }, glyphCell: gourd.built.glyphCell, cardId: card.id } }),
+    info: () => lazyUnder(info(), { /** amendment 09 §5: the bamboo's shadows: the tall culms, the short groves (`wide`: in the field a wider frame adds; heights mm), the short culms and their sprays, their tone, and how often the bamboo's target has been printed */ bamboo: { tall: CULMS.length, groves: GROVES, short: SHORT.length, shortInV16: GROVES.filter((g) => !g.wide).reduce((n, g) => n + g.heights.length, 0), sprays: TWIGS.filter((t) => t.short).length, tone: SHORT_TONE, prints: passes.bamPrints() }, /** amendment 07 §1, captures: the disc's top on the frame (its centre, the ends of its world x and z radii, the end of the radius toward the lantern: CSS px) and the gourd's axis toward the lantern */ jade: (() => { const [c, y, L] = [deck.platter.position, PLATTER.top + RECORD.h, lantern.centre()]; const d = Math.hypot(L[0] - c.x, L[2] - c.z) || 1; const g = Math.hypot(L[0] - GOURD.x, L[2] - GOURD.z) || 1; return { centre: toCss(c.x, y, c.z), x: toCss(c.x + RECORD.r, y, c.z), z: toCss(c.x, y, c.z + RECORD.r), lantern: toCss(c.x + (RECORD.r * (L[0] - c.x)) / d, y, c.z + (RECORD.r * (L[2] - c.z)) / d), mat: PLATTER.r / RECORD.r, label: RECORD.label / RECORD.r, gourdAxis: [toCss(GOURD.x, TOP_Y + 20, GOURD.z), toCss(GOURD.x, TOP_Y + GOURD.h, GOURD.z)], gourdLantern: toCss(GOURD.x + (60 * (L[0] - GOURD.x)) / g, TOP_Y + 70, GOURD.z + (60 * (L[2] - GOURD.z)) / g), gourdMid: toCss(GOURD.x, TOP_Y + 70, GOURD.z), gourdBody: gourd.ids[0] + 1 } })(), /** amendment 07 §4, captures: the far lamps (their middle and the end of their radius on the frame, their level), the waterline under each, the two leaves afloat, the stems' lit leaves: CSS px */ field: (() => { const [cs, sn] = [Math.cos((SCREEN.yawDeg * Math.PI) / 180), Math.sin((SCREEN.yawDeg * Math.PI) / 180)]; const wall = (x: number, h: number) => toCss(cs * x - sn * SCREEN.z, FLOOR_Y + h, sn * x + cs * SCREEN.z); return { lamps: FAR_LAMPS.map(([x, h, r, k]) => ({ at: wall(x, h), edge: wall(x + r, h), foot: wall(x, 0), level: k })), leaves: AFLOAT.map(([x, z]) => toCss(x, FLOOR_Y, z)), stemsLit: [] as { x: number; y: number }[], wall: [-3000, -2000, -1000, 0, 1000, 2000, 3000].map((x) => ({ x, foot: wall(x, 0), up: wall(x, 500) })) } })(), figure: { halo: figureHalo(), count: gourd.count, ...gourd.counts, at: gourd.at, formed: askFormed, pose: gourd.pose, clock: gourd.clock, tones: look?.theme === 'dark' ? ['rain', 'jade'] : ['ink'], /** amendment 09 §3: the ten marks as they lie now, CSS px of the canvas */ marks: gourd.marks().map((m) => { const [c, a, b] = [toCss(...m.at), toCss(...m.min), toCss(...m.max)]; return { name: m.name, x: c.x, y: c.y, left: Math.min(a.x, b.x), top: Math.min(a.y, b.y), right: Math.max(a.x, b.x), bottom: Math.max(a.y, b.y), particles: m.particles, cuts: m.cuts.map(([p, q]) => { const [u, w] = [toCss(...p), toCss(...q)]; return [u.x, u.y, w.x, w.y] }) } }) }, lantern: { level: lampLevel, at: lantern.centre() }, crateDrawn: crate.caster?.visible ?? true, hidden: [...(['deck', 'gourd', 'tea'] as const).filter((k) => neighboursOut[k]), ...(lantern.shown ? [] : ['lantern'])], crateFront: vinyl.front, part: band, sleeve: { phase: shot !== 'SLEEVE' ? (sv.fly > 0 ? 'back' : 'none') : sv.fly < 1 ? 'fly' : sv.theta <= 0 ? 'cover' : !sv.home ? 'slide' : 'home', record: sleeveOut, insertHome: shot === 'SLEEVE' && sv.home, theta: sv.theta, back: sv.back, lead: vinyl.plan.p, quads: sleeveQuads(), /** amendment 09 §8: the cover's printed face at the lens, CSS px (top left, top right, bottom right, bottom left); null while it is not shown */ cover: sleeveView.shown ? sleeveView.corners().map((c) => toCss(c[0], c[1], c[2])) : null, /** the disc's top face where it is now: its middle and a point of its rim, CSS px */ disc: (() => { const g = vinyl.disc; if (!g) return null; g.updateWorldMatrix(true, false); const [c, e] = [g.localToWorld(new THREE.Vector3(0, RECORD.h, 0)), g.localToWorld(new THREE.Vector3(RECORD.r, RECORD.h, 0))]; return { centre: toCss(c.x, c.y, c.z), edge: toCss(e.x, e.y, e.z) } })(), marks: marks ? marks.dots + marks.quads : 0, discs: deck.records.filter((r) => r.group.visible).length, discIds: deck.records.map((r) => r.label.userData.id as number), armIds: [...deck.cartridge, deck.weight].map((m) => m.userData.id as number), platterIds: deck.platter.children.map((m) => m.userData.id as number), arc, boxU: { sleeve: [...sleeveView.boxU.sleeve], insert: [...sleeveView.boxU.insert] }, sheetHex: sleeveView.sheetHex, ids: sleeveView.ids }, /** amendment 09 §1: the water's counts: tone W by night as measured in MAIN at V16 (along the far waterline, at the frame's foot; null by day: 08 §2's field stands), the rings drawn (none yet), the dashes of the lantern's column in MAIN, the far lamps marked, no fade with depth */ water: { W: look?.theme === 'dark' ? { far: '#1A2D25', foot: '#12201A' } : null, rings: 0, lantern: 6, farLamps: FAR_LAMPS.length, fade: false as const }, tea: { /** run 5: what the round is passing over, or has (its stroke is not drawn) */ wiping, phase: shot === 'TEA' ? (tv.grow >= 1 ? 'home' : 'grow') : tv.grow > 0 ? 'sink' : 'none', roundHome: shot === 'TEA' && tv.grow >= 1 && !whip, boxU: { at: [...teaView.boxU.at], r: teaView.boxU.r }, fieldHex: teaView.fieldHexes[shot === 'TEA' ? teaL.layer : 0], /** amendment 09 §2 */ layer: shot === 'TEA' ? teaL.layer : 0, level: shot === 'TEA' ? Math.round((0.85 * teaL.panes / 3) * 1000) / 1000 : 0, bands: shot === 'TEA' ? Math.ceil(teaL.panes - 1e-6) : 0, panes: teaView.paneHexes, steam: teaView.steamOn, id: teaView.id, pitch: Math.round(pitchNow() * 100) / 100 }, contact: { on: contact, phase: !contact ? (card.shown && cd.fly > 0 ? 'return' : 'seated') : handed ? 'handed' : cd.fly > 0 ? 'flight' : cd.out > 1 ? 'pop' : shot === 'CONTACT' && !card.shown ? 'move' : 'latch', from: contactFrom, box: cardBox, segments: { radial: gourd.built.radial, profile: gourd.built.profile }, glyphCell: gourd.built.glyphCell, cardId: card.id } }),
     /** amendment 01 §3, measurement only: draw the mirror image under the water or not, at once */
     mirror(on: boolean) {
       passes.setMirror(on)
@@ -2907,6 +2924,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     holdFigureLight(level: number | null) { figLight = level; invalidate() },
     /** amendment 09 §6, captures: the focus pass held at a strength (0: off; null: its own), printed at once */
     holdFocus(level: number | null) { focusHeld = level; dirty = bake = true; print() },
+    holdCard(on: boolean) { cardAt(0.55 * card.size.deep, 1, on); dirty = bake = true; print() },
     idMask: (ids: number[], any?: boolean) => passes.idMask(ids, any),
     holdLantern(deg) {
       swayHeld = deg === null ? null : (deg * Math.PI) / 180

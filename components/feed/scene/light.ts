@@ -340,6 +340,7 @@ void main() {
 /** `jade`: the bake-off's candidate (jade.ts): its own variant of this program, chosen when the scene is made. */
 export const lightPrintFrag = (pal: Palette, theme: InkTheme, floorY: number, jade: JadeSwitch = '0'): string => /* glsl */ `${head(pal, theme, floorY, jade)}
 uniform sampler2D tBam; // run 8: the bamboo as its own pass laid it: r the wall's leaf shadow at this pixel, g the tea view's crown
+uniform float uBamX; // amendment 09 §5: the bamboo's sway: its target is printed once and read this far aside, device px
 // §4 the lantern's light at a place (before the face's turn and the shadow). x: its paper glows all round, far and even;
 // y: its mouth throws a soft cone under it, the pool, which swings with it
 vec2 lamp(vec3 P) {
@@ -748,24 +749,11 @@ vec3 sampleIn(vec2 uv, out float isLine) {
   // amendment 03 §4: jade stone (the disc, the gourd)
   // (run 8: laid after the light, below: the disc shows the plinth's lit top through its overhang)
   isStone = fam > 6.5;
-  // the lantern's body: lit from inside, warm at its rim to glow at its core
-  // (run 4, amendment 02 §3: it was one flat orange mass. Paper over ribs, lit from inside: a glow core low in the globe, 0.38
-  // of its width, a warm body, the paper deepening to its darker red at the limb (by the face's turn from the lens, so the
-  // ramp follows the true outline); twenty-four ribs in the darker red (run 5: seven on the near face clear of the limb's ramp), each gore swelling 12% between two of them; a glow line
-  // under the top cap. Dimmed (ASK, 40%) every part of that stays and only its level falls: never a flat disc. By day: no core)
+  // (amendment 09 §4, r27 run 5: the lantern's paper is no longer lit here: it is a mark, shaded in its own fragment (shaders.ts SHADE_BODY): the core, the
+  // limb, the gore bands and the glow line under the cap are out of this program. What is left is the tassel's block)
   if (!isStone && fam > 4.5 && distance(tok, WARM) < 0.02 && uHalo.w > 0.0) {
-    vec2 o = (uv * uRes - uHalo.xy) / max(uHalo.zw, vec2(1.0));
     float lvl = uDark > 0.5 ? uLk.x : 0.0;
     vec3 deep = uDark > 0.5 ? mix(BED, WARM, 0.5) : mix(INK, WARM, 0.62);
-    if (dot(o, o) < 2.2) {
-      float gg = (fl.g * 255.0 - 127.0) / 127.0;
-      vec3 c = mix(WARM, GLOW, step(0.001, lvl) * (1.0 - smoothstep(0.38, 0.95, length(o - vec2(0.0, -0.16)))));
-      c = mix(c, deep, 0.97 * (1.0 - smoothstep(0.3, 0.9, N0.z)));
-      c = mix(c, deep, gg < -0.5 ? 0.62 : 0.16 * (1.0 - gg));
-      if (fl.a > 0.875 && lvl > 0.0) c = GLOW;
-      if (uDark < 0.5) return c;
-      return mix(mix(BED, WARM, 0.18), c, 0.3 + 0.7 * lvl);
-    }
     // the tassel's block: its top fifth lit, the rest falling to the darker red
     if (lvl > 0.0) { float t = (uL.y - 118.0 - P.y) / 44.0; return mix(t < 0.2 ? mix(WARM, GLOW, 0.7 * lvl) : mix(WARM, deep, 0.6 * smoothstep(0.2, 1.0, t)), deep, 0.5 * (1.0 - lvl)); }
   }
@@ -820,7 +808,7 @@ void main() {
   vec2 p = gl_FragCoord.xy;
   // run 8: the bamboo is laid once a pixel by its own pass (bamPassFrag, above) into a target the size of the frame, and read here: the grown bamboo was a
   // fifth of this program, and a third reading of it took the print pass past what the compiler links
-  vec4 bm = texelFetch(tBam, ivec2(p), 0);
+  vec4 bm = textureLod(tBam, (p + vec2(uBamX, 0.0)) / uRes, 0.0);
   float bam = bm.r;
   vec3 sum = vec3(0.0);
   float line = 0.0;

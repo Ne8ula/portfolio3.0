@@ -414,15 +414,33 @@ export const RECORD_BODY = /* glsl */ `
  * lantern's two ends are: less of it is lit.
  */
 export const SHADE_BODY = /* glsl */ `
-  if (uP.x > 0.5 && abs(vUv.x - uP.y) < 0.01) col = C_SHEET;
-  // run 4 (amendment 02 §3): paper over ribs. Twenty-four meridians cap to cap (one faces MAIN's lens: uP.z), each a line two
-  // samples wide (run 5: sixteen stood two of the near face's seven in the limb's dark red, where a rib cannot show: five showed; of twenty-four, seven stand within 0.71 of the radius); between two ribs the paper swells: gv -1 on a rib, else 0 at the rib .. 1 at mid gore. tv: the height along the shade
-  // (r26, the owner's direction 13, point 4: "the lines on the lantern make it less realistic": no rib is drawn: gv is never -1. The gores stay as soft tone
-  // only, 0 where a rib stood .. 1 at mid gore, with the glow core, the warm body and the red limb as they were: light.ts)
-  float gore = vUv.x * 24.0 + uP.z;
-  gv = sin(3.14159 * fract(gore));
+  // Direction 04 amendment 09 §4 (the owner: "the lines on the lantern make it less realistic"): no line on the paper at all. The shade is a mark
+  // (a negative id: the print pass lays it flat as written here, with no contour and no light of its own, and keeps its mirror image); its roundness
+  // is tone alone. By night, lit from inside: a glow core 0.35 of the width, 0.08 of the height under the middle; one cosine from it to warm at
+  // 0.6 of the radius and on to warm carried 45% toward bed at the limb (by the face's turn from the lens: the fall follows the true outline);
+  // toward each pole the same fall, at the limb's tone 0.15 of the height from the cap; one soft crescent on the side away from the post,
+  // 1.10:1, no edge. By day, unlit: three tones of its red on 15% ramps. Its ink caps are the first and the last 9% of its height.
   tv = vUv.y;
-  if (vUv.y < 0.09 || vUv.y > 0.91) { col = C_INK; fam = 2.0; wt = 0.0; gv = 0.0; }
+  id = -abs(id);
+  mirKeep = true;
+  fam = 2.0;
+  wt = 0.0;
+  if (vUv.y < 0.09 || vUv.y > 0.91) col = C_INK;
+  else {
+    float rho = sqrt(max(0.0, 1.0 - n.z * n.z));
+    float pole = 0.5 - 0.5 * cos(3.14159 * clamp((abs(vUv.y - 0.5) - 0.1) / 0.16, 0.0, 1.0));
+    if (uP.x > 0.0) {
+      float limb = 0.5 - 0.5 * cos(3.14159 * clamp((rho - 0.6) / 0.4, 0.0, 1.0));
+      float core = 0.5 + 0.5 * cos(3.14159 * clamp((length(n.xy + vec2(0.0, 0.16)) - 0.35) / 0.25, 0.0, 1.0)); // (on the frame, by the face's turn: laid by the height along the shade its lower edge was a step where the globe turns under)
+      vec3 c = mix(mix(uCol, C_GLOW, core), mix(uCol, C_BED, 0.45), 1.0 - (1.0 - limb) * (1.0 - pole));
+      float cres = sin(3.14159 * clamp((rho - 0.5) / 0.45, 0.0, 1.0));
+      c *= 1.0 + 0.05 * cres * cres * smoothstep(0.1, 0.7, n.x);
+      col = mix(mix(C_BED, uCol, 0.18), c, 0.3 + 0.7 * uP.x);
+    } else {
+      vec3 c = mix(uCol, mix(uCol, C_SHEET, 0.14), smoothstep(0.2, 0.35, 0.8 * n.y - 0.45 * n.x));
+      col = mix(c, mix(C_INK, uCol, 0.62), 1.0 - (1.0 - smoothstep(0.7, 0.85, rho)) * (1.0 - pole));
+    }
+  }
 `
 /** A glyph cut from a canvas's alpha, in the material's own colour. */
 export const GLYPH_BODY = /* glsl */ `
