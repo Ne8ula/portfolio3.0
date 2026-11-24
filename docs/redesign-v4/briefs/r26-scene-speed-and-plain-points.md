@@ -1,7 +1,7 @@
 # Brief: speed, and the owner's four plain points (portfolio-engineer)
 
 You are the scene engineer for Redesign v4 ("Needle Drop"), branch
-`redesign/v4`, in C:\Users\alexx\Documents\portfolio3.0. The owner
+`redesign/v5-jazz-bar`, in C:\Users\alexx\Documents\portfolio3.0. The owner
 authorized this task (AGENTS.md "Active task override — Redesign v4").
 State in your report which model you are.
 

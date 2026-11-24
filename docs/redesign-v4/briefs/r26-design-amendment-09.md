@@ -1,7 +1,7 @@
 # Brief: direction 04, amendment 09: owner direction 13 (portfolio-design)
 
 You are the design lead for Redesign v4 ("Needle Drop"), branch
-`redesign/v4`, in C:\Users\alexx\Documents\portfolio3.0. State in your
+`redesign/v5-jazz-bar`, in C:\Users\alexx\Documents\portfolio3.0. State in your
 report which model you are. One design document; no code; you do not
 score.
 
