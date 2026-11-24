@@ -120,8 +120,8 @@ scene handle.
   head or a numeral (rubric H5 is tested on a 200 px grid).
 - **Plates** follow the scene: after any scene change re-run
   `docs/redesign-v4/spikes/make-plate.cjs`.
-- **Lamp:** computed in the print pass; rubric revision 3 caps L2 at 3:1 on the
-  table top (aim 2.2 to 2.7 dark; 2.4 dark, 1.0 light at round 12's build).
+- **Lamp:** computed in the print pass; rubric 3 caps L2 at 3:1 on the table
+  top (aim 2.2 to 2.7 dark; 2.4 dark, 1.0 light now).
 - **Ultrawide** adds field around the same composition; no object or
   chrome may be clipped, and no backdrop edge may end inside the frame.
 - Nothing moves in a held frame but the disc, steam, tassel and leaves.
