@@ -90,7 +90,7 @@ async function capture(run, browser) {
         await frame(run, page, path.basename(source));
         tiles.push({ label: `SITE - E11 ready / ${theme} / 100%`, input: await sharp(source).png().toBuffer() });
       }
-      tiles.push({ label: 'OWNER PICTURE - Guide / 100%', input: await sharp(ref('d07-3-animus-guide-b.jpg')).png().toBuffer() });
+      tiles.push({ label: 'OWNER PICTURE - d13-2 brush strokes / 100%', input: await sharp(ref('d13-2-ink-stroke-panda.png')).png().toBuffer() });
     } else if (id === 'EX-contact-compare') {
       const source = await take('ready', '/?contact=1'); await page.waitForSelector('[data-contact-card][data-ready="true"]');
       tiles.push({ label: 'SITE - grown contact card 100%', input: await cut(source, await page.locator('[data-contact-card]').boundingBox()) }, { label: 'OWNER PICTURE - d10-2', input: await sharp(ref('d10-2-sd-card-robot-label.png')).png().toBuffer() });

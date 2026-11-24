@@ -24,7 +24,7 @@ async function pageFrames(run, browser, size, theme, url, { first, scrolled, anc
       await page.evaluate(() => window.__nd.scene.setWeather('clear', { instant: true }));
       await calm(page);
       await page.waitForSelector(url === '/?about=1' ? '[data-tea-text][data-home="true"]' : '[data-sleeve-insert][data-home="true"]');
-      if (url === '/?about=1' && !(await page.evaluate(() => Number.isFinite(window.__nd?.scene.info().tea?.pitch)))) throw new Absent('Amendment 06 overhead tea scene has not landed: info().tea.pitch absent');
+      if (url === '/?about=1') await require('./direction13.cjs').teaReady(page);
     }
     await shot(run, page, first, `${how}; first screen`);
     if (!scrolled) return;

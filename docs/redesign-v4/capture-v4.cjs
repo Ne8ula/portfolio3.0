@@ -155,8 +155,8 @@ async function main() {
     }
     await section(run, 'E7 listing and covers', ['E7-projects-V16-dark', 'E7-covers-V16-dark'], () => docs.listing(run, browser));
     for (const slug of PAGES) await section(run, `E6p ${slug}`, [`E6p-${slug}-first-V16-dark`, `E6p-${slug}-scrolled-V16-dark`], () => docs.pageFrames(run, browser, 'V16', 'dark', `/projects/${slug}`, { first: `E6p-${slug}-first-V16-dark`, scrolled: `E6p-${slug}-scrolled-V16-dark`, anchor: '#element', how: 'Plain project page' }));
-    await section(run, 'E8p about', ['E8p-about-V16-dark'], () => docs.pageFrames(run, browser, 'V16', 'dark', '/about', { first: 'E8p-about-V16-dark', how: 'Plain about round' }));
-    await section(run, 'E8 about', ['E8-about-V16-dark'], () => docs.pageFrames(run, browser, 'V16', 'dark', '/?about=1', { first: 'E8-about-V16-dark', how: 'Overhead tea view' }));
+    await section(run, 'E8p about', ['E8p-about-V16-dark'], () => docs.pageFrames(run, browser, 'V16', 'dark', '/about', { first: 'E8p-about-V16-dark', how: 'Three plain about panes' }));
+    await section(run, 'E8 about', ['E8-about-V16-dark'], () => docs.pageFrames(run, browser, 'V16', 'dark', '/?about=1', { first: 'E8-about-V16-dark', how: 'Poured tea at ready on layer 1' }));
     await section(run, 'E8 insert card', ['E8-contact-V16-dark', 'E8-mid-V16-dark'], () => docs.contact(run, browser));
     for (const [size, theme, scrolled] of e9) {
       const ids = [`E9-summary-first-${size}-${theme}`, ...(scrolled ? [`E9-summary-scrolled-${size}-${theme}`] : [])];

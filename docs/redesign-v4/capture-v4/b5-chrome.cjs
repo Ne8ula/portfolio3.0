@@ -40,13 +40,10 @@ exports.run = async (out = path.resolve(__dirname, '../captures/b5-stage-run7'))
       }
     }
     await go('/about')
-    for (const step of [20, 18, 17]) await check(`06 plain-about measured ${step}c step`, async () => {
-      const m = await page.locator('[data-about-round] .tea-text').evaluate((node, step) => {
-        const before = node.dataset.type; node.dataset.type = String(step)
-        const c = Math.min(1, innerHeight / 1080, innerWidth / 1500), css = getComputedStyle(node.querySelector('[data-tea-body] p'))
-        const result = [parseFloat(css.fontSize) / c, parseFloat(css.lineHeight) / c]; node.dataset.type = before; return result
-      }, step)
-      assert(Math.abs(m[0] - step) < .02); assert(Math.abs(m[1] - ({ 20: 30, 18: 27, 17: 26 })[step]) < .02)
+    await check('09 plain-about three panes, no round or T-fit', async () => {
+      assert.equal(await page.locator('.about-pane').count(), 3)
+      assert.equal(await page.locator('[data-about-round], [data-fit]').count(), 0)
+      assert(await page.locator('.about-pane').evaluateAll(nodes => nodes.every(node => node.checkVisibility() && node.scrollWidth <= node.clientWidth + 1)))
     })
     await page.setViewportSize({ width: 1366, height: 768 }); await go('/projects/tencentgames')
     await check('02.1 scroll padding clears the 240c bar', async () => {

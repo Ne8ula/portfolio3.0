@@ -10,7 +10,7 @@ const sequences = [
   ['part', '/?record=tencentgames', '3', [0, 120, 240, 420, 600]],
   ['record-next', '/?record=tencentgames', 'ArrowRight', steps(2700, 150)],
   ['sleeve-crate', '/?record=tencentgames', 'Escape', steps(800, 100)],
-  ['tea-open', '/', 'about', [...new Set([...steps(1800, 100), 450, 1150])].sort((a, b) => a - b)],
+  ['tea-open', '/', 'about', [...new Set([...steps(2300, 100), 450, 1150])].sort((a, b) => a - b)],
   ['tea-close', '/?about=1', 'Escape', steps(800, 100)],
   ['contact', '/', 'contact', [0, 600, 1000, 1100, 1400, 2000]],
   ['contact-close', '/?contact=1', 'Escape', [0, 300, 700]],
@@ -19,7 +19,7 @@ const sequences = [
 const wide = ['V16', 'V21', 'V32'];
 const extras = ['E8-slot-hover', 'E8-gourd-hover', ...['a', 'b', 'c', 'd', 'move'].map(x => `E11-hold-${x}`), 'EX-disc-200', 'EX-gourd-200', 'EX-crate-320', 'EX-sleeve-320', 'EX-tea-320', 'E5d-six-compositions', 'L3-fact-sets', 'EX-nowebgl-record', 'EX-nowebgl-about', 'E8-contact-sleeve', 'EX-focus-contact', 'E8-fallback', 'E8-stack', 'E8-card', 'E8-pose', 'EX-tea-lip-200', 'EX-tea-1366', 'E8-slot', 'E8-fallback-about', 'E11-head-200', 'E11-hover-row', 'E11-rise-2000', 'E11-rise-2300'];
 function ids() {
-  return [...require('./amendment07.cjs').ids, ...require('./comparisons.cjs').ids, ...extras, ...sequences.flatMap(([id]) => [`SEQ-${id}`, `SEQ-${id}-reduced`]), ...wide.flatMap(size => THEMES.flatMap(theme => [`EX-tea-${size}-${theme}`, ...(size === 'V16' && theme === 'dark' ? [] : [`E8-contact-${size}-${theme}`])]))];
+  return [...require('./direction13.cjs').ids, ...require('./amendment07.cjs').ids, ...require('./comparisons.cjs').ids, ...extras, ...sequences.flatMap(([id]) => [`SEQ-${id}`, `SEQ-${id}-reduced`]), ...wide.flatMap(size => THEMES.flatMap(theme => [`EX-tea-${size}-${theme}`, ...(size === 'V16' && theme === 'dark' ? [] : [`E8-contact-${size}-${theme}`])]))];
 }
 const register = run => need(run, ...ids());
 async function small(run, source, id) {
@@ -89,12 +89,13 @@ async function sequence(run, browser, entry, reduced) {
   }));
 }
 async function capture(run, browser) {
+  await require('./direction13.cjs').capture(run, browser);
   await require('./amendment07.cjs').capture(run, browser);
   await require('./comparisons.cjs').capture(run, browser);
   for (const entry of sequences) for (const reduced of [false, true]) await sequence(run, browser, entry, reduced);
   for (const size of wide) for (const theme of THEMES) {
     const tea = `EX-tea-${size}-${theme}`, contact = `E8-contact-${size}-${theme}`;
-    await section(run, tea, [tea], () => withPage(run, browser, size, theme, {}, async page => { await enter(run, page, '/?about=1'); await shot(run, page, tea, 'Overhead tea at rest; scene roundHome and DOM home'); }));
+    await section(run, tea, [tea], () => withPage(run, browser, size, theme, {}, async page => { await enter(run, page, '/?about=1'); await require('./direction13.cjs').teaReady(page); await shot(run, page, tea, 'Poured tea at ready, layer 1; scene and DOM agree'); }));
     if (size === 'V16' && theme === 'dark') continue;
     await section(run, contact, [contact], () => withPage(run, browser, size, theme, {}, async page => { await enter(run, page, '/?contact=1'); await page.waitForSelector('[data-contact-card][data-ready="true"]'); await shot(run, page, contact, 'Cartridge ready, direct contact URL'); }));
   }
@@ -182,6 +183,7 @@ async function capture(run, browser) {
   }));
 }
 function selfCheck() {
+  require('./direction13.cjs').selfCheck();
   require('./amendment07.cjs').selfCheck();
   require('./comparisons.cjs').selfCheck();
   assert.equal(new Set(ids()).size, ids().length);
