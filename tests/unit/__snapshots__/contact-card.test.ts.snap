@@ -1,0 +1,10 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`b5 contact cartridge > retains the pre-cartridge contact row strings 1`] = `
+[
+  "profile.email=alexxiong0522@gmail.com",
+  "profile.links.0.label=LinkedIn",
+  "profile.links.1.label=Instagram",
+  "profile.links.2.label=Email",
+]
+`;

@@ -8,6 +8,7 @@ const out = path.join(root, 'docs/redesign-v4/captures/b5-stage-run2')
 const base = 'http://localhost:3000'
 
 exports.run = async ({ source }) => {
+  if (process.argv.includes('--only=contact')) return require('./b5-contact.cjs').run()
   if (process.argv.includes('--only=tea')) return require('./b5-tea.cjs').run({ source })
   await fs.mkdir(out, { recursive: true })
   const lines = [], errors = [], snapshots = {}
@@ -135,7 +136,7 @@ exports.run = async ({ source }) => {
       assert(plain.url().includes('/projects/')); assert.equal(await plain.locator('canvas').count(), 0)
     })
     await check('browser-exceptions', () => assert.deepEqual(errors, []))
-    lines.push('ABSENT item-4 contact cartridge; item-5 bar ground and summary tones; item-6 full manifest and corrected slot/panda frames')
+    lines.push('PARTIAL item-4 cartridge (contact checks follow); ABSENT item-5 bar ground and summary tones; item-6 full manifest and corrected panda frames')
   } catch (error) {
     lines.push(`FAIL capture-run ${error.message.split('\n')[0]}`)
     throw error
@@ -143,5 +144,6 @@ exports.run = async ({ source }) => {
     await browser.close(); await fs.appendFile(path.join(out, 'checks.txt'), `RUN ${new Date().toISOString()}\n` + lines.join('\n') + '\n')
   }
   await require('./b5-tea.cjs').run({ source })
+  await require('./b5-contact.cjs').run()
   if (lines.some(line => line.startsWith('FAIL'))) process.exitCode = 1
 }

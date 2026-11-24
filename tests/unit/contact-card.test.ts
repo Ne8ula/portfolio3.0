@@ -1,0 +1,27 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import { ContactCard } from '@/components/notes/contact-card'
+import { ContactLinks } from '@/components/notes/chrome'
+
+/** Freeze the existing contact rows before replacing the card. Never refresh. */
+function facts(html: string) {
+  return [...html.matchAll(/<([a-z][\w-]*)\b[^>]*data-fact="([^"]+)"[^>]*>([\s\S]*?)<\/\1>/g)].map(([, , key, text]) => `${key}=${text.replace(/<[^>]+>/g, '')}`).sort()
+}
+
+describe('b5 contact cartridge', () => {
+  it('retains the pre-cartridge contact row strings', () => {
+    expect(facts(renderToStaticMarkup(createElement(ContactLinks, { insert: true })))).toMatchSnapshot()
+  })
+  it('uses the same frozen facts in five distinct controls and a separate eject switch', () => {
+    const old = renderToStaticMarkup(createElement(ContactLinks, { insert: true }))
+    const html = renderToStaticMarkup(createElement(ContactCard))
+    expect(facts(html).filter(value => !/^profile\.(name|chineseName)=/.test(value))).toEqual(facts(old))
+    expect([...html.matchAll(/data-control="(\d)"/g)].map(match => match[1])).toEqual(['1', '2', '3', '4', '5'])
+    expect(new Set([...html.matchAll(/data-form="([^"]+)"/g)].map(match => match[1])).size).toBe(6)
+    expect(html).toContain('data-eject="true"')
+    expect(html).toContain('role="dialog"')
+    expect(html).toContain('RÉSUMÉ · PDF')
+    expect(html).not.toMatch(/<img|<canvas|url\(/)
+  })
+})

@@ -5,6 +5,7 @@ import { ProjectSheet } from '@/components/notes/project-sheet'
 import { InsertHead, InsertPart, ProjectInsert } from '@/components/notes/project-insert'
 import { INSERT_BANDS, InsertEmblem } from '@/components/notes/insert-emblems'
 import { PROJECTS } from '@/lib/projects/catalog'
+import { PROFILE } from '@/lib/portfolio/profile'
 import { SleeveInsert } from '@/components/feed/stage/sleeve-insert'
 import { ContactCard, TopLine } from '@/components/notes/chrome'
 
@@ -17,7 +18,10 @@ describe('b5 insert: the pre-build project page fact set', () => {
   for (const project of PROJECTS) {
     it(`${project.slug} retains every fact key and its unmodified text`, () => {
       const html = renderToStaticMarkup(createElement(ProjectSheet, { project, askSheet: false }))
-      expect(facts(html)).toMatchSnapshot()
+      // The cartridge adds only the two approved names; the pre-build snapshot is never refreshed.
+      const added = [`profile.chineseName=${PROFILE.chineseName}`, `profile.name=${PROFILE.name}`]
+      expect(facts(html).filter(value => added.includes(value))).toEqual(added)
+      expect(facts(html).filter(value => !added.includes(value))).toMatchSnapshot()
       const sleeve = renderToStaticMarkup(createElement(SleeveInsert, { project, part: 2, home: true, reduced: true, onPart: () => {} }))
       const chrome = renderToStaticMarkup(createElement(TopLine, { current: 'DECK', record: project.slug })) + renderToStaticMarkup(createElement(ContactCard))
       expect(facts(sleeve + chrome)).toEqual(facts(html))

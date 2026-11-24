@@ -23,9 +23,11 @@ describe('direction 04: one pointer, quiet pages and literal answers', () => {
       expect(html.includes('class="notes-record-index"')).toBe(['DECK', 'NOTES'].includes(current))
     }
   })
-  it('keeps the place unchanged when contact takes the pointer', () => {
+  it('names CONTACT and its return when the cartridge takes the pointer', () => {
     const html = render(createElement(RecordBar, { current: 'DESK', contact: true }))
-    expect(html).toContain('data-place="DESK"')
+    expect(html).toContain('data-place="CONTACT"')
+    expect(html).toContain('BACK TO THE DESK')
+    expect(html).toContain('data-contact-close=""')
     expect(html).toContain('data-current-band="contact"')
     const card = render(createElement(ContactLinks, { insert: true }))
     expect(card).not.toContain('CONTACT')

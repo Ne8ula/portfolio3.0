@@ -106,3 +106,7 @@ html[data-theme='dark'] [data-arrive-theme='light'], html[data-theme='light'] [d
 .needle-hover { display: block; margin-top: calc(24 * var(--c)); }
 
 .needle-gourd-hit { position: absolute; z-index: 2; display: none; min-width: 44px; min-height: 44px; }
+
+.needle-slot-hit { display: none; position: absolute; z-index: 4; padding: 0; border: 0; background: none; cursor: pointer; }
+.needle-slot-hit > span { display: none; position: absolute; left: 100%; top: 0; margin-left: 12px; padding: 6px 10px; background: var(--nd-bed); color: var(--nd-letter); white-space: nowrap; }
+.needle-slot-hit:is(:hover, :focus-visible) > span { display: block; }

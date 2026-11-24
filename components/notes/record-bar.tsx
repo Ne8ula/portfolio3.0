@@ -8,7 +8,7 @@ import './record-bar.css'
 export type BarWeather = { han: string; held: boolean; title: string; onClick: () => void }
 export function RecordBar({ current, contact = false, backHref = '/', backLabel = 'BACK TO THE DESK', askHref = '/?ask=1', aboutHref = '/about', weather, children }: { current: Place; contact?: boolean; backHref?: string; backLabel?: string; askHref?: string; aboutHref?: string; weather?: BarWeather; children?: ReactNode }) {
   const host = useRef<HTMLElement>(null), theme = useTheme()
-  const place = current === 'TRACK' ? 'DECK' : current
+  const place = contact ? 'CONTACT' : current === 'TRACK' ? 'DECK' : current
   const selected = contact ? 'contact' : ['PROJECTS', 'ABOUT', 'ASK'].includes(place) ? place.toLowerCase() : place === 'DESK' ? 'desk' : 'place'
   const [engaged, setEngaged] = useState<string | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -47,9 +47,9 @@ export function RecordBar({ current, contact = false, backHref = '/', backLabel 
       </svg>
     </a>
     <div className="record-bar-row">
-      <a className="record-bar-place record-bar-band notes-way-back" data-bar-band="place" data-place={place} href={backHref} onPointerEnter={() => enter(place === 'DESK' ? 'desk' : 'place')} onFocus={() => enter(place === 'DESK' ? 'desk' : 'place')}>
+      <a className="record-bar-place record-bar-band notes-way-back" data-bar-band="place" data-place={place} data-contact-close={contact ? '' : undefined} href={backHref} onPointerEnter={() => enter(place === 'DESK' ? 'desk' : 'place')} onFocus={() => enter(place === 'DESK' ? 'desk' : 'place')}>
         <span className="record-bar-word" data-bar-word="place">{place}</span>
-        {place !== 'DESK' && <span className="record-bar-return notes-mono">{backLabel}<span>ESC</span></span>}
+        {place !== 'DESK' && <span className="record-bar-return notes-mono">{contact ? 'BACK TO THE DESK' : backLabel}<span>ESC</span></span>}
       </a>
       {choices.map(([id, word, han, href]) => <a key={id} className="record-bar-band" data-bar-band={id} href={href} aria-current={selected === id ? 'page' : undefined} onPointerEnter={() => enter(id)} onFocus={() => enter(id)}><span className="record-bar-word" data-bar-word={id}>{word}{han && <span className="notes-han" lang="zh-Hans">{han}</span>}</span></a>)}
       {children && <div className="record-bar-index">{children}</div>}

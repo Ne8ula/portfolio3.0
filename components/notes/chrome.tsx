@@ -6,6 +6,8 @@ import { PROFILE } from '@/lib/portfolio/profile'
 import { PROJECTS } from '@/lib/projects/catalog'
 import { SITE_NAV } from '@/lib/site/navigation'
 import { Mist } from './mist'
+import { ContactCard } from './contact-card'
+export { ContactCard } from './contact-card'
 import { RecordBar, type BarWeather } from './record-bar'
 import { AskSheet } from './ask-sheet'
 import { ListPlayer, LooseSide, Player } from './player'
@@ -129,7 +131,7 @@ export function ContactLinks({ section = false, tight = false, insert = false }:
   return <ListPlayer title="CONTACT" han="联系" rows={rows} section={section} compact tight={tight} />
 }
 
-export function ContactCard() {
+export function LegacyContactCard() {
   const section = useRef<HTMLElement>(null)
   useEffect(() => {
     const card = section.current!, frame = card.closest<HTMLElement>('.notes')!, page = frame.querySelector<HTMLElement>('.notes-page')!
