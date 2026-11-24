@@ -168,14 +168,34 @@ commits named below are shared with `redesign/v4`):**
     idle and ASK at a 33 ms median, 50 ms 95th); 48 to 88 frames over
     33 ms in 10 s in the four missing views. Nothing drawn while still
     under reduced motion. Budget: 16.7 ms and 3,000 ms.
-  - Scene r26: RUNNING.
+  - **Scene r26 = scene run 9 DONE (8fac2b4; `claude-fable-5-2`
+    confirmed; lint, tsc clean; unit 165 of 166).** The cleanup's pixel
+    proof: 0 px differ on the eight headroom frames, `--b6` and the
+    road as run 8, no new fail: **step C0 is closed.** Frame time (the
+    engineer's own measure, GPU made to finish each frame, V16, night;
+    median / 95th percentile ms, before to after): MAIN idle 24.9/40.2
+    to 6.0/8.8; MAIN rain 27.0/31.8 to 8.8/13.1; CRATE 20.0/21.1 to
+    5.1/8.8; sleeve 23.7/26.2 to 5.8/8.4; tea 10.4/27.1 to 7.6/10.3;
+    ASK 54.9/68.4 to 9.2/14.5; contact 33.4/57.0 to 3.4/7.2; frame
+    intervals 16.7/16.8 in all seven (MAIN was 33.3). The bamboo pass
+    was 16.4 ms of a 20 ms frame. Nothing hidden in any view; the
+    stems not built; the ribs out; 14 of 14 plates (the dark disc on
+    `/summary` was an emptied sleeve's window: gone). **Kept:** ready
+    on a first visit 3,579 and 3,683 ms (budget 3,000): the print
+    program's link, about 2.7 s. The orchestrator's `--only=SPEED`
+    after this run was refused by its guard (the stage's capture was
+    live): one take, ready fresh 3,467 ms.
 - **C2. RUNNING.** Briefs (a90ba69): `briefs/r27-scene-direction-13.md`
   and `briefs/r27-stage-direction-13-astra.md`, from amendment 09's
   "Order" with his sentences quoted. One writer per set of files;
   relaunch each until its items are done. SPEED before and after each
   scene run, numbers kept here.
-  - **Scene r27:** NOT LAUNCHED; waits for scene r26 (step C1) to
-    return. Its progress file is `captures/b5-scene/PROGRESS.md`.
+  - **Scene r27 run 1 LAUNCHED 2026-11-24** (after 8fac2b4). Its
+    progress file is `captures/b5-scene/PROGRESS.md`. Told first: the
+    contract additions for the stage, the counted deletions and ready.
+  - ASSUMPTION: the awning stays drawn when a view opens in rain (his
+    point 7; amendment 09 section 7 (b) names it among the long
+    things); the scene withdraws the rule that stopped drawing it.
   - **Stage r27 run 1 DONE IN PART (398e1ae; `claude-gpt-6-astra`
     confirmed; lint, tsc clean; unit 158 of 161):** amendment 09 §9's
     name block with line A on MAIN, the first paint, `/summary` and
@@ -224,7 +244,7 @@ commits named below are shared with `redesign/v4`):**
 
 **Kept fails, open:**
 
-- The cleanup has no pixel proof (step C0). The no-flag run of
+- The no-flag run of
   `spikes/capture-d03c-chrome.cjs` opens the removed `/v4-bakeoff` and
   is dead: always pass a flag. Six test files beside their subjects
   (`breaks`, `shots`, `weather`, `ask-data`, `covers`, `lead-in`) are
