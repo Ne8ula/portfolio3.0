@@ -28,6 +28,8 @@ html[data-theme='light'] .record-bar-rail { background: var(--nd-rule); }
 .record-bar-day { background: var(--nd-glass); color: var(--nd-ink); }
 .record-bar-pane[data-front='true'] { z-index: 1; translate: calc(34 * var(--bc)) calc(12 * var(--bc)); }
 .record-bar-pane[data-front='false'] { translate: 0 0; justify-items: start; padding-left: 1px; font-size: 11px; }
+.record-bar-pane[data-front='false'] .record-bar-pane-word { align-self: start; line-height: 1; }
+html[data-theme='dark'] .record-bar-day .record-bar-pane-word { background: var(--nd-ink); color: var(--nd-letter); }
 .record-bar-weather { display: block; min-width: 44px; min-height: 44px; margin: 0 auto; }
 .notes .record-bar :focus-visible { outline: 1.5px solid var(--nd-jade); outline-offset: 4px; }
 @media (min-width: 768px) and (max-width: 1599px) {

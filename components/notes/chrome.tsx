@@ -153,12 +153,16 @@ export function ContactCard() {
       card.style.setProperty('--contact-left', left + 'px')
       card.style.translate = 'none'
       const preferred = card.getBoundingClientRect(), objects = window.__nd?.scene.anchors().objects
-      if (open && objects?.lanternMin && objects.lanternMax) {
-        const a = objects.lanternMin, b = objects.lanternMax
-        const lantern = { left: Math.min(a.x, b.x), top: Math.min(a.y, b.y), right: Math.max(a.x, b.x), bottom: Math.max(a.y, b.y) }
+      if (open && objects) {
+        const subjects = ['deck', 'lantern'].flatMap(name => {
+          const a = objects[`${name}Min`], b = objects[`${name}Max`]
+          return a && b ? [{ left: Math.min(a.x, b.x), top: Math.min(a.y, b.y), right: Math.max(a.x, b.x), bottom: Math.max(a.y, b.y) }] : []
+        })
+        const name = frame.querySelector('.needle-name')?.getBoundingClientRect()
+        const obstacles = name ? [...subjects, name] : subjects
         const bounds = { left: 20, top: preferred.top, right: innerWidth - 20, bottom: innerHeight - 20 }
-        // Keep the 48c solid margin and 32c feather clear of the lantern too.
-        const next = clearPosition(preferred, [lantern], bounds, 80 * c) ?? clearPosition(preferred, [lantern], bounds, 32 * c)
+        // Keep the solid mist and its feather off both subjects before relaxing to the card's 32c gap.
+        const next = clearPosition(preferred, obstacles, bounds, 80 * c) ?? clearPosition(preferred, obstacles, bounds, 32 * c) ?? clearPosition(preferred, subjects, bounds, 32 * c) ?? clearPosition(preferred, subjects.slice(0, 1), bounds, 32 * c)
         if (next) card.style.translate = `${next.left - preferred.left}px ${next.top - preferred.top}px`
       }
       const box = card.getBoundingClientRect()

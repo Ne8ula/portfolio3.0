@@ -73,14 +73,14 @@ export function RecordBar({ current, contact = false, backHref = '/', backLabel 
           <path d="M-10-13H2" stroke="var(--nd-rule)" />
         </g>
         <g data-part="stylus">
-          <path d="M-2.11-6.53L0-2" stroke="var(--nd-rule)" />
+          <path d="M-2.56-7.5L0-2" stroke="var(--nd-sheet)" />
           <circle data-pointer-tip cx="0" cy="-2" r="1" fill="var(--nd-warm)" />
         </g>
       </g>
     </svg>
     <div className="record-bar-window" data-theme-window>
       <button type="button" className="record-bar-panes" aria-label={`Switch to ${theme === 'dark' ? 'day' : 'night'}`} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>
-        <span className="record-bar-pane record-bar-night notes-mono" data-front={theme === 'dark'}>NIGHT</span><span className="record-bar-pane record-bar-day notes-mono" data-front={theme === 'light'}>DAY</span>
+        <span className="record-bar-pane record-bar-night notes-mono" data-front={theme === 'dark'}><span className="record-bar-pane-word">NIGHT</span></span><span className="record-bar-pane record-bar-day notes-mono" data-front={theme === 'light'}><span className="record-bar-pane-word">DAY</span></span>
       </button>
       <button type="button" className="record-bar-weather notes-mono" title={weather?.title ?? 'Weather held clear'} aria-pressed={weather?.held ?? true} onClick={weather?.onClick}>W <span className="notes-han" lang="zh-Hans">{weather?.han ?? '晴'}</span></button>
     </div>

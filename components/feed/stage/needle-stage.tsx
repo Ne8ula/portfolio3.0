@@ -42,6 +42,7 @@ export function NeedleStage() {
   const [leadReady, setLeadReady] = useState(false)
   const [askPhase, setAskPhase] = useState<'rise' | 'writing' | 'ready'>('ready')
   const [askMist, setAskMist] = useState(false)
+  const [answerWriting, setAnswerWriting] = useState(false)
   const [weather, setWeather] = useState({ state: 'CLEAR', held: false })
   const [reduced, setReduced] = useState(false)
   const questionBandRef = useRef(0)
@@ -99,6 +100,7 @@ export function NeedleStage() {
       askInstant = instant
       clearTimeout(askTimer); askTimer = undefined; clearTimeout(mistTimer); clearTimeout(answerTimer)
       scene.setAnswering?.(false)
+      scene.setAskWriting?.(false); setAnswerWriting(false)
       scene.setAskHover?.(null)
       setAskPhase(s.shot === 'ASK' && !instant && scene.askReady ? 'rise' : 'ready')
       setAskMist(s.shot === 'ASK' && instant)
@@ -203,6 +205,9 @@ export function NeedleStage() {
         publish(next); save(next, {}, true)
         scene?.setQuestion?.(n === count || next.question === null ? null : n)
         clearTimeout(answerTimer); scene?.setAnswering?.(false)
+        const writing = !rm && next.question !== null && n !== count
+        scene?.setAskWriting?.(writing); setAnswerWriting(writing)
+        if (writing) answerTimer = setTimeout(() => { scene?.setAskWriting?.(false); setAnswerWriting(false) }, 900)
         if (n === count && next.question !== null) {
           scene?.setAnswering?.(true)
           answerTimer = setTimeout(() => scene?.setAnswering?.(false), rm ? 0 : 600)
@@ -335,9 +340,9 @@ export function NeedleStage() {
           root.current.style.setProperty('--mist-figure-y', Math.min(figureMin.y, figureMax.y) + 'px')
           root.current.style.setProperty('--mist-gourd-y', Math.max(gourdMin.y, gourdMax.y) + 'px')
         }
-        // The scene owns the 16c expansion; hand it tight, canvas-local ink rectangles.
+        // The scene adds 16c; round outward with 2px for ribbon width and antialiasing at its clip edge.
         const origin = canvas.current?.getBoundingClientRect()
-        const rects = letteringLines(root.current).map(b => ({ left: b.left - (origin?.left ?? 0), top: b.top - (origin?.top ?? 0), right: b.right - (origin?.left ?? 0), bottom: b.bottom - (origin?.top ?? 0) }))
+        const rects = letteringLines(root.current).map(b => ({ left: Math.floor(b.left - (origin?.left ?? 0)) - 2, top: Math.floor(b.top - (origin?.top ?? 0)) - 2, right: Math.ceil(b.right - (origin?.left ?? 0)) + 2, bottom: Math.ceil(b.bottom - (origin?.top ?? 0)) + 2 }))
         const band = root.current.querySelector('.needle-page [data-chrome="band"]')
         const topInset = band ? band.getBoundingClientRect().bottom : 0
         const signature = JSON.stringify([rects, topInset])
@@ -401,7 +406,7 @@ export function NeedleStage() {
   const parts = landing && landingParts(landing, innerWidth, innerHeight, root.current?.querySelector('.notes-topline')?.getBoundingClientRect().bottom ?? 128)
   const ask = <><h1 id="ask-stage-title" className="notes-visually-hidden">ASK</h1><AskRows slug={project?.slug} active={state.question === null ? -1 : state.question === 0 ? state.record === null ? 5 : 3 : state.question - (state.record === null ? 1 : 6)} onSelect={index => send('question', index)} onHover={index => sceneRef.current?.setAskHover?.(index)} /><button type="button" className="notes-control notes-mono" onClick={() => send('back')}>{returnLabel(back)}</button></>
   if (fallback && state.shot !== 'ASK') return <div className={spikeFonts}><SummarySheet rendererFailure={mode === 'failed'} /></div>
-  return <div ref={root} className={`notes needle-stage ${spikeFonts}`} data-initial={!hydrated ? '' : undefined} data-nd-stage data-shot={notes !== null && notesPhase === 'open' ? 'NOTES' : state.shot} data-notes={notes !== null ? notesPhase : undefined} data-busy={busy || notes !== null && notesPhase !== 'open'} data-weather={weather.state} data-ready={ready || fallback} data-reduced={reduced} data-fallback={fallback} data-ask-phase={askPhase}>
+  return <div ref={root} className={`notes needle-stage ${spikeFonts}`} data-initial={!hydrated ? '' : undefined} data-nd-stage data-shot={notes !== null && notesPhase === 'open' ? 'NOTES' : state.shot} data-notes={notes !== null ? notesPhase : undefined} data-busy={busy || notes !== null && notesPhase !== 'open'} data-weather={weather.state} data-ready={ready || fallback} data-reduced={reduced} data-fallback={fallback} data-ask-phase={askPhase} data-answer-writing={answerWriting}>
     <div className="notes-page needle-page" onClickCapture={event => {
       const placeholder = (event.target as Element).closest<HTMLButtonElement>('.notes-record-index button')
       if (placeholder) send('choose', 6 + [...placeholder.parentElement!.querySelectorAll('button')].indexOf(placeholder))

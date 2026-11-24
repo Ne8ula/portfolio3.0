@@ -26,4 +26,6 @@ html[data-theme='light'] .needle-stage[data-shot='ASK'] .needle-column::before {
 .needle-stage[data-ask-phase='writing'] .notes-ask-row:nth-child(4) { animation-delay: 240ms; }
 .needle-stage[data-ask-phase='writing'] .notes-ask-row:nth-child(5) { animation-delay: 320ms; }
 @keyframes ask-write { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
-@media (prefers-reduced-motion: reduce) { .needle-stage[data-ask-phase='writing'] .notes-ask-row { animation: none; } }
+/* The stage holds the figure's writing wave for this same 900ms. */
+.needle-stage[data-answer-writing='true'] .notes-answer:not([hidden]) { animation: ask-write 900ms steps(30, end) both; }
+@media (prefers-reduced-motion: reduce) { .needle-stage[data-ask-phase='writing'] .notes-ask-row, .needle-stage[data-answer-writing='true'] .notes-answer:not([hidden]) { animation: none; } }
