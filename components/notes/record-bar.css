@@ -66,4 +66,7 @@ html[data-theme='dark'] .record-bar-day .record-bar-pane-word { background: var(
   html:has(.notes-document-frame) { scroll-padding-top: calc(204 * var(--c)); }
   .notes-document-frame :is(.liner-cover, .liner-contents) { top: calc(var(--band-height) + 60 * var(--c)); }
 }
+@media (min-width: 768px) and (max-width: 1599px) {
+  html:has(.notes-document-frame .record-bar-index) { scroll-padding-top: calc(300 * var(--c)); }
+}
 .notes-summary :is(.notes-summary-name, .notes-summary-copy, .notes-records, .notes-capabilities, .notes-summary-links) { background: var(--nd-sheet); color: var(--nd-ink); }

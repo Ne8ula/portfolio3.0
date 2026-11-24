@@ -25,17 +25,39 @@ export function SleeveInsert({ project, part, home, reduced, onPart }: { project
     panel.scrollTop = 0
     const line = () => parseFloat(getComputedStyle(panel).lineHeight)
     const fit = () => {
-      panel.style.height = Math.floor(panel.parentElement!.clientHeight / line()) * line() + 'px'
+      const origin = panel.getBoundingClientRect().top - panel.scrollTop
+      const walker = document.createTreeWalker(panel, NodeFilter.SHOW_TEXT)
+      const lines: { top: number; bottom: number }[] = []
+      while (walker.nextNode()) {
+        const text = walker.currentNode, parent = text.parentElement!
+        if (!text.textContent?.trim() || parent.closest('svg')) continue
+        const range = document.createRange(); range.selectNodeContents(text)
+        for (const rect of range.getClientRects()) {
+          if (!rect.width || !rect.height) continue
+          const leading = Math.max(0, (parseFloat(getComputedStyle(parent).lineHeight) - rect.height) / 2) || 0
+          lines.push({ top: rect.top - origin - leading, bottom: rect.bottom - origin + leading })
+        }
+      }
+      // The last text block sets the line grid, not the picture or margins above it.
+      let height = panel.parentElement!.clientHeight
+      for (;;) {
+        const cut = lines.filter(row => row.top < height - .1 && row.bottom > height + .1)
+        if (!cut.length) break
+        height = Math.min(...cut.map(row => row.top))
+      }
+      panel.style.height = Math.max(0, height) + 'px'
       panel.tabIndex = panel.scrollHeight > panel.clientHeight + 1 ? 0 : -1
     }
     const snap = () => { const top = Math.round(panel.scrollTop / line()) * line(); if (Math.abs(panel.scrollTop - top) > .5) panel.scrollTop = top }
     panel.addEventListener('scroll', snap)
     fit(); const observer = new ResizeObserver(fit); observer.observe(panel.parentElement!)
+    let active = true
+    document.fonts.ready.then(() => { if (active) fit() })
     if (arriving || document.activeElement?.closest('[role="tablist"]') === box.current.querySelector('[role="tablist"]')) box.current.querySelector<HTMLButtonElement>('[aria-selected="true"]')?.focus({ preventScroll: true })
     const restore = reduced ? undefined : writeWords(arriving ? box.current : panel, arriving ? 0 : 120, arriving ? 380 : 240)
     previous.current = { home, part: shown }
-    return () => { observer.disconnect(); panel.removeEventListener('scroll', snap); restore?.() }
-  }, [home, shown, reduced])
+    return () => { active = false; observer.disconnect(); panel.removeEventListener('scroll', snap); restore?.() }
+  }, [home, shown, reduced, project.slug])
   return <article ref={box} className="project-insert sleeve-insert" data-sleeve-insert data-insert={project.slug} data-home={home} aria-label={project.title} inert={!home || undefined}>
     <InsertHead project={project} />
     <div className="insert-index" role="tablist" aria-label="Project parts" aria-orientation="vertical">{INSERT_BANDS.map((title, i) => <button key={title} type="button" role="tab" id={`insert-tab-${i}`} aria-controls={`insert-part-${i}`} aria-selected={shown === i} tabIndex={shown === i ? 0 : -1} onClick={() => onPart(i)}>

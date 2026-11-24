@@ -13,7 +13,7 @@
 .sleeve-insert [role='tab'][aria-selected='true'] { color: var(--insert-mark); }
 .sleeve-insert [aria-selected='true'] .insert-band-name { color: var(--insert-ink); }
 .sleeve-parts { min-height: 0; min-width: 0; border-top: max(1px, calc(2 * var(--c))) solid var(--insert-mark); }
-.sleeve-parts .insert-copy { height: 100%; margin: 0; padding: 0 calc(8 * var(--c)) 0 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: auto; scrollbar-color: auto; font-size: calc(19 * var(--c)); line-height: calc(30 * var(--c)); }
+.sleeve-parts .insert-copy { height: 100%; margin: 0; padding: 2px calc(8 * var(--c)) 0 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: auto; scrollbar-color: auto; font-size: calc(19 * var(--c)); line-height: calc(30 * var(--c)); }
 .sleeve-parts .insert-copy::-webkit-scrollbar { width: calc(2 * var(--c)); }
 .sleeve-parts .insert-copy::-webkit-scrollbar-thumb { background: var(--insert-mark); }
 .sleeve-parts .insert-copy[hidden] { display: none; }

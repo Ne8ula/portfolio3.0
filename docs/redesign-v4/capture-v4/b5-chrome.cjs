@@ -2,7 +2,7 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs/promises')
 const path = require('node:path')
 const { chromium } = require('playwright')
-const out = path.resolve(__dirname, '../captures/b5-stage-run5')
+const out = path.resolve(__dirname, '../captures/b5-stage-run7')
 exports.run = async () => {
   await fs.mkdir(out, { recursive: true })
   const lines = []
@@ -35,13 +35,30 @@ exports.run = async () => {
         await page.screenshot({ path: path.join(out, `chrome-${route.split('/').at(-1)}-${theme}-scrolled.png`) })
       }
     }
+    await go('/about')
+    for (const step of [19, 18, 17]) await check(`06 plain-about measured ${step}c step`, async () => {
+      const m = await page.locator('[data-about-round] .tea-text').evaluate((node, step) => {
+        const before = node.dataset.type; node.dataset.type = String(step)
+        const c = node.getBoundingClientRect().width / 480, css = getComputedStyle(node.querySelector('[data-tea-body] p'))
+        const result = [parseFloat(css.fontSize) / c, parseFloat(css.lineHeight) / c]; node.dataset.type = before; return result
+      }, step)
+      assert(Math.abs(m[0] - step) < .02); assert(Math.abs(m[1] - ({ 19: 29, 18: 27, 17: 26 })[step]) < .02)
+    })
+    await page.setViewportSize({ width: 1366, height: 768 }); await go('/projects/tencentgames')
+    await check('02.1 scroll padding clears the 240c bar', async () => {
+      const m = await page.evaluate(() => { const c = Math.min(1, innerHeight / 1080, innerWidth / 1500); return { height: document.querySelector('.notes-topline').getBoundingClientRect().height / c, pad: parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) / c } })
+      assert(Math.abs(m.height - 240) < .1); assert(m.pad >= m.height + 59)
+    })
+    await page.locator('#track-3').evaluate(node => node.scrollIntoView()); await page.screenshot({ path: path.join(out, 'chrome-240c-scroll-padding.png') })
+    await page.setViewportSize({ width: 1920, height: 1080 })
     await go('/?record=tencentgames&track=3')
     await page.waitForSelector('[data-sleeve-insert][data-home="true"]')
     await check('D sleeve rows and whole-line box', async () => {
-      const m = await page.evaluate(() => {
-        const panel = document.querySelector('[role="tabpanel"]:not([hidden])'), tabs = [...document.querySelectorAll('[role="tab"]')]
-        return { lines: panel.getBoundingClientRect().height / parseFloat(getComputedStyle(panel).lineHeight), rows: tabs.every((tab, i) => !i || tab.getBoundingClientRect().top - tabs[i - 1].getBoundingClientRect().bottom >= 7) }
-      }); assert(Math.abs(m.lines - Math.round(m.lines)) < .02); assert(m.rows)
+      const rows = await page.evaluate(() => {
+        const tabs = [...document.querySelectorAll('[role="tab"]')]
+        return tabs.every((tab, i) => !i || tab.getBoundingClientRect().top - tabs[i - 1].getBoundingClientRect().bottom >= 7)
+      }); assert(rows)
+      const m = await require('./insert-lines.cjs').measure(page); assert(m.lines > 0); assert.equal(m.cut.length, 0)
       await page.locator('[role="tabpanel"]:visible').hover(); await page.mouse.wheel(0, 137); await page.waitForTimeout(100)
       const lines = await page.locator('[role="tabpanel"]:visible').evaluate(el => el.scrollTop / parseFloat(getComputedStyle(el).lineHeight)); assert(Math.abs(lines - Math.round(lines)) < .05)
     })

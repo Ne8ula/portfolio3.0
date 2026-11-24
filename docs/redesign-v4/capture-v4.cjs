@@ -28,7 +28,7 @@ const PAGES = ['songofmaka', 'tencentgames'];
 const WIDE = ['V16', 'V21', 'V32'];
 const each = (...lists) => lists.reduce((acc, list) => acc.flatMap((a) => list.map((b) => [...a, b])), [[]]);
 // what a derived item is made from, so --only=L2 also takes E3
-const DEPENDS = { L2: ['E3'], L4: ['E3', 'E5', 'E6', 'E9'], L5: ['E11'], T17: Array.from({ length: 13 }, (_, i) => `E${i + 1}`), SEQ: ['E1', 'E2', 'EX'] };
+const DEPENDS = { E6: ['T17-E6'], L2: ['E3'], L4: ['E3', 'E5', 'E6', 'E9'], L5: ['E11'], T17: Array.from({ length: 13 }, (_, i) => `E${i + 1}`), SEQ: ['E1', 'E2', 'EX'] };
 
 function args(argv) {
   const out = { name: null, allowAbsent: false, only: null, base: 'http://localhost:3000' };
@@ -82,7 +82,7 @@ async function main() {
   need(run, ...stage.awningIds, 'EX-rain-main-V16-dark-320', ...THEMES.map(t => `E11-3-ready-V16-${t}-320`), 'EX-rain-main-V16-dark', 'EX-awning-1-blueprint-V16-dark', 'EX-awning-2-wireframe-V16-dark', 'EX-awning-3-object-V16-dark', 'EX-t1-V16-dark', 'EX-main-1024x768-dark', 'EX-deck-1024x768-dark');
   need(run, ...each(THEMES, ['first', 'scrolled']).map(([t, state]) => `EX-summary-${state}-V16-${t}`));
   need(run, ...interactions.ids());
-  const t17 = [...run.items.keys()].filter(id => /^(E\d|EX-summary)/.test(id) && !id.endsWith('-320') && !/-label-/.test(id) && !['E5d-six-compositions', 'E8-card', 'E8-pose', 'E8-slot', 'E11-head-200'].includes(id));
+  const t17 = [...run.items.keys()].filter(id => /^(E\d|EX-summary)/.test(id) && !id.endsWith('-320') && !/-label-/.test(id) && !['E3-water', 'E5d-six-compositions', 'E8-card', 'E8-pose', 'E8-slot', 'E11-head-200'].includes(id));
   need(run, ...t17.map(sheets.t17Id));
   need(run, 'L1-input-log', 'L2-lamp', ...THEMES.map((t) => `L2-mask-V16-${t}`), 'L3-facts', ...sheets.l4Ids(), 'L5-ask', 'contact-sheet');
 

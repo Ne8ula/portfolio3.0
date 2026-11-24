@@ -19,7 +19,7 @@ const sequences = [
 const wide = ['V16', 'V21', 'V32'];
 const extras = ['E8-slot-hover', 'E8-gourd-hover', ...['a', 'b', 'c', 'd', 'move'].map(x => `E11-hold-${x}`), 'EX-disc-200', 'EX-gourd-200', 'EX-crate-320', 'EX-sleeve-320', 'EX-tea-320', 'E5d-six-compositions', 'L3-fact-sets', 'EX-nowebgl-record', 'EX-nowebgl-about', 'E8-contact-sleeve', 'EX-focus-contact', 'E8-fallback', 'E8-stack', 'E8-card', 'E8-pose', 'EX-tea-lip-200', 'EX-tea-1366', 'E8-slot', 'E8-fallback-about', 'E11-head-200', 'E11-hover-row', 'E11-rise-2000', 'E11-rise-2300'];
 function ids() {
-  return [...extras, ...sequences.flatMap(([id]) => [`SEQ-${id}`, `SEQ-${id}-reduced`]), ...wide.flatMap(size => THEMES.flatMap(theme => [`EX-tea-${size}-${theme}`, ...(size === 'V16' && theme === 'dark' ? [] : [`E8-contact-${size}-${theme}`])]))];
+  return [...require('./comparisons.cjs').ids, ...extras, ...sequences.flatMap(([id]) => [`SEQ-${id}`, `SEQ-${id}-reduced`]), ...wide.flatMap(size => THEMES.flatMap(theme => [`EX-tea-${size}-${theme}`, ...(size === 'V16' && theme === 'dark' ? [] : [`E8-contact-${size}-${theme}`])]))];
 }
 const register = run => need(run, ...ids());
 async function small(run, source, id) {
@@ -89,6 +89,7 @@ async function sequence(run, browser, entry, reduced) {
   }));
 }
 async function capture(run, browser) {
+  await require('./comparisons.cjs').capture(run, browser);
   for (const entry of sequences) for (const reduced of [false, true]) await sequence(run, browser, entry, reduced);
   for (const size of wide) for (const theme of THEMES) {
     const tea = `EX-tea-${size}-${theme}`, contact = `E8-contact-${size}-${theme}`;
@@ -180,6 +181,7 @@ async function capture(run, browser) {
   }));
 }
 function selfCheck() {
+  require('./comparisons.cjs').selfCheck();
   assert.equal(new Set(ids()).size, ids().length);
   assert.equal(steps(2400, 60).length, 41);
   assert.equal(steps(2400, 60).at(-1), 2400);

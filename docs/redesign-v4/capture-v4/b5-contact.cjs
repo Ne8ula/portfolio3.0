@@ -2,7 +2,7 @@ const fs = require('node:fs/promises')
 const path = require('node:path')
 const { chromium } = require('playwright')
 const root = path.resolve(__dirname, '../../..')
-const out = path.join(root, 'docs/redesign-v4/captures/b5-stage-run5')
+const out = path.join(root, 'docs/redesign-v4/captures/b5-stage-run7')
 const base = 'http://localhost:3000'
 
 exports.run = async () => {
@@ -49,7 +49,7 @@ exports.run = async () => {
     check('04.1 slot focus names CONTACT', await slot.getAttribute('aria-label') === 'CONTACT')
     await page.keyboard.press('Enter'); await page.waitForTimeout(400); await page.keyboard.press('x')
     const cutReady = await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => resolve(document.querySelector('[data-contact-card]').dataset.ready === 'true'))))
-    check('04.2 key cuts flight within one frame', cutReady)
+    check('04.2 key cuts flight within one frame', cutReady, `key at 400ms; ready=${cutReady} on next animation frame`)
     await page.locator('[data-contact-card][data-ready="true"]').waitFor({ state: 'visible', timeout: 5000 })
     await page.goBack(); await page.waitForTimeout(1000)
     check('04.2 Back closes and returns focus to slot', await page.evaluate(() => !location.search.includes('contact') && document.activeElement.hasAttribute('data-slot-hit')))
@@ -66,7 +66,8 @@ exports.run = async () => {
     await page.clock.resume(); await page.waitForTimeout(400)
     await page.screenshot({ path: path.join(out, 'E8-contact-flight-dark-V16.png') })
     await page.locator('.record-bar-panes').click(); await page.waitForTimeout(500)
-    check('04.2 theme switch keeps CONTACT at rest', await page.evaluate(() => window.__nd.scene.info().shot === 'CONTACT' && !window.__nd.scene.busy()))
+    const themed = await page.evaluate(() => ({ shot: window.__nd.scene.info().shot, busy: window.__nd.scene.busy(), ready: document.querySelector('[data-contact-card]').dataset.ready }))
+    check('04.2 theme switch keeps CONTACT at rest', themed.shot === 'CONTACT' && !themed.busy && themed.ready === 'true', `at 500ms: shot=${themed.shot}; busy=${themed.busy}; ready=${themed.ready}`)
     await page.screenshot({ path: path.join(out, 'E8-contact-light-V16.png') })
     for (const theme of ['dark', 'light']) {
       await page.evaluate(theme => document.documentElement.dataset.theme = theme, theme)
@@ -91,7 +92,8 @@ exports.run = async () => {
     await page.locator('a[href="#contact"]').first().click(); await page.waitForTimeout(2300)
     check('04.2 contact from sleeve', await page.locator('[data-contact-card]').getAttribute('data-ready') === 'true')
     await page.keyboard.press('Escape'); await page.waitForTimeout(1100)
-    check('04.2 returns to sleeve and insert within 1100ms', await page.locator('[data-nd-stage]').getAttribute('data-shot') === 'SLEEVE' && await page.evaluate(() => window.__nd.scene.insertHome()))
+    const returned = await page.evaluate(() => ({ shot: document.querySelector('[data-nd-stage]').dataset.shot, home: window.__nd.scene.insertHome(), busy: window.__nd.scene.busy() }))
+    check('04.2 returns to sleeve and insert within 1100ms', returned.shot === 'SLEEVE' && returned.home, `at 1100ms: shot=${returned.shot}; insertHome=${returned.home}; busy=${returned.busy}`)
     await page.waitForTimeout(2500)
     check('04.2 eventual sleeve restoration', await page.evaluate(() => window.__nd.scene.insertHome()))
     for (const route of ['/projects', '/summary', '/projects/songofmaka']) {

@@ -23,6 +23,7 @@ const lin = (v) => { const c = v / 255; return c <= 0.04045 ? c / 12.92 : ((c + 
 /** Relative luminance from linearised sRGB (Rec. 709 weights). */
 const lum = (r, g, b) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
 const f = (v) => v.toFixed(4);
+const capCheck = (ratio, theme) => `${ratio > 3 ? 'FAIL' : 'PASS'} L2 ${theme}: ${ratio.toFixed(2)}:1; revision 3 H3 cap 3:1${theme === 'dark' && (ratio < 2.2 || ratio > 2.7) ? '; NOTE outside the 2.2–2.7 dark aim' : ''}`;
 
 /** Page tokens (name -> #RRGGBB, names lower-case without dashes) over the spec's, when the page gives `top`. */
 function tokensFor(theme, page) {
@@ -210,14 +211,21 @@ async function measure(frameFile, maskFile, theme, hooks = {}) {
     `- **A = ${f(r.a)}**: mean linear luminance of the desk-top pixels in the ${r.window.side} x ${r.window.side} px window at (${r.window.x}, ${r.window.y}), which holds ${r.window.pixels} of them (${pct(r.window.pixels, r.n)} of the visible desk top). The window is the brightest of six sizes, from the smallest square that can hold 5% up to twice that side, stride 2 px; only patches covering 5–6% are eligible.`,
     `- **B = ${f(r.b)}**: median linear luminance of the ${r.counts[TOP]} unshadowed desk-top pixels.`,
     `- **A:B = ${ratio.toFixed(2)}:1** (rubric revision 3 H3 cap: 3:1; diagnostic, not a score).`,
+    `- ${capCheck(ratio, theme)}`,
     `- Clipping: the highest channel value on the desk top is ${r.maxChannel}; ${r.white} px inside the extent, objects included, are 250 or more in all three channels.`,
     '',
   ];
+  console.log(capCheck(ratio, theme));
   return { lines, ratio };
 }
 
 /** Synthetic dark frame: a 100 x 50 top with a lit patch, a cast shadow and an object, over a side face. */
 function selfCheck() {
+  assert.match(capCheck(2.42, 'dark'), /^PASS/);
+  assert.match(capCheck(3, 'dark'), /^PASS.*NOTE/);
+  assert.match(capCheck(3.001, 'light'), /^FAIL/);
+  assert.match(capCheck(2.19, 'dark'), /NOTE/);
+  assert.ok(!capCheck(2.7, 'dark').includes('NOTE'));
   const c = centroid(Buffer.from([0,0,0, 0,0,0, 255,255,255, 255,255,255]), Uint8Array.from([1,1,1,0]), 2);
   assert.deepStrictEqual([c.x, c.y], [0, 1], 'pool centroid excludes the occluder');
   assert.throws(() => centroid(Buffer.alloc(6), Uint8Array.from([1,1]), 2), /undefined/);

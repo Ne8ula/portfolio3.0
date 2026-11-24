@@ -4,7 +4,7 @@ const path = require('node:path')
 const vm = require('node:vm')
 const { chromium } = require('playwright')
 const root = path.resolve(__dirname, '../../..')
-const out = path.join(root, 'docs/redesign-v4/captures/b5-stage-run5')
+const out = path.join(root, 'docs/redesign-v4/captures/b5-stage-run7')
 const base = 'http://localhost:3000'
 
 exports.run = async ({ source }) => {
@@ -15,6 +15,7 @@ exports.run = async ({ source }) => {
   const lines = [], errors = [], snapshots = {}
   const check = async (id, fn) => { try { await fn(); lines.push(`PASS ${id}`) } catch (error) { lines.push(`FAIL ${id} ${error.message.split('\n')[0]}`) }; console.log(lines.at(-1)) }
   const projects = await source('lib/projects/catalog.ts', 'PROJECTS')
+  const profile = await source('lib/portfolio/profile.ts', 'PROFILE')
   vm.runInNewContext(await fs.readFile(path.join(root, 'tests/unit/__snapshots__/project-insert.test.ts.snap'), 'utf8'), { exports: snapshots })
   const encode = value => value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll("'", '&#x27;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
   const browser = await chromium.launch({ channel: 'chromium', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] })
@@ -34,11 +35,21 @@ exports.run = async ({ source }) => {
       const facts = await page.locator('[data-fact]').evaluateAll(nodes => nodes.map(node => [node.dataset.fact, node.textContent]))
       const actual = [...new Set(facts.map(([key, text]) => `${key}=${encode(text)}`))].sort()
       const key = Object.keys(snapshots).find(key => key.includes(`> ${project.slug} retains`))
-      const expected = Array.from(vm.runInNewContext(snapshots[key])).sort()
+      // Match the unit suite: the cartridge adds only the two approved profile names.
+      const expected = [...Array.from(vm.runInNewContext(snapshots[key])), `profile.chineseName=${encode(profile.chineseName)}`, `profile.name=${encode(profile.name)}`].sort()
       assert.deepEqual(actual, expected)
       assert.equal(await page.locator('[role="tabpanel"]').count(), 5)
       assert.equal(await page.locator('[role="tabpanel"]:visible').count(), 1)
     })
+    for (const project of projects) {
+      await go(`/?record=${project.slug}`); await home()
+      for (let part = 1; part <= 5; part++) await check(`sleeve-whole-text-lines-${project.slug}-${part}`, async () => {
+        await page.keyboard.press(String(part)); await page.waitForTimeout(180)
+        const m = await require('./insert-lines.cjs').measure(page)
+        assert(m.lines > 0); assert.equal(m.scroll, 0); assert.equal(m.cut.length, 0, `${m.cut.length} cut lines: ${m.cut.map(row => row.text).join('; ')}`)
+        if (project.slug === 'tencentgames' && part === 3) await shot('E5d-tencentgames-part3')
+      })
+    }
     await go('/?record=songofmaka'); await home(); await shot('E5c-sleeve-dark-V16')
     await check('sleeve-anchors-sheet-and-leader', async () => {
       const result = await page.evaluate(() => {

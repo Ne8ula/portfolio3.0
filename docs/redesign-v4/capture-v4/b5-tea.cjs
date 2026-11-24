@@ -3,7 +3,7 @@ const fs = require('node:fs/promises')
 const path = require('node:path')
 const sharp = require('sharp')
 const { chromium } = require('playwright')
-const out = path.resolve(__dirname, '../captures/b5-stage-run5')
+const out = path.resolve(__dirname, '../captures/b5-stage-run7')
 const base = 'http://localhost:3000'
 
 exports.run = async ({ source }) => {
