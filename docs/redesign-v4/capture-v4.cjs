@@ -20,6 +20,7 @@ const docs = require('./capture-v4/docs.cjs');
 const lamp = require('./capture-v4/lamp.cjs');
 const sheets = require('./capture-v4/sheets.cjs');
 const interactions = require('./capture-v4/interaction-extras.cjs');
+const amendments = require('./capture-v4/amendments.cjs');
 
 // E6 keeps its original projects; amendment 10 walks L1 with canonical record 叁.
 
@@ -38,7 +39,7 @@ function args(argv) {
     else if (a.startsWith('--') || out.name) throw new Error(`usage: unknown argument ${a}`);
     else out.name = a;
   }
-  if (out.only && (!out.only.length || out.only.some((t) => !interactions.groups.includes(t) && !/^(E([1-9]|1[0-3])|E5[a-d]|L[1-5]|T17|SEQ|EX)$/.test(t)))) throw new Error('usage: --only expects evidence groups E1..E13, E5a..E5d, L1..L5, T17, SEQ, EX or a named EX-focus/EX-scroll group');
+  if (out.only && (!out.only.length || out.only.some((t) => !interactions.groups.includes(t) && !amendments.ids().includes(t) && !/^(E([1-9]|1[0-3])|E5[a-d]|L[1-5]|T17|SEQ|EX)$/.test(t)))) throw new Error('usage: --only expects evidence groups E1..E13, E5a..E5d, L1..L5, T17, SEQ, EX or a named EX-focus/EX-scroll group');
   let base;
   try { base = new URL(out.base); } catch { throw new Error('usage: --base must be an HTTP(S) origin'); }
   if (!/^https?:$/.test(base.protocol) || base.username || base.password || base.pathname !== '/' || base.search || base.hash) throw new Error('usage: --base must be an HTTP(S) origin without credentials, path, query or hash');
@@ -52,6 +53,7 @@ async function main() {
   sheets.selfCheck();
   facts.selfCheck();
   interactions.selfCheck();
+  amendments.selfCheck();
   const options = args(process.argv.slice(2));
   const run = createRun(options.name, options);
   const t0 = Date.now();
@@ -69,7 +71,7 @@ async function main() {
   need(run, 'E4-hover-crate-V16-dark', 'E5a-crate-V16-dark', 'E5b-chosen-V16-dark', ...e5c, 'E5d-notes-V16-dark');
   need(run, ...e6.map(([slug, size, theme]) => `E6-${slug}-first-${size}-${theme}`), ...PAGES.map((slug) => `E6-${slug}-scrolled-V16-dark`));
   need(run, ...PAGES.flatMap(slug => [`E6p-${slug}-first-V16-dark`, `E6p-${slug}-scrolled-V16-dark`]), 'E8p-about-V16-dark');
-  for (const id of ['E8-slot-hover', 'E8-gourd-hover', 'E11-hold-a', 'E11-hold-b', 'E11-hold-c', 'E11-hold-d', 'E11-hold-move', 'SEQ-sleeve-open', 'SEQ-contact', 'SEQ-tea-open', 'EX-disc-200', 'EX-gourd-200', 'EX-crate-320', 'EX-sleeve-320', 'EX-tea-320']) { need(run, id); missing(run, id, 'Run 5: expanded amendment evidence capture not implemented yet'); }
+  amendments.register(run);
   need(run, 'E7-projects-V16-dark', 'E7-covers-V16-dark', 'E8-about-V16-dark', 'E8-contact-V16-dark', 'E8-mid-V16-dark');
   need(run, ...e9.flatMap(([size, theme, scrolled]) => [`E9-summary-first-${size}-${theme}`, ...(scrolled ? [`E9-summary-scrolled-${size}-${theme}`] : [])]));
   need(run, 'E10-back-main-V16-dark', 'E3-label-V16-dark', 'E10-label-V16-dark');
@@ -80,7 +82,7 @@ async function main() {
   need(run, ...stage.awningIds, 'EX-rain-main-V16-dark-320', ...THEMES.map(t => `E11-3-ready-V16-${t}-320`), 'EX-rain-main-V16-dark', 'EX-awning-1-blueprint-V16-dark', 'EX-awning-2-wireframe-V16-dark', 'EX-awning-3-object-V16-dark', 'EX-t1-V16-dark', 'EX-main-1024x768-dark', 'EX-deck-1024x768-dark');
   need(run, ...each(THEMES, ['first', 'scrolled']).map(([t, state]) => `EX-summary-${state}-V16-${t}`));
   need(run, ...interactions.ids());
-  const t17 = [...run.items.keys()].filter(id => /^(E\d|EX-summary)/.test(id) && !id.endsWith('-320') && !/-label-/.test(id));
+  const t17 = [...run.items.keys()].filter(id => /^(E\d|EX-summary)/.test(id) && !id.endsWith('-320') && !/-label-/.test(id) && !['E5d-six-compositions', 'E8-card', 'E8-pose', 'E8-slot', 'E11-head-200'].includes(id));
   need(run, ...t17.map(sheets.t17Id));
   need(run, 'L1-input-log', 'L2-lamp', ...THEMES.map((t) => `L2-mask-V16-${t}`), 'L3-facts', ...sheets.l4Ids(), 'L5-ask', 'contact-sheet');
 
@@ -138,6 +140,7 @@ async function main() {
     await section(run, 'Sequences: each row of §4, and T1', [...stage.seqIds(), 'EX-t1-V16-dark'], async () => { await stage.sequences(run, browser); await stage.pageSequences(run, browser); });
     await section(run, 'Extras: rain and the awning', [...stage.weatherIds, ...stage.awningIds, 'EX-rain-main-V16-dark', 'EX-awning-1-blueprint-V16-dark', 'EX-awning-2-wireframe-V16-dark', 'EX-awning-3-object-V16-dark'], () => stage.weather(run, browser));
     await section(run, 'Extras: 1024 x 768 MAIN and DECK', ['EX-main-1024x768-dark', 'EX-deck-1024x768-dark'], () => stage.road(run, browser, '1024x768', 'dark', ROAD, { main: 'EX-main-1024x768-dark', c: 'EX-deck-1024x768-dark' }, null));
+    await amendments.capture(run, browser);
     for (const theme of THEMES) await section(run, `Extras: keyboard focus and scroll Side, ${theme}`, interactions.ids().filter(id => id.endsWith(`-${theme}`)), () => interactions.capture(run, browser, theme));
   } catch (e) {
     run.stageWhy = line(e);

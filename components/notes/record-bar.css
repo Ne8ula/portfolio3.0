@@ -7,6 +7,8 @@ html[data-theme='light'] .record-bar-rail { background: var(--nd-rule); }
 .record-bar-pointer [data-part='cartridge'] { stroke: var(--nd-rule); stroke-width: .5; }
 .record-bar-desk { position: absolute; left: calc(48 * var(--bc)); top: calc(72 * var(--bc)); width: calc(128 * var(--bc)); min-height: 44px; }
 .record-bar-desk svg { display: block; width: 100%; height: calc(51 * var(--bc)); overflow: visible; }
+[data-bar-record] { --bar-disc-light: var(--nd-rain); }
+html[data-theme='light'] [data-bar-record] { --bar-disc-light: var(--nd-glass); }
 .record-bar-label { animation: bar-turn 4s linear infinite; }
 @keyframes bar-turn { to { transform: rotate(360deg); } }
 .record-bar-row { position: absolute; left: calc(192 * var(--bc)); right: calc(240 * var(--bc)); top: calc(88 * var(--bc)); display: flex; align-items: flex-start; gap: calc(48 * var(--bc)); }

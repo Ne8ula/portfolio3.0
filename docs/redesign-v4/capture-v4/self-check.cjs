@@ -18,7 +18,7 @@ async function main() {
   try {
     const page = await lib.open(run, browser, 'V16', 'dark');
     const valid = f.profileName;
-    await page.setContent('<html data-theme="dark"><body><main data-nd-stage data-device="fixture" data-busy="true"><p data-fact></p><p data-fact></p></main></body></html>');
+    await page.setContent('<html data-theme="dark"><body><main data-nd-stage data-device="fixture" data-ready="true" data-shot="MAIN" data-busy="true"><p data-fact></p><p data-fact></p></main></body></html>');
     await page.locator('[data-fact]').nth(0).evaluate((n, t) => { n.textContent = t; }, valid);
     await page.locator('[data-fact]').nth(1).evaluate((n, t) => { n.textContent = ` ${t}`; }, valid);
     lib.need(run, 'E3-busy-V16-dark', 'E3-quiet-V16-dark', 'E9-old-V16-dark', 'E9-error-V16-dark');
@@ -34,6 +34,16 @@ async function main() {
     await lib.shot(run, page, 'E3-quiet-V16-dark', 'fixture');
     assert.equal(run.items.get('E3-quiet-V16-dark').busy, 'false');
     assert.deepEqual(run.items.get('E3-quiet-V16-dark').factsBad, [` ${valid}`], 'whitespace mutations do not pass');
+    for (const [shot, attr, hook] of [['SLEEVE', 'data-sleeve-insert', 'insertHome'], ['TEA', 'data-tea-text', 'roundHome']]) {
+      await page.evaluate(([shot, attr, hook]) => {
+        document.querySelector('[data-nd-stage]').dataset.shot = shot;
+        const node = document.createElement('article'); node.setAttribute(attr, ''); node.dataset.home = 'false'; document.body.append(node);
+        window.__nd = { scene: { [hook]: () => node.dataset.home === 'true' } };
+        setTimeout(() => { node.dataset.home = 'true'; }, 280);
+      }, [shot, attr, hook]);
+      const start = Date.now(); await lib.calm(page);
+      assert(Date.now() - start >= 250, `${shot}: still waits for scene and DOM home`);
+    }
     await page.setContent('<html data-theme="dark"><body><div class="sheet-edge perf bail stub">old view</div></body></html>');
     await lib.shot(run, page, 'E9-old-V16-dark', 'fixture');
     assert.equal(run.items.get('E9-old-V16-dark').status, 'absent');
@@ -56,9 +66,11 @@ async function main() {
       await context.route('http://localhost:3000/**', (route) => route.fulfill({ contentType: 'text/html', body: '<html data-theme="dark"><body><main data-nd-stage data-ready="true" data-busy="false" data-shot="MAIN" data-weather="clear" data-device="fixture"><canvas width="1920" height="1080" style="position:fixed;inset:0"></canvas>fixture</main><script>window.__nd={scene:{setWeather(){},anchors(){return {}},info(){return {boxes:{}}},mask(on){const c=document.querySelector("canvas").getContext("2d");c.fillStyle=on?"white":"black";c.fillRect(0,0,1920,1080)}}}</script></body></html>' }));
       return context;
     } };
-    lib.need(run, 'E3-main-V16-dark');
+    const restIds = ['E3-main-V16-dark', 'E3-idle-a-V16-dark', 'E3-idle-b-V16-dark'];
+    lib.need(run, ...restIds); run.only = restIds;
     const start = Date.now();
     await stage.rest(run, fixtureBrowser, 'V16', 'dark');
+    run.only = null;
     assert.ok(Date.now() - start >= 10000, 'E3 waits ten seconds');
     assert.equal(run.items.get('E3-main-V16-dark').status, 'captured');
     assert.ok(['slab', 'slab-lit'].every(name => fs.existsSync(run.l2.dark.masks[name])), 'E3 retains both scene masks');
@@ -81,7 +93,7 @@ async function main() {
     run.name = 'fixture';
     run.started = new Date();
     const question = { inputs: 'fixture', q: '1', question: 'Fixture question?', url: '/?ask=1', facts: [valid], text: `Fixture answer: ${valid}`, frames: ['E3-quiet-V16-dark.png'] };
-    run.l5 = [{ ...question, kind: 'Pressed, bare' }, { ...question, kind: 'Pressed, record' }, { ...question, kind: 'Typed', facts: [], echoed: true, youAsked: true, unavailable: 'Fixture unavailable', sent: [] }];
+    run.l5 = [{ ...question, kind: 'Pressed, bare' }, { ...question, kind: 'Pressed, record' }, { ...question, kind: 'Typed', facts: [], text: 'Fixture unavailable', echoed: true, youAsked: true, unavailable: 'Fixture unavailable', sent: [] }];
     lib.need(run, 'L5-ask');
     stage.writeAsk(run);
     assert.equal(run.items.get('L5-ask').status, 'captured');

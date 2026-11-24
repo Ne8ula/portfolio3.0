@@ -4,10 +4,10 @@ const path = require('path');
 const { STAGE, sharp, sleep, Absent, withPage, load, calm, shot, done } = require('./lib.cjs');
 const { tileSheet } = require('./sheets.cjs');
 
-/** A document page has settled: the network is quiet (soft: a dev server keeps sockets open) and half a second has passed. */
+/** Wait for fonts and observable readiness; no guessed document delay. */
 async function settle(page) {
-  await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
-  await sleep(500);
+  await page.evaluate(() => document.fonts.ready);
+  await calm(page);
 }
 
 /**
@@ -20,6 +20,8 @@ async function pageFrames(run, browser, size, theme, url, { first, scrolled, anc
     await settle(page);
     const sceneView = url.startsWith('/?record=') || url === '/?about=1';
     if (sceneView) {
+      await page.waitForSelector('[data-nd-stage][data-ready="true"]', { timeout: 120000 });
+      await page.evaluate(() => window.__nd.scene.setWeather('clear', { instant: true }));
       await calm(page);
       await page.waitForSelector(url === '/?about=1' ? '[data-tea-text][data-home="true"]' : '[data-sleeve-insert][data-home="true"]');
       if (url === '/?about=1' && !(await page.evaluate(() => Number.isFinite(window.__nd?.scene.info().tea?.pitch)))) throw new Absent('Amendment 06 overhead tea scene has not landed: info().tea.pitch absent');
@@ -29,7 +31,7 @@ async function pageFrames(run, browser, size, theme, url, { first, scrolled, anc
     if (!sceneView && !url.startsWith('/projects/') && run.items.get(first).status === 'captured' && !(await page.locator(anchor).count())) throw new Absent(`${url} lacks the ${anchor} scrolled-view hook`);
     const moved = await page.evaluate((sel) => {
       const panel = document.querySelector('[role="tabpanel"]:not([hidden])');
-      if (panel) { panel.scrollTop = 300 * Math.min(1, innerHeight / 1080, innerWidth / 1500); return `insert scrolled ${panel.scrollTop}px`; }
+      if (panel) { panel.scrollTop = 300 * Math.min(1, innerHeight / 1080, innerWidth / 1500); return panel.scrollTop > 0 ? `insert scrolled ${panel.scrollTop}px` : null; }
       if (location.pathname.startsWith('/projects/')) { scrollTo(0, 900); return `plain page scrollTop ${scrollY}`; }
       const el = document.querySelector(sel);
       if (el) {
@@ -39,7 +41,7 @@ async function pageFrames(run, browser, size, theme, url, { first, scrolled, anc
       scrollBy({ top: innerHeight, behavior: 'instant' });
       return scrollY > 0 ? `no ${sel} on the page: scrolled one screen instead (scrollY ${Math.round(scrollY)})` : null;
     }, anchor);
-    if (!moved) throw new Absent(`${url} has no ${anchor} and its window does not scroll: there is no scrolled screen`);
+    if (!moved) throw new Absent(sceneView ? `${url}: this part fits without scrolling; amendment 03 assigns the scrolled sleeve view to Tencent Games part 3` : `${url} has no ${anchor} and its window does not scroll: there is no scrolled screen`);
     await sleep(400);
     await shot(run, page, scrolled, `${how}; ${moved}`);
   });
@@ -82,27 +84,19 @@ async function listing(run, browser) {
   });
 }
 
-/** E8: the insert card, by one real click on the top line's contact link from `/`. */
+/** E8: the cartridge at home, and a timed observation of its flight. */
 async function contact(run, browser) {
-  await withPage(run, browser, 'V16', 'dark', {}, async (page) => {
-    await load(run, page, '/');
-    await settle(page);
-    if (run.stage === 'present') await page.waitForSelector(`${STAGE}[data-ready="true"]`, { timeout: 45000 });
-    await calm(page);
-    const link = page.locator('a[href$="#contact"]:visible').first();
-    if (!(await link.count())) throw new Absent('/ has no visible a[href$="#contact"]: the insert card has no link');
-    const label = (await link.innerText()).replace(/\s+/g, ' ').trim();
+  await withPage(run, browser, 'V16', 'dark', {}, async page => {
+    await require('./stage.cjs').enter(run, page);
     await page.clock.install();
     await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 100));
-    await link.click();
-    const card = page.locator('#contact').first();
-    if (!(await card.count())) throw new Absent('no #contact element after the click: the insert card is not built');
-    await card.waitFor({ state: 'visible', timeout: 5000 });
-    await page.clock.runFor(300);
-    await shot(run, page, 'E8-mid-V16-dark', 'One real click from MAIN; capture clock held 300 ms into the contact mist transition', { timed: true, sequence: true });
-    await page.clock.runFor(400);
-    if (await card.getAttribute('aria-modal') !== 'true') throw new Error('Contact card did not open its dialog');
-    await shot(run, page, 'E8-contact-V16-dark', `One real click on "${label}" (a[href$="#contact"]) from / ${run.stage === 'present' ? '(MAIN)' : '(this build has no stage: the card stands over what / shows)'}`);
+    await page.locator('[data-bar-band="contact"]').click({ force: true });
+    await page.clock.runFor(1000);
+    await shot(run, page, 'E8-mid-V16-dark', 'Contact cartridge flight at 1000 ms; one frame of SEQ-contact, not a ready card', { timed: true, sequence: true });
+    await page.clock.runFor(1600);
+    await page.clock.resume();
+    await page.waitForSelector('[data-contact-card][data-ready="true"]', { timeout: 120000 });
+    await shot(run, page, 'E8-contact-V16-dark', 'Contact cartridge ready after a real bar click from MAIN');
   });
 }
 

@@ -39,7 +39,7 @@ function createRun(name, { base, only, allowAbsent }) {
 
 const group = (id) => id.split('-')[0];
 /** `--only=E5,L2` selects by ID group; E5 covers E5a to E5d. */
-const wanted = (run, id) => !run.only || id === 'contact-sheet' || run.only.some((t) => id.startsWith(`${t}-`) || group(id) === t || group(id).replace(/[a-d]$/, '') === t || (t === 'E9' && /^(EX|T17-EX)-summary-/.test(id)));
+const wanted = (run, id) => !run.only || id === 'contact-sheet' || run.only.some((t) => id.startsWith(`${t}-`) || id === t || group(id) === t || group(id).replace(/[a-d]$/, '') === t || (t === 'E9' && /^(EX|T17-EX)-summary-/.test(id)));
 const need = (run, ...ids) => { for (const id of ids) run.items.set(id, { id, status: 'pending' }); };
 function set(run, id, status, fields) {
   const item = run.items.get(id);
@@ -84,9 +84,9 @@ function launch() {
  * A page in a fresh context (empty storage: a first visit) at a named size, with `nd-theme` set
  * before any page script. `noWebgl` refuses WebGL the way E9 asks: getContext returns null.
  */
-async function open(run, browser, size, theme, { noWebgl = false, emptyStorage = false } = {}) {
+async function open(run, browser, size, theme, { noWebgl = false, emptyStorage = false, deviceScaleFactor = 1 } = {}) {
   const [width, height] = SIZES[size];
-  const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, colorScheme: 'dark' });
+  const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor, colorScheme: 'dark' });
   if (!emptyStorage) await ctx.addInitScript((t) => { try { localStorage.setItem('nd-theme', t); } catch { /* storage refused: the page shows its default */ } }, theme);
   if (noWebgl) {
     await ctx.addInitScript(() => {
@@ -112,7 +112,10 @@ async function open(run, browser, size, theme, { noWebgl = false, emptyStorage =
 
 async function withPage(run, browser, size, theme, options, fn) {
   const page = await open(run, browser, size, theme, options);
-  try { return await fn(page); } finally { await page.context().close().catch(() => {}); }
+  let timer;
+  try {
+    return await Promise.race([fn(page), new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('capture section exceeded 180 s (including 120 s startup allowance)')), 180000); })]);
+  } finally { clearTimeout(timer); await page.context().close().catch(() => {}); }
 }
 
 /** goto that waits out a dev server mid-edit: a 5xx or a failed navigation is retried a few times. */
@@ -121,7 +124,7 @@ async function goto(run, page, url, waitUntil = 'load') {
   for (let i = 0; i < 4; i++) {
     try {
       page.nd.errors = [];
-      const res = await page.goto(run.base + url, { waitUntil, timeout: 90000 });
+      const res = await page.goto(run.base + url, { waitUntil, timeout: 120000 });
       if (!res || res.status() < 500) return res;
       last = `HTTP ${res.status()}`;
     } catch (e) {
@@ -165,20 +168,27 @@ async function load(run, page, url, waitUntil = 'load') {
 }
 
 /** Wait until the stage is not busy on two reads 120 ms apart. A page with no stage is never busy. */
-async function idle(page, timeout = 20000) {
+async function idle(page, timeout = 120000) {
   const t0 = Date.now();
   let quiet = 0;
   while (Date.now() - t0 < timeout) {
     // a navigation in flight reads as busy
-    const busy = await page.evaluate((sel) => { const s = document.querySelector(sel); return s ? s.dataset.busy === 'true' : false; }, STAGE).catch(() => true);
+    const busy = await page.evaluate((sel) => {
+      const s = document.querySelector(sel), scene = window.__nd?.scene;
+      if (!s) return false;
+      if (s.dataset.ready !== 'true' || s.dataset.busy === 'true') return true;
+      if (s.dataset.shot === 'SLEEVE' && (!scene?.insertHome?.() || !document.querySelector('[data-sleeve-insert][data-home="true"]'))) return true;
+      if (s.dataset.shot === 'TEA' && (!scene?.roundHome?.() || !document.querySelector('[data-tea-text][data-home="true"]'))) return true;
+      return document.getAnimations().some(a => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime));
+    }, STAGE).catch(() => true);
     quiet = busy ? 0 : quiet + 1;
     if (quiet >= 2) return;
     await sleep(120);
   }
   throw new Error(`data-busy stayed "true" for ${timeout / 1000} s`);
 }
-/** Idle, then 700 ms for the body lines that set after `busy` ends (direction-03 §4), then idle again. */
-async function calm(page) { await idle(page); await sleep(700); await idle(page); }
+/** Stills wait for scene home and finite DOM animation completion, not a guessed delay. */
+async function calm(page) { await idle(page); }
 
 /** What a visitor could see change, and what the checks need, read from the DOM only. */
 const scan = (page) => page.evaluate((sel) => {
@@ -186,7 +196,7 @@ const scan = (page) => page.evaluate((sel) => {
   const text = (n) => n.textContent.replace(/\s+/g, ' ').trim();
   const era = {};
   for (const n of document.querySelectorAll('.sheet-edge, [class*="perf"], [class*="bail"], [class*="stub"]')) {
-    for (const c of n.classList) if (/sheet-edge|perf|bail|stub/.test(c)) era[c] = (era[c] || 0) + 1;
+    for (const c of n.classList) if (c !== 'sleeve-leader-stub' && /sheet-edge|perf|bail|stub/.test(c)) era[c] = (era[c] || 0) + 1;
   }
   const [vw, vh] = [innerWidth, innerHeight];
   return {
@@ -202,7 +212,7 @@ const scan = (page) => page.evaluate((sel) => {
     h1: [...document.querySelectorAll('h1')].map(text),
     facts: [...document.querySelectorAll('[data-fact]')].map((n) => n.textContent),
     era,
-    devices: [...document.querySelectorAll('[data-device], [data-bar]')].map((n) => { const r = n.getBoundingClientRect(); return { device: n.dataset.device || 'record-bar', x: r.left, y: r.top, w: r.width, h: r.height }; }).filter((r) => r.w > 0 && r.h > 0 && r.x < vw && r.y < vh && r.x + r.w > 0 && r.y + r.h > 0),
+    devices: [...document.querySelectorAll('[data-device], [data-bar], [data-sleeve-insert], [data-tea-text], [data-contact-card]')].map((n) => { const r = n.getBoundingClientRect(); return { device: n.dataset.device || (n.hasAttribute('data-sleeve-insert') ? 'insert' : n.hasAttribute('data-tea-text') ? 'round' : n.hasAttribute('data-contact-card') ? 'card' : 'record-bar'), x: r.left, y: r.top, w: r.width, h: r.height }; }).filter((r) => r.w > 0 && r.h > 0 && r.x < vw && r.y < vh && r.x + r.w > 0 && r.y + r.h > 0),
     scrollY: Math.round(scrollY),
     scrollable: document.documentElement.scrollHeight > innerHeight + 1,
   };

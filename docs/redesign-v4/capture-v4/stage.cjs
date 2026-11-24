@@ -16,10 +16,10 @@ function onStage(run, browser, size, theme, fn) {
 /** Load a stage URL and wait until the scene is ready and Arrive has ended. */
 async function enter(run, page, url = '/') {
   await load(run, page, url);
-  await page.waitForSelector(STAGE, { state: 'attached', timeout: 45000 });
+  await page.waitForSelector(STAGE, { state: 'attached', timeout: 120000 });
   const ready = await page.locator(STAGE).getAttribute('data-ready');
   if (ready === null) throw new Absent('the stage has no data-ready hook');
-  await page.waitForSelector(`${STAGE}[data-ready="true"]`, { timeout: 45000 });
+  await page.waitForSelector(`${STAGE}[data-ready="true"]`, { timeout: 120000 });
   await page.evaluate(() => window.__nd.scene.setWeather('clear', { instant: true }));
   await calm(page);
 }
@@ -111,10 +111,10 @@ async function rest(run, browser, size, theme) {
       run.extras.push({ file, of: 'L2-lamp', what: `Scene object-ID ${name} mask immediately after E3; same camera and pixel grid` });
     }
     for (const frame of ['a', 'b']) {
-      if (frame === 'b') await page.clock.runFor(500);
+      if (frame === 'b') await page.clock.runFor(2000);
       const id = `E3-idle-${frame}-V16-${theme}`;
       const idle = await page.evaluate(() => ({ ms: performance.now(), turn: window.__nd.scene.info().turn, boxes: window.__nd.scene.info().boxes }));
-      await shot(run, page, id, 'MAIN idle, no input; clock held for each frame, exactly 500 ms between a and b', { timed: true });
+      await shot(run, page, id, 'MAIN idle, no input; clock held for each frame, exactly 2000 ms between a and b', { timed: true });
       Object.assign(run.items.get(id), { idle });
     }
   });
@@ -160,7 +160,7 @@ async function loadingReady(run, browser) {
 async function arrive(run, browser, theme) {
   await onStage(run, browser, 'V16', theme, async (page) => {
     await load(run, page, '/', 'commit');
-    await page.waitForSelector(`${STAGE}[data-ready="true"]`, { timeout: 45000 });
+    await page.waitForSelector(`${STAGE}[data-ready="true"]`, { timeout: 120000 });
     const t0 = Date.now();
     for (const ms of [0, 1000, 2000]) {
       await sleep(Math.max(0, t0 + ms - Date.now()));
@@ -228,14 +228,15 @@ async function road(run, browser, size, theme, slug, ids, log) {
     }));
     await page.waitForSelector('[data-sleeve-insert][data-home="true"]');
     if (ids.c) await shot(run, page, ids.c, 'Two inputs: crate, then record; sleeve at rest on part 1');
-    if (log) log.push('', `**Inputs from MAIN to project content: ${inputs}**`);
+    if (log) log.push('', `**Inputs from MAIN to project content: ${inputs}**`, `No further input: cover opens and insert rests; ${brief(await scan(page))}`);
     if (!ids.d) return;
     await step('part-2', 'ArrowDown', true, () => page.keyboard.press('ArrowDown'), expectShot('SLEEVE'));
-    await step('part-3', 'ArrowDown', true, () => page.keyboard.press('ArrowDown'), expectShot('SLEEVE'));
-    await shot(run, page, ids.d, 'Same sleeve, part 3, needle on band 3');
     await step('return-1', 'Escape (sleeve to CRATE)', true, () => page.keyboard.press('Escape'), expectShot('CRATE'));
     await step('return-2', 'Escape (CRATE to MAIN)', true, () => page.keyboard.press('Escape'), expectShot('MAIN'));
-    if (ids.back) await shot(run, page, ids.back, 'Two Escapes restore MAIN with the last record in front');
+    await enter(run, page, `/?record=${slug}&track=3`);
+    await shot(run, page, ids.d, 'Separate E5d observation: same record, part 3 at scrollTop 0; L1 above remains the prescribed one-Down walk');
+    await key(page, 'Escape', 'CRATE'); await key(page, 'Escape', 'MAIN');
+    if (ids.back) await shot(run, page, ids.back, 'Two Escapes from E5d part 3 restore MAIN with the last record in front');
     if (ids.back === 'E10-back-main-V16-dark') await labelCrop(run, page, ids.back, 'E10-label-V16-dark');
   });
 }
@@ -372,7 +373,7 @@ async function nowPlaying(run, browser, slug) {
   await onStage(run, browser, 'V16', 'dark', async page => {
     await page.clock.install();
     await enter(run, page);
-    await key(page, String(run.slugs.indexOf(slug) + 1), 'DECK');
+    await enter(run, page, `/?record=${slug}`);
     await page.mouse.move(-100, -100);
     await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 100));
     const turns = [];
@@ -394,7 +395,7 @@ async function nowPlaying(run, browser, slug) {
 const SEQUENCES = [
   ['crate-open', 400, 'click:crate', 'CRATE'],
   ['browse', 120, 'ArrowDown', 'CRATE'],
-  ['choose', 700, 'Enter', 'DECK', [['landing', 600]]],
+  ['choose', 2700, 'Enter', 'SLEEVE', [['landing', 1200]]],
   ['arm-cursor', 120, 'ArrowDown', 'DECK'],
   ['needle-drop', 400, 'Enter', /^T[1-5]$/],
   ['track-to-track', 400, 'ArrowRight', /^T[1-5]$/],
@@ -402,13 +403,14 @@ const SEQUENCES = [
   // Amendment 07: half is observed at step 6 of 12, never guessed from mount latency.
   ['open-notes', 1000, 'f', null],
   ['back-notes-deck', 1000, 'Escape', 'DECK'],
-  ['back-deck-crate', 500, 'Escape', 'CRATE'],
-  ['back-crate-main', 300, 'Escape', 'MAIN'],
-  ['ask-open', 600, 'q', 'ASK'],
+  ['back-deck-crate', 700, 'Escape', 'CRATE'],
+  ['back-crate-main', 700, 'Escape', 'MAIN'],
+  ['ask-open', 2600, 'q', 'ASK'],
   ['ask-answer', 900, 'Enter', 'ASK'],
   ['ask-close', 400, 'Escape', 'MAIN'],
-  ['theme', 240, 't', 'MAIN'],
+  ['theme', 240, 'click:theme', 'MAIN'],
 ];
+const retiredSequences = new Set(['open-notes', 'back-notes-deck', 'track-to-track', 'needle-drop', 'arm-cursor', 'back-track-deck']);
 const seqAliases = Object.fromEntries([
   ['loading', ['E1-first-paint-V16-dark', 'SEQ-loading-held-V16-dark', 'E1-loading-ready-V16-dark']],
   ['arrive', ['E2-arrive-0000-V16-dark', 'E2-arrive-1000-V16-dark', 'E2-arrive-2000-V16-dark']],
@@ -421,50 +423,30 @@ const seqIds = () => [...pageSeqIds(), ...SEQUENCES.flatMap(([row, , , , extra =
 
 /** Every row: the frame before the input, at half its time, and after `busy` has ended, each timestamped. Also the extras' T1. */
 async function sequences(run, browser) {
-  await onStage(run, browser, 'V16', 'dark', async (page) => {
-    await page.clock.install();
-    await enter(run, page);
-    let stopped = null;
-    for (const [row, ms, input, want, extra = [], halfAt = ms / 2] of SEQUENCES) {
-      const id = (f) => `SEQ-${row}-${f}-V16-dark`;
+  await onStage(run, browser, 'V16', 'dark', async page => {
+    const routes = { browse: '/?view=crate', choose: '/?view=crate', 'back-deck-crate': '/?record=tencentgames', 'back-crate-main': '/?view=crate', 'ask-answer': '/?ask=1', 'ask-close': '/?ask=1' };
+    for (const [row, ms, input, want, extra = []] of SEQUENCES) {
+      const id = f => `SEQ-${row}-${f}-V16-dark`;
       const ids = ['start', 'half', ...extra.map(([label]) => label), 'end'].map(id);
-      if (stopped) { for (const i of ids) missing(run, i, `the session stopped at ${stopped}`); continue; }
+      if (retiredSequences.has(row)) { for (const i of ids) absent(run, i, 'the view was retired by owner direction 09'); continue; }
       try {
-        if (row === 'needle-drop') await key(page, '1', 'DECK'); // the extra is T1, not the band selected by the cursor test
-        if (row === 'ask-close') { // out of the answer by Escape, however many levels that is, then Ask open again: the row is Ask's own close
-          for (let i = 0; i < 3 && (await scan(page)).shot === 'ASK'; i++) await key(page, 'Escape');
-          await key(page, 'q', 'ASK');
-        }
+        await enter(run, page, routes[row] || '/');
         await shot(run, page, id('start'), `Before the input of "${row}" (${input})`);
-        const t0 = Date.now(), notes = row === 'open-notes' || row === 'back-notes-deck';
-        if (notes) await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 100));
-        if (input === 'click:crate') { const c = await point(page, ['crate']); await page.mouse.click(c.x, c.y); } else await page.keyboard.press(input);
-        for (const [label, at] of [['half', halfAt], ...extra]) {
-          if (notes) {
-            let step = null;
-            for (let elapsed = 0; elapsed < 5000 && step !== '6'; elapsed += 8) { await page.clock.runFor(8); step = await page.locator('.needle-landing').getAttribute('data-step', { timeout: 100 }).catch(() => null); }
-            if (step !== '6') throw new Error(`${row} did not expose step 6 of 12`);
-            // The virtual clock stays at six while the remounted cover's async painter completes.
-            await page.locator('.needle-landing-cover canvas[data-painted="true"]').waitFor({ timeout: 5000 });
-            if (await page.locator('.needle-landing').getAttribute('data-step') !== '6') throw new Error(`${row} moved while its capture clock was held`);
-            await shot(run, page, id(label), `${input}; held at observed sleeve step 6 of 12 (24/s); cover painter ready`, { timed: true });
-          } else {
-            await sleep(Math.max(0, t0 + at - Date.now()));
-            await shot(run, page, id(label), `Requested ${Date.now() - t0} ms after the input (${input}); nominal ${at} ms of the row's ${ms} ms`, { timed: true });
-          }
+        const t0 = Date.now();
+        if (input === 'click:crate') { const c = await point(page, ['crate']); await page.mouse.click(c.x, c.y); }
+        else if (input === 'click:theme') await page.locator('.record-bar-panes').click();
+        else await page.keyboard.press(input);
+        for (const [label, at] of [['half', ms / 2], ...extra].sort((a, b) => a[1] - b[1])) {
+          await sleep(Math.max(0, t0 + at - Date.now()));
+          await shot(run, page, id(label), `Observed ${Date.now() - t0} ms after ${input}; requested ${at} ms`, { timed: true });
         }
-        if (notes) await page.clock.resume();
-        await sleep(Math.max(0, t0 + ms - Date.now()));
         await calm(page);
-        const d = await scan(page);
-        if (want) { const ok = expectShot(want)(d); if (ok !== true) throw new Error(ok); } else if (!d.url.startsWith('/projects/')) throw new Error(`url ${d.url}; expected /projects/<slug>`);
-        await shot(run, page, id('end'), `After the input (${input}), once data-busy was false`);
-        Object.assign(run.items.get(id('end')), { how: `${run.items.get(id('end')).how}; taken ${Date.now() - t0} ms after the input` });
-        if (row === 'needle-drop') await shot(run, page, 'EX-t1-V16-dark', `The track shot after the needle drop of the sequences (data-shot ${d.shot}), body set`);
+        const d = await scan(page), ok = expectShot(want)(d);
+        if (ok !== true) throw new Error(ok);
+        await shot(run, page, id('end'), `After ${input}, ready and at home; ${Date.now() - t0} ms after input`);
+        if (row === 'choose') await shot(run, page, 'EX-t1-V16-dark', 'Part 1 of the sleeve view; replaces the retired T1 shot');
       } catch (e) {
-        if (e instanceof Absent) throw e;
-        stopped = `${row}: ${line(e)}`;
-        for (const i of ids) if (run.items.get(i).status !== 'captured') missing(run, i, stopped);
+        for (const i of ids) if (run.items.get(i).status === 'pending') (e instanceof Absent ? absent : missing)(run, i, `${row}: ${line(e)}`);
       }
     }
   });
@@ -474,21 +456,28 @@ async function sequences(run, browser) {
 async function pageSequences(run, browser) {
   await onStage(run, browser, 'V16', 'dark', async page => {
     for (const name of ['about', 'projects']) {
+      try {
       await enter(run, page);
       for (const returning of [false, true]) {
         const row = name + (returning ? '-return' : ''), id = state => 'SEQ-' + row + '-' + state + '-V16-dark';
-        const target = returning ? '/' : '/' + name;
+        const target = returning ? '/' : name === 'about' ? '/?about=1' : '/projects';
         const selector = returning ? '[data-bar] .record-bar-desk' : '[data-bar] a[href="' + target + '"]';
         await shot(run, page, id('start'), 'Before real bar click to ' + target);
         const t0 = Date.now();
-        const commit = page.waitForURL(url => url.pathname === target, { waitUntil: 'domcontentloaded', timeout: 60000 }).then(() => null, error => error);
+        const commit = page.waitForURL(url => url.pathname + url.search === target, { waitUntil: 'domcontentloaded', timeout: 120000 }).then(() => null, error => error);
         await page.locator(selector).click({ noWaitAfter: true });
         await sleep(Math.max(0, t0 + 150 - Date.now()));
         const navigationError = await commit; if (navigationError) throw navigationError;
         await shot(run, page, id('half'), 'Real bar click to ' + target + '; requested +150ms, first committed document at +' + (Date.now() - t0) + 'ms; no page-transition animation', { timed: true });
-        if (returning) await page.waitForFunction(() => document.querySelector('[data-nd-stage]')?.dataset.ready === 'true', null, { timeout: 60000 });
+        if (returning) {
+          await page.waitForFunction(() => document.querySelector('[data-nd-stage]')?.dataset.ready === 'true', null, { timeout: 120000 });
+          await page.evaluate(() => window.__nd.scene.setWeather('clear', { instant: true }));
+        }
         await calm(page);
         await shot(run, page, id('end'), 'After real bar click to ' + target + '; document settled at +' + (Date.now() - t0) + 'ms');
+      }
+      } catch (e) {
+        for (const id of pageSeqIds().filter(id => id.startsWith(`SEQ-${name}-`))) if (run.items.get(id).status === 'pending') missing(run, id, e);
       }
     }
   });
@@ -550,4 +539,4 @@ async function probe(run, browser) {
   });
 }
 
-module.exports = { probe, rest, hover, loadingReady, arrive, road, askFrames, askIds, lightFrames, lightIds, darkDefault, writeAsk, nowPlaying, sequences, pageSequences, pageSeqIds, seqIds, seqAliases, weatherIds, awningIds, weather };
+module.exports = { probe, rest, hover, loadingReady, arrive, road, askFrames, askIds, lightFrames, lightIds, darkDefault, writeAsk, nowPlaying, sequences, pageSequences, pageSeqIds, seqIds, seqAliases, weatherIds, awningIds, weather, enter, point };

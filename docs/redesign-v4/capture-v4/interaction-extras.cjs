@@ -5,7 +5,7 @@ const cases = [
   ['EX-focus-band', '/', '[data-bar-band="projects"]'],
   ['EX-focus-crate', '/?view=crate', '.needle-crate-cue'],
   ['EX-focus-summary-row', '/summary', '.notes-summary .player-row'],
-  ['EX-focus-project-link', '/projects/songofmaka', '.liner-links .notes-back-link'],
+  ['EX-focus-project-link', '/projects/songofmaka', '.insert-links a'],
   ['EX-scroll-summary', '/summary'],
   ['EX-scroll-project', '/projects/songofmaka'],
 ];
@@ -49,7 +49,7 @@ async function capture(run, browser, theme) {
     if (!wanted(run, id)) continue;
     await section(run, id, [id], () => withPage(run, browser, 'V16', theme, {}, async page => {
       await load(run, page, route);
-      if (route.split('?')[0] === '/') await page.waitForSelector('[data-nd-stage][data-ready="true"]', { timeout: 45000 });
+      if (route.split('?')[0] === '/') await page.waitForSelector('[data-nd-stage][data-ready="true"]', { timeout: 120000 });
       if (route.split('?')[0] === '/') await page.evaluate(() => window.__nd.scene.setWeather('clear', { instant: true }));
       await calm(page); await page.mouse.move(1, 1);
       let check, how;

@@ -1,0 +1,190 @@
+// Amendments 03–06: current sleeve, overhead tea and cartridge evidence.
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { THEMES, SIZES, sleep, need, section, withPage, load, calm, frame, shot, done, sharp, wanted } = require('./lib.cjs');
+const { enter } = require('./stage.cjs');
+const steps = (end, step) => Array.from({ length: Math.floor(end / step) + 1 }, (_, i) => i * step);
+const sequences = [
+  ['sleeve-open', '/?view=crate', '3', steps(2400, 60)],
+  ['sleeve-open-swap', '/?record=songofmaka', 'swap', steps(3000, 60)],
+  ['part', '/?record=tencentgames', '3', [0, 120, 240, 420, 600]],
+  ['record-next', '/?record=tencentgames', 'ArrowRight', steps(2700, 150)],
+  ['sleeve-crate', '/?record=tencentgames', 'Escape', steps(800, 100)],
+  ['tea-open', '/', 'about', [...new Set([...steps(1800, 100), 450, 1150])].sort((a, b) => a - b)],
+  ['tea-close', '/?about=1', 'Escape', steps(800, 100)],
+  ['contact', '/', 'contact', [0, 600, 1000, 1100, 1400, 2000]],
+  ['contact-close', '/?contact=1', 'Escape', [0, 300, 700]],
+  ['projects-open', '/', 'projects', [0, 150, 600]],
+];
+const wide = ['V16', 'V21', 'V32'];
+const extras = ['E8-slot-hover', 'E8-gourd-hover', ...['a', 'b', 'c', 'd', 'move'].map(x => `E11-hold-${x}`), 'EX-disc-200', 'EX-gourd-200', 'EX-crate-320', 'EX-sleeve-320', 'EX-tea-320', 'E5d-six-compositions', 'L3-fact-sets', 'EX-nowebgl-record', 'EX-nowebgl-about', 'E8-contact-sleeve', 'EX-focus-contact', 'E8-fallback', 'E8-stack', 'E8-card', 'E8-pose', 'EX-tea-lip-200', 'EX-tea-1366', 'E8-slot', 'E8-fallback-about', 'E11-head-200', 'E11-hover-row', 'E11-rise-2000', 'E11-rise-2300'];
+function ids() {
+  return [...extras, ...sequences.flatMap(([id]) => [`SEQ-${id}`, `SEQ-${id}-reduced`]), ...wide.flatMap(size => THEMES.flatMap(theme => [`EX-tea-${size}-${theme}`, ...(size === 'V16' && theme === 'dark' ? [] : [`E8-contact-${size}-${theme}`])]))];
+}
+const register = run => need(run, ...ids());
+async function small(run, source, id) {
+  const file = `${id}.png`;
+  await sharp(path.join(run.out, source)).resize({ width: 320 }).png().toFile(path.join(run.out, file));
+  done(run, id, file, { how: `320 px copy of ${source}` });
+}
+async function crop(run, source, file, rect, scale = 1, dpr = 1) {
+  rect = Object.fromEntries(Object.entries(rect).map(([key, value]) => [key, value * dpr]));
+  const image = sharp(path.join(run.out, source)), m = await image.metadata();
+  const left = Math.max(0, Math.floor(rect.x)), top = Math.max(0, Math.floor(rect.y));
+  const width = Math.min(m.width - left, Math.ceil(rect.width)), height = Math.min(m.height - top, Math.ceil(rect.height));
+  assert(width > 0 && height > 0, `empty crop ${file}`);
+  await image.extract({ left, top, width, height }).resize(width * scale, height * scale, { kernel: 'nearest' }).png().toFile(path.join(run.out, file));
+  return file;
+}
+async function discBox(page) {
+  return page.evaluate(() => {
+    const o = window.__nd.scene.anchors().objects, d = o.deckMax.x - o.deckMin.x;
+    return { x: o.platter.x - d * .32, y: o.platter.y - d * .24, width: d * .64, height: d * .48 };
+  });
+}
+async function sequence(run, browser, entry, reduced) {
+  const [name, route, input, times] = entry, id = `SEQ-${name}${reduced ? '-reduced' : ''}`;
+  await section(run, id, [id], () => withPage(run, browser, 'V16', 'dark', {}, async page => {
+    await page.emulateMedia({ reducedMotion: reduced ? 'reduce' : 'no-preference' });
+    await enter(run, page, route);
+    if (input === 'swap') { await page.keyboard.press('Escape'); await calm(page); }
+    const virtual = input !== 'projects';
+    // A full-document commit cannot make progress under a paused renderer clock.
+    if (virtual) { await page.clock.install(); await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 100)); }
+    const files = [], samples = reduced ? [0, times.at(-1)] : times;
+    const initial = `${id}-before.png`;
+    await frame(run, page, initial, { timed: true, sequence: true }); files.push(initial);
+    const started = Date.now();
+    if (['about', 'contact', 'projects'].includes(input)) await page.locator(`[data-bar-band="${input}"]`).click({ force: true, noWaitAfter: true });
+    else await page.keyboard.press(input === 'swap' ? '3' : input);
+    if (!virtual) { await page.waitForURL(url => url.pathname === '/projects', { waitUntil: 'domcontentloaded', timeout: 120000 }); await page.evaluate(() => document.fonts.ready); }
+    let elapsed = 0;
+    for (const ms of samples) {
+      if (virtual && ms > elapsed) await page.clock.runFor(ms - elapsed);
+      if (!virtual) await sleep(Math.max(0, started + ms - Date.now()));
+      elapsed = ms;
+      const file = `${id}-${String(ms).padStart(4, '0')}.png`;
+      const { meta } = await frame(run, page, file, { timed: true, sequence: true }); files.push(file);
+      run.extras.push({ file, of: id, nominalMs: ms, clock: virtual ? 'Playwright held virtual clock' : 'Real clock across document commit', observedMs: virtual ? ms : Date.now() - started, ...meta });
+      if (name.startsWith('sleeve-open') && !reduced) {
+        const sleeve = `${id}-${String(ms).padStart(4, '0')}-sleeve-100.png`, disc = sleeve.replace('sleeve-100', 'disc-100');
+        await crop(run, file, sleeve, { x: 0, y: 220, width: 960, height: 860 });
+        await crop(run, file, disc, await discBox(page));
+        files.push(sleeve, disc);
+        if (ms <= 1100) {
+          const o = await page.evaluate(() => window.__nd.scene.anchors().objects);
+          for (const object of ['crate', 'deck']) if (o[`${object}Min`] && o[`${object}Max`]) {
+            const a = o[`${object}Min`], b = o[`${object}Max`];
+            const cut = `${id}-${String(ms).padStart(4, '0')}-${object}-200.png`;
+            await crop(run, file, cut, { x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y }, 2); files.push(cut);
+          }
+        }
+      }
+    }
+    if (virtual) await page.clock.resume();
+    if (input === 'projects') { await page.waitForURL(url => url.pathname === '/projects', { timeout: 120000 }); await page.evaluate(() => document.fonts.ready); }
+    await calm(page);
+    const last = `${id}-home.png`; await frame(run, page, last); files.push(last);
+    done(run, id, files, { how: `Real ${input} from ${route}; ${virtual ? 'held clock' : 'real clock, requested'} samples ${samples.join(', ')} ms; final frame waits on ready/busy and home hooks`, reduced });
+  }));
+}
+async function capture(run, browser) {
+  for (const entry of sequences) for (const reduced of [false, true]) await sequence(run, browser, entry, reduced);
+  for (const size of wide) for (const theme of THEMES) {
+    const tea = `EX-tea-${size}-${theme}`, contact = `E8-contact-${size}-${theme}`;
+    await section(run, tea, [tea], () => withPage(run, browser, size, theme, {}, async page => { await enter(run, page, '/?about=1'); await shot(run, page, tea, 'Overhead tea at rest; scene roundHome and DOM home'); }));
+    if (size === 'V16' && theme === 'dark') continue;
+    await section(run, contact, [contact], () => withPage(run, browser, size, theme, {}, async page => { await enter(run, page, '/?contact=1'); await page.waitForSelector('[data-contact-card][data-ready="true"]'); await shot(run, page, contact, 'Cartridge ready, direct contact URL'); }));
+  }
+  for (const [id, route] of [['EX-crate-320', '/?view=crate'], ['EX-sleeve-320', '/?record=tencentgames'], ['EX-tea-320', '/?about=1']]) await section(run, id, [id], () => withPage(run, browser, 'V16', 'dark', {}, async page => {
+    await enter(run, page, route); const source = `${id}-source.png`; await frame(run, page, source); await small(run, source, id);
+  }));
+  for (const [id, selector] of [['E8-slot-hover', '[data-slot-hit]'], ['E8-gourd-hover', '[data-gourd-hit]']]) await section(run, id, [id], () => withPage(run, browser, 'V16', 'dark', {}, async page => {
+    await enter(run, page); await page.locator(selector).hover(); await shot(run, page, id, `Pointer over ${selector}, current independent highlight`);
+  }));
+  for (const id of ['EX-disc-200', 'EX-gourd-200']) await section(run, id, id === 'EX-gourd-200' ? [id, 'E8-slot'] : [id], () => withPage(run, browser, 'V16', 'dark', {}, async page => {
+    await enter(run, page); const source = `${id}-source.png`; await frame(run, page, source);
+    const rect = id === 'EX-disc-200' ? await discBox(page) : await page.locator('[data-gourd-hit]').boundingBox();
+    const file = await crop(run, source, `${id}.png`, rect, 2); done(run, id, file, { how: `200% nearest-neighbour crop of ${source}` });
+    if (id === 'EX-gourd-200') { const tiny = 'E8-slot-320.png'; await sharp(path.join(run.out, source)).resize({ width: 320 }).png().toFile(path.join(run.out, tiny)); done(run, 'E8-slot', [file, tiny], { how: `MAIN gourd at 200%, and MAIN at 320 px, from ${source}` }); }
+  }));
+  const holds = ['a', 'b', 'c', 'd', 'move'].map(x => `E11-hold-${x}`);
+  await section(run, 'ASK held frames', holds, () => withPage(run, browser, 'V16', 'dark', {}, async page => {
+    await enter(run, page, '/?ask=1'); await page.mouse.move(-100, -100);
+    await page.clock.install(); await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 100));
+    for (const [i, id] of holds.entries()) {
+      if (i) await page.clock.runFor(2000);
+      if (i === 4) await page.mouse.move(1550, 700);
+      await shot(run, page, id, `Held ASK at ${i * 2000} ms${i === 4 ? ', pointer moved' : ', pointer outside'}`, { timed: true });
+    }
+  }));
+  for (const [id, route] of [['EX-nowebgl-record', '/?record=tencentgames'], ['EX-nowebgl-about', '/?about=1'], ['E8-fallback', '/?contact=1'], ['E8-fallback-about', '/about?contact=1']]) await section(run, id, [id], () => withPage(run, browser, 'V16', 'dark', { noWebgl: true }, async page => { await load(run, page, route); await shot(run, page, id, `${route} with WebGL refused`); }));
+  for (const [id, route] of [['E8-contact-sleeve', '/?record=tencentgames'], ['EX-focus-contact', '/?contact=1'], ['E8-stack', '/?contact=1'], ['E8-card', '/?contact=1'], ['E8-pose', '/?contact=1'], ['EX-tea-lip-200', '/?about=1'], ['EX-tea-1366', '/?about=1']]) await section(run, id, [id], () => withPage(run, browser, 'V16', 'dark', { deviceScaleFactor: ['E8-card', 'E8-pose'].includes(id) ? 2 : 1 }, async page => {
+    if (id === 'E8-stack') await page.setViewportSize({ width: 390, height: 844 });
+    if (id === 'EX-tea-1366') await page.setViewportSize({ width: 1366, height: 768 });
+    if (id === 'E8-stack') { await load(run, page, route); } else await enter(run, page, route);
+    if (id === 'E8-contact-sleeve') await page.locator('[data-bar-band="contact"]').click();
+    if (id.startsWith('E8-') || id === 'EX-focus-contact') await page.waitForSelector('[data-contact-card][data-ready="true"]', { timeout: 120000 });
+    if (id === 'EX-focus-contact') {
+      const files = [];
+      for (let i = 0; i < 6; i++) { await page.keyboard.press('Tab'); const file = `${id}-${i + 1}.png`; await frame(run, page, file); files.push(file); }
+      done(run, id, files, { how: 'Six real Tab presses through the cartridge controls' });
+    } else if (['E8-card', 'E8-pose', 'EX-tea-lip-200'].includes(id)) {
+      const source = `${id}-source.png`; await frame(run, page, source);
+      const rect = id === 'E8-card' ? await page.locator('[data-contact-card]').boundingBox() : id === 'E8-pose' ? await page.locator('[data-gourd-hit]').boundingBox() : await page.evaluate(() => { const o = window.__nd.scene.anchors().objects; return { x: o.roundCentre.x + o.roundRadius.y - 100, y: o.roundCentre.y - 100, width: 150, height: 200 }; });
+      const dpr = id === 'EX-tea-lip-200' ? 1 : 2;
+      const file = await crop(run, source, `${id}.png`, rect, id === 'E8-card' ? 1 : 2, dpr);
+      const files = [file];
+      if (id === 'E8-card') { const tiny = 'E8-card-320.png'; await sharp(path.join(run.out, file)).resize({ width: 320 }).png().toFile(path.join(run.out, tiny)); files.push(tiny); }
+      done(run, id, files, { how: `${id === 'E8-card' ? '100% and 320 px' : '200%'} crop of ${source}, DPR ${dpr}` });
+    } else await shot(run, page, id, `${route}, ready`);
+  }));
+  for (const id of ['E11-head-200', 'E11-hover-row', 'E11-rise-2000', 'E11-rise-2300']) await section(run, id, [id], () => withPage(run, browser, 'V16', 'dark', {}, async page => {
+    await enter(run, page, id.includes('rise') ? '/' : '/?ask=1');
+    if (id.includes('rise')) {
+      await page.clock.install(); await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 100));
+      await page.locator('[data-gourd-hit]').click({ force: true });
+      await page.clock.runFor(Number(id.split('-').at(-1)));
+      await shot(run, page, id, 'Figure rise at the held virtual-clock boundary', { timed: true, sequence: true });
+    } else if (id === 'E11-hover-row') {
+      await page.locator('[data-question="1"]').hover(); await shot(run, page, id, 'Second ASK row hovered');
+    } else {
+      const source = `${id}-source.png`; await frame(run, page, source);
+      const rect = await page.evaluate(() => { const o = window.__nd.scene.anchors().objects, a = o.figureHeadMin, b = o.figureHeadMax; return { x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y }; });
+      const file = await crop(run, source, `${id}.png`, rect, 2); done(run, id, file, { how: `Head at 200%, from ${source}` });
+    }
+  }));
+  await section(run, 'Six compositions and fact-set comparisons', ['E5d-six-compositions', 'L3-fact-sets'], () => withPage(run, browser, 'V16', 'dark', {}, async page => {
+    const files = [], comparisons = [];
+    const facts = selector => page.locator(`${selector} [data-fact]`).evaluateAll(nodes => [...new Set(nodes.map(n => `${n.dataset.fact}\t${n.textContent}`))].sort());
+    for (const slug of run.slugs) {
+      await load(run, page, `/projects/${slug}`); const plain = await facts('[data-insert]');
+      await enter(run, page, `/?record=${slug}&track=3`);
+      assert.deepEqual(await facts('[data-insert]'), plain, `${slug}: plain/sleeve fact sets`);
+      const panel = page.locator('[role="tabpanel"]:visible'); await panel.evaluate(n => n.scrollTop = 0);
+      const fit = await panel.evaluate(n => {
+        const p = n.getBoundingClientRect(), own = n.querySelector('[data-own],.liner-bands'), r = own.getBoundingClientRect();
+        const pictures = [...own.querySelectorAll('svg,canvas')].filter(x => x.getBoundingClientRect().width > 0).map(x => { const b = x.getBoundingClientRect(); return b.width > 0 && b.height > 20 && b.left >= p.left - 1 && b.right <= p.right + 1; });
+        return r.width > 0 && r.left >= p.left - 1 && r.right <= p.right + 1 && pictures.every(Boolean) && n.scrollWidth <= n.clientWidth;
+      });
+      assert(fit, `${slug}: composed element collapsed or wider than part box`);
+      const file = `E5d-${slug}-part3.png`; await frame(run, page, file); files.push(file); comparisons.push(`${slug}: exact plain/sleeve data-fact set; composition fits width`);
+    }
+    await load(run, page, '/about'); const plain = await facts('[data-about-sheet]');
+    await enter(run, page, '/?about=1'); const tea = await facts('[data-tea-text]');
+    assert(plain.length > 0, 'plain about fact selector'); assert.deepEqual(tea, plain, 'plain/tea fact sets');
+    comparisons.push('profile: exact plain/tea data-fact set');
+    done(run, 'E5d-six-compositions', files, { how: comparisons.join('; ') });
+    const file = 'L3-fact-sets.txt'; require('node:fs').writeFileSync(path.join(run.out, file), comparisons.join('\n') + '\n');
+    done(run, 'L3-fact-sets', file, { how: 'Exact data-fact keys and unmodified strings; all six records and profile' });
+  }));
+}
+function selfCheck() {
+  assert.equal(new Set(ids()).size, ids().length);
+  assert.equal(steps(2400, 60).length, 41);
+  assert.equal(steps(2400, 60).at(-1), 2400);
+  assert(wanted({ only: ['SEQ-sleeve-open'] }, 'SEQ-sleeve-open'));
+  assert(!wanted({ only: ['SEQ-part'] }, 'SEQ-tea-open'));
+  assert.deepEqual(SIZES.V16, [1920, 1080]);
+}
+module.exports = { ids, register, capture, selfCheck };

@@ -45,6 +45,7 @@ exports.run = async () => {
       await page.locator('[role="tabpanel"]:visible').hover(); await page.mouse.wheel(0, 137); await page.waitForTimeout(100)
       const lines = await page.locator('[role="tabpanel"]:visible').evaluate(el => el.scrollTop / parseFloat(getComputedStyle(el).lineHeight)); assert(Math.abs(lines - Math.round(lines)) < .05)
     })
+    await page.locator('[role="tabpanel"]:visible').evaluate(node => node.scrollTop = 0)
     await page.screenshot({ path: path.join(out, 'E5d-insert-part3-dark-V16.png') })
     await go('/about?contact=1'); await page.waitForSelector('[data-contact-card][data-ready="true"]')
     await page.emulateMedia({ reducedMotion: 'no-preference' })
