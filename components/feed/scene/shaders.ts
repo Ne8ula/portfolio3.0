@@ -407,6 +407,13 @@ export const RECORD_BODY = /* glsl */ `
   // (amendment 07 §1: with no band under the stylus every band is the body's own tone: the playing one alone stands over the others)
   col = k > 0.0 && k < 5.0 && abs(floor(k) - uP.x) < 0.5 ? C_JADE : C_JADE_DEEP;
   fam = 7.0;
+  // amendment 09 section 8, the handover from the projects page: the first beat shows the bar's own record form in flat tokens (uP.y 1: the darker jade, a jade
+  // rim, ink grooves and inner ring, a pale label field), and the lit stone takes it over from the label outward as uP.y falls to 0
+  float rn = r / 157.5;
+  if (uP.y > 0.0 && rn > 1.0 - uP.y) {
+    fam = 5.0;
+    col = abs(rn - 0.62) < 0.02 || abs(rn - 0.68) < 0.0075 || abs(rn - 0.8) < 0.0075 || abs(rn - 0.86) < 0.0075 || abs(rn - 0.94) < 0.0075 ? C_INK : rn > 0.94 ? C_JADE : rn < 0.56 ? C_SHEET : C_JADE_DEEP;
+  }
 `
 /**
  * The lantern's shade. Light theme: one 12 mm paper stripe down a meridian (uP.x on, uP.y where around). Round 5: the

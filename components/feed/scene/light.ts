@@ -604,13 +604,13 @@ vec3 lit(vec3 tok, vec3 P, vec3 N, float sh, float fam, float matter) {
   if (uDisc.w > 0.0 && N.y > 0.5) {
     float r = length(P.xz - uDisc.xz);
     // (amendment 03 §4: a faint inner light: its glow on the plinth is jade, 30 mm wide at most)
-    c = mix(c, JADE, 0.3 * pow(1.0 - smoothstep(uDisc.w, uDisc.w + 30.0, r), 2.0) * step(abs(P.y - uDisc.y + 20.0), 30.0) * step(uDisc.w, r));
+    ${JADE_CANDIDATES[jade].glow ?? 'c = mix(c, JADE, 0.3 * pow(1.0 - smoothstep(uDisc.w, uDisc.w + 30.0, r), 2.0) * step(abs(P.y - uDisc.y + 20.0), 30.0) * step(uDisc.w, r));'}
   }
   // the gourd's own faint light on the top round its foot, within 60 mm
   // (amendment 07 §1: its shadow carries its light: a jade core on the side away from the lantern, within 40 mm of its foot, ramping out over 60 mm, turning with the lantern)
   if (N.y > 0.5 && P.y < uSpecB.y - 80.0 && P.y > uSpecB.y - 200.0) {
     vec2 away = normalize(uSpecB.xz - uL.xz + vec2(1e-3));
-    c = mix(c, JADE, (0.1 + 0.28 * sh) * (1.0 - smoothstep(40.0, 100.0, length(P.xz - uSpecB.xz - 62.0 * away))));
+    ${JADE_CANDIDATES[jade].patch ?? 'c = mix(c, JADE, (0.1 + 0.28 * sh) * (1.0 - smoothstep(40.0, 100.0, length(P.xz - uSpecB.xz - 62.0 * away))));'}
   }
   return c;
 }
@@ -666,8 +666,7 @@ vec3 sampleIn(vec2 uv, out float isLine) {
     }
     if (isLine > 0.5 && real > 0.5) {
       if (jade) return JADE;
-      if (st) return mix(BED, DEEP, 0.5);
-      return LINE;
+      ${JADE_CANDIDATES[jade].line === false ? 'if (!st) return LINE;' : 'if (st) return mix(BED, DEEP, 0.5); return LINE;'}
     }
     // (amendment 07 §4: the mirror is tone only: no line of any token is drawn in a reflection)
     isLine = 0.0;
@@ -731,6 +730,7 @@ vec3 sampleIn(vec2 uv, out float isLine) {
   // (a real fragment, to the brace before the light; amendment 03 §4, edge: frosted glass and blackened steel show their edges in glass, not in the line's token)
   P = eye() + d * (nd.z * 1000.0 / uFocal);
   N = worldN(nd);
+  ${JADE_CANDIDATES[jade].line === false ? 'if (st && !jade) isLine = 0.0;' : ''}
   if (isLine > 0.5) {
     float me = floor(fl.b * 255.0 / 32.0 + 0.02);
     // (run 4, honed slate: the tray's edge toward the lantern is its one chamfer line, paler than every other line of it)

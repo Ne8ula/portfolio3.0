@@ -247,9 +247,9 @@ export type FeedScene = {
   startSleeve?(index: number, options?: { angle?: number; out?: number }): void;
   /**
    * Direction 04 amendment 09 §8 "Back" (amendment 07 §7's deal; the owner: "There should be a clean transition between the project's page to any of
-   * the 3D scene"). **PLANNED in r27 run 5: typed, not yet answered by the scene: call it with `?.` and take the route as built when it is absent or
+   * the 3D scene"). **Answered since scene run 16 (typed in r27 run 5): call it with `?.` and take the route as built when it is absent or
    * answers false.** `boxes`: the six cover boxes of `/projects` as they will stand, CSS px of the canvas, in the catalogue's order. From any view:
-   * the lens goes to the crate, the six sleeves leave it in order 80 ms apart and deal into one row facing the lens, each cover's four corners
+   * the lens stays where it is, the six sleeves leave the crate in order 80 ms apart (300 ms each) and stand facing the lens, each cover's four corners
    * within 1 px of its box; `busy` is true from the call; `{ type: 'deal', phase: 'landed' }` is sent once, 700 ms after the call, in the frame they
    * stand there (the stage changes the route in that task and its own covers take their place). True: the deal has begun. False: nothing was done
    * (before `ready`, under reduced motion, or fewer than six boxes): the route as built. `{ instant: true }`: landed in the call, the event sent in it.
