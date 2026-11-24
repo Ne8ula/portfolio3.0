@@ -227,12 +227,26 @@ commits named below are shared with `redesign/v4`):**
     view and CONTACT; intervals over 33 ms: the tea view 1, ASK 1 at
     rest; moves: CRATE to sleeve 1, a record change 2, MAIN to tea 1,
     MAIN to ASK 5, MAIN to CONTACT 1, the other four 0.
-  - **Scene r27 run 3 LAUNCHED 2026-11-24:** (A) `coverBox`,
-    `coverBoxAt`, `startSleeve` for the projects transition; (B) the
-    focus pass behind the contact object; (C) the stalls in the moves
-    and the cold visit; (D) the side-cut cures. Runs 4 and 5 are the
-    panda, the short bamboo and rain, the lantern's numbers, the
-    rings, the bake-off's candidates and the full suites.
+  - **Scene r27 run 3 = scene run 12 DONE IN PART (6ec0d4e;
+    `claude-fable-5-2` confirmed; lint, tsc clean):** `coverBox`,
+    `discBox`, `startSleeve` and `scene/cover-box.ts` (corners within
+    0.022 px); the focus pass behind the contact object (three small
+    programs, the gourd keeps 0.98 of its edges, CONTACT still at
+    ready); stalls cured in four moves. **Kept:** MAIN to ASK 3 to 4
+    intervals over 33 ms (with the panda's rebuild); the wall 0.51 /
+    0.41 with the pass on (0.35 asked) and the player and pole stay
+    sharp, so the room hardly reads out of focus; the disc's tone
+    changes at the handover; the side-cut cures not built.
+  - **SPEED by the orchestrator after scene run 12:** cold first visit
+    2,747, 2,790, 2,787 ms: UNDER 3,000 for the first time. The rest
+    of the run was cut off by the stage's capture (no view or move
+    lines).
+  - **Scene r27 run 4 LAUNCHED 2026-11-24:** (A) the panda, amendment
+    09 section 3, still figure and its 320 px reading first, motion in
+    the vertex stage; (B) `card.ts`'s face to the new DOM cartridge and
+    a blur that is seen (the player and pole soft too); (C) the
+    side-cut cures. Run 5: the short bamboo and rain, the lantern's
+    numbers, the rings, the bake-off's candidates, the full suites.
   - ASSUMPTIONS given to the scene as rulings: (1) section 7's law is
     relaxed to his own reading, "an object may run off the frame's
     edge": the V16 poses stand, nothing is dollied back; a side cut is
