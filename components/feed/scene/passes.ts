@@ -251,17 +251,19 @@ export function createPasses(
 uniform sampler2D tND;
 uniform vec3 uFocus; // the depth in focus (m), the pass's strength, the part kept sharp
 uniform vec4 uFocusAt; // r27 run 5: the subject on the frame (its middle and radii, uv): outside it everything is soft, whatever its depth
+uniform vec4 uFocusB; // amendment 11 section 1: a second patch kept sharp at any depth (the surface at the cartridge's heel): its middle and radii, uv
 float softAt(vec2 uv) {
   vec4 nd = textureLod(tND, uv, 0.0);
   if (abs(abs(nd.a) - uFocus.z) < 0.5) return 0.0;
   if (abs(nd.a) < 0.5 || nd.b < 0.0) return 1.0;
-  return max(smoothstep(${FOCUS.near.toFixed(2)}, ${FOCUS.far.toFixed(2)}, abs(nd.b - uFocus.x)), smoothstep(1.0, ${FOCUS.edge.toFixed(2)}, length((uv - uFocusAt.xy) / uFocusAt.zw)));
+  return min(max(smoothstep(${FOCUS.near.toFixed(2)}, ${FOCUS.far.toFixed(2)}, abs(nd.b - uFocus.x)), smoothstep(1.0, ${FOCUS.edge.toFixed(2)}, length((uv - uFocusAt.xy) / uFocusAt.zw))), smoothstep(1.0, ${FOCUS.edge.toFixed(2)}, length((uv - uFocusB.xy) / uFocusB.zw)));
 }`
   let printed: THREE.FramebufferTexture | null = null
   const tPrint = { value: null as THREE.Texture | null }
   const rtSoft = look ? [0, 1].map(() => new THREE.WebGLRenderTarget(4, 4, { ...linear, depthBuffer: false, type: THREE.HalfFloatType })) : null
   const uFocus = { value: new THREE.Vector3() }
   const uFocusAt = { value: new THREE.Vector4(0.5, 0.5, 1e6, 1e6) }
+  const uFocusB = { value: new THREE.Vector4(-9, -9, 1e-6, 1e-6) }
   const focusDown = rtSoft && fsMat(/* glsl */ `precision highp float;
 uniform sampler2D tPrint;
 uniform vec2 uRes;${FOCUS_K}
@@ -274,7 +276,7 @@ void main() {
     sum += vec4(textureLod(tPrint, at, 0.0).rgb * k, k);
   }
   gl_FragColor = sum * 0.25;
-}`, { tPrint, tND: shared.tND, uFocus, uFocusAt, uRes: { value: new THREE.Vector2() } })
+}`, { tPrint, tND: shared.tND, uFocus, uFocusAt, uFocusB, uRes: { value: new THREE.Vector2() } })
   const focusBlur = rtSoft && fsMat(/* glsl */ `precision highp float;
 uniform sampler2D tSoft;
 uniform vec2 uStep;
@@ -297,7 +299,7 @@ void main() {
   vec4 sharp = textureLod(tPrint, uv, 0.0);
   vec4 soft = textureLod(tSoft, uv, 0.0);
   gl_FragColor = vec4(mix(sharp.rgb, soft.rgb / max(soft.a, 0.001), softAt(uv) * uFocus.y * step(0.004, soft.a)), sharp.a);
-}`, { tPrint, tSoft: { value: rtSoft[0].texture }, tND: shared.tND, uFocus, uFocusAt, uRes: shared.uRes })
+}`, { tPrint, tSoft: { value: rtSoft[0].texture }, tND: shared.tND, uFocus, uFocusAt, uFocusB, uRes: shared.uRes })
   const quad = new THREE.Mesh(tri, printMat)
   quad.frustumCulled = false
   const fsScene = new THREE.Scene()
@@ -492,11 +494,13 @@ void main() {
   }
   /**
    * amendment 09 §6: the focus pass: its strength (0: not run), the depth in focus before the lens (m), the part kept sharp at any depth; `at`
-   * (r27 run 5) the subject's ellipse on the frame, uv from the bottom left: its middle and radii (none: the depth alone decides, as before)
+   * (r27 run 5) the subject's ellipse on the frame, uv from the bottom left: its middle and radii (none: the depth alone decides, as before); `also`
+   * (amendment 11 section 1): a second ellipse, sharp at any depth (none: no such patch)
    */
-  const setFocus = (k: number, depth: number, keep = -1, at?: [number, number, number, number]) => {
+  const setFocus = (k: number, depth: number, keep = -1, at?: [number, number, number, number], also?: [number, number, number, number] | null) => {
     Object.assign(focus, { k: Math.min(1, Math.max(0, k)), depth, keep })
     uFocusAt.value.set(...(at ?? [0.5, 0.5, 1e6, 1e6]))
+    uFocusB.value.set(...(also ?? [-9, -9, 1e-6, 1e-6]))
   }
 
   /**

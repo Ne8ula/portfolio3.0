@@ -283,7 +283,14 @@ export type FeedScene = {
    * Its anchors are in `anchors().objects`: `cartLabelMin`/`Max`, `cartKey1Min`/`Max` to `cartKey5Min`/`Max`, `cartSliderMin`/`Max`, `cartEjectMin`/`Max` (each
    * the largest level rectangle inside that face's printed flat top); the shell keeps `card`, `cardMin`/`cardMax`, `cardTL` to `cardBL`.
    */
-  cartridge?(): { home: boolean; keys: number[]; lean: number; rung: number; triangles: number; draws: number };
+  /**
+   * Amendment 11 (additions): `lean` keeps its sign (its top toward the lens: positive; set down and leaned back it is negative); `rung` is the higher of
+   * `rungs`, the rung a face class (the label's floor, the five legends); `turn`: degrees as seen, between its face's normal and the ray from its middle to the
+   * lens (positive: its left wall is seen); `light`: the cosine of the lantern's incidence at its face's middle; `place`: `'table'` set down in the scene,
+   * `'lens'` held at the lens. Each word face's four corners are in `anchors().objects` as `cartLabelTL`, `TR`, `BR`, `BL`, `cartKey1TL` to `cartKey5BL`,
+   * `cartSliderTL` to `BL`, `cartEjectTL` to `BL` (CSS px of the canvas; `cardTL` to `cardBL` for the shell); each `Min`/`Max` is the box round its four.
+   */
+  cartridge?(): { home: boolean; keys: number[]; lean: number; rung: number; triangles: number; draws: number; rungs?: { label: number; keys: number }; turn?: number; light?: number; place?: 'table' | 'lens' };
   /** Direction 04 amendment 10 section 4: a key's or the slider's state. `hover`: the key's pip prints `rain`; `down`: the key travels 28k into the body (70 ms) and stays until `hover` or `rest` (up in 110 ms); `'eject'` `down`: the slider runs 72k down its track (120 ms). Nothing outside `home`. */
   setCartridgeKey?(n: 1 | 2 | 3 | 4 | 5 | 'eject', state: 'rest' | 'hover' | 'down'): void;
   /** §A7: print (true) or drop (false) the light plate. */

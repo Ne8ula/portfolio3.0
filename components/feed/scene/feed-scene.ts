@@ -13,6 +13,7 @@ import { BANDS, armYaw, buildDeck, PLATTER, RECORD } from './deck'
 import { buildDesk, FLOOR_Y, TABLE, TOP_Y, VALVES } from './desk'
 import { CULMS, GROVES, SHORT, SHORT_TONE, TWIGS } from './bamboo'
 import { CARD_MS, CART, CART_MS, buildCard } from './card'
+import type { CartRest } from './card'
 import { createDevices } from './devices'
 import { INK_DARK, INK_LIGHT, RIM } from './inks'
 import { createKit } from './kit'
@@ -57,7 +58,13 @@ export type FeedSceneWithInfo = FeedScene & {
   holdFocus?(level: number | null): void
   /** captures (r27 run 5): the card's mesh held on the DOM card's box as it stands the frame before the handoff (false: hidden again) */
   holdCard?(on: boolean): void
-  holdCartRung?(rung: number): void
+  holdCartRung?(rung: number, keys?: number): void
+  /** amendment 11 section 2, captures: the pips drawn or not (a reader is asked which key is down without them) */
+  holdCartPips?(on: boolean): void
+  /** amendment 11 section 1, captures: the rest pose held at other numbers (null: its own), printed at once */
+  holdCartPose?(at: Partial<CartRest> | null): void
+  /** amendment 11 section 3's Fallback, captures: the lantern's level held at a value (until a view changes it), printed at once */
+  holdLampLevel?(level: number): void
   cartProbes?(): Record<string, { x: number; y: number }[]>
   /** capture tooling (amendment 05 §4): one byte a pixel, 1 where the part drawn there is one of `ids` */
   idMask?(ids: number[], any?: boolean): { w: number; h: number; data: Uint8Array }
@@ -241,7 +248,19 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
   let arc = 0
   gourd.still(reduced)
   // amendment 04: the contact card (in the gourd's slot; out of it for a hover; across the room to the DOM card's box)
-  const card = buildCard(kit, camera, gourd.slot)
+  /**
+   * Amendment 11 section 1 (owner direction 15), where the cartridge stands at rest on the new road: one spot in the world at every width. Not where the
+   * amendment puts it: the table before the plinth is 60 mm deep (the plinth's near face stands at z 210, the table's edge at 270) and lies under the
+   * frame's foot in CONTACT but for a corner at its right, where anything standing covers the gourd. The ladder's third rung, "a strut of its own behind
+   * it with the heel moved": its heel stands on the player's plinth, along its near edge and before the disc, leaned back on its strut over the disc's
+   * near edge (4 mm clear of it), turned and leaned as far as the limits go (the most of the lantern: `cartridge().light`).
+   */
+  // (x 90: its right foot stands 10 mm clear of the plinth's pilot lamp; yaw 7: 26 degrees as seen, the limit)
+  const CART_REST: CartRest = { x: 90, y: PLATTER.top - PLATTER.h, z: 185, yaw: 7, lean: 32, wide: 250, lift: 18 }
+  /** captures: the rest pose held at other numbers (null: its own) */
+  let restHeld: Partial<CartRest> | null = null
+  const restNow = (): CartRest => ({ ...CART_REST, ...restHeld })
+  const card = buildCard(kit, camera, gourd.slot, CART_REST.lean)
   /** `out`: its grip edge out of the slot, mm; `fly`: 0 in the slot .. 1 on the DOM card's box */
   const cd = { out: 0, fly: 0 }
   let contact = false
@@ -254,16 +273,17 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
    * owns its rest pose and never hides it. Else the road as built: it flies to the stage's box, flat on, and is hidden at the handoff.
    */
   let stay = false
-  /** §2: its face's middle on the frame (u from the left and the top; its size is 1,000c by 680c), and its lean (degrees, its top toward the lens) */
-  const CART_REST = { x: 580, y: 572, lean: 12 }
-  /** §3's Fallback rung the paper stands on, by the script's numbers (card.ts): 1 by night (its flat token), 0 by day (lit) */
-  const CART_RUNG = look?.theme === 'light' ? 0 : 1
+  /** amendment 11 section 4's Fallback rung the paper stands on, a face, by the script's numbers (b9-scene/tools/cart17.cjs): 0 lit, 1 its flat token */
+  // (run 17, V16 by night: lit on the printed card the worst px under ink stood 3.2:1 on the label and 3.5 to 5.2:1 on the legends, 7 asked, with the turn and the
+  // lean at their limits; with the lantern's level at 1.00, the ladder's next step, 3.9 to 7.3:1: both classes take rung 1 by night, and the lantern stays at 0.70)
+  const CART_RUNGS = look?.theme === 'light' ? { label: 0, keys: 0 } : { label: 1, keys: 1 }
+  /** the box round its face's four corners on the frame (the new road), or the stage's box (the road as built) */
   const restBox = (): AnchorBox | null => {
     if (!stay) return cardBox
-    const [c, x, y] = [Math.min(size.u, 1), CART_REST.x * size.u, CART_REST.y * size.u]
-    return { left: x - 500 * c, top: y - 340 * c, right: x + 500 * c, bottom: y + 340 * c }
+    const q = card.corners().map((p) => toCss(...p))
+    return { left: Math.min(...q.map((c) => c.x)), top: Math.min(...q.map((c) => c.y)), right: Math.max(...q.map((c) => c.x)), bottom: Math.max(...q.map((c) => c.y)) }
   }
-  const layCard = () => card.place(cd.out, cd.fly, restBox(), size.w, size.h, stay ? CART_REST.lean : 0, stay)
+  const layCard = () => (stay ? card.stand(cd.out, cd.fly, restNow()) : card.place(cd.out, cd.fly, cardBox, size.w, size.h))
   // amendment 03 §2: the tea view's round (the cup from above, at the lens); `grow` 0 the cup's own tea .. 1 at rest
   const teaView = buildTeaView(kit, camera, { r: tea?.built.cupR ?? 46.5, h: tea?.built.cupH ?? 56.2 }, shotPose('MAIN').fov)
   const tv = { grow: 0 }
@@ -1208,8 +1228,11 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     // (r27 run 5: sharp only on the gourd, its stand and the patch of table under it: an ellipse about it on the frame, FOCUS_AT of its height each way; the player and the pole share its depth and go soft)
     const [gTop, gFoot] = [toCss(GOURD.x, TOP_Y + GOURD.h, GOURD.z), toCss(GOURD.x, TOP_Y, GOURD.z)]
     const gH = Math.max(1, gFoot.y - gTop.y)
+    // (amendment 11 section 1: and the surface within 40u of the cartridge's heel, once it is set down: a second patch, sharp at any depth)
+    const heel = stay && card.shown && cd.fly >= 1 ? card.probes().heel.slice(0, 2).map((q) => toCss(...q)) : null
     passes.setFocus(focusHeld ?? focus, -v.set(GOURD.x, TOP_Y + GOURD.h / 2, GOURD.z).applyMatrix4(camera.matrixWorldInverse).z / 1000, card.id,
-      [gFoot.x / size.w, 1 - (gFoot.y - FOCUS_AT.mid * gH) / size.h, (FOCUS_AT.rx * gH) / size.w, (FOCUS_AT.ry * gH) / size.h])
+      [gFoot.x / size.w, 1 - (gFoot.y - FOCUS_AT.mid * gH) / size.h, (FOCUS_AT.rx * gH) / size.w, (FOCUS_AT.ry * gH) / size.h],
+      heel && [(heel[0].x + heel[1].x) / 2 / size.w, 1 - (heel[0].y + heel[1].y) / 2 / size.h, (0.725 * Math.abs(heel[1].x - heel[0].x) + 40 * size.u) / size.w, (0.725 * Math.abs(heel[1].y - heel[0].y) + 40 * size.u) / size.h]) // (0.725: the heel's line slants on the frame; an upright ellipse holds both its ends at 1.45 of its half spans)
     lantern.level(look?.theme === 'dark' && lampOn ? (lantern.shown || !over(shot) ? lampLevel : 0.6 * lampLevel) : 0)
     passes.setLight({
       subject,
@@ -1229,7 +1252,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       // the name block: L+48 to L+420, 84u to 320u from the top (shots.ts NAME_BLOCK)
       // (r27 run 5: the summary's plate (PLATE, 3840 by 560) has its name ground left of the table, x 1040 to 1740, y 20 to 380 of that frame: the short groves a wide wall carries stood in it)
       keep: shot === 'PLATE' ? [1040, 180, 1740, 540].map((n) => (n * canvas.width) / 3840) as [number, number, number, number] : named ? [48 * k, canvas.height - 320 * k, 420 * k, canvas.height - 84 * k] : null,
-      rig: dealing ? DEAL_MM / 1000 + 0.2 : sleeveView.shown || teaView.shown ? sleeveView.depth + 0.2 : card.shown && cd.fly > 0.5 ? 0.6 : 0,
+      rig: dealing ? DEAL_MM / 1000 + 0.2 : sleeveView.shown || teaView.shown ? sleeveView.depth + 0.2 : card.shown && cd.fly > 0.5 && !stay ? 0.6 : 0, // (amendment 11: set down, the cartridge is the scene's object, not the lens's)
     })
   }
   const print = () => {
@@ -1672,11 +1695,12 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     if (card.shown && contact) {
       const q = card.corners().map((p) => toCss(...p))
       Object.assign(objects, { cardTL: q[0], cardTR: q[1], cardBR: q[2], cardBL: q[3], card: { x: (q[0].x + q[2].x) / 2, y: (q[0].y + q[2].y) / 2 }, cardMin: { x: Math.min(...q.map((c) => c.x)), y: Math.min(...q.map((c) => c.y)) }, cardMax: { x: Math.max(...q.map((c) => c.x)), y: Math.max(...q.map((c) => c.y)) } })
-      // amendment 10 §3: each face words stand on: the largest level rectangle inside its printed flat top (under the lean a face prints as a level trapezoid)
+      // amendment 11 section 4: each face words stand on, as its flat top's four corners (the face is turned and leaned: the stage lays its words by one matrix3d from these); `Min`/`Max`: the box round the four
       if (stay) for (const [name, pts] of Object.entries(card.faces())) {
-        const [tl, tr, br, bl] = pts.map((p) => toCss(...p))
-        objects[`${name}Min`] = { x: Math.max(tl.x, bl.x), y: Math.max(tl.y, tr.y) }
-        objects[`${name}Max`] = { x: Math.min(tr.x, br.x), y: Math.min(bl.y, br.y) }
+        const q4 = pts.map((p) => toCss(...p))
+        ;['TL', 'TR', 'BR', 'BL'].forEach((c, i) => { objects[`${name}${c}`] = q4[i] })
+        objects[`${name}Min`] = { x: Math.min(...q4.map((c) => c.x)), y: Math.min(...q4.map((c) => c.y)) }
+        objects[`${name}Max`] = { x: Math.max(...q4.map((c) => c.x)), y: Math.max(...q4.map((c) => c.y)) }
       }
     }
     objects.figureReachMin = objects.figureMin; objects.figureReachMax = objects.figureMax // (amendment 04 §6: `figure` is the room now: fixed, every pose inside it)
@@ -2474,7 +2498,8 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     if (n !== 'eject') card.pip(n - 1, state !== 'rest')
     const set = (v: number) => (n === 'eject' ? card.slide(v) : card.key(n - 1, v))
     const dur = reduced || Math.abs(from - to) < 0.01 || (n === 'eject' && state !== 'down') ? 0 : n === 'eject' ? CART_MS.slide : state === 'down' ? CART_MS.down : CART_MS.up
-    timeline.add(performance.now(), [{ at: 0, dur, key: `cart-${part}`, group: 'fx', ease: easeOut, run: (k) => set(from + (to - from) * k) }])
+    // (amendment 11 section 2: `cast`: the key's shadow on the bed goes down with it: the shadow target is redrawn in the press's own frames)
+    timeline.add(performance.now(), [{ at: 0, dur, key: `cart-${part}`, group: 'fx', ease: easeOut, cast: true, run: (k) => set(from + (to - from) * k) }])
     schedule()
   }
   const setContact = (on: boolean, opts?: { card?: AnchorBox; instant?: boolean }) => {
@@ -2483,7 +2508,8 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     if (on && on !== contact) {
       stay = !opts?.card
       // (the road as built hands over to the stage's DOM card, whose faces are `topShade` by night and `sheet` by day: the mesh keeps those until the stage has switched)
-      card.rung(stay ? CART_RUNG : look?.theme === 'dark' ? 2 : 1)
+      if (stay) card.rung(CART_RUNGS.label, CART_RUNGS.keys)
+      else card.rung(look?.theme === 'dark' ? 2 : 1)
     }
     // (no box said: the amendment's own, 1,000c x 680c in the frame's left 60%)
     cardBox ??= (() => { const c = Math.min(size.u, 1); const [l, t] = [Math.max(40 * c, 0.3 * size.w - 500 * c), Math.max(160 * c, 0.5 * size.h - 300 * c)]; return { left: l, top: t, right: l + 1000 * c, bottom: t + 680 * c } })()
@@ -2520,10 +2546,11 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       timeline.add(performance.now(), [
         { at: 0, dur: CARD_MS.latch, group: 'cut', run: (k) => { const o = from * (1 - k) - 0.01 * gourd.slot.W * Math.sin(Math.PI * k); cardAt(o, 0, o > 0.01) } },
         { at: CARD_MS.pop[0], dur: CARD_MS.pop[1] - CARD_MS.pop[0], group: 'cut', run: (k) => cardAt(0.55 * deep * (k < 0.7 ? 1.06 * easeOut(k / 0.7) : 1.06 - 0.06 * easeInOut((k - 0.7) / 0.3)), 0) },
-        { at: CARD_MS.flight[0], dur: CARD_MS.flight[1] - CARD_MS.flight[0], group: 'cut', run: (k) => cardAt(0.55 * deep, k) },
-        { at: CARD_MS.flight[1], dur: 0, group: 'cut', run: () => { handed = true; cardAt(stay ? 0.55 * deep : 0, 1, stay); contactEvent('handoff'); if (stay) cartEvent(true) } },
+        // (amendment 11 section 1: on the new road it throws a shadow from the crossing on: `cast`)
+        { at: CARD_MS.flight[0], dur: CARD_MS.flight[1] - CARD_MS.flight[0], group: 'cut', cast: stay, run: (k) => cardAt(0.55 * deep, k) },
+        { at: CARD_MS.flight[1], dur: 0, group: 'cut', cast: stay, run: () => { handed = true; cardAt(stay ? 0.55 * deep : 0, 1, stay); contactEvent('handoff'); if (stay) cartEvent(true) } },
         // amendment 10 §2: it has landed with its keys flush: they rise one after another, each with one settle of 2k
-        ...(stay ? [0, 1, 2, 3, 4].map((i): Clip => ({ at: CARD_MS.flight[1] + i * CART_MS.gap, dur: CART_MS.rise, group: 'cut', run: (k) => card.key(i, k >= 1 ? CART.keyUp : CART.keyUp * (k < 0.75 ? 1.055 * easeOut(k / 0.75) : 1.055 - 0.055 * easeInOut((k - 0.75) / 0.25))) })) : []),
+        ...(stay ? [0, 1, 2, 3, 4].map((i): Clip => ({ at: CARD_MS.flight[1] + i * CART_MS.gap, dur: CART_MS.rise, group: 'cut', cast: true, run: (k) => card.key(i, k >= 1 ? CART.keyUp : CART.keyUp * (k < 0.75 ? 1.055 * easeOut(k / 0.75) : 1.055 - 0.055 * easeInOut((k - 0.75) / 0.25))) })) : []),
       ])
       syncBusy(); schedule()
       return
@@ -2550,9 +2577,9 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     startCut(back, deck.arm.rotation.y)
     timeline.add(performance.now(), [
       // amendment 10 §2: the slider runs its track and the keys drop flush (0 to 120), then the way back as built
-      ...(stay && wasHome ? [{ at: 0, dur: CARD_MS.back[0], group: 'cut', run: (k) => { keysWas.forEach((h, i) => { card.key(i, h * (1 - k)); card.pip(i, false) }); card.slide(slideWas + (CART.slide - slideWas) * k) } } as Clip] : []),
+      ...(stay && wasHome ? [{ at: 0, dur: CARD_MS.back[0], group: 'cut', cast: true, run: (k) => { keysWas.forEach((h, i) => { card.key(i, h * (1 - k)); card.pip(i, false) }); card.slide(slideWas + (CART.slide - slideWas) * k) } } as Clip] : []),
       { at: CARD_MS.back[1], dur: 0, group: 'cut', run: () => cartKeys(0) },
-      { at: CARD_MS.back[0], dur: CARD_MS.back[1] - CARD_MS.back[0] - 120, group: 'cut', run: (k) => cardAt(0.55 * deep, 1 - k) },
+      { at: CARD_MS.back[0], dur: CARD_MS.back[1] - CARD_MS.back[0] - 120, group: 'cut', cast: stay, run: (k) => cardAt(0.55 * deep, 1 - k) },
       { at: CARD_MS.back[1] - 120, dur: 120, group: 'cut', run: (k) => cardAt(0.55 * deep * (1 - k) - 0.01 * gourd.slot.W * Math.sin(Math.PI * k), 0, k < 1) },
       { at: CARD_MS.close, dur: 0, group: 'cut', run: () => contactEvent('closed') },
     ])
@@ -2827,7 +2854,16 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     tea: () => ({ layer: shot === 'TEA' ? teaL.layer : 0, level: shot === 'TEA' ? Math.round((0.85 * teaL.panes / 3) * 1000) / 1000 : 0, bands: shot === 'TEA' ? Math.ceil(teaL.panes - 1e-6) : 0, fieldHex: teaView.fieldHexes[shot === 'TEA' ? teaL.layer : 0], fieldHexes: teaView.fieldHexes, fieldRadius: TEA_VIEW.field * size.u }),
     setContact,
     setCartridgeKey,
-    cartridge: () => ({ home: cartHome(), keys: card.state.keys.map((k) => Math.round(k * 100) / 100), lean: CART_REST.lean, rung: CART_RUNG, ...card.counts }),
+    cartridge: () => {
+      // amendment 11 section 3, section 4: `turn` as seen (between its face's normal and the ray from its middle to the lens, across; its left wall seen: positive), `light` the cosine of the lantern's incidence at its face's middle (the pass's own vector), `place`
+      const f = card.facing()
+      const ray = v.set(...f.at).sub(camera.position).negate().normalize()
+      const [across, out] = [ray.x * f.right[0] + ray.y * f.right[1] + ray.z * f.right[2], ray.x * f.n[0] + ray.y * f.n[1] + ray.z * f.n[2]]
+      const L = lantern ? v.set(...lantern.centre()).sub(new THREE.Vector3(...f.at)).normalize() : null
+      const r2 = (n: number) => Math.round(n * 100) / 100
+      const table = stay && card.shown && cd.fly > 0
+      return { home: cartHome(), keys: card.state.keys.map(r2), lean: stay ? -restNow().lean : 0, rung: Math.max(card.state.rung, card.state.rungKeys), rungs: { label: card.state.rung, keys: card.state.rungKeys }, turn: table ? r2((Math.atan2(-across, out) * 180) / Math.PI) : 0, light: table && L ? r2(L.x * f.n[0] + L.y * f.n[1] + L.z * f.n[2]) : 0, place: (stay ? 'table' : 'lens') as 'table' | 'lens', ...card.counts }
+    },
     part: () => band,
     setLeader(from) {
       leaderFrom = from && Number.isFinite(from.x) && Number.isFinite(from.y) ? { x: from.x, y: from.y } : null
@@ -3028,7 +3064,10 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     holdFocus(level: number | null) { focusHeld = level; dirty = bake = true; print() },
     holdCard(on: boolean) { cardAt(0.55 * card.size.deep, 1, on); dirty = bake = true; print() },
     /** amendment 10 §3, captures: the paper's Fallback rung (0 lit, 1 flat `sheet`, 2 `topShade`), printed at once */
-    holdCartRung(rung: number) { card.rung(rung); dirty = bake = true; print() },
+    holdCartRung(rung: number, keys?: number) { card.rung(rung, keys ?? rung); dirty = bake = true; print() },
+    holdCartPips(on: boolean) { card.pips(on); dirty = bake = true; print() },
+    holdLampLevel(level: number) { lampLevel = level; dirty = bake = true; print() },
+    holdCartPose(at: Partial<CartRest> | null) { restHeld = at; layCard(); dirty = bake = true; print() },
     /** amendment 10 §1, captures: the places its ratios are read at, each four points in CSS px of the canvas */
     cartProbes: () => Object.fromEntries(Object.entries(card.probes()).map(([name, pts]) => [name, pts.map((q) => toCss(...q))])),
     idMask: (ids: number[], any?: boolean) => passes.idMask(ids, any),
