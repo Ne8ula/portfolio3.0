@@ -12,7 +12,7 @@ import type { SleevePose } from './crate'
 import { BANDS, armYaw, buildDeck, PLATTER, RECORD } from './deck'
 import { buildDesk, FLOOR_Y, TABLE, TOP_Y, VALVES } from './desk'
 import { CULMS, GROVES, SHORT, SHORT_TONE, TWIGS } from './bamboo'
-import { CARD_MS, buildCard } from './card'
+import { CARD_MS, CART, CART_MS, buildCard } from './card'
 import { createDevices } from './devices'
 import { INK_DARK, INK_LIGHT, RIM } from './inks'
 import { createKit } from './kit'
@@ -57,6 +57,8 @@ export type FeedSceneWithInfo = FeedScene & {
   holdFocus?(level: number | null): void
   /** captures (r27 run 5): the card's mesh held on the DOM card's box as it stands the frame before the handoff (false: hidden again) */
   holdCard?(on: boolean): void
+  holdCartRung?(rung: number): void
+  cartProbes?(): Record<string, { x: number; y: number }[]>
   /** capture tooling (amendment 05 §4): one byte a pixel, 1 where the part drawn there is one of `ids` */
   idMask?(ids: number[], any?: boolean): { w: number; h: number; data: Uint8Array }
   mirror?(on: boolean): void
@@ -243,6 +245,21 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
   let contactFrom: ShotName = 'MAIN'
   let cardBox: AnchorBox | null = null
   let handed = false
+  /**
+   * Amendment 10 (owner direction 15): `stay`: the cartridge is a scene object from the slot to rest and back (`setContact` called without `card`): the scene
+   * owns its rest pose and never hides it. Else the road as built: it flies to the stage's box, flat on, and is hidden at the handoff.
+   */
+  let stay = false
+  /** §2: its face's middle on the frame (u from the left and the top; its size is 1,000c by 680c), and its lean (degrees, its top toward the lens) */
+  const CART_REST = { x: 580, y: 572, lean: 12 }
+  /** §3's Fallback rung the paper stands on, by the script's numbers (card.ts): 1 by night (its flat token), 0 by day (lit) */
+  const CART_RUNG = look?.theme === 'light' ? 0 : 1
+  const restBox = (): AnchorBox | null => {
+    if (!stay) return cardBox
+    const [c, x, y] = [Math.min(size.u, 1), CART_REST.x * size.u, CART_REST.y * size.u]
+    return { left: x - 500 * c, top: y - 340 * c, right: x + 500 * c, bottom: y + 340 * c }
+  }
+  const layCard = () => card.place(cd.out, cd.fly, restBox(), size.w, size.h, stay ? CART_REST.lean : 0, stay)
   // amendment 03 §2: the tea view's round (the cup from above, at the lens); `grow` 0 the cup's own tea .. 1 at rest
   const teaView = buildTeaView(kit, camera, { r: tea?.built.cupR ?? 46.5, h: tea?.built.cupH ?? 56.2 }, shotPose('MAIN').fov)
   const tv = { grow: 0 }
@@ -603,7 +620,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     const tip = stylusAt()
     sleeveView.lead(on ? [leaderFrom!.x / size.u, leaderFrom!.y / size.u] : null, tip, frameW())
     layTea()
-    card.place(cd.out, cd.fly, cardBox, size.w, size.h)
+    layCard()
   }
   /** the sleeve view at rest, or none of it, at once (an instant cut, a rebuild) */
   const applySleeve = () => {
@@ -1243,7 +1260,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
   const later = (fn: () => void) => void (typeof window.requestIdleCallback === 'function' ? window.requestIdleCallback(fn, { timeout: 600 }) : window.setTimeout(fn, 200))
   const idle = () => {
     if (disposed) return
-    if (busy || timeline.active('cut') || timeline.active('move') ? true : sleeveView.warm() || passes.warm()) later(idle)
+    if (busy || timeline.active('cut') || timeline.active('move') ? true : card.warm() || sleeveView.warm() || passes.warm()) later(idle)
   }
 
   /** §4: the last push (when, which way), and a held angle (captures: `info`'s harness only) */
@@ -1276,7 +1293,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     // view 4 s after the cup has landed, and CONTACT once the card is handed over. There the steam, the wall's drift, the lantern's sway, the tea's ring
     // and the platter all hold, and no frame is drawn until an input (`frames()` stands still)
     if (shot !== 'TEA' || tv.grow < 1 || whip || timeline.active('cut')) teaStir = now
-    const quiet = (shot === 'TEA' && now - teaStir > 4000) || (shot === 'CONTACT' && handed && !timeline.active())
+    const quiet = (shot === 'TEA' && now - teaStir > 4000) || (shot === 'CONTACT' && handed && !timeline.active('cut') && !timeline.active('move'))
     // amendment 09 §2: wisps for 4 s after the pour and after each sip, then none (one last frame without them); none over the empty cup
     if (shot === 'TEA' && (quiet !== teaQuiet || teaView.steamOn !== (!quiet && teaL.layer < 3))) { teaQuiet = quiet; teaView.steam(!quiet && teaL.layer < 3); dirty = true }
     // §A3: the marks step 24 times a second, after the lens has moved
@@ -1647,6 +1664,12 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     if (card.shown && contact) {
       const q = card.corners().map((p) => toCss(...p))
       Object.assign(objects, { cardTL: q[0], cardTR: q[1], cardBR: q[2], cardBL: q[3], card: { x: (q[0].x + q[2].x) / 2, y: (q[0].y + q[2].y) / 2 }, cardMin: { x: Math.min(...q.map((c) => c.x)), y: Math.min(...q.map((c) => c.y)) }, cardMax: { x: Math.max(...q.map((c) => c.x)), y: Math.max(...q.map((c) => c.y)) } })
+      // amendment 10 §3: each face words stand on: the largest level rectangle inside its printed flat top (under the lean a face prints as a level trapezoid)
+      if (stay) for (const [name, pts] of Object.entries(card.faces())) {
+        const [tl, tr, br, bl] = pts.map((p) => toCss(...p))
+        objects[`${name}Min`] = { x: Math.max(tl.x, bl.x), y: Math.max(tl.y, tr.y) }
+        objects[`${name}Max`] = { x: Math.min(tr.x, br.x), y: Math.min(bl.y, br.y) }
+      }
     }
     objects.figureReachMin = objects.figureMin; objects.figureReachMax = objects.figureMax // (amendment 04 §6: `figure` is the room now: fixed, every pose inside it)
     // amendment 03 §2: the round at rest (it rides the lens), the real cup's rim and the steam's top
@@ -2427,10 +2450,31 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
   const cardAt = (out: number, fly: number, shown = true) => {
     cd.out = out; cd.fly = fly
     card.show(shown); card.pale(false); gourd.slot.seated(!shown && !handed)
-    card.place(out, fly, cardBox, size.w, size.h)
+    layCard()
+  }
+  /** amendment 10 §2, §4: the keys (all five to one height, k), the slider home, no pip lit */
+  const cartKeys = (k: number) => { for (let i = 0; i < 5; i++) { card.key(i, k); card.pip(i, false) } card.slide(0) }
+  const cartEvent = (home: boolean) => options.onEvent({ type: 'cartridge', home })
+  /** `home`: it stands at rest on its box and answers `setCartridgeKey` */
+  const cartHome = () => stay && contact && handed && shot === 'CONTACT'
+  /** §4: a key's or the slider's state. A press is its own clip ('fx': the room stays still under it) and prints only while it runs */
+  const setCartridgeKey = (n: 1 | 2 | 3 | 4 | 5 | 'eject', state: 'rest' | 'hover' | 'down') => {
+    if (!cartHome()) return
+    const [from, to, part] = n === 'eject' ? [card.state.slide, state === 'down' ? CART.slide : 0, 'slide'] : [card.state.keys[n - 1], state === 'down' ? CART.keyDown : CART.keyUp, `key${n}`]
+    if (n !== 'eject') card.pip(n - 1, state !== 'rest')
+    const set = (v: number) => (n === 'eject' ? card.slide(v) : card.key(n - 1, v))
+    const dur = reduced || Math.abs(from - to) < 0.01 || (n === 'eject' && state !== 'down') ? 0 : n === 'eject' ? CART_MS.slide : state === 'down' ? CART_MS.down : CART_MS.up
+    timeline.add(performance.now(), [{ at: 0, dur, key: `cart-${part}`, group: 'fx', ease: easeOut, run: (k) => set(from + (to - from) * k) }])
+    schedule()
   }
   const setContact = (on: boolean, opts?: { card?: AnchorBox; instant?: boolean }) => {
     if (opts?.card && Object.values(opts.card).every(Number.isFinite) && opts.card.right > opts.card.left) cardBox = { ...opts.card }
+    // amendment 10: without `card` the cartridge is the scene's own from the slot to rest and back (said at the open; the close follows it)
+    if (on && on !== contact) {
+      stay = !opts?.card
+      // (the road as built hands over to the stage's DOM card, whose faces are `topShade` by night and `sheet` by day: the mesh keeps those until the stage has switched)
+      card.rung(stay ? CART_RUNG : look?.theme === 'dark' ? 2 : 1)
+    }
     // (no box said: the amendment's own, 1,000c x 680c in the frame's left 60%)
     cardBox ??= (() => { const c = Math.min(size.u, 1); const [l, t] = [Math.max(40 * c, 0.3 * size.w - 500 * c), Math.max(160 * c, 0.5 * size.h - 300 * c)]; return { left: l, top: t, right: l + 1000 * c, bottom: t + 680 * c } })()
     if (on === contact) {
@@ -2449,31 +2493,39 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       if (cut) {
         land()
         shot = 'CONTACT'; trial = null; handed = true; lampLevel = 0.7; focus = 1
-        cardAt(0, 1, false)
+        if (stay) cartKeys(CART.keyUp)
+        cardAt(stay ? 0.55 * deep : 0, 1, stay)
         applySleeve(); applyBand(); applyShot()
         if (layout()) print()
         syncBusy()
-        return contactEvent('handoff')
+        contactEvent('handoff')
+        return stay ? cartEvent(true) : undefined
       }
       const yawWas = deck.arm.rotation.y
       land('cut')
       handed = false
+      cartKeys(0)
       startCut('CONTACT', yawWas)
       const from = cd.out
       timeline.add(performance.now(), [
         { at: 0, dur: CARD_MS.latch, group: 'cut', run: (k) => { const o = from * (1 - k) - 0.01 * gourd.slot.W * Math.sin(Math.PI * k); cardAt(o, 0, o > 0.01) } },
         { at: CARD_MS.pop[0], dur: CARD_MS.pop[1] - CARD_MS.pop[0], group: 'cut', run: (k) => cardAt(0.55 * deep * (k < 0.7 ? 1.06 * easeOut(k / 0.7) : 1.06 - 0.06 * easeInOut((k - 0.7) / 0.3)), 0) },
         { at: CARD_MS.flight[0], dur: CARD_MS.flight[1] - CARD_MS.flight[0], group: 'cut', run: (k) => cardAt(0.55 * deep, k) },
-        { at: CARD_MS.flight[1], dur: 0, group: 'cut', run: () => { handed = true; cardAt(0, 1, false); contactEvent('handoff') } },
+        { at: CARD_MS.flight[1], dur: 0, group: 'cut', run: () => { handed = true; cardAt(stay ? 0.55 * deep : 0, 1, stay); contactEvent('handoff'); if (stay) cartEvent(true) } },
+        // amendment 10 §2: it has landed with its keys flush: they rise one after another, each with one settle of 2k
+        ...(stay ? [0, 1, 2, 3, 4].map((i): Clip => ({ at: CARD_MS.flight[1] + i * CART_MS.gap, dur: CART_MS.rise, group: 'cut', run: (k) => card.key(i, k >= 1 ? CART.keyUp : CART.keyUp * (k < 0.75 ? 1.055 * easeOut(k / 0.75) : 1.055 - 0.055 * easeInOut((k - 0.75) / 0.25))) })) : []),
       ])
       syncBusy(); schedule()
       return
     }
+    const wasHome = cartHome()
     contact = false
+    if (stay) cartEvent(false)
     const back = isShot(contactFrom) ? contactFrom : 'MAIN'
     if (cut) {
       land()
       shot = back; trial = null; handed = false; lampLevel = 1; focus = 0
+      cartKeys(0)
       cardAt(0, 0, false)
       applySleeve(); applyBand(); applyShot()
       if (layout()) print()
@@ -2481,10 +2533,15 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       return contactEvent('closed')
     }
     land('cut')
+    for (const part of ['slide', 'key1', 'key2', 'key3', 'key4', 'key5']) timeline.drop(`cart-${part}`) // (a press in flight stops where it is: the keys drop from there)
     handed = false
+    const [keysWas, slideWas] = [[...card.state.keys], card.state.slide]
     cardAt(0.55 * deep, 1)
     startCut(back, deck.arm.rotation.y)
     timeline.add(performance.now(), [
+      // amendment 10 §2: the slider runs its track and the keys drop flush (0 to 120), then the way back as built
+      ...(stay && wasHome ? [{ at: 0, dur: CARD_MS.back[0], group: 'cut', run: (k) => { keysWas.forEach((h, i) => { card.key(i, h * (1 - k)); card.pip(i, false) }); card.slide(slideWas + (CART.slide - slideWas) * k) } } as Clip] : []),
+      { at: CARD_MS.back[1], dur: 0, group: 'cut', run: () => cartKeys(0) },
       { at: CARD_MS.back[0], dur: CARD_MS.back[1] - CARD_MS.back[0] - 120, group: 'cut', run: (k) => cardAt(0.55 * deep, 1 - k) },
       { at: CARD_MS.back[1] - 120, dur: 120, group: 'cut', run: (k) => cardAt(0.55 * deep * (1 - k) - 0.01 * gourd.slot.W * Math.sin(Math.PI * k), 0, k < 1) },
       { at: CARD_MS.close, dur: 0, group: 'cut', run: () => contactEvent('closed') },
@@ -2726,6 +2783,8 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     },
     tea: () => ({ layer: shot === 'TEA' ? teaL.layer : 0, level: shot === 'TEA' ? Math.round((0.85 * teaL.panes / 3) * 1000) / 1000 : 0, bands: shot === 'TEA' ? Math.ceil(teaL.panes - 1e-6) : 0, fieldHex: teaView.fieldHexes[shot === 'TEA' ? teaL.layer : 0], fieldHexes: teaView.fieldHexes, fieldRadius: TEA_VIEW.field * size.u }),
     setContact,
+    setCartridgeKey,
+    cartridge: () => ({ home: cartHome(), keys: card.state.keys.map((k) => Math.round(k * 100) / 100), lean: CART_REST.lean, rung: CART_RUNG, ...card.counts }),
     part: () => band,
     setLeader(from) {
       leaderFrom = from && Number.isFinite(from.x) && Number.isFinite(from.y) ? { x: from.x, y: from.y } : null
@@ -2907,7 +2966,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       if (layout()) print() // synchronous: resizing the buffer clears it
     },
     anchors,
-    info: () => lazyUnder(info(), { /** amendment 09 §5: the bamboo's shadows: the tall culms, the short groves (`wide`: in the field a wider frame adds; heights mm), the short culms and their sprays, their tone, and how often the bamboo's target has been printed */ bamboo: { tall: CULMS.length, groves: GROVES, short: SHORT.length, shortInV16: GROVES.filter((g) => !g.wide).reduce((n, g) => n + g.heights.length, 0), sprays: TWIGS.filter((t) => t.short).length, tone: SHORT_TONE, prints: passes.bamPrints() }, /** amendment 07 §1, captures: the disc's top on the frame (its centre, the ends of its world x and z radii, the end of the radius toward the lantern: CSS px) and the gourd's axis toward the lantern */ jade: (() => { const [c, y, L] = [deck.platter.position, PLATTER.top + RECORD.h, lantern.centre()]; const d = Math.hypot(L[0] - c.x, L[2] - c.z) || 1; const g = Math.hypot(L[0] - GOURD.x, L[2] - GOURD.z) || 1; return { centre: toCss(c.x, y, c.z), x: toCss(c.x + RECORD.r, y, c.z), z: toCss(c.x, y, c.z + RECORD.r), lantern: toCss(c.x + (RECORD.r * (L[0] - c.x)) / d, y, c.z + (RECORD.r * (L[2] - c.z)) / d), mat: PLATTER.r / RECORD.r, label: RECORD.label / RECORD.r, gourdAxis: [toCss(GOURD.x, TOP_Y + 20, GOURD.z), toCss(GOURD.x, TOP_Y + GOURD.h, GOURD.z)], gourdLantern: toCss(GOURD.x + (60 * (L[0] - GOURD.x)) / g, TOP_Y + 70, GOURD.z + (60 * (L[2] - GOURD.z)) / g), gourdMid: toCss(GOURD.x, TOP_Y + 70, GOURD.z), gourdBody: gourd.ids[0] + 1 } })(), /** amendment 07 §4, captures: the far lamps (their middle and the end of their radius on the frame, their level), the waterline under each, the two leaves afloat, the stems' lit leaves: CSS px */ field: (() => { const [cs, sn] = [Math.cos((SCREEN.yawDeg * Math.PI) / 180), Math.sin((SCREEN.yawDeg * Math.PI) / 180)]; const wall = (x: number, h: number) => toCss(cs * x - sn * SCREEN.z, FLOOR_Y + h, sn * x + cs * SCREEN.z); return { lamps: FAR_LAMPS.map(([x, h, r, k]) => ({ at: wall(x, h), edge: wall(x + r, h), foot: wall(x, 0), level: k })), leaves: AFLOAT.map(([x, z]) => toCss(x, FLOOR_Y, z)), stemsLit: [] as { x: number; y: number }[], wall: [-3000, -2000, -1000, 0, 1000, 2000, 3000].map((x) => ({ x, foot: wall(x, 0), up: wall(x, 500) })) } })(), figure: { halo: figureHalo(), count: gourd.count, ...gourd.counts, at: gourd.at, formed: askFormed, pose: gourd.pose, clock: gourd.clock, tones: look?.theme === 'dark' ? ['rain', 'jade'] : ['ink'], /** amendment 09 §3: the ten marks as they lie now, CSS px of the canvas */ marks: gourd.marks().map((m) => { const [c, a, b] = [toCss(...m.at), toCss(...m.min), toCss(...m.max)]; return { name: m.name, x: c.x, y: c.y, left: Math.min(a.x, b.x), top: Math.min(a.y, b.y), right: Math.max(a.x, b.x), bottom: Math.max(a.y, b.y), particles: m.particles, cuts: m.cuts.map(([p, q]) => { const [u, w] = [toCss(...p), toCss(...q)]; return [u.x, u.y, w.x, w.y] }) } }) }, lantern: { level: lampLevel, at: lantern.centre() }, crateDrawn: crate.caster?.visible ?? true, hidden: [...(['deck', 'gourd', 'tea'] as const).filter((k) => neighboursOut[k]), ...(lantern.shown ? [] : ['lantern'])], crateFront: vinyl.front, part: band, sleeve: { phase: shot !== 'SLEEVE' ? (sv.fly > 0 ? 'back' : 'none') : sv.fly < 1 ? 'fly' : sv.theta <= 0 ? 'cover' : !sv.home ? 'slide' : 'home', record: sleeveOut, insertHome: shot === 'SLEEVE' && sv.home, theta: sv.theta, back: sv.back, lead: vinyl.plan.p, quads: sleeveQuads(), /** amendment 09 §8: the cover's printed face at the lens, CSS px (top left, top right, bottom right, bottom left); null while it is not shown */ cover: sleeveView.shown ? sleeveView.corners().map((c) => toCss(c[0], c[1], c[2])) : null, /** the disc's top face where it is now: its middle and a point of its rim, CSS px */ disc: (() => { const g = vinyl.disc; if (!g) return null; g.updateWorldMatrix(true, false); const [c, e] = [g.localToWorld(new THREE.Vector3(0, RECORD.h, 0)), g.localToWorld(new THREE.Vector3(RECORD.r, RECORD.h, 0))]; return { centre: toCss(c.x, c.y, c.z), edge: toCss(e.x, e.y, e.z) } })(), marks: marks ? marks.dots + marks.quads : 0, discs: deck.records.filter((r) => r.group.visible).length, discIds: deck.records.map((r) => r.label.userData.id as number), armIds: [...deck.cartridge, deck.weight].map((m) => m.userData.id as number), platterIds: deck.platter.children.map((m) => m.userData.id as number), arc, boxU: { sleeve: [...sleeveView.boxU.sleeve], insert: [...sleeveView.boxU.insert] }, sheetHex: sleeveView.sheetHex, ids: sleeveView.ids }, /** amendment 09 §1: the water's counts: tone W by night as measured in MAIN at V16 (along the far waterline, at the frame's foot; null by day: 08 §2's field stands), the rings drawn (none yet), the dashes of the lantern's column in MAIN, the far lamps marked, no fade with depth */ water: { W: look?.theme === 'dark' ? { far: '#1A2D25', foot: '#12201A' } : null, rings: 0, lantern: 6, farLamps: FAR_LAMPS.length, fade: false as const }, tea: { /** run 5: what the round is passing over, or has (its stroke is not drawn) */ wiping, phase: shot === 'TEA' ? (tv.grow >= 1 ? 'home' : 'grow') : tv.grow > 0 ? 'sink' : 'none', roundHome: shot === 'TEA' && tv.grow >= 1 && !whip, boxU: { at: [...teaView.boxU.at], r: teaView.boxU.r }, fieldHex: teaView.fieldHexes[shot === 'TEA' ? teaL.layer : 0], /** amendment 09 §2 */ layer: shot === 'TEA' ? teaL.layer : 0, level: shot === 'TEA' ? Math.round((0.85 * teaL.panes / 3) * 1000) / 1000 : 0, bands: shot === 'TEA' ? Math.ceil(teaL.panes - 1e-6) : 0, panes: teaView.paneHexes, steam: teaView.steamOn, id: teaView.id, pitch: Math.round(pitchNow() * 100) / 100 }, contact: { on: contact, phase: !contact ? (card.shown && cd.fly > 0 ? 'return' : 'seated') : handed ? 'handed' : cd.fly > 0 ? 'flight' : cd.out > 1 ? 'pop' : shot === 'CONTACT' && !card.shown ? 'move' : 'latch', from: contactFrom, box: cardBox, segments: { radial: gourd.built.radial, profile: gourd.built.profile }, glyphCell: gourd.built.glyphCell, cardId: card.id } }),
+    info: () => lazyUnder(info(), { /** amendment 09 §5: the bamboo's shadows: the tall culms, the short groves (`wide`: in the field a wider frame adds; heights mm), the short culms and their sprays, their tone, and how often the bamboo's target has been printed */ bamboo: { tall: CULMS.length, groves: GROVES, short: SHORT.length, shortInV16: GROVES.filter((g) => !g.wide).reduce((n, g) => n + g.heights.length, 0), sprays: TWIGS.filter((t) => t.short).length, tone: SHORT_TONE, prints: passes.bamPrints() }, /** amendment 07 §1, captures: the disc's top on the frame (its centre, the ends of its world x and z radii, the end of the radius toward the lantern: CSS px) and the gourd's axis toward the lantern */ jade: (() => { const [c, y, L] = [deck.platter.position, PLATTER.top + RECORD.h, lantern.centre()]; const d = Math.hypot(L[0] - c.x, L[2] - c.z) || 1; const g = Math.hypot(L[0] - GOURD.x, L[2] - GOURD.z) || 1; return { centre: toCss(c.x, y, c.z), x: toCss(c.x + RECORD.r, y, c.z), z: toCss(c.x, y, c.z + RECORD.r), lantern: toCss(c.x + (RECORD.r * (L[0] - c.x)) / d, y, c.z + (RECORD.r * (L[2] - c.z)) / d), mat: PLATTER.r / RECORD.r, label: RECORD.label / RECORD.r, gourdAxis: [toCss(GOURD.x, TOP_Y + 20, GOURD.z), toCss(GOURD.x, TOP_Y + GOURD.h, GOURD.z)], gourdLantern: toCss(GOURD.x + (60 * (L[0] - GOURD.x)) / g, TOP_Y + 70, GOURD.z + (60 * (L[2] - GOURD.z)) / g), gourdMid: toCss(GOURD.x, TOP_Y + 70, GOURD.z), gourdBody: gourd.ids[0] + 1 } })(), /** amendment 07 §4, captures: the far lamps (their middle and the end of their radius on the frame, their level), the waterline under each, the two leaves afloat, the stems' lit leaves: CSS px */ field: (() => { const [cs, sn] = [Math.cos((SCREEN.yawDeg * Math.PI) / 180), Math.sin((SCREEN.yawDeg * Math.PI) / 180)]; const wall = (x: number, h: number) => toCss(cs * x - sn * SCREEN.z, FLOOR_Y + h, sn * x + cs * SCREEN.z); return { lamps: FAR_LAMPS.map(([x, h, r, k]) => ({ at: wall(x, h), edge: wall(x + r, h), foot: wall(x, 0), level: k })), leaves: AFLOAT.map(([x, z]) => toCss(x, FLOOR_Y, z)), stemsLit: [] as { x: number; y: number }[], wall: [-3000, -2000, -1000, 0, 1000, 2000, 3000].map((x) => ({ x, foot: wall(x, 0), up: wall(x, 500) })) } })(), figure: { halo: figureHalo(), count: gourd.count, ...gourd.counts, at: gourd.at, formed: askFormed, pose: gourd.pose, clock: gourd.clock, tones: look?.theme === 'dark' ? ['rain', 'jade'] : ['ink'], /** amendment 09 §3: the ten marks as they lie now, CSS px of the canvas */ marks: gourd.marks().map((m) => { const [c, a, b] = [toCss(...m.at), toCss(...m.min), toCss(...m.max)]; return { name: m.name, x: c.x, y: c.y, left: Math.min(a.x, b.x), top: Math.min(a.y, b.y), right: Math.max(a.x, b.x), bottom: Math.max(a.y, b.y), particles: m.particles, cuts: m.cuts.map(([p, q]) => { const [u, w] = [toCss(...p), toCss(...q)]; return [u.x, u.y, w.x, w.y] }) } }) }, lantern: { level: lampLevel, at: lantern.centre() }, crateDrawn: crate.caster?.visible ?? true, hidden: [...(['deck', 'gourd', 'tea'] as const).filter((k) => neighboursOut[k]), ...(lantern.shown ? [] : ['lantern'])], crateFront: vinyl.front, part: band, sleeve: { phase: shot !== 'SLEEVE' ? (sv.fly > 0 ? 'back' : 'none') : sv.fly < 1 ? 'fly' : sv.theta <= 0 ? 'cover' : !sv.home ? 'slide' : 'home', record: sleeveOut, insertHome: shot === 'SLEEVE' && sv.home, theta: sv.theta, back: sv.back, lead: vinyl.plan.p, quads: sleeveQuads(), /** amendment 09 §8: the cover's printed face at the lens, CSS px (top left, top right, bottom right, bottom left); null while it is not shown */ cover: sleeveView.shown ? sleeveView.corners().map((c) => toCss(c[0], c[1], c[2])) : null, /** the disc's top face where it is now: its middle and a point of its rim, CSS px */ disc: (() => { const g = vinyl.disc; if (!g) return null; g.updateWorldMatrix(true, false); const [c, e] = [g.localToWorld(new THREE.Vector3(0, RECORD.h, 0)), g.localToWorld(new THREE.Vector3(RECORD.r, RECORD.h, 0))]; return { centre: toCss(c.x, c.y, c.z), edge: toCss(e.x, e.y, e.z) } })(), marks: marks ? marks.dots + marks.quads : 0, discs: deck.records.filter((r) => r.group.visible).length, discIds: deck.records.map((r) => r.label.userData.id as number), armIds: [...deck.cartridge, deck.weight].map((m) => m.userData.id as number), platterIds: deck.platter.children.map((m) => m.userData.id as number), arc, boxU: { sleeve: [...sleeveView.boxU.sleeve], insert: [...sleeveView.boxU.insert] }, sheetHex: sleeveView.sheetHex, ids: sleeveView.ids }, /** amendment 09 §1: the water's counts: tone W by night as measured in MAIN at V16 (along the far waterline, at the frame's foot; null by day: 08 §2's field stands), the rings drawn (none yet), the dashes of the lantern's column in MAIN, the far lamps marked, no fade with depth */ water: { W: look?.theme === 'dark' ? { far: '#1A2D25', foot: '#12201A' } : null, rings: 0, lantern: 6, farLamps: FAR_LAMPS.length, fade: false as const }, tea: { /** run 5: what the round is passing over, or has (its stroke is not drawn) */ wiping, phase: shot === 'TEA' ? (tv.grow >= 1 ? 'home' : 'grow') : tv.grow > 0 ? 'sink' : 'none', roundHome: shot === 'TEA' && tv.grow >= 1 && !whip, boxU: { at: [...teaView.boxU.at], r: teaView.boxU.r }, fieldHex: teaView.fieldHexes[shot === 'TEA' ? teaL.layer : 0], /** amendment 09 §2 */ layer: shot === 'TEA' ? teaL.layer : 0, level: shot === 'TEA' ? Math.round((0.85 * teaL.panes / 3) * 1000) / 1000 : 0, bands: shot === 'TEA' ? Math.ceil(teaL.panes - 1e-6) : 0, panes: teaView.paneHexes, steam: teaView.steamOn, id: teaView.id, pitch: Math.round(pitchNow() * 100) / 100 }, contact: { on: contact, phase: !contact ? (card.shown && cd.fly > 0 ? 'return' : 'seated') : handed ? 'handed' : cd.fly > 0 ? 'flight' : cd.out > 1 ? 'pop' : shot === 'CONTACT' && !card.shown ? 'move' : 'latch', from: contactFrom, box: restBox(), stay, cart: CART, segments: { radial: gourd.built.radial, profile: gourd.built.profile }, glyphCell: gourd.built.glyphCell, cardId: card.id } }),
     /** amendment 01 §3, measurement only: draw the mirror image under the water or not, at once */
     mirror(on: boolean) {
       passes.setMirror(on)
@@ -2925,6 +2984,10 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     /** amendment 09 §6, captures: the focus pass held at a strength (0: off; null: its own), printed at once */
     holdFocus(level: number | null) { focusHeld = level; dirty = bake = true; print() },
     holdCard(on: boolean) { cardAt(0.55 * card.size.deep, 1, on); dirty = bake = true; print() },
+    /** amendment 10 §3, captures: the paper's Fallback rung (0 lit, 1 flat `sheet`, 2 `topShade`), printed at once */
+    holdCartRung(rung: number) { card.rung(rung); dirty = bake = true; print() },
+    /** amendment 10 §1, captures: the places its ratios are read at, each four points in CSS px of the canvas */
+    cartProbes: () => Object.fromEntries(Object.entries(card.probes()).map(([name, pts]) => [name, pts.map((q) => toCss(...q))])),
     idMask: (ids: number[], any?: boolean) => passes.idMask(ids, any),
     holdLantern(deg) {
       swayHeld = deg === null ? null : (deg * Math.PI) / 180

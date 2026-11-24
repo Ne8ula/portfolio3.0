@@ -1,65 +1,207 @@
-// Direction 04 amendment 04 §2, §3: the contact card as an object of the scene: it sits in the gourd's slot, answers a
-// hover by standing out of it, pops, tips up about its grip edge and crosses the room to the lens, where the DOM card
-// takes its place. Flat fields only: shell, label window, five caps, ridges, the eject's track and slider, grip stripe. No lettering at any time.
+// Direction 04 amendment 04 §2, §3 and amendment 10 (owner direction 15): the contact cartridge as an object of the scene. It sits in the gourd's slot,
+// answers a hover by standing out of it, pops, tips up about its grip edge and crosses the room to the lens, and there it stays: a moulded shell 72k
+// thick with a sunk paper label, five keys standing proud of a sunk bed, five pips, a slider in its track, three ribs and a stone bar, each on a
+// material the print pass already has and lit by it like the gourd beside it. No lettering at any time (every word is the stage's DOM).
 import * as THREE from 'three'
 
 import type { AnchorBox } from '../contract'
 
-import { FAM_LIT, rgb } from './inks'
+import { FAM_FLAT, FAM_JADE, FAM_LIT, rgb } from './inks'
 import type { Ink } from './inks'
 import type { Kit, V3 } from './kit'
 
-/** the card's own space (amendment 04 §3: 1,000 x 680, y down from its top edge): each field's box */
-export const CARD = {
-  w: 1000, h: 680,
-  // (amendment 09 §6, r27 run 5: the stage's cartridge: a label window, five caps of one make with their side faces, the eject track in the left edge)
-  label: [64, 44, 936, 292], caps: [[64, 212], [215, 363], [366, 514], [517, 785], [788, 936]], cap: [316, 476, 484],
-  track: [0, 132, 56, 268], switch: [4, 132, 52, 196], grip: [80, 637, 920, 653], ridges: [[200, 541, 800, 547], [200, 577, 800, 583], [200, 613, 800, 619]],
-  /** the shell's outline (the DOM shell's own path: the cut corner at the top right, two notches in the right edge), corner radius 19 */
-  shell: [[20, 1], [928, 1], [999, 72], [999, 220], [991, 220], [991, 256], [999, 256], [999, 402], [991, 402], [991, 438], [999, 438], [999, 660], [980, 679], [20, 679], [1, 660], [1, 20]],
+/**
+ * The cartridge's own space (amendment 10 §1), in k, a thousandth of the shell's width: x from its left, y down from its top edge, z out of its face
+ * (0) toward the viewer. Boxes are x0, y0, x1, y1.
+ */
+export const CART = {
+  w: 1000, h: 680, thick: 72, chamfer: 6, corner: 20,
+  /** the upper right corner cut at 45 degrees; two notches in the right edge (y0, y1), each this deep */
+  cut: 72, notches: [[220, 256], [402, 438]], notch: 8,
+  label: [64, 44, 936, 292], labelSunk: 6,
+  bed: [58, 310, 942, 482], bedSunk: 10,
+  /** five keys of one make (x0, x1; 肆 is the wide one), their y, how far each stands over the face at rest and when down, its chamfer and corner */
+  keys: [[64, 212], [215, 363], [366, 514], [517, 785], [788, 936]], keyY: [316, 476], keyUp: 36, keyDown: 8, keyChamfer: 4, keyCorner: 6,
+  /** a pip: wide, high, domed, its top's y (one centred under each key) */
+  pip: [28, 8, 2, 492],
+  /** the eject: its track (clear of the shell's chamfer: 4k right of the amendment's x 4), the slider at the track's head, how far it stands, its run */
+  track: [8, 132, 60, 268], trackSunk: 10, slider: [10, 133, 58, 195], sliderUp: 14, slide: 72,
+  /** where `EJECT` stands: the level strip of the face under the track */
+  eject: [7, 272, 61, 306],
+  ribs: [548, 572, 596], rib: [200, 800, 6, 4],
+  bar: [80, 640, 920, 654], barUp: 3,
+  triangle: [[28, 36], [38, 18], [48, 36]], triangleUp: 3,
 } as const
 /** its beats, ms from the call: the latch, the pop out of the slot (55% of its depth, 6% past and back), the flight, the handoff; and the way back */
 export const CARD_MS = { latch: 200, pop: [850, 1100], flight: [1100, 1700], tip: 250, back: [120, 620], close: 900, hover: 160 }
+/** amendment 10 §2, §4: the keys' rise as it lands (壹 to 伍, `gap` apart, `rise` each: the last is up at 2,000), a press down and up, the slider's run */
+export const CART_MS = { gap: 45, rise: 120, down: 70, up: 110, slide: 120 }
+
+type P2 = [number, number]
+type P3 = [number, number, number]
+const M = { ink: 0, paper: 1, alu: 2, warm: 3, stone: 4, rain: 5 } as const
 
 export function buildCard(kit: Kit, camera: THREE.PerspectiveCamera, slot: { at: V3; n: V3; W: number; cardW: number; cardT: number }) {
   const pal = kit.look?.pal
-  const dark = kit.look?.theme === 'dark'
-  const flat = (hex: string): Ink => ({ fam: FAM_LIT, weight: 0, col: rgb(hex) })
-  /** mm a unit of the card's space: at rest it is 0.42 W wide and 0.035 W thick */
-  const mm = slot.cardW / CARD.w
-  const [wide, deep, thick] = [CARD.w * mm, CARD.h * mm, slot.cardT]
+  /** mm a k: at rest in the slot it is 0.42 W wide */
+  const mm = slot.cardW / CART.w
+  const [wide, deep, thick] = [CART.w * mm, CART.h * mm, CART.thick * mm]
   const group = new THREE.Group()
   group.visible = false
   kit.scene.add(group)
   const id = kit.newId()
-  const RIG = 'if (uMir > 0.5) discard;'
-  const mat = (hex: string) => kit.mat(flat(hex), id, THREE.FrontSide, RIG, new THREE.Vector4())
-  const outline = new THREE.Shape(CARD.shell.map(([x, y]) => new THREE.Vector2((x - CARD.w / 2) * mm, (CARD.h / 2 - y) * mm)))
-  const shell = kit.mesh(new THREE.ExtrudeGeometry(outline, { depth: thick, bevelEnabled: false }).translate(0, 0, -thick / 2), kit.ink.INK, [0, 0, 0], { parent: group, id, cast: false })
-  shell.material = mat(pal?.ink ?? '#13251E')
-  /** a flat field on the card's face: its box in the card's space, a step over the one under it */
-  const field = (b: readonly number[], hex: string, step: number) => {
-    const m = kit.mesh(new THREE.PlaneGeometry((b[2] - b[0]) * mm, (b[3] - b[1]) * mm), kit.ink.INK, [((b[0] + b[2]) / 2 - CARD.w / 2) * mm, (CARD.h / 2 - (b[1] + b[3]) / 2) * mm, thick / 2 + 0.04 * step], { parent: group, id, cast: false })
-    m.material = mat(hex)
-    return m
+  /** how it stands (kept from before the mesh is made): each key's height over the face (k), the slider's run (k), which pips are lit, the grip pale, §3's rung */
+  // (§3's rung, by the script's numbers (b9-scene/tools/cart.cjs): by night the lit paper stands in the lantern's shade, 2.52:1 under `ink` words (7 asked): rung 1,
+  // its flat token, 12.36:1; by day the lit paper holds 12.76:1 and 1.000:1 evenness: rung 0)
+  const st = { keys: [0, 0, 0, 0, 0], slide: 0, pips: [false, false, false, false, false], pale: false, rung: kit.look?.theme === 'light' ? 0 : 1 }
+  /** how the mesh stands in its group: the shift lens's shear (see `place`) */
+  const local = new THREE.Matrix4()
+
+  /** Amendment 10 §6: the mesh is made after `ready` (the idle after it, or the first time it is shown), never before: one geometry, one draw a material. */
+  const make = () => {
+    const buf = [0, 1, 2, 3, 4].map(() => ({ p: [] as number[], n: [] as number[] }))
+    /** a triangle: three points and their normals in k; wound counter-clockwise as seen from where its normals point */
+    const put = (m: number, v: P3[], nv: P3[]) => {
+      const P = v.map(([x, y, z]) => [(x - CART.w / 2) * mm, (CART.h / 2 - y) * mm, z * mm + thick / 2])
+      const N = nv.map(([x, y, z]) => { const s = Math.hypot(x, y, z); return [x / s, -y / s, z / s] })
+      const [a, b] = [[0, 1, 2].map((i) => P[1][i] - P[0][i]), [0, 1, 2].map((i) => P[2][i] - P[0][i])]
+      const g = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+      const out = [0, 1, 2].reduce((s, i) => s + g[i] * (N[0][i] + N[1][i] + N[2][i]), 0)
+      for (const i of out < 0 ? [0, 2, 1] : [0, 1, 2]) { buf[m].p.push(...P[i]); buf[m].n.push(...N[i]) }
+    }
+    const quad = (m: number, v: [P3, P3, P3, P3], n: [P3, P3, P3, P3]) => { put(m, [v[0], v[1], v[2]], [n[0], n[1], n[2]]); put(m, [v[0], v[2], v[3]], [n[0], n[2], n[3]]) }
+    // -- loops in the face's plane (clockwise as seen) --
+    const arc = (cx: number, cy: number, r: number, from: number, n: number): P2[] => Array.from({ length: n + 1 }, (_, i) => { const a = ((from + (90 * i) / n) * Math.PI) / 180; return [cx + r * Math.cos(a), cy + r * Math.sin(a)] })
+    const tidy = (L: P2[]) => L.filter((p, i) => { const q = L[(i + L.length - 1) % L.length]; return Math.hypot(p[0] - q[0], p[1] - q[1]) > 1e-6 })
+    const rrect = (b: readonly number[], r: number, n = 12) => tidy([...arc(b[0] + r, b[1] + r, r, 180, n), ...arc(b[2] - r, b[1] + r, r, 270, n), ...arc(b[2] - r, b[3] - r, r, 0, n), ...arc(b[0] + r, b[3] - r, r, 90, n)])
+    /** each edge's outward normal */
+    const edges = (L: P2[]) => {
+      const turn = L.reduce((s, p, i) => { const q = L[(i + 1) % L.length]; return s + p[0] * q[1] - q[0] * p[1] }, 0) > 0 ? 1 : -1
+      return L.map((p, i): P2 => { const q = L[(i + 1) % L.length]; const d = Math.hypot(q[0] - p[0], q[1] - p[1]) * turn; return [(q[1] - p[1]) / d, (p[0] - q[0]) / d] })
+    }
+    /** each edge's normal at its two ends: shared with its neighbour where the loop turns under 25 degrees (a curve), its own at a corner */
+    const norms = (L: P2[]) => {
+      const e = edges(L)
+      const at = (u: P2, v: P2, own: P2): P2 => { if (u[0] * v[0] + u[1] * v[1] < 0.906) return own; const s = Math.hypot(u[0] + v[0], u[1] + v[1]); return [(u[0] + v[0]) / s, (u[1] + v[1]) / s] }
+      return e.map((b, i): [P2, P2] => [at(e[(i + e.length - 1) % e.length], b, b), at(b, e[(i + 1) % e.length], b)])
+    }
+    const inset = (L: P2[], d: number) => { const e = edges(L); return L.map((p, i): P2 => { const [a, b] = [e[(i + e.length - 1) % e.length], e[i]]; const k = d / (1 + a[0] * b[0] + a[1] * b[1]); return [p[0] - k * (a[0] + b[0]), p[1] - k * (a[1] + b[1])] }) }
+    /** the strip between two loops of one count. `wa`, `wb`: how each end's normal leans out of the plane (0: a wall; 1: 45 degrees; Infinity: the face's own); `inward`: a recess's wall */
+    const band = (m: number, A: P2[], za: number, B: P2[], zb: number, wa = 0, wb = 0, inward = false) => {
+      const nn = norms(A)
+      const s = inward ? -1 : 1
+      const lean = (n: P2, w: number): P3 => (w === Infinity ? [0, 0, 1] : [s * n[0], s * n[1], w])
+      A.forEach((a, i) => { const j = (i + 1) % A.length; quad(m, [[...a, za], [...A[j], za], [...B[j], zb], [...B[i], zb]], [lean(nn[i][0], wa), lean(nn[i][1], wa), lean(nn[i][1], wb), lean(nn[i][0], wb)]) })
+    }
+    const cap = (m: number, L: P2[], z: number, holes: P2[][] = [], nz = 1) => {
+      const all = [L, ...holes].flat()
+      const v2 = (l: P2[]) => l.map((p) => new THREE.Vector2(p[0], p[1]))
+      for (const f of THREE.ShapeUtils.triangulateShape(v2(L), holes.map(v2))) put(m, [[...all[f[0]], z], [...all[f[1]], z], [...all[f[2]], z]], [[0, 0, nz], [0, 0, nz], [0, 0, nz]])
+    }
+    /** a part standing on the face: upright skirts from `z0`, a chamfer `ch` whose normals turn from the skirt's to the top's (so it takes the light as one soft edge and no line), a flat top at `z1` */
+    const boss = (side: number, top: number, b: readonly number[], r: number, z0: number, z1: number, ch: number, n = 12, wa = 0) => {
+      const A = rrect(b, r, n)
+      const B = ch > 0 ? inset(A, ch) : A
+      if (z1 - ch > z0) band(side, A, z0, A, z1 - ch)
+      if (ch > 0) band(side, A, z1 - ch, B, z1, wa, Infinity)
+      cap(top, B, z1)
+    }
+    const recess = (floor: number, b: readonly number[], sunk: number) => { const A = rrect(b, 0); band(M.ink, A, 0, A, -sunk, 0, 0, true); cap(floor, A, -sunk) }
+    /** the parts that move or change, as runs of vertices in a material's buffer */
+    const parts: Record<string, [number, number, number][]> = {}
+    const part = (name: string, fn: () => void) => { const at = buf.map((b) => b.p.length / 3); fn(); parts[name] = buf.map((b, m): [number, number, number] => [m, at[m], b.p.length / 3 - at[m]]).filter((r) => r[2] > 0) }
+
+    // -- the shell: the outline (three round corners, the cut corner, two notches), its sides, a chamfer round its face, the face with its three windows, the back --
+    const c = CART.corner
+    const O = tidy([...arc(c, c, c, 180, 12), [CART.w - CART.cut, 0], [CART.w, CART.cut], ...CART.notches.flatMap(([y0, y1]): P2[] => [[CART.w, y0], [CART.w - CART.notch, y0], [CART.w - CART.notch, y1], [CART.w, y1]]), ...arc(CART.w - c, CART.h - c, c, 0, 12), ...arc(c, CART.h - c, c, 90, 12)])
+    const I = inset(O, CART.chamfer)
+    band(M.ink, O, -CART.thick, O, -CART.chamfer)
+    band(M.ink, O, -CART.chamfer, I, 0, 1, 1)
+    cap(M.ink, I, 0, [rrect(CART.label, 0), rrect(CART.bed, 0), rrect(CART.track, 0)])
+    cap(M.ink, O, -CART.thick, [], -1)
+    recess(M.paper, CART.label, CART.labelSunk)
+    recess(M.ink, CART.bed, CART.bedSunk)
+    recess(M.ink, CART.track, CART.trackSunk)
+    for (const y of CART.ribs) boss(M.ink, M.ink, [CART.rib[0], y, CART.rib[1], y + CART.rib[2]], 0, 0, CART.rib[3], 0)
+    { const T = CART.triangle.map(([x, y]): P2 => [x, y]); band(M.ink, T, 0, T, CART.triangleUp); cap(M.ink, T, CART.triangleUp) }
+    // -- five keys: aluminium skirts and chamfer, a paper legend; each stands on the bed's floor and is built up --
+    CART.keys.forEach(([x0, x1], i) => part(`key${i}`, () => boss(M.alu, M.paper, [x0, CART.keyY[0], x1, CART.keyY[1]], CART.keyCorner, -CART.bedSunk, CART.keyUp, CART.keyChamfer)))
+    // -- the slider: `warm`, three grooves across its top (the shell's black in them) --
+    part('slider', () => {
+      const [x0, y0, x1, y1] = CART.slider
+      const A = rrect(CART.slider, 0)
+      band(M.warm, A, -CART.trackSunk, A, CART.sliderUp)
+      const g = [19, 31, 43].map((d) => y0 + d)
+      ;[y0, ...g.map((y) => y + 1)].forEach((a, i) => cap(M.warm, rrect([x0, a, x1, i < 3 ? g[i] - 1 : y1], 0), CART.sliderUp))
+      for (const y of g) cap(M.ink, rrect([x0, y - 1, x1, y + 1], 0), CART.sliderUp - 2)
+    })
+    // -- the stone: the bar (half-round, running on round the lower edge as the stripe seen in the slot), then the five pips --
+    part('bar', () => {
+      boss(M.stone, M.stone, CART.bar, (CART.bar[3] - CART.bar[1]) / 2, 0, CART.barUp, 5, 6, 0.6)
+      const [x0, x1, y] = [CART.bar[0], CART.bar[2], CART.h + 0.4]
+      quad(M.stone, [[x0, y, -CART.thick + 6], [x1, y, -CART.thick + 6], [x1, y, -CART.chamfer], [x0, y, -CART.chamfer]], [[0, 1, 0], [0, 1, 0], [0, 1, 0], [0, 1, 0]])
+    })
+    CART.keys.forEach(([x0, x1], i) => part(`pip${i}`, () => { const x = (x0 + x1) / 2; boss(M.stone, M.stone, [x - CART.pip[0] / 2, CART.pip[3], x + CART.pip[0] / 2, CART.pip[3] + CART.pip[1]], CART.pip[1] / 2, 0, CART.pip[2], 2, 6, 0.6) }))
+
+    const first = buf.map((_, m) => buf.slice(0, m).reduce((s, b) => s + b.p.length / 3, 0))
+    const pos = new Float32Array(buf.flatMap((b) => b.p))
+    const base = pos.slice()
+    const geo = new THREE.BufferGeometry()
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3))
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(buf.flatMap((b) => b.n), 3))
+    geo.computeBoundingSphere()
+
+    // -- materials the pass has (kit.ts MATTER rides the part's tag): the arm's (its black moulding, its satin aluminium), the printed card, the tassel's `warm`, the gourd's stone --
+    const was = { tag: kit.brush.tag, round: kit.brush.round, warp: kit.brush.warp, stroke: kit.brush.stroke, rim: kit.rim.value, wash: kit.wash.value }
+    Object.assign(kit.brush, { round: 0, warp: 0, stroke: 0 })
+    kit.rim.value = kit.wash.value = 0
+    const RIG = 'if (uMir > 0.5) discard;'
+    const mat = (ink: Ink) => kit.mat(ink, id, THREE.FrontSide, RIG, new THREE.Vector4())
+    kit.brush.tag = { name: 'arm', group: 0, line: false, protect: true }
+    // (the keys' skirts: `sheet` by night, where the shade takes them to a mid grey under the flat legends; by day `topShade`: day's `sheet` skirts stood 1.16:1 from their legends, 1.25 asked)
+    const mats = [mat(kit.ink.INK), null, mat(kit.look?.theme === 'light' ? kit.ink.TOP_SHADE : kit.ink.SHEET)] as (THREE.ShaderMaterial | null)[]
+    kit.brush.tag = { name: 'cartridge', group: 0, line: false, protect: true }
+    mats[M.paper] = mat(kit.ink.SHEET)
+    mats.push(mat({ fam: FAM_LIT, weight: 0, col: rgb(pal?.warm ?? '#BE2A1F') }), mat({ fam: FAM_JADE, weight: 0, col: rgb(pal?.jade ?? '#0E9F6E') }), mat({ fam: FAM_LIT, weight: 0, col: rgb(pal?.rain ?? '#C3F1DD') }))
+    kit.brush.tag = was.tag
+    Object.assign(kit.brush, { round: was.round, warp: was.warp, stroke: was.stroke })
+    kit.rim.value = was.rim
+    kit.wash.value = was.wash
+
+    const mesh = new THREE.Mesh(geo, mats as THREE.ShaderMaterial[])
+    mesh.castShadow = false
+    mesh.receiveShadow = true
+    mesh.userData.id = id
+    mesh.matrixAutoUpdate = false
+    group.add(mesh)
+    const stand = () => { mesh.matrix.copy(local); mesh.matrixWorldNeedsUpdate = true }
+
+    /** one draw a material; the stone's run is cut where a pip (or the grip) prints `rain` */
+    const regroup = () => {
+      geo.clearGroups()
+      for (const m of [M.ink, M.paper, M.alu, M.warm]) geo.addGroup(first[m], buf[m].p.length / 3, m)
+      const runs = [{ r: parts.bar[0], lit: st.pale }, ...st.pips.map((lit, i) => ({ r: parts[`pip${i}`][0], lit }))]
+      let from = 0
+      runs.forEach((run, i) => { if (i + 1 < runs.length && runs[i + 1].lit === run.lit) return; const a = first[M.stone] + runs[from].r[1]; geo.addGroup(a, first[M.stone] + run.r[1] + run.r[2] - a, run.lit ? M.rain : M.stone); from = i + 1 })
+    }
+    /** a part moved from where it was built, k */
+    const shift = (name: string, dx: number, dy: number, dz: number) => {
+      for (const [m, at, n] of parts[name]) for (let i = (first[m] + at) * 3; i < (first[m] + at + n) * 3; i += 3) { pos[i] = base[i] + dx * mm; pos[i + 1] = base[i + 1] - dy * mm; pos[i + 2] = base[i + 2] + dz * mm }
+      geo.attributes.position.needsUpdate = true
+    }
+    /** §3's ladder for the paper under the words: 0 the printed card lit by the pass; 1 its flat token (`sheet`, one hex); 2 the table body's satin lacquer (`topShade`) */
+    const paper = () => {
+      const u = mats[M.paper]!.uniforms
+      ;(u.uAux.value as THREE.Vector3).x = st.rung === 1 ? FAM_LIT : FAM_FLAT
+      ;(u.uCol.value as THREE.Vector3).set(...rgb(st.rung === 2 ? pal?.topShade ?? '#1B2A24' : pal?.sheet ?? '#CFCBB8'))
+      ;(u.uFlag.value as THREE.Vector3).z = st.rung === 2 ? 64 : 0
+    }
+    const lay = () => { st.keys.forEach((k, i) => shift(`key${i}`, 0, 0, k - CART.keyUp)); shift('slider', 0, st.slide, 0); regroup(); paper(); stand() }
+    lay()
+    return { shift, regroup, paper, stand, triangles: pos.length / 9, draws: () => geo.groups.length }
   }
-  // (the DOM cartridge's own tokens: the paper `topShade` by night and `sheet` by day; a cap's side face `bed` by night and `rule` by day)
-  const paper = pal ? (dark ? pal.topShade : pal.sheet) : '#C3D8C8'
-  field(CARD.label, paper, 1)
-  for (const [x0, x1] of CARD.caps) {
-    field([x0, CARD.cap[0], x1, CARD.cap[1]], paper, 2)
-    field([x0, CARD.cap[1], x1, CARD.cap[2]], pal ? (dark ? pal.bed : pal.rule) : '#0A1310', 1)
-  }
-  for (const r of CARD.ridges) field(r, pal?.row ?? '#435A4D', 1)
-  field(CARD.track, pal?.bed ?? '#0A1310', 1)
-  field(CARD.switch, pal?.warm ?? '#BE2A1F', 2)
-  // the grip stripe (the edge seen in the slot): `jade` seated, `rain` while it stands out for a hover
-  const grip = field(CARD.grip, pal?.jade ?? '#0E9F6E', 1)
-  const gripCol = (grip.material as THREE.ShaderMaterial).uniforms.uCol.value as THREE.Vector3
-  const edge = kit.mesh(new THREE.PlaneGeometry(wide * 0.84, thick).rotateX(Math.PI / 2), kit.ink.INK, [0, -deep / 2 - 0.02, 0], { parent: group, id, cast: false })
-  edge.material = mat(pal?.jade ?? '#0E9F6E')
-  const edgeCol = (edge.material as THREE.ShaderMaterial).uniforms.uCol.value as THREE.Vector3
-  const tint = (hex: string) => { gripCol.set(...rgb(hex)); edgeCol.set(...rgb(hex)) }
+  let made: ReturnType<typeof make> | null = null
+  const need = () => (made ??= make())
 
   // lying level in the slot: its long side along the slot, its upper face up, its top edge deepest in the gourd
   const [n, up] = [new THREE.Vector3(...slot.n), new THREE.Vector3(0, 1, 0)]
@@ -68,14 +210,23 @@ export function buildCard(kit: Kit, camera: THREE.PerspectiveCamera, slot: { at:
   /** its middle when its grip edge stands `out` mm proud of the collar */
   const seatAt = (out: number) => new THREE.Vector3(...slot.at).addScaledVector(n, out - deep / 2)
   const boxNow = { corners: [] as { x: number; y: number }[] }
+  /** a box of its own space at height `z` (k), as four world points: top left, top right, bottom right, bottom left */
+  const world = (b: readonly number[], z: number): V3[] => [[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]].map(([x, y]) => new THREE.Vector3((x - CART.w / 2) * mm, (CART.h / 2 - y) * mm, z * mm + thick / 2).applyMatrix4(local).applyMatrix4(group.matrixWorld).toArray() as V3)
 
   return {
     /**
      * Stand it. `out`: how far its grip edge stands out of the slot, mm (the hover's 0.10 W, the pop's 55% of its depth);
-     * `fly`: 0 in the slot .. 1 on `box` (the DOM card's shell, CSS px of the canvas: `w`, `h` its size) facing the lens.
+     * `fly`: 0 in the slot .. 1 with its face on `box` (CSS px of the canvas: `w`, `h` its size) before the lens, parallel to the frame.
+     * `lean`, `square` (amendment 10 §2): a shift lens both ways. It rests about 120 mm from the lens, left of its axis. Turned 12 degrees toward the
+     * lens its face printed as a trapezoid 36u wider at its top than at its foot (each corner 18u off the box; no level DOM box fills such a face),
+     * and off the axis the lens saw every key's right skirt (17u of it on the first key, none on the fifth). So its face stays parallel to the frame
+     * and prints as the box itself, and its depth is drawn askew: `lean` degrees upward (the lens sees every up-facing face as from that far above:
+     * depth times tan(lean) on the frame) and, with `square`, along the ray from its middle to the lens (seen square on from left to right). Both
+     * grow with the flight; its normals follow, so the light falls on what the lens sees.
      */
-    place(out: number, fly: number, box: AnchorBox | null, w: number, h: number) {
+    place(out: number, fly: number, box: AnchorBox | null, w: number, h: number, lean = 0, square = false) {
       const from = seatAt(out)
+      local.identity()
       if (fly <= 0 || !box) {
         group.position.copy(from)
         group.quaternion.copy(lying)
@@ -88,21 +239,58 @@ export function buildCard(kit: Kit, camera: THREE.PerspectiveCamera, slot: { at:
         // it tips up about its grip edge in the flight's first part, and travels on one eased path
         const tip = Math.min(1, fly / 0.42)
         const e = fly * fly * (3 - 2 * fly)
-        group.quaternion.copy(lying).slerp(camera.quaternion, tip * tip * (3 - 2 * tip))
+        const up = tip * tip * (3 - 2 * tip)
+        const [sx, sy] = [square ? (e * (w / 2 - (box.left + box.right) / 2)) / px : 0, -e * Math.tan((lean * Math.PI) / 180)]
+        // (the shear is about its face, which stays where it is)
+        local.set(1, 0, sx, (-sx * thick) / 2, 0, 1, sy, (-sy * thick) / 2, 0, 0, 1, 0, 0, 0, 0, 1)
+        group.quaternion.copy(lying).slerp(camera.quaternion, up)
+        // (it is its face that stands on the box: its middle is half its thickness behind)
+        to.addScaledVector(new THREE.Vector3(0, 0, 1).applyQuaternion(camera.quaternion), -thick / 2)
         // (even on the frame: its size there goes as one over its distance, so the path is paced by that, not by mm: paced by mm it stayed small and then burst)
         const fwd = new THREE.Vector3(0, 0, -1).transformDirection(camera.matrixWorld)
         const d0 = Math.max(dist + 1, from.clone().sub(camera.position).dot(fwd))
         const along = (d0 - 1 / (1 / d0 + (1 / dist - 1 / d0) * e)) / (d0 - dist)
         group.position.copy(from).lerp(to, along)
       }
+      made?.stand()
       group.updateMatrixWorld(true)
     },
-    show(on: boolean) { group.visible = on },
+    show(on: boolean) { if (on) need(); group.visible = on },
     get shown() { return group.visible },
-    /** `rain` while it answers a hover; `jade` else */
-    pale(on: boolean) { tint(on ? pal?.rain ?? '#C3F1DD' : pal?.jade ?? '#0E9F6E') },
+    /** amendment 10 §6: made in the idle after `ready`; true while there was something to make */
+    warm() { if (made) return false; need(); return true },
+    /** `rain` on its grip (the bar and the edge seen in the slot) while it answers a hover; the stone else */
+    pale(on: boolean) { if (st.pale === on) return; st.pale = on; made?.regroup() },
+    /** a key's height over the shell's face, k (0 flush .. 36 at rest; 8 down) */
+    key(i: number, k: number) { st.keys[i] = k; made?.shift(`key${i}`, 0, 0, k - CART.keyUp) },
+    /** the slider's run down its track, k (0 .. 72) */
+    slide(k: number) { st.slide = k; made?.shift('slider', 0, k, 0) },
+    /** a key's pip: `rain` (hovered, focused, down) or the stone */
+    pip(i: number, on: boolean) { if (st.pips[i] === on) return; st.pips[i] = on; made?.regroup() },
+    /** §3's Fallback rung for the paper faces (0 lit, 1 flat `sheet`, 2 `topShade`) */
+    rung(r: number) { st.rung = r; made?.paper() },
+    get state() { return st },
+    get counts() { return { triangles: made?.triangles ?? 0, draws: made?.draws() ?? 0 } },
     /** its four corners (top left, top right, bottom right, bottom left of its face), world */
-    corners: (): V3[] => [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([a, b]) => new THREE.Vector3((a * wide) / 2, (b * deep) / 2, thick / 2).applyMatrix4(group.matrixWorld).toArray() as V3),
+    corners: (): V3[] => world([0, 0, CART.w, CART.h], 0),
+    /**
+     * Amendment 10 §3: each face words stand on, as four world points (top left, top right, bottom right, bottom left of its flat top): the label's
+     * floor (its top 2k is behind the window's lip as the lens sees it), each key's legend at its present height, the slider's top, the strip under the track.
+     */
+    faces: (): Record<string, V3[]> => ({
+      cartLabel: world([CART.label[0], CART.label[1] + 2, CART.label[2], CART.label[3]], -CART.labelSunk),
+      ...Object.fromEntries(CART.keys.map(([x0, x1], i) => [`cartKey${i + 1}`, world([x0 + CART.keyChamfer, CART.keyY[0] + CART.keyChamfer, x1 - CART.keyChamfer, CART.keyY[1] - CART.keyChamfer], st.keys[i])])),
+      cartSlider: world([CART.slider[0], CART.slider[1] + st.slide, CART.slider[2], CART.slider[3] + st.slide], CART.sliderUp),
+      cartEject: world(CART.eject, 0),
+    }),
+    /** captures (amendment 10 §1's ratios): per key the bed's floor over it (the slit) and its top skirt, and a bare patch of the shell's face; world points as `faces` */
+    probes: (): Record<string, V3[]> => ({
+      ...Object.fromEntries(CART.keys.flatMap(([x0, x1], i) => [
+        [`slit${i + 1}`, world([x0 + 10, CART.bed[1] + 1, x1 - 10, CART.keyY[0] - 1], -CART.bedSunk)],
+        [`skirt${i + 1}`, [[x0 + 10, -CART.bedSunk + 4], [x1 - 10, -CART.bedSunk + 4], [x1 - 10, st.keys[i] - CART.keyChamfer - 2], [x0 + 10, st.keys[i] - CART.keyChamfer - 2]].map(([x, z]) => world([x, CART.keyY[0], x, CART.keyY[0]], z)[0])],
+      ])),
+      shell: world([300, 512, 700, 540], 0),
+    }),
     boxNow,
     size: { wide, deep, thick },
     id,

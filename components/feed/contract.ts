@@ -31,7 +31,9 @@ export type SceneEvent =
   /** Direction 04 amendment 09 §7 (the owner's direction 13, point 7): a click on an object that is not the present view's own: `target` is what the click would have picked in MAIN. The scene does nothing else with it; no `hover` and no `pick` is sent. */
   | { type: 'inert'; target: SceneTarget }
   /** Direction 04 amendment 09 §8 "Back" (amendment 07 §7's deal): `landed` in the frame the six sleeves stand on the six boxes given to `dealToList` (700 ms after the call): the stage changes the route in this event's own task. Sent once a call. */
-  | { type: 'deal'; phase: 'landed' };
+  | { type: 'deal'; phase: 'landed' }
+  /** Direction 04 amendment 10 (owner direction 15): the contact cartridge as a scene object. `home: true` in the frame it stands at rest on its box (1,700 ms; at once when instant), `home: false` at the close's start. Sent only when `setContact` was called without `card` (the scene owns the rest pose and the mesh is never hidden). */
+  | { type: 'cartridge'; home: boolean };
 
 /** Direction 04 amendment 09 §7: the eight objects of the table, always in this order. */
 export type SceneObjectName = 'crate' | 'player' | 'lantern' | 'gourd' | 'tray' | 'kettle' | 'cup' | 'table';
@@ -274,6 +276,16 @@ export type FeedScene = {
   tea?(): { layer: 0 | 1 | 2 | 3; level: number; bands: number; fieldHex: string; fieldHexes: [string, string, string, string]; fieldRadius: number };
   /** Direction 04 amendment 04 §2: open or close contact. Open: the lens goes to the gourd's slot, the card pops, flies to `card` (the DOM card's shell box, CSS px of the canvas) and is handed over (`contact` events). Close: the mesh appears on `card`, flies back and seats; the lens returns to the shot it left. */
   setContact?(on: boolean, options?: { card?: AnchorBox; instant?: boolean }): void;
+  /**
+   * Direction 04 amendment 10: the cartridge as it stands (no draw by asking). `home`: at rest on its box; `keys`: five heights over the shell's face in k
+   * (a thousandth of the shell's width), first key to fifth: 0 flush, 36 at rest, 8 down; `lean`: degrees, its top toward the lens; `rung`: amendment 10 section 3's
+   * Fallback rung for the paper under the words (0 lit `sheet`, 1 flat `sheet`, 2 `topShade` under `letter` words); `triangles`, `draws`: the mesh's own (0 until built).
+   * Its anchors are in `anchors().objects`: `cartLabelMin`/`Max`, `cartKey1Min`/`Max` to `cartKey5Min`/`Max`, `cartSliderMin`/`Max`, `cartEjectMin`/`Max` (each
+   * the largest level rectangle inside that face's printed flat top); the shell keeps `card`, `cardMin`/`cardMax`, `cardTL` to `cardBL`.
+   */
+  cartridge?(): { home: boolean; keys: number[]; lean: number; rung: number; triangles: number; draws: number };
+  /** Direction 04 amendment 10 section 4: a key's or the slider's state. `hover`: the key's pip prints `rain`; `down`: the key travels 28k into the body (70 ms) and stays until `hover` or `rest` (up in 110 ms); `'eject'` `down`: the slider runs 72k down its track (120 ms). Nothing outside `home`. */
+  setCartridgeKey?(n: 1 | 2 | 3 | 4 | 5 | 'eject', state: 'rest' | 'hover' | 'down'): void;
   /** §A7: print (true) or drop (false) the light plate. */
   setLamp(on: boolean): void;
   /** Re-upload `options.printed` after the stage has repainted it. */
