@@ -352,14 +352,25 @@ commits named below are shared with `redesign/v4`):**
     run's first frame; the tea still busy at 2,300 ms; `04.5 plain
     close 240ms and EJECT 120ms`; the inert and ASK-plate matrices not
     run.
-  - **Stage r27 run 6 LAUNCHED 2026-11-24:** (A) the disc's flash; (B)
-    the handoff's six fails; (C) the eject and tea-ready fails; (D)
-    the matrices; (E) one walk through the whole new stage, both
-    themes. Told NOT to touch the cartridge's CSS (direction 15).
-  - **For scene run 6 (not yet told):** the disc's tone at the handover
-    (the scene's is a flat deep jade, the DOM's the bar's bright
-    record); the tea's `busy` ending at 2,305 to 2,321 ms (2,300
-    ruled); an operation for the deal back (in run 5's list).
+  - **Stage r27 run 6 DONE (99bbfe5; `claude-gpt-6-astra` confirmed;
+    lint, tsc clean; unit 168 of 169; cap gate PASS at 90 views):** no
+    unplaced disc in the flight's first frame; the handoff 42 PASS, 0
+    FAIL on the stage's side (URL at 218 ms; 0 px across ready); the
+    inert matrix (130 PASS, 2 FAIL where the lantern could not be hit
+    in CONTACT, 20 UNVERIFIED off-frame); ASK's plate 16 of 16; a
+    walk-through of the whole stage 42 of 42. **Kept:** the disc's tone
+    steps at the handover (the scene's); the tea's ready at 2,298 to
+    2,318 ms (a timing line: not kept either way since direction 16);
+    `/favicon.ico` 404; by day the kettle and cup read flat (the
+    scene's).
+  - **Stage run 7 LAUNCHED 2026-11-24** on round 13's open stage
+    lines while the scene builds the cartridge: (A) amendment 08
+    section 4, the sheet's leaf turn; (B) the cut-off at the foot of
+    Song of Maka's summary and every overflowing part; (C) amendment
+    07 section 5, each project's own identity inside its sleeve; (D)
+    the favicon and the unverified inert cases. **The stage's NEXT run
+    is `briefs/r28-stage-cartridge-astra.md`**, when the scene's
+    anchors answer.
   - ASSUMPTION (B): his "a frame within 16.7 ms" is read as "no frame
     misses a 60 Hz refresh": the check passes at a 95th percentile of
     17.0 ms or less with no interval over 33 ms after ready, raw
