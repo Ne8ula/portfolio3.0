@@ -335,16 +335,39 @@ commits named below are shared with `redesign/v4`):**
     answer: thick yes; lit by that lantern, half; on that table, no.
     **Next for the cartridge:** the stage's words (run 8, in flight),
     then a second cold probe WITH words, then what it marks.
-  - **Scene run 18 LAUNCHED 2026-11-24** on
-    `briefs/r30-scene-water-realistic.md` (owner direction 17): (A)
-    the water rebuilt as a continuous mirror through a ripple field,
-    its frames in `captures/b9-scene/water/`, the plates; (B) if
-    context remains, jade `b` made the build with the two cures.
-    **Still owed by the scene after it:** a cold probe of the water;
-    jade `b` if not done; the cartridge's shadow, day shell and lit
-    paper; its plates; the rings as part of the water; the side-cut
-    cures; the day kettle and cup; the picture-only inside strips;
-    `--b5` and `--b6` in full with stale lines brought to his words.
+  - **Scene run 18 DONE (04234b9; `claude-fable-5-2` confirmed; lint,
+    tsc clean; unit 175 of 176; no failed build):** owner direction
+    17's water: one extra pass redraws the water from the printed
+    frame (seven slow waves, the mirrored ray bent by the slope,
+    softer with distance, Fresnel, lights as soft streaks, wave trains
+    round sleds and leaves); the old gaps, marks, column and dashes
+    deleted. **The print fragment 2,356 to 1,551 slots by night, 1,282
+    to 977 by day** (the water program 1,178 / 747). 14 of 14 plates.
+    The orchestrator's eye: a continuous wavering reflection; plainly
+    not the drawn manner. **Kept:** the lantern's path is still level
+    streaks and 2.4 to 2.7 lantern heights; hard runs at the streaks'
+    edges; a dark hatched patch by day under the table's left end;
+    rain's drop rings still drawn; W a little over at the foot; jade
+    `b` not made the build.
+  - **WATER PROBE LAUNCHED (a fresh `portfolio-reviewer`):** the water
+    cold, then beside his `d13-6`, `d13-7` and his sentence; its answer
+    goes to `reviews/28d-probe-water.md`.
+  - **Scene run 19 LAUNCHED 2026-11-24, ordered by value because Fable
+    usage is short:** (A) jade `b` as the build with its two cures and
+    the patch behind the gourd's glyph; (B) the crate clickable again
+    in the sleeve view and EJECT's strip widened; (C) the cartridge's
+    "same shader" from probe 2 (paper faces that grade inside the
+    words' contrast, the day casing lit the right way, a seen support
+    and contact shadow, sockets); (D) the day hatched patch; (E) the
+    cartridge's plates, the side-cut cures, the day kettle and cup;
+    (F) the plates. Told NOT to run `--b5` or `--b6`.
+  - ASSUMPTION: the crate is one of the sleeve view's own things
+    (DESIGN.md section 9: "The crate there, Escape or `BACK TO THE
+    CRATE` closes"), so his point 7 does not make it inert there.
+  - ASSUMPTION (Fable budget): the scene's two full suites (`--b5`,
+    `--b6`) are NOT re-run before round 14; their stale lines stay
+    stale and are named as such. The round's own capture is the
+    evidence the reviewers score.
   - ASSUMPTIONS given to the scene as rulings: (1) section 7's law is
     relaxed to his own reading, "an object may run off the frame's
     edge": the V16 poses stand, nothing is dollied back; a side cut is
@@ -461,10 +484,20 @@ commits named below are shared with `redesign/v4`):**
     casing inside the words' contrast; a seen support and contact
     shadow at the heel; clearer sockets; the rectangular patch behind
     the gourd's glyph (two reviewers).
-  - **Stage run 9 LAUNCHED 2026-11-24:** (A) no key without its word
-    at any size; (B) the crate's click as a visitor makes it; (C) the
-    remaining exit paths and the deal through history Back; (D) the
-    contact view's frames, sequences and contrast lines for the round.
+  - **Stage run 9 DONE IN PART (602adeb; `claude-gpt-6-astra`
+    confirmed; lint, tsc clean; unit 175 of 176; cap gate PASS):** all
+    five keys show their words at every size and theme; every exit
+    from contact tested; PROJECTS deals from all five views; the
+    contact frames and sequences selectable in `capture-v4`.
+    **Kept:** EJECT has no word at 1366 by 768 (the scene widens its
+    strip); a click on the crate in the sleeve view does nothing (the
+    scene's ownership list: a regression of scene run 9); 48 tone
+    lines fail on text rects grown 8c; no words at the 1,700 ms beat
+    and key five's absent at 2,000.
+  - **Stage run 10 LAUNCHED 2026-11-24:** (A) the words' arrival on
+    their beats; (B) tone lines on the text itself beside the grown
+    ones; (C) history Back from a record; (D) round-14's own manifest
+    writes every new frame and check group; (E) a walk as a visitor.
   - ASSUMPTION (B): his "a frame within 16.7 ms" is read as "no frame
     misses a 60 Hz refresh": the check passes at a 95th percentile of
     17.0 ms or less with no interval over 33 ms after ready, raw
