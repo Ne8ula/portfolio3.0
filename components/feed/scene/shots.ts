@@ -214,7 +214,7 @@ export const DEVICES = { arrive: 'light', arm: 'sweep' } as const
 const rank = (s: ShotName) => (s === 'MAIN' || s === 'PLATE' || s === 'PLATE-P' || s === 'TEA' || s === 'CONTACT' ? 0 : s === 'CRATE' ? 1 : s === 'DECK' || s === 'SLEEVE' ? 2 : s === 'ASK' ? 4 : 3)
 /** Direction 04 amendment 03 §1, §2: the new views' own times, ms: the sleeve's one camera move, its whole opening (the insert home), its return; the tea's rise over the cup, its whole opening, its return. */
 // (amendment 06 §1: the tea view's crane, 0 to 900; the cup's lift, 700 to 1,400, where `busy` falls; the way back, 800: the cup home in 500, the lens from 150)
-export const VIEW_MS = { sleeve: 900, sleeveOpen: 2020, sleeveBack: 700, sleeveChange: 2600, teaCrane: 900, teaLift: 700, teaOpen: 1400, teaBack: 800, teaHome: 500, teaLens: 150 }
+export const VIEW_MS = { sleeve: 900, sleeveOpen: 2020, sleeveBack: 700, sleeveChange: 2600, teaCrane: 1500, teaLift: 700, teaLiftAt: 1300, teaOpen: 2300, teaBack: 800, teaHome: 500, teaLens: 150 }
 /**
  * Direction 04 amendment 06 §1: the tea view's resting lens, on top of the tea set looking down: `pitch` degrees below
  * level (71: the Fallback, one step of 4 from 75, where the gourd was a round over its own foot and the kettle a disc

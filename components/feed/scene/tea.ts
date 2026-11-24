@@ -5,7 +5,7 @@
 // nothing, its top third dry-broken; stepped through eight baked phases.
 import * as THREE from 'three'
 
-import { rgb } from './inks'
+import { FAM_LIT, rgb } from './inks'
 import type { Kit, V3 } from './kit'
 import { TOP_Y } from './path'
 import { NOISE, STEAM_BODY } from './shaders'
@@ -23,7 +23,8 @@ const S = 1.55
  * mm to each side over `turns` of a wave, in 48 segments (12 showed their corners); its least radius on the frame is
  * measured by the capture script (24u asked).
  */
-const STEAM = { ribbons: [1, 1], segs: 48, tall: 132, wide: 8, sway: 12, turns: 0.9, phases: 8 }
+// (amendment 09 §2, the steam re-ruled: "never a cream slash": a wisp 2.5 mm wide (8 before), its tone what lies behind it carried 35% toward rain)
+const STEAM = { ribbons: [1, 1], segs: 48, tall: 132, wide: 2.5, sway: 12, turns: 0.9, phases: 8 }
 const RAD = Math.PI / 180
 
 /** `yawDeg`: the yaw of the lens the steam ribbons face. */
@@ -59,19 +60,24 @@ export function buildTea(kit: Kit, yawDeg: number) {
   kit.brush.tag = { name: 'kettle', group: 2, pale: dark }
   kit.brush.warp = 2
   kit.brush.round = 1 // amendment 07 §1(c): body, lid and spout take the one shade stroke
-  mesh(lathe([[40, 0], [56, 10], [62.5, 30], [60, 50], [50, 68], [34, 80]]), BODY, [POT.x, y0, POT.z], both)
-  mesh(lathe([[34, 0], [33, 6], [24, 11], [7, 12]]), LID, [POT.x, y0 + 80 * S, POT.z], both)
+  // amendment 09 §2: the kettle is one group about the foot of its own axis: it lifts, turns its spout over the cup and tips to pour (`pour`, below)
+  const pot = new THREE.Group()
+  pot.position.set(POT.x, y0, POT.z)
+  pot.rotation.order = 'YXZ'
+  kit.scene.add(pot)
+  mesh(lathe([[40, 0], [56, 10], [62.5, 30], [60, 50], [50, 68], [34, 80]]), BODY, [0, 0, 0], { ...both, parent: pot })
+  mesh(lathe([[34, 0], [33, 6], [24, 11], [7, 12]]), LID, [0, 80 * S, 0], { ...both, parent: pot })
   kit.brush.tag = { name: 'kettle', group: 2 }
   kit.brush.warp = 1
   kit.brush.round = 0
-  mesh(new THREE.SphereGeometry(8 * S, 32, 16), INK, [POT.x, y0 + 98 * S, POT.z])
+  mesh(new THREE.SphereGeometry(8 * S, 32, 16), INK, [0, 98 * S, 0], { parent: pot })
   const lean = 50 * RAD // from upright toward -X: the spout rises 40 degrees
   const tip: V3 = [POT.x - (50 + 60 * Math.sin(lean)) * S, y0 + (34 + 60 * Math.cos(lean)) * S, POT.z]
   // round 6: the spout is of the body's part (one wash): at its root the line between the two was a dash of 2 to 5 px
   kit.brush.tag = { name: 'kettle', group: 2, pale: dark }
   kit.brush.warp = 2
   kit.brush.round = 1
-  const spout = mesh(new THREE.CylinderGeometry(6 * S, 9 * S, 60 * S, 32), BODY, [POT.x - (50 + 30 * Math.sin(lean)) * S, y0 + (34 + 30 * Math.cos(lean)) * S, POT.z], { id: potId })
+  const spout = mesh(new THREE.CylinderGeometry(6 * S, 9 * S, 60 * S, 32), BODY, [-(50 + 30 * Math.sin(lean)) * S, (34 + 30 * Math.cos(lean)) * S, 0], { id: potId, parent: pot })
   spout.rotation.z = lean
   // round 6: the bail is whole (amendment 06 §1 changes amendment 04 §4.3: MAIN has two dry breaks at most, both on the floor)
   kit.brush.tag = { name: 'kettle', group: 2, thick: 14 * S }
@@ -79,7 +85,8 @@ export function buildTea(kit: Kit, yawDeg: number) {
   kit.brush.round = 0
   // direction 04 amendment 01 §5: the handle is a brushed stroke (feed-scene.ts boneList), one arc from lug to lug, landing at the lug nearer the lens
   const bail = kit.d04 ? Array.from({ length: 13 }, (_, i): V3 => [POT.x - 36 * S * Math.cos((i * Math.PI) / 12), y0 + 78 * S + 36 * S * Math.sin((i * Math.PI) / 12), POT.z]) : null
-  if (!bail) mesh(new THREE.TorusGeometry(36 * S, 7 * S, 16, 48, Math.PI), INK, [POT.x, y0 + 78 * S, POT.z])
+  const bailHome = bail?.map((p): V3 => [p[0], p[1], p[2]])
+  if (!bail) mesh(new THREE.TorusGeometry(36 * S, 7 * S, 16, 48, Math.PI), INK, [0, 78 * S, 0], { parent: pot })
 
   const cupId = kit.peekId()
   // amendment 03 §4: glazed celadon, the tea view's cup's own glaze (tea-view.ts): by night between `glass` and `rain`, by day `top`
@@ -90,8 +97,18 @@ export function buildTea(kit: Kit, yawDeg: number) {
   kit.brush.round = 1
   const cupParts = [
     mesh(lathe([[18, 0], [19, 3], [26, 22], [30, 36.25]]), CELADON, [CUP.x, y0, CUP.z], both),
-    mesh(new THREE.CircleGeometry(26 * S, 48).rotateX(-Math.PI / 2), JADE_DEEP, [CUP.x, y0 + 27 * S, CUP.z], { cast: false }),
+    // amendment 09 §2 (the owner: "The cup should be empty now"): at rest the cup's floor in the glaze, under the lip's shadow; no tea
+    mesh(new THREE.CircleGeometry(19 * S, 48).rotateX(-Math.PI / 2), pal && kit.d04 ? { ...CELADON, col: CELADON.col.map((v) => v * (dark ? 0.55 : 0.86)) as unknown as typeof SHEET.col } : TOP_SHADE, [CUP.x, y0 + 2 * S, CUP.z], { cast: false }),
   ]
+  // the tea poured into it as the about view opens (`pour`): it rises from the floor to 0.85 of the cup's depth; not drawn at rest
+  const teaDisc = mesh(new THREE.CircleGeometry(26 * S, 48).rotateX(-Math.PI / 2), JADE_DEEP, [CUP.x, y0 + 27 * S, CUP.z], { cast: false })
+  teaDisc.visible = false
+  teaDisc.scale.setScalar(1e-4)
+  // and the stream from the spout: a ribbon 3 mm wide, jade carried 40% toward rain, a lit face (flat, no shadow)
+  const stream = mesh(new THREE.BoxGeometry(3, 1, 3), { fam: FAM_LIT, weight: 0, col: pal ? (rgb(pal.jade).map((v, i) => v + (rgb(pal.rain)[i] - v) * 0.4) as unknown as typeof SHEET.col) : JADE_DEEP.col }, [CUP.x, y0, CUP.z], { cast: false })
+  stream.visible = false
+  stream.scale.setScalar(1e-4)
+  const tipAt = new THREE.Vector3()
 
   kit.brush.tag = null
   kit.brush.warp = kit.brush.round = 0
@@ -101,7 +118,7 @@ export function buildTea(kit: Kit, yawDeg: number) {
   const steamId = kit.peekId()
   // steam: `sheet` in both themes (amendment 04 §4.4); no outline (negative id), no shadow (layer 2)
   const right: V3 = [Math.cos(yawDeg * RAD), 0, -Math.sin(yawDeg * RAD)]
-  const ink = SHEET
+  const ink = pal && kit.d04 ? { ...SHEET, col: rgb(dark ? pal.topShade : pal.top).map((v, i) => v + (rgb(pal.rain)[i] - v) * 0.35) as unknown as typeof SHEET.col } : SHEET
   const rows = STEAM.segs + 1
   const cupTop: V3 = [CUP.x, y0 + 30 * S, CUP.z]
   // The stroke stands 62 mm behind the cup along MAIN's line of sight (the same column of that frame) and starts 70 mm
@@ -167,6 +184,26 @@ export function buildTea(kit: Kit, yawDeg: number) {
         s.mesh.matrix.makeTranslation(...s.from).multiply(leanM.makeRotationAxis(leanAxis, -angle)).multiply(leanM.makeTranslation(-s.from[0], -s.from[1], -s.from[2]))
         s.mesh.matrixWorldNeedsUpdate = true
       }
+    },
+    /**
+     * Amendment 09 §2, the pour: `tip` 0..1: the kettle lifts 40 mm, turns its spout over the cup and tips 35 degrees; `fill` 0..1: the tea in the tray's
+     * cup (0: none, the cup empty; 1: 0.85 of its depth), the stream standing from the spout to it while it rises. The handle's stroke goes with the kettle.
+     */
+    pour(tip: number, fill: number) {
+      pot.position.y = y0 + 40 * tip
+      pot.rotation.set(0, Math.atan2(CUP.z - POT.z, POT.x - CUP.x) * tip, 35 * RAD * tip)
+      pot.updateMatrixWorld(true)
+      if (bail && bailHome) bailHome.forEach((p, i) => { tipAt.set(p[0] - POT.x, p[1] - y0, p[2] - POT.z).applyMatrix4(pot.matrixWorld); bail[i] = [tipAt.x, tipAt.y, tipAt.z] })
+      const level = y0 + (3 + 24 * fill) * S
+      teaDisc.visible = fill > 0
+      teaDisc.position.y = level
+      // (hidden by size as well: the scene's own passes over a part's meshes set `visible` for the whole cup)
+      teaDisc.scale.setScalar(fill > 0 ? (19.5 + 6.5 * fill) / 26 : 1e-4)
+      tipAt.set(-(50 + 60 * Math.sin(lean)) * S, (34 + 60 * Math.cos(lean)) * S, 0).applyMatrix4(pot.matrixWorld)
+      stream.visible = fill > 0 && fill < 1 && tip > 0.5
+      stream.position.set(tipAt.x, (tipAt.y + level) / 2, tipAt.z)
+      stream.scale.set(stream.visible ? 1 : 1e-4, stream.visible ? Math.max(1, tipAt.y - level) : 1e-4, stream.visible ? 1 : 1e-4)
+      for (const m of [teaDisc, stream]) m.updateMatrixWorld(true)
     },
     /** amendment 06 §1: the cup's own meshes (while the tea view's cup stands before the lens its place on the tray is empty) */
     cupParts,

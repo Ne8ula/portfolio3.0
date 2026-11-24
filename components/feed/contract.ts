@@ -231,6 +231,19 @@ export type FeedScene = {
   setLeader?(from: { x: number; y: number } | null): void;
   /** Direction 04 amendment 03 §2: in `TEA`, true while the round rests at full size (`roundCentre`, `roundRadius`): the DOM text may be shown. */
   roundHome?(): boolean;
+  /**
+   * Direction 04 amendment 09 §2: the tea's layer in `TEA`: 0 壹, 1 贰, 2 叁, 3 肆 the empty cup. One step down is the sip (1,100 ms: the tea slides
+   * toward six o'clock, the level falls one pane, a tide line stays 2 s); one step up pours a layer back (600 ms); any other jump, `instant` or reduced
+   * motion is a cut. The scene is `busy` for its length and `roundHome()` is false from the call until the next words may be shown (950 ms into a sip,
+   * 450 into a pour back). `setShot('TEA')` always opens at layer 0; leaving the tea view drinks what is left and resets the layer. Ignored outside `TEA`.
+   */
+  setTeaLayer?(layer: 0 | 1 | 2 | 3, options?: { instant?: boolean }): void;
+  /**
+   * Direction 04 amendment 09 §2: the tea as it stands. `level`: 0 (empty: MAIN and every other view) to 0.85 (poured), falling a pane a sip; `bands`:
+   * the panes drawn (3 at 壹, then 2, 1, 0); `fieldHex`: the one flat hex under the words now; `fieldHexes`: the same by layer (壹 to 叁 the field's, 肆
+   * the glazed floor's); `fieldRadius`: CSS px (284u: every rect inside it). No draw by asking.
+   */
+  tea?(): { layer: 0 | 1 | 2 | 3; level: number; bands: number; fieldHex: string; fieldHexes: [string, string, string, string]; fieldRadius: number };
   /** Direction 04 amendment 04 §2: open or close contact. Open: the lens goes to the gourd's slot, the card pops, flies to `card` (the DOM card's shell box, CSS px of the canvas) and is handed over (`contact` events). Close: the mesh appears on `card`, flies back and seats; the lens returns to the shot it left. */
   setContact?(on: boolean, options?: { card?: AnchorBox; instant?: boolean }): void;
   /** §A7: print (true) or drop (false) the light plate. */

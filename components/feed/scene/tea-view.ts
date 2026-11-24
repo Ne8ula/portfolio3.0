@@ -15,7 +15,8 @@ import type { Kit } from './kit'
  * u on the frame (the same at every width): the cup's middle; the tea's radius to the meniscus' outer edge; the meniscus;
  * the inner wall; the lip; the lip's outside; the landing's overshoot; the ring's period, s; the steam plane's half side.
  */
-export const TEA_VIEW = { at: [488, 606], tea: 380, meniscus: 4, wall: 34, rim: 18, r: 436, over: 10, ring: 7.5, plane: 580 } as const
+// (amendment 09 §2: `field`: the words' field, the deep middle; `pane`: a pane's width: three of them between the field and the meniscus)
+export const TEA_VIEW = { at: [488, 606], tea: 380, meniscus: 4, wall: 34, rim: 18, r: 436, over: 10, ring: 7.5, plane: 580, field: 284, pane: 32 } as const
 const T = TEA_VIEW
 /** the tea's level under the lip, mm (the lens cup is fuller than the one on the tray: its wall then shows 34u, not 60) */
 const DEEP = 8
@@ -29,7 +30,14 @@ uniform vec3 uGlint;
 uniform vec3 uGlass;
 uniform vec3 uSteam;
 uniform vec3 uWarm;
-uniform vec2 uShade;`
+uniform vec2 uShade;
+uniform vec3 uB1;
+uniform vec3 uB2;
+uniform vec3 uB3;
+uniform vec3 uFrame;
+uniform vec3 uFloor;
+uniform vec3 uWall;
+uniform vec4 uLay;`
 // The cup's wall and lip. vUv.x: round the axis (0 at six o'clock, a quarter at three: the lantern's side); vUv.y x 8: the
 // profile's stations (0 the foot, 3 the lip's outer edge, 5 its crest, 7 its inner edge, 8 the tea line). uP.z: 0 on the
 // tray .. 1 at the lens. One normal for all of it: its line is its silhouette, the rest is tone.
@@ -71,7 +79,11 @@ const TEA_BODY = /* glsl */ `
   vec2 q = (vUv - 0.5) * ${(2 * T.tea).toFixed(1)};
   float r = length(q);
   float ang = atan(q.y, q.x);
-  float edge = ${(T.tea - T.meniscus).toFixed(1)};
+  // amendment 09 §2 (the owner: "those multilayered glass effects in minecraft"): three panes over a deep middle. uLay.x: the panes of tea left (3 poured;
+  // one less a sip; 0 the empty cup): the tea's edge stands at 284u + 32u a pane. uLay.y: the tip (the tea slid 20u toward six o'clock, a crescent of
+  // wall bared at twelve). uLay.z: the tide line's radius, u (0: none)
+  float edge = ${T.field.toFixed(1)} + ${T.pane.toFixed(1)} * uLay.x;
+  float rt = length(q + vec2(0.0, 20.0 * uLay.y));
   // on the tray it is the cup's own jade tea; at the lens its middle is the dark the words stand on
   vec3 field = mix(C_JADE_DEEP, uField, uP.z);
   col = field;
@@ -81,10 +93,18 @@ const TEA_BODY = /* glsl */ `
   // amendment 07 §2 (it replaces the two hard crescents): depth, all the way round: inside the meniscus one graded band, jade
   // to the darker jade to the field (the wall seen through shallow tea): 10u wide at three o'clock growing evenly to 17u toward
   // nine (24 ruled: the words' flat field runs to 356u, and amendment 06's box has its corners at 358.5u), swelling to 60u at nine itself and back by eight and ten
-  float phi = abs(atan(q.y, -q.x));
-  float band = mix(17.0, 10.0, phi / 3.14159) + (phi < 0.5236 ? 40.0 * pow(cos(3.0 * phi), 2.0) : 0.0);
-  float bt = clamp((edge - r) / band, 0.0, 1.0);
-  col = bt < 0.5 ? mix(C_JADE, C_JADE_DEEP, bt / 0.5) : mix(C_JADE_DEEP, field, (bt - 0.5) / 0.5);
+  // (amendment 09 §2: 07 §2's graded band and 06's shallows are gone. Flat tones, no blending: each pane a step deeper than the one outside it, each
+  // pane's outer edge its frame, 1.5u, lighter; the middle, seen through all three, is the words' field)
+  bool wet = uLay.x > 0.0 && rt < edge;
+  col = r > ${(T.field + 2 * T.pane).toFixed(1)} ? uB1 : r > ${(T.field + T.pane).toFixed(1)} ? uB2 : r > ${T.field.toFixed(1)} ? uB3 : field;
+  if (r > ${(T.field - 1.5).toFixed(1)} && mod(${T.tea.toFixed(1)} - r, ${T.pane.toFixed(1)}) < 1.5) col = uFrame;
+  if (!wet) {
+    // where the tea stood: the wall in the glaze, and inside the field's radius the cup's floor; the tide line where the tea stood, the darker jade
+    col = r > ${T.field.toFixed(1)} ? uWall : uFloor;
+    if (abs(r - ${T.field.toFixed(1)}) < 0.75) col = 0.8 * uFloor;
+    if (uLay.z > 0.0 && abs(r - uLay.z) < 0.75) col = C_JADE_DEEP;
+  }
+  if (wet) {
   // three o'clock, the lantern: three level slits, the longest nearest the lip, its colour at 0.35 of its core
   for (int i = 0; i < 3; i++) {
     vec2 c = i == 0 ? vec2(327.0, 12.0) : i == 1 ? vec2(336.0, -9.0) : vec2(343.0, 31.0);
@@ -100,15 +120,16 @@ const TEA_BODY = /* glsl */ `
     vec2 b = edge * vec2(cos(-0.14), sin(-0.14));
     if (abs(length(q - b) - 28.0 * uP.x) < 1.0 && r < edge - 1.0) col = mix(col, uGlass, 0.5 * (1.0 - uP.x));
   }
-  // one bamboo leaf afloat between seven and eight o'clock, 350u out: a lance blade 60u long, widest a third from its base
-  vec2 lc = 350.0 * vec2(-0.5, -0.866);
+  }
+  // one bamboo leaf afloat between seven and eight o'clock, 350u out (it comes in with the tea's edge, and lies on the floor of the empty cup): a lance blade 60u long, widest a third from its base
+  vec2 lc = min(350.0, edge - 30.0) * vec2(-0.5, -0.866);
   vec2 lt = normalize(vec2(0.82, -0.57));
   vec2 lq = q - lc;
   float s = dot(lq, lt) / 60.0 + 0.5;
   float bend = 5.0 * sin(s * 3.14159);
   if (s > 0.0 && s < 1.0 && abs(dot(lq, vec2(-lt.y, lt.x)) - bend) < 9.5 * sqrt(s) * pow(1.0 - s, 0.8)) col = C_JADE_DEEP;
   // the meniscus
-  if (r > edge) col = C_JADE;
+  if (wet && rt > edge - ${T.meniscus.toFixed(1)}) col = C_JADE;
 `
 // The steam: two slow wisps leaving the tea at one and two o'clock, crossing the lip and ending within 120u of it
 // (the lower one ends left of x 960u: the about plate is the frame from there on).
@@ -121,8 +142,8 @@ const STEAM_BODY = /* glsl */ `
   float ang = atan(q.y, q.x);
   float s1 = (r - 366.0) / 160.0;
   float s2 = (r - 370.0) / 150.0;
-  bool on = (s1 > 0.0 && s1 < uP.z && abs(r * (ang - 0.56) - 13.0 * s1 * sin(5.2 * s1 + 0.6 - 0.5 * uP.y)) < 5.5 * pow(sin(3.14159 * s1), 0.7))
-    || (s2 > 0.0 && s2 < uP.z && abs(r * (ang - 1.15) - 10.0 * s2 * sin(4.4 * s2 + 2.1 - 0.37 * uP.y)) < 4.2 * pow(sin(3.14159 * s2), 0.7));
+  bool on = (s1 > 0.0 && s1 < uP.z && abs(r * (ang - 0.56) - 13.0 * s1 * sin(5.2 * s1 + 0.6 - 0.5 * uP.y)) < 1.25 * pow(sin(3.14159 * s1), 0.7))
+    || (s2 > 0.0 && s2 < uP.z && abs(r * (ang - 1.15) - 10.0 * s2 * sin(4.4 * s2 + 2.1 - 0.37 * uP.y)) < 1.0 * pow(sin(3.14159 * s2), 0.7));
   if (!on) discard;
   col = uSteam;
 `
@@ -148,7 +169,26 @@ export function buildTeaView(kit: Kit, camera: THREE.PerspectiveCamera, cup: { r
   const depth = cup.r * (f / T.r)
   const v3 = (c: readonly number[]) => ({ value: new THREE.Vector3(c[0], c[1], c[2]) })
   const params = new THREE.Vector4(-1, 0, 0, 0)
-  const extra = () => ({ uField: v3(rgb(fieldHex)), uGlaze: v3(tone.glaze), uPale: v3(tone.pale), uPool: v3(tone.pool), uSpark: v3(tone.spark), uGlint: v3(pal ? (dark ? mix(fieldHex, pal.warm, 0.85) : mix(pal.warm, pal.glow, 0.55)) : rgb('#F2A65A')), uWarm: v3(pal ? rgb(pal.glow) : rgb('#F2A65A')), /** amendment 07 §2: the lip's dark side as a share of its lit side; the lip's lit tone as a share of the glaze (night: the ring's mean falls to about half of round 12's) */ uShade: { value: new THREE.Vector2(dark ? 0.45 : 0.78, dark ? 0.97 : 1) }, uGlass: v3(pal ? rgb(dark ? pal.glass : pal.rule) : rgb('#9DB8A5')), uSteam: v3(pal ? rgb(pal.sheet) : rgb('#FAF8F0')) })
+  // amendment 09 §2: the panes. From the field outward each is a step lighter (STEP:1, inside the 1.12 to 1.25 ruled; the ruled 62, 76 and 88% of jade toward
+  // topShade stand 1.31 to 1.42:1 apart by this measure): by night toward jade; by day the Fallback (jade under ink is 4.7:1, 7 asked): the field stays
+  // glass and the panes run darker, toward jade carried 30% toward sheet at the meniscus
+  const lay = new THREE.Vector4(3, 0, 0, 0)
+  const lin = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+  const lum = (c: readonly number[]) => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2])
+  const hex = (c: readonly number[]) => `#${c.map((v) => Math.round(Math.min(1, Math.max(0, v)) * 255).toString(16).padStart(2, '0')).join('')}`.toUpperCase()
+  const toward = pal ? (dark ? rgb(pal.jade) : mix(pal.jade, pal.sheet, 0.3)) : rgb('#0E9F6E')
+  const STEP = 1.18
+  const panes: number[][] = []
+  for (let i = 0, from: readonly number[] = rgb(fieldHex); i < 3; i++) {
+    let k = 0
+    const at = (kk: number) => from.map((v, j) => v + (toward[j] - v) * kk)
+    const ratio = (c: number[]) => { const [a, b] = [lum(c) + 0.05, lum(from) + 0.05]; return Math.max(a, b) / Math.min(a, b) }
+    while (k < 1 && ratio(at(k)) < STEP) k += 0.002
+    panes.unshift((from = at(k)) as number[])
+  }
+  const floor = pal ? (dark ? tone.pool.map((v) => v * 0.4) : tone.pool) : rgb('#9DB8A5')
+  const fieldHexes: [string, string, string, string] = [fieldHex, fieldHex, fieldHex, hex(floor)]
+  const extra = () => ({ uField: v3(rgb(fieldHex)), uGlaze: v3(tone.glaze), uPale: v3(tone.pale), uPool: v3(tone.pool), uSpark: v3(tone.spark), uGlint: v3(pal ? (dark ? mix(fieldHex, pal.warm, 0.85) : mix(pal.warm, pal.glow, 0.55)) : rgb('#F2A65A')), uWarm: v3(pal ? rgb(pal.glow) : rgb('#F2A65A')), /** amendment 07 §2: the lip's dark side as a share of its lit side; the lip's lit tone as a share of the glaze (night: the ring's mean falls to about half of round 12's) */ uShade: { value: new THREE.Vector2(dark ? 0.45 : 0.78, dark ? 0.97 : 1) }, uGlass: v3(pal ? rgb(dark ? pal.glass : pal.rule) : rgb('#9DB8A5')), /** amendment 09 §2, the steam re-ruled: never a cream slash: what lies behind it carried 35% toward rain */ uSteam: v3(pal ? mix(dark ? pal.topShade : pal.top, pal.rain, 0.35) : rgb('#FAF8F0')), uB1: v3(panes[0]), uB2: v3(panes[1]), uB3: v3(panes[2]), uFrame: v3(pal ? (dark ? mix(pal.jade, pal.topShade, 0.35) : rgb(pal.jade)) : rgb('#0E9F6E')), uFloor: v3(floor), uWall: v3(tone.glaze.map((v) => v * (dark ? 0.6 : 0.92))), uLay: { value: lay } })
 
   // (its parts are no brushed mass: whatever the builder before it left on the brush is put back after)
   const brushWas = { ...kit.brush }
@@ -179,6 +219,7 @@ export function buildTeaView(kit: Kit, camera: THREE.PerspectiveCamera, cup: { r
   const [q0, q1, qr, m4, sh] = [new THREE.Quaternion(), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2), new THREE.Quaternion(), new THREE.Matrix4(), new THREE.Matrix4()]
   const [ray, axis] = [new THREE.Vector3(), new THREE.Vector3(0, 0, -1)]
   const clamp = (k: number) => Math.min(1, Math.max(0, k))
+  let steamOn = true
 
   return {
     /**
@@ -209,10 +250,25 @@ export function buildTeaView(kit: Kit, camera: THREE.PerspectiveCamera, cup: { r
       group.matrix.copy(camera.matrixWorld).multiply(sh).multiply(m4)
       group.updateMatrixWorld(true)
       params.z = clamp((grow - 0.1) / 0.5)
-      steam.visible = grow >= 1
+      steam.visible = grow >= 1 && steamOn
       boxU.at = [x, y]
       boxU.r = r
     },
+    /** amendment 09 §2: the tea as it stands: `panes` of it left (3 poured .. 0 the empty cup; a fraction while the level falls), the tip's `slide` (0..1), the tide line's radius, u (0: none) */
+    level(panes: number, slide = 0, tide = 0) {
+      lay.set(panes, slide, tide, 0)
+    },
+    /** amendment 09 §2: wisps for 4 s after the pour and after each sip, then none; none over the empty cup */
+    get steamOn() {
+      return steamOn
+    },
+    steam(on: boolean) {
+      steamOn = on
+      steam.visible = group.visible && on && params.z >= 1
+    },
+    fieldHexes,
+    /** the three panes' tones, meniscus first (captures) */
+    paneHexes: panes.map(hex),
     /** the ring's age, 0..1 (under 0: none) */
     ring(age: number) {
       params.x = age

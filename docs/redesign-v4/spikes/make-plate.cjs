@@ -55,7 +55,9 @@ async function wallColumns(page, width, height, dpr) {
 // The about plate is the tea view's right half as it stands (its foot is `bed` already; its left side is under the page's round, its right at the frame's edge).
 // (arrive: the canvas takes this plate's place in the frame, so the return is as short as passes: the last 16 rows and the outer 44 columns; at [8,80,8,120] the
 // bottom 84 rows of every 16:9 first paint changed at the handoff, up to 54/255 by day)
-const EDGE={summary:[56,90,40,240],phone:[40,100,30,95],arrive:[4,12,4,40],about:null}
+const EDGE={summary:[56,90,40,240],phone:[40,100,30,95],arrive:[4,12,4,40],about:[8,60,0,0]}
+// (r27, amendment 09 §1: the water is no longer `bed`, and the table's whole mirror lies along the tea view's foot: the about plate takes a foot ramp too
+// (§1's Fallback for a foot band); no side ramp: its left stands under the page's round, its right at the frame's own edge)
 // The test, on the file as written: every pixel of the foot's rows, and of each side's columns where a side can meet the page inside the frame (not about's),
 // within 2/255 of the theme's `bed`; and no ramp line: the ground's median tone (the scene's own wall and floor masks), row by row up from the foot and column
 // by column in from each side, never steps by more than 1/255. A plate that fails is kept with its numbers in plates.json and fails the command.
@@ -170,6 +172,7 @@ async function renderPlates(browser, evidence=path.resolve(__dirname,'../capture
       const info=await page.evaluate(()=>window.__feedScene.info())
       assert(!/swiftshader|software|llvmpipe/i.test(info.renderer),`Real GPU required: ${info.renderer}`)
       const file=`plate-about-${theme}${dpr===2?'@2x':''}.png`
+      await page.evaluate(e=>window.__feedScene.scene.edge(e),EDGE.about);await page.waitForTimeout(200)
       const whole=await page.locator('main > canvas').screenshot({type:'png',style:HIDE})
       await sharp(whole).extract({left:960*dpr,top:0,width:960*dpr,height:1080*dpr}).png().toFile(path.join(out,file))
       fs.copyFileSync(path.join(out,file),path.join(evidence,file))
