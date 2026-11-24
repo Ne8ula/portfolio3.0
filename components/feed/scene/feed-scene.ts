@@ -25,13 +25,13 @@ import type { Clip } from './motion'
 import { createPasses, FLOOR_WASH, KEY_WALL } from './passes'
 import { pickSleeve } from './pick'
 import { BLUR, PANEL, SPRIG_AT, WALL, buildScreen } from './screen'
-import { BLOCK, NAME_CLEAR, PLATES, RAIN_POSES, ZONES, askPose, cutFor, fitPose, isShot, shotPose, zoneOf } from './shots'
+import { BLOCK, CRATE_VIEW, NAME_CLEAR, PLATES, RAIN_POSES, ZONES, askPose, cratePose, cutFor, fitPose, isShot, shotPose, zoneOf } from './shots'
 import type { Shot, ShotName, Zone } from './shots'
 import { SINGLE } from './single'
 import type { buildSingle } from './single'
 import { buildSleeveTurn } from './sleeve-turn'
 import { buildTea } from './tea'
-import { FAN, LIFT, createVinyl } from './vinyl'
+import { FAN, LIFT, RING, createVinyl } from './vinyl'
 import { createWeather, hull, inHull, weatherClock } from './weather'
 import type { Box, WeatherView } from './weather'
 
@@ -134,7 +134,9 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
   const lantern = buildLantern(kit)
   const lamp = lantern
   // the steam ribbons face the MAIN lens (about 30 degrees to the left of the desk's front)
+  const teaIds: [number, number] = [kit.peekId(), 0]
   const tea = look ? buildTea(kit, -30) : null
+  teaIds[1] = kit.peekId() - 1
   // direction 03 §2: the jade single, in its cradle on the slab between the deck and the tea tray
   const singleIds: [number, number] = [kit.peekId(), 0]
   // direction 04 §8: the 问 gourd stands in the single's place; the single is not built (its module is left unreferenced)
@@ -155,16 +157,26 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
   kit.rim.value = 0
   crateIds[1] = kit.peekId() - 1
   // direction 04 amendment 01 §2: the tea warmer and the pilot lamp (the valves are the table's own)
+  const lampId = kit.peekId() // the warmer's; the pilot's is the next
   const lamps = tea ? buildLamps(kit, { tray: tea.tray, pot: tea.pot, plinth: deck.box, plinthTop: PLATTER.top - PLATTER.h }) : null
   // what the plate box frames: the desk and what stands on it at rest, as each part's own box (world corners)
   const plateCorners: THREE.Vector3[] = []
   const pickable: THREE.Mesh[] = []
   /** amendment 07 §1: the parts the one ink is laid on (kit.ts `brush`) */
   const brushed: THREE.Mesh[] = []
+  /**
+   * Direction 04 amendment 01 §6 Neighbours, §11: the table's other things, each as the meshes it is drawn from. In a frame
+   * that closes on the crate or on the disc a neighbour is whole or not drawn (`layout`); its light still falls.
+   */
+  const neighbours = { deck: [] as THREE.Mesh[], gourd: [] as THREE.Mesh[], tea: [] as THREE.Mesh[] }
   kit.scene.updateMatrixWorld(true)
   kit.scene.traverse((o) => {
     const m = o as THREE.Mesh
     if (!m.isMesh) return
+    const mid = Math.abs(m.userData.id as number)
+    if (m.userData.object === 'deck' || mid === lampId + 1) neighbours.deck.push(m)
+    else if (m.userData.object === 'gourd') neighbours.gourd.push(m)
+    else if ((mid >= teaIds[0] && mid <= teaIds[1]) || mid === lampId) neighbours.tea.push(m)
     if (m.userData.object) pickable.push(m)
     if (m.userData.brush) brushed.push(m)
     if ((m.userData.id as number) < 0 || !m.parent?.visible || !m.visible) return
@@ -304,6 +316,12 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     const [w, foot] = [frameW(), footRows()]
     // direction 04 §8: solved from the gourd's mouth (shots.ts `askPose`)
     if (name === 'ASK') return memo(`ASK|${w}`, () => askPose(a, gourd.mouth, FIGURE.h, w))
+    // amendment 01 §6: square to the covers: solved from the front sleeve's cover as it stands in the open crate (shots.ts `cratePose`)
+    if (name === 'CRATE') return memo(`CRATE|${w}`, () => {
+      const p = (CRATE_VIEW.pitch * Math.PI) / 180
+      const centre = add(add(crate.front, [0, Math.cos(p), -Math.sin(p)], RING.front + SLEEVE.size / 2), [0, Math.sin(p), Math.cos(p)], SLEEVE.thick / 2)
+      return cratePose(a, centre, SLEEVE.size, w)
+    })
     // CRATE must hold the tea side and mast too, not just the raised sleeve and player.
     const all = things(name).flatMap(corners)
     if (name === 'PLATE' || name === 'PLATE-P') {
@@ -337,7 +355,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       return memo('MAIN|field', () => fitPose(a,
         [...all.map((p) => ({ p, m: side, top, bottom: 96 + MAIN_PAD })), ...corners(crate.box).map((p) => ({ p, m: side, top: nameFoot, bottom: 96 + MAIN_PAD }))], fw, FLOOR_Y + 60))
     }
-    const left = deckShot(name) ? 690 : (narrow() ? 468 : name === 'CRATE' ? 860 : 680) + 20
+    const left = deckShot(name) ? 690 : (narrow() ? 468 : 680) + 20
     return memo(`${name}|base|${fw}|${safeTop()}|${narrow() ? foot : 0}`, () => fitPose(a,
       all.map((p) => ({ p, m: deckShot(name) ? 56 : 48, left, top: safeTop(), bottom: 88 - (narrow() ? foot : 0) })), fw, FLOOR_Y + 60))
   }
@@ -380,6 +398,8 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
   let lastRest: Shot | null = null
   const poseNow = () => trial ?? whip ?? (lastRest = rest(shot))
   let platterRect: { x: number; y: number; w: number; h: number } | null = null
+  /** which neighbours this frame does not draw (`layout`) */
+  let neighboursOut = { deck: false, gourd: false, tea: false }
 
   const v = new THREE.Vector3()
   const toCss = (x: number, y: number, z: number) => {
@@ -544,7 +564,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
           roofFoot: desk.boxes ? [desk.boxes.slab].map((b) => [b.min[0], b.max[0], b.min[2], b.max[2]]) : undefined,
           emit: (state, held) => options.onEvent({ type: 'weather', state, held }),
           kit,
-          fonts: { mono: getComputedStyle(canvas).getPropertyValue('--font-mono').trim() || 'ui-monospace, monospace', han: look.han },
+          lamp: () => (lantern.shown && lampOn ? lantern.centre() : null),
         })
       : null
   /** a mesh's own box corners, in the world */
@@ -635,7 +655,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
   }
   /** What a shot asks of the desk at rest, at once: no lantern under an overhead lens (direction 03 §3 DECK), the wall's core at mid in ASK. */
   const applyShot = () => {
-    lantern?.show(!over(shot))
+    lantern?.show(!over(shot) && shot !== 'T1' && shot !== 'T2')
     lightWall(3, shot === 'ASK')
     screen?.bar(0, 0)
     still = false
@@ -729,6 +749,16 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       const show = !(shot === 'T1' || shot === 'T2' || shot === 'T3') && !(shot === 'ASK' && !whip && !trial && corners(crate.box).some((p) => { const q = toCss(...p); return q.x < 0 || q.x > w || q.y < 0 || q.y > h }))
       for (const m of pickable) if (m.userData.object === 'crate' || String(m.userData.object).startsWith('sleeve-')) m.visible = show
       if (crate.caster) crate.caster.visible = show
+      // amendment 01 §6 Neighbours: CRATE's lens closes on the crate: once it has landed, player, gourd, tea and lantern are
+      // each drawn only where the frame holds it whole (the table runs off the right edge). §11: T1 and T2 close on the disc
+      // and cut gourd and lantern: neither is drawn there (as the crate in T1 to T3). Their light still falls.
+      const landed = shot === 'CRATE' && !whip && !trial
+      const cutBy = (b: { min: V3; max: V3 }) => corners(b).some((p) => { const q = toCss(...p); return q.x < 0 || q.x > w || q.y < 0 || q.y > h })
+      const t12 = shot === 'T1' || shot === 'T2'
+      const hide = { deck: landed && cutBy(deck.box), gourd: t12 || (landed && cutBy(gourd.box)), tea: landed && !!tea && [tea.tray, tea.all, tea.cup, tea.steamBox].some(cutBy) }
+      for (const name of ['deck', 'gourd', 'tea'] as const) for (const m of neighbours[name]) m.visible = !hide[name]
+      neighboursOut = hide
+      if (lantern && landed) lantern.show(!cutBy(lantern.all))
       // DECK and ASK (amendment 01 E's pose): the wall's foot crosses over the lettering's top edge; the ribbed panel's
       // corner would stand in the text column and the reflection's source is out of frame, so neither is drawn
       // (amendment 08 §5: the band reflects nothing: the reflection stays hidden)
@@ -767,6 +797,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
         rayX: right,
         rayY: up,
         halo: haloCss().map((n, i) => (i === 1 ? size.h - n : n) * dpr) as [number, number, number, number],
+        haloD: lantern ? (() => { const c = lantern.centre(), e = camera.matrixWorld.elements; return -((c[0] - camera.position.x) * e[8] + (c[1] - camera.position.y) * e[9] + (c[2] - camera.position.z) * e[10]) * 0.001 })() : 0,
         vp: new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).toArray(),
         key: look.theme === 'dark' ? [lit.x * dpr, (size.h - lit.y) * dpr] : [canvas.width / 2, canvas.height * 40],
         mm: [mm, -fwd[1]],
@@ -871,7 +902,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       // slabs: the screen's light falls to nothing as the lens rises from 45 to 58 degrees, and the field round the table is the floor's one hex
       // amendment 01 §9, the field: in ASK the wall's light falls to 25% as the lantern falls to 40%
       screen: (1 - Math.min(1, Math.max(0, (-camera.getWorldDirection(v).y - 0.707) / 0.141))) * (1 - 0.75 * Math.min(1, (1 - lampLevel) / 0.6)),
-      level: lantern.shown ? lampLevel : 0.6 * lampLevel,
+      level: lantern.shown || !over(shot) ? lampLevel : 0.6 * lampLevel, // (a lantern not drawn in CRATE, T1 or T2 still lights: amendment 01 §6, §11)
       clock: reduced ? 0 : performance.now() / 1000,
       disc: [deck.platter.position.x, PLATTER.top + RECORD.h, deck.platter.position.z, disc ? RECORD.r : 0],
       fig: gourd.light(),
@@ -932,7 +963,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     }
     // §A5: the weather's clock stands while a change is in flight; its rain and landings keep stepping
     // amendment 07 (review 17): and outside MAIN, so the visitor comes back to the weather he left
-    if (weather?.tick(now, weatherClock(shot, ready, busy, dt), dt, weatherView)) dirty = true
+    if (weather?.tick(now, weatherClock(shot, ready, busy, dt), dt)) dirty = true
     syncFit(true)
     const sway = weather?.sway ?? { mm: undefined, ms: 250 }
     if (screen && !reduced && !arriving && (!ask || answering) && Math.abs(now - driftAt) >= (answering ? 125 : sway.ms)) {
@@ -1013,11 +1044,13 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     // the fan is up: sleeves answer one by one, by their seats (pick.ts), unless something else stands in front
     const other = hits.find((h) => !named(h)!.startsWith('sleeve-'))
     const { origin, direction } = raycaster.ray
-    const seats = crate.sleeves.map((s, k) => face(s.base, vinyl.seat(k)))
+    // amendment 01 §6: the order is a ring: the seats front to back as they stand
+    const row = crate.sleeves.map((_, k) => k).sort((a, b) => crate.sleeves[a].slot - crate.sleeves[b].slot)
+    const seats = row.map((k) => face(crate.sleeves[k].base, vinyl.seat(k)))
     const lit = vinyl.highlight
-    const out = lit === null ? null : { index: lit, face: face(crate.sleeves[lit].base, vinyl.target(lit)) }
+    const out = lit === null ? null : { index: row.indexOf(lit), face: face(crate.sleeves[lit].base, vinyl.target(lit)) }
     const sleeve = pickSleeve(origin.toArray(), direction.toArray(), seats, out, SLEEVE.size)
-    if (sleeve && !(other && other.distance < sleeve.distance - 1)) return { target: 'sleeve', index: sleeve.index }
+    if (sleeve && !(other && other.distance < sleeve.distance - 1)) return { target: 'sleeve', index: row[sleeve.index] }
     return { target: (named(other) as SceneTarget) ?? null }
   }
   const none: [number, number] = [-1, -1]
@@ -1203,6 +1236,13 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     // Sleeves, where they are going (never half way through a move). `sleeveTop-k`: the middle of its top edge,
     // drawn out if it is the highlighted one. `sleeve-k`: the middle of its spine label's row at its seat, which
     // is inside its hit region whatever is highlighted.
+    // amendment 01 §6: the chosen (front) sleeve's cover in CRATE, as it stands squared to the lens: its four corners and its box
+    if (shot === 'CRATE' && vinyl.fan) {
+      const f = face(crate.sleeves[vinyl.front].base, vinyl.target(vinyl.front))
+      const at = (x: number, y: number) => toCss(...add(add(f.o, f.up, y), [1, 0, 0], (x * SLEEVE.size) / 2))
+      const [tl, tr, br, bl] = [at(-1, SLEEVE.size), at(1, SLEEVE.size), at(1, 0), at(-1, 0)]
+      Object.assign(objects, { coverTL: tl, coverTR: tr, coverBR: br, coverBL: bl, coverMin: { x: Math.min(tl.x, bl.x), y: Math.min(tl.y, tr.y) }, coverMax: { x: Math.max(tr.x, br.x), y: Math.max(bl.y, br.y) } })
+    }
     crate.sleeves.forEach((s, i) => {
       const [tl, tr] = sleeveTop(i, vinyl.target(i))
       objects[`sleeveTop-${i}`] = { x: (tl.x + tr.x) / 2, y: (tl.y + tr.y) / 2 }
@@ -1783,9 +1823,11 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       layout(k < 1)
     } })
     // direction 03 §3 DECK: an overhead lens draws no lantern: it goes as the travel starts and is back when one from overhead ends
-    if (lantern && lantern.shown === over(to)) {
-      if (over(to)) lantern.show(false)
-      else clips.push({ at: plan.ms, dur: 0, group: 'cut', cast: true, run: () => void lantern.show(true) })
+    // (amendment 01 §11: nor do T1 and T2, which would cut it)
+    if (lantern) {
+      const want = !over(to) && to !== 'T1' && to !== 'T2'
+      if (!want) lantern.show(false)
+      else if (!lantern.shown) clips.push({ at: plan.ms, dur: 0, group: 'cut', cast: true, run: () => { lantern.show(true); layout() } })
     }
     const fx: Fx[] = []
     if (plan.kind === 'slip') {
@@ -1802,7 +1844,8 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     }
     if (plan.kind === 'riffle') {
       // sleeve riffle: the six sleeves tip forward one a step (front first; back first on the way back), two steps each
-      crate.sleeves.forEach((sleeve, k) => {
+      // (amendment 01 §6: in the ink look the sleeves tip to the lens's pitch as the crate opens: vinyl.ts `leanTo`)
+      if (!look) crate.sleeves.forEach((sleeve, k) => {
         const run = (v: number) => void (sleeve.group.rotation.x = (-SLEEVE.lean * Math.PI) / 180 + (v < 1 ? TIP : 0))
         clips.push({ at: (plan.back ? SLEEVE.count - 1 - k : k) * STEP_MS, dur: 2 * STEP_MS, group: 'cut', cast: true, run })
       })
@@ -2056,6 +2099,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       vinyl.setFan(on, !ready)
       point()
     },
+    crateFront: () => vinyl.front,
     setHighlight(index) {
       vinyl.setHighlight(index)
       applyHover()
@@ -2092,7 +2136,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       if (layout()) print() // synchronous: resizing the buffer clears it
     },
     anchors,
-    info: () => ({ ...info(), figure: { count: gourd.count, ...gourd.counts, at: gourd.at, formed: askFormed }, lantern: { level: lampLevel, at: lantern.centre() }, crateDrawn: crate.caster?.visible ?? true }),
+    info: () => ({ ...info(), figure: { count: gourd.count, ...gourd.counts, at: gourd.at, formed: askFormed }, lantern: { level: lampLevel, at: lantern.centre() }, crateDrawn: crate.caster?.visible ?? true, hidden: [...(['deck', 'gourd', 'tea'] as const).filter((k) => neighboursOut[k]), ...(lantern.shown ? [] : ['lantern'])], crateFront: vinyl.front }),
     /** amendment 01 §3, measurement only: draw the mirror image under the water or not, at once */
     mirror(on: boolean) {
       passes.setMirror(on)

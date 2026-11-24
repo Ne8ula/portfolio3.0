@@ -7,6 +7,7 @@ import type { buildDeck } from './deck'
 import { ARM_IN, PLATTER, RECORD } from './deck'
 import type { Clip, createTimeline } from './motion'
 import { easeIn, easeInOut, easeOut } from './motion'
+import { CRATE_VIEW } from './shots'
 
 /**
  * The opened crate (amendment 02 §B5): a stair. Sleeve k (0 front) stands `rise x k` mm out of the tray in its
@@ -18,6 +19,14 @@ export const FAN = { rise: 30, floor: 16, slide: 30, draw: 36 }
 /** Sleeve moves: 120 ms in three steps, 30 ms apart back to front. `max`/`min`: the highlight's lift while the fan is down (§A2). */
 // `whole` (direction 04 §3): in the open crate the highlighted sleeve lifts until its cover is whole: this far over the sleeve before it (a sleeve's height and the line)
 export const LIFT = { max: 150, min: 110, ms: 120, steps: 3, stagger: 30, whole: SLEEVE.size + 8 }
+/**
+ * Direction 04 amendment 01 §6, the open crate of the ink look: every sleeve stands at the lens's pitch (parallel to the
+ * lens plane), the front one `front` mm out of the tray (until the lip covers none of it: the lip is 12 mm, so 20, not the
+ * 110 the amendment estimated: at 110 the tray's foot left a 1080u frame), each one behind it `rise` up and `slide` right (36, not the 30 asked: at 30 the strip cut its numeral through the middle).
+ * The order is a ring (`setHighlight` turns it). A sleeve that goes round lifts `clear` mm in `lift` ms and is in its new
+ * place by `fly`; the others step a place each, `step` ms, `apart` ms apart, from `from` ms.
+ */
+export const RING = { front: 20, rise: 36, slide: 22, clear: 120, lift: 180, fly: 460, from: 120, step: 240, apart: 40, lean: 240 }
 /** §A3 timings, ms. The return is the same path backwards in 250 ms after the arm's 150. */
 export const PLAY = { out: 200, over: 300, drop: 100, arm: 300, armOut: 150, back: 250, swapAt: 300 }
 /** Platter periods, ms per turn. */
@@ -58,7 +67,8 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
   const { sleeves } = crate
   // ink look (direction-02.md §4 Choose): the flight lasts the whip's 0.7 s and no arm follows it; the way home is the flight alone
   const PLAY_NOW = needle ? { ...PLAY, over: 400, arm: 0, armOut: 0 } : PLAY
-  const tilt = Math.PI / 2 - (SLEEVE.lean * Math.PI) / 180
+  /** a disc in its sleeve stands as the sleeve leans now (crate.ts `setLean`) */
+  const tiltNow = () => Math.atan2(UP[1], -UP[2])
   let loaded: number | null = null
   /** which of the two record objects is on the platter, or -1 */
   let cur = -1
@@ -79,6 +89,13 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
   let rise = FAN.rise
   const caps = sleeves.map(() => LIFT.max)
   const goal: SleevePose[] = sleeves.map(() => REST)
+  /** amendment 01 §6: the ring: each sleeve's place in the row (0 the front) once every move has landed, and the sleeve in front */
+  const slots = sleeves.map((s) => s.slot)
+  let front = 0
+  const ringTo = (to: number) => {
+    front = to
+    sleeves.forEach((_, k) => (slots[k] = (k - to + sleeves.length) % sleeves.length))
+  }
 
   /** A record's place on its way: u 0 in sleeve `i`, 1 slid out of its mouth, 2 flat above the spindle, 3 on the platter. */
   const place = (slot: number, i: number, u: number) => {
@@ -96,10 +113,10 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
     const mix = (a: number[], b: number[], k: number, lift = 0) => g.position.set(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k + lift, a[2] + (b[2] - a[2]) * k)
     if (u <= 1) {
       mix(p0, p1, u)
-      g.rotation.set(tilt, 0, 0)
+      g.rotation.set(tiltNow(), 0, 0)
     } else if (u <= 2) {
       mix(p1, p2, u - 1, BUMP * Math.sin(Math.PI * (u - 1)))
-      g.rotation.set(tilt * (1 - easeInOut(u - 1)), 0, 0)
+      g.rotation.set(tiltNow() * (1 - easeInOut(u - 1)), 0, 0)
     } else {
       g.position.set(at.x, PLATTER.top + 10 * (3 - u), at.z)
       g.rotation.set(0, -angle, 0)
@@ -204,15 +221,16 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
 
   /** Sleeve k's seat: where it stands when it is not the highlighted one. Picking reads these, so a highlight never moves a hit region. */
   // ink look: 28 mm a step, so the open crate's box (tray and stair) stays inside direction-02.md §3's 660u in CRATE
-  const slide = needle ? 28 : FAN.slide
-  const seat = (k: number): SleevePose => (fan ? { lift: rise * sleeves[k].slot, x: slide * sleeves[k].slot } : out === k ? PULLED : mark === k ? { lift: 20, x: 0 } : REST)
+  const slide = needle ? RING.slide : FAN.slide
+  const seat = (k: number): SleevePose => (fan ? { lift: needle ? RING.front + RING.rise * slots[k] : rise * slots[k], x: slide * slots[k] } : out === k ? PULLED : mark === k ? { lift: 20, x: 0 } : REST)
   /**
    * Where sleeve k is going: its seat, or, when it is the highlighted one, drawn out toward the deck (fan up:
    * no extra rise, §B5) or lifted to its cap (fan down, §A2).
    */
   const target = (k: number): SleevePose => {
     const s = seat(k)
-    if (highlight !== k) return s
+    // amendment 01 §6: in the open crate of the ink look the chosen sleeve is the front one: it stands in its seat
+    if (highlight !== k || (fan && needle)) return s
     if (fan && !needle) return { lift: s.lift, x: s.x + FAN.draw }
     // direction 04 §3: in the open crate it rises clear of the sleeve before it; the front one's cover is whole as it stands
     return { lift: Math.max(s.lift, fan && sleeves[k].slot > 0 ? rise * (sleeves[k].slot - 1) + LIFT.whole : caps[k]), x: s.x }
@@ -226,12 +244,13 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
       if (same(to, goal[k]) && !instant) return
       goal[k] = to
       if (instant || reduced) {
-        timeline.add(now(), [{ at: 0, dur: 0, key: `lift-${k}`, group: 'fx', cast: true, run: () => s.setPose(to) }])
+        timeline.add(now(), [{ at: 0, dur: 0, key: `lift-${k}`, group: 'fx', cast: true, run: () => (s.setSlot(slots[k]), s.setPose(to)) }])
         return
       }
-      let from: SleevePose | null = null
+      let from: (SleevePose & { slot: number }) | null = null
       const run = (v: number) => {
-        from ??= { ...s.pose }
+        from ??= { ...s.pose, slot: s.slot }
+        if (from.slot !== slots[k]) s.setSlot(from.slot + (slots[k] - from.slot) * v) // a ring turn was cut short: it lands here
         s.setPose({ lift: from.lift + (to.lift - from.lift) * v, x: from.x + (to.x - from.x) * v })
       }
       // back to front, 30 ms apart; each move prints in three steps
@@ -240,11 +259,44 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
     invalidate(true)
   }
 
+  /**
+   * Amendment 01 §6 Browse: turn the ring until sleeve `to` is the front one. A sleeve whose place changes by more than
+   * one goes round (the front one to the back on Next, the back one to the front on Previous, a group on a jump): it lifts
+   * clear, passes over the row and drops in. The others step one place each, front first. 580 ms at the most.
+   */
+  const turnRing = (to: number) => {
+    const was = [...slots]
+    ringTo(to)
+    if (reduced) return retarget(false, true)
+    const t0 = now()
+    sleeves.forEach((s, k) => {
+      if (k === hold || slots[k] === was[k]) return
+      const end = (goal[k] = target(k))
+      const round = Math.abs(slots[k] - was[k]) > 1
+      let from: (SleevePose & { slot: number }) | null = null
+      const run = (v: number) => {
+        from ??= { ...s.pose, slot: s.slot }
+        // going round: up in the first `lift` ms where it stands, then across; a step: straight to its place
+        const [up, e] = round ? [easeOut(Math.min(1, (v * RING.fly) / RING.lift)), easeInOut(Math.max(0, (v * RING.fly - RING.lift) / (RING.fly - RING.lift)))] : [0, easeInOut(v)]
+        s.setSlot(from.slot + (slots[k] - from.slot) * e)
+        s.setPose({ lift: from.lift + (end.lift - from.lift) * e + RING.clear * up * (1 - e * e), x: from.x + (end.x - from.x) * e })
+      }
+      timeline.add(t0, [{ at: round ? 0 : RING.from + RING.apart * Math.min(slots[k], was[k]), dur: round ? RING.fly : RING.step, key: `lift-${k}`, group: 'fx', cast: true, run }])
+    })
+    invalidate(true)
+  }
+  /** amendment 01 §6: the sleeves lean to the lens's pitch as the crate opens, and back into the row as it shuts */
+  const leanTo = (deg: number, instant: boolean) => {
+    const from = crate.lean
+    if (from === deg) return
+    timeline.add(now(), [{ at: 0, dur: instant || reduced ? 0 : RING.lean, key: 'lean', group: 'fx', cast: true, ease: easeInOut, run: (v) => crate.setLean(from + (deg - from) * v) }])
+  }
+
   return {
     setRecord,
     setPlayed(index: number | null) {
       played = index !== null && index >= 0 && index < sleeves.length ? Math.floor(index) : null
-      crate.order(played)
+      ringTo(played ?? 0)
       if (loaded === null && !timeline.active('move')) settle()
       retarget(false, true)
     },
@@ -257,6 +309,8 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
     setFan(on: boolean, instant = false) {
       if (on === fan && !instant) return
       fan = on
+      if (needle) leanTo(on ? CRATE_VIEW.pitch : SLEEVE.lean, instant)
+      if (needle && on && highlight !== null && highlight !== front) ringTo(highlight) // the sleeve chosen before it opened: in front as it opens
       retarget(true, instant)
     },
     setHighlight(index: number | null) {
@@ -264,7 +318,13 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
       if (next === highlight) return
       highlight = next
       sleeves.forEach((s, i) => s.setJade(i === highlight || i === mark))
-      retarget(false)
+      // amendment 01 §6: in the open crate the chosen sleeve is always the front one: the ring turns to it
+      if (needle && fan && next !== null && next !== front) turnRing(next)
+      else retarget(false)
+    },
+    /** the catalogue index of the sleeve in front (amendment 01 §6) */
+    get front() {
+      return front
     },
     /** The fan's rise and the highlight caps that keep the sleeves' tops clear of the bail from this camera; sleeves that stand on either go there at once. */
     setFit(nextRise: number, nextCaps: number[]) {

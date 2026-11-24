@@ -2020,7 +2020,7 @@ async function road(browser, dir, say, errors) {
     const rest = async (ms = 250) => { await p.waitForFunction(() => document.querySelector('[data-nd-stage]').dataset.busy !== 'true', null, { timeout: 15000 }).catch(() => {}); await sleep(ms); };
     const shotTo = async name => { await p.screenshot({ path: path.join(rd, name) }); return path.join(rd, name); };
     const NAMES = ['crate', 'deck', 'gourd', 'tea', 'lantern'];
-    const cutOf = () => p.evaluate(names => { const o = window.__nd.scene.anchors().objects, drawn = window.__nd.scene.info?.().crateDrawn !== false; return names.map(n => { const a = o[n + 'Min'], b = o[n + 'Max']; if (!a || !b) return n + ':?'; if (n === 'crate' && !drawn) return n + ':not drawn'; const inX = b.x > 0 && a.x < innerWidth, inY = b.y > 0 && a.y < innerHeight; return !(inX && inY) ? n + ':out' : a.x < 0 || b.x > innerWidth || a.y < 0 || b.y > innerHeight ? n + ':CUT' : n + ':whole'; }).join(' '); }, NAMES);
+    const cutOf = () => p.evaluate(names => { const o = window.__nd.scene.anchors().objects, inf = window.__nd.scene.info?.() ?? {}, drawn = inf.crateDrawn !== false, hid = inf.hidden ?? []; return names.map(n => { const a = o[n + 'Min'], b = o[n + 'Max']; if (!a || !b) return n + ':?'; if ((n === 'crate' && !drawn) || hid.includes(n)) return n + ':not drawn'; const inX = b.x > 0 && a.x < innerWidth, inY = b.y > 0 && a.y < innerHeight; return !(inX && inY) ? n + ':out' : a.x < 0 || b.x > innerWidth || a.y < 0 || b.y > innerHeight ? n + ':CUT' : n + ':whole'; }).join(' '); }, NAMES);
     const step = async (name, wantShot, wantUrl, file) => { await rest(); const s = await st(), c = await cutOf(); if (file) await shotTo(file); say(`road ${name}`, s.shot === wantShot && (!wantUrl || wantUrl.test(s.url)) && !c.includes('CUT'), `shot ${s.shot}, url ${s.url}, busy ${s.busy}; ${c}`); return s; };
     await p.goto('http://localhost:3000/');
     await p.waitForFunction(() => window.__nd?.scene, null, { timeout: 90000 });
@@ -2385,6 +2385,58 @@ async function b4() {
       await p.close();
       const r = await open('dark', '&rm=1&shot=ASK'); await sc(r, s => s.setAsk(true, { over: null, instant: true })); await sleep(500); await grabTo(r, 'ASK-reduced.png');
       say('§9 reduced motion', await sc(r, s => s.askReady()), 'formed and still at once (ASK-reduced.png)'); await r.close();
+    }
+    if (want('crate')) {
+      // §6: the lens square to the covers, the chosen sleeve the front one, the ring (from the anchors; frames CRATE.png, CRATE-320.png, CRATE-browse.png)
+      const p = await open('dark', '&shot=CRATE'); await sc(p, s => { s.setFan(true); s.setHighlight(0); }); await sleep(900);
+      const file = await grabTo(p, 'CRATE.png'); await sharp(file).resize(320).png().toFile(path.join(dir, 'CRATE-320.png'));
+      const sq = async () => { const o = await sc(p, s => s.anchors().objects), d = (a, b) => Math.hypot(a.x - b.x, a.y - b.y), ang = (a, b, c) => Math.acos(((a.x - b.x) * (c.x - b.x) + (a.y - b.y) * (c.y - b.y)) / (d(a, b) * d(c, b))) * 180 / Math.PI;
+        const [tl, tr, br, bl] = [o.coverTL, o.coverTR, o.coverBR, o.coverBL], e = [d(tl, tr), d(bl, br), d(tl, bl), d(tr, br)], c = [ang(bl, tl, tr), ang(tl, tr, br), ang(tr, br, bl), ang(br, bl, tl)];
+        return { e, c, opp: Math.max(Math.abs(e[0] / e[1] - 1), Math.abs(e[2] / e[3] - 1), Math.abs(e[0] / e[2] - 1)), off: Math.max(...c.map(v => Math.abs(v - 90))), cx: (tl.x + tr.x) / 2, cy: (tl.y + bl.y) / 2, o }; };
+      const a = await sq();
+      say('§6 the chosen cover a true square', a.opp <= 0.02 && a.off <= 1.5 && Math.min(...a.e) >= 400, `sides ${a.e.map(v => v.toFixed(1)).join(', ')} px at V16 (440u asked, never under 400), opposite and adjacent edges within ${(100 * a.opp).toFixed(2)}% (2%), corners within ${a.off.toFixed(2)} degrees of 90 (1.5); from the cover* anchors`);
+      say('§6 the crate\'s place', a.cx / 1920 >= 0.46 && a.cx / 1920 <= 0.5 && Math.abs(a.cy / 1080 - 0.6) <= 0.03, `the front cover's middle at ${(100 * a.cx / 1920).toFixed(1)}% of the width (46 to 50) and ${(100 * a.cy / 1080).toFixed(1)}% of the height (60)`);
+      const pose = await sc(p, s => { const i = s.info(); return { front: s.crateFront(), hidden: i.hidden }; });
+      say('§6 the chosen sleeve is the front one', pose.front === 0, `crateFront() ${pose.front} after setHighlight(0); not drawn in CRATE at V16: ${pose.hidden.join(', ') || 'nothing'}`);
+      // Next: one frame mid-browse, then the ring as it lands; Previous; a jump
+      await sc(p, s => s.setHighlight(1)); await sleep(230); await grabTo(p, 'CRATE-browse.png'); await sleep(800);
+      const n1 = await sc(p, s => s.crateFront()), b = await sq(); await grabTo(p, 'CRATE-next.png');
+      await sc(p, s => s.setHighlight(0)); await sleep(900); const n2 = await sc(p, s => s.crateFront());
+      await sc(p, s => s.setHighlight(4)); await sleep(900); const n3 = await sc(p, s => s.crateFront()), c = await sq();
+      say('§6 the ring', n1 === 1 && n2 === 0 && n3 === 4 && b.opp <= 0.02 && c.opp <= 0.02 && Math.abs(b.cx - a.cx) < 1 && Math.abs(c.cy - a.cy) < 1, `front ${n1} after Next, ${n2} after Previous, ${n3} after a jump to 4; the front cover's square stands in the same place each time (${b.cx.toFixed(1)}, ${b.cy.toFixed(1)} and ${c.cx.toFixed(1)}, ${c.cy.toFixed(1)} against ${a.cx.toFixed(1)}, ${a.cy.toFixed(1)})`);
+      await p.close();
+      const r = await open('dark', '&rm=1&shot=CRATE'); await sc(r, s => { s.setFan(true); s.setHighlight(3); });
+      const cut = await sc(r, s => s.crateFront()); await sleep(300); await grabTo(r, 'CRATE-reduced.png');
+      say('§6 reduced motion', cut === 3, `crateFront() ${cut} in the same task as setHighlight(3) (a cut: CRATE-reduced.png)`); await r.close();
+    }
+    if (want('rain')) {
+      // §7: streaks and rings, no glyph (the weather's own counts of the frame it last laid out; RAIN-V16.png and its 320 px copy)
+      const p = await open('dark', '', 1920, 1080, 'rain'); await sleep(2500);
+      const file = await grabTo(p, 'RAIN-V16.png'); await sharp(file).resize(320).png().toFile(path.join(dir, 'RAIN-V16-320.png'));
+      const w = await sc(p, s => s.info().weather), r = w.rain;
+      say('§7 no glyph', r.glyphs === '' && !(await p.evaluate(() => [...document.querySelectorAll('canvas')].length > 1)), `the weather's atlas is gone (info().weather.rain.glyphs '${r.glyphs}'); one canvas in the page; state ${w.state}, awning ${w.awning}`);
+      say('§7 counts by layer', r.far >= 150 && r.far <= 200 && r.mid >= 60 && r.mid <= 90 && r.near >= 6 && r.near <= 10, `far ${r.far} (150 to 200), mid ${r.mid} (60 to 90), near ${r.near} (6 to 10) streaks in the frame; one sample of a moving count`);
+      say('§7 one slant', r.slant === 7, `every streak is laid along one direction on the frame, ${r.slant} degrees from upright toward the lower right (by construction: one vector for all three layers; not measured from pixels)`);
+      say('§7 rings on the pool', r.rings >= 40 && r.rings <= 70, `${r.rings} rings alive on water in view (40 to 70); ${r.splashes} splashes on the awning's roof (10 to 16); ${r.drips} drips falling from the valance`);
+      say('§7 frame in rain', null, `${w.quads} quads in one draw call; the scene's own clock ${(await sc(p, s => s.info().frameMs.mean)).toFixed(2)} ms mean (script and GL calls, no GPU wait)`);
+      await p.close();
+      const q = await open('dark', '&rm=1', 1920, 1080, 'rain'); await sleep(600); const a = await q.evaluate(() => document.querySelector('canvas').toDataURL()); await sleep(700); const b2 = await q.evaluate(() => document.querySelector('canvas').toDataURL());
+      say('§7 reduced motion', a === b2, 'two frames 700 ms apart are the same picture: one held still of streaks and rings'); await q.close();
+    }
+    if (want('awning')) {
+      // §8: the drafted build (six frames as one sheet, AWNING-build.png; the segment count every 100 ms), and the lantern under the raised eaves
+      const p = await open('dark', '', 1920, 1080, 'rain'); await sleep(1500);
+      const segs = []; for (let ms = 0; ms <= 2600; ms += 100) segs.push(await sc(p, (s, ms) => { s.roofAt(ms); return s.info().weather.roof.segments; }, ms));
+      const upTo = segs.slice(0, 21), peak = Math.max(...segs);
+      say('§8 the drawing', peak >= 44 && upTo.every((n, k) => !k || n >= upTo[k - 1]), `segments every 100 ms: ${segs.join(' ')} (44 or more at its fullest: ${peak}; none lost before 2,000 ms)`);
+      const tiles = [];
+      for (const ms of [300, 800, 1300, 1800, 2150, 2450]) { await sc(p, (s, ms) => s.roofAt(ms), ms); await sleep(350); const f = await grabTo(p, `AWNING-build-${ms}.png`); tiles.push(await sharp(f).resize(960).png().toBuffer()); }
+      await sharp({ create: { width: 2880, height: 1080, channels: 3, background: '#000' } }).composite(tiles.map((input, k) => ({ input, left: (k % 3) * 960, top: Math.floor(k / 3) * 540 }))).png().toFile(path.join(dir, 'AWNING-build.png'));
+      await sc(p, s => s.roofAt(null)); await sleep(500);
+      const i = await sc(p, s => { const o = s.anchors().objects, w = s.info(), c = w.awningShape?.canopy; return { lMin: o.lanternMin, lMax: o.lanternMax, c, u: innerHeight / 1080, hidden: w.hidden }; });
+      if (i.c) { const [nl, nr] = [i.c[3], i.c[2]], x = (i.lMin.x + i.lMax.x) / 2, y = nl.y + (nr.y - nl.y) * (x - nl.x) / (nr.x - nl.x);
+        say('§8 the lantern under the valance', i.lMin.y - y >= 16 * i.u || i.lMax.y < y, `the near valance's foot stands at y ${y.toFixed(0)} over the lantern's middle; the lantern's box runs y ${i.lMin.y.toFixed(0)} to ${i.lMax.y.toFixed(0)} (${(i.lMin.y - y).toFixed(0)} px clear; 16u asked, or wholly behind it)`); }
+      await grabTo(p, 'AWNING-up.png'); await p.close();
     }
     if (want('cuts')) {
       // nothing cut at V16, V21, V32 in MAIN, CRATE, DECK and ASK (from the anchors; the figure's box in ASK)

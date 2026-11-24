@@ -138,7 +138,8 @@ const loop = (o: Pt[], bar: number, x0: number, x1: number) => {
 }
 
 /** §1: the window's face: dark glass, five valves behind it, each a steady warm lamp (§2: 0.45 of the lantern's core; by day half) */
-const windowBody = (level: number) => /* glsl */ `
+// (`core`: the valve's lighter middle; by day 0: a lighter middle in a warm rim read as a row of red zeros: the valve is one warm lozenge)
+const windowBody = (level: number, core = 1) => /* glsl */ `
   vec2 q = vec2((vUv.x - 0.5) * ${TABLE.window.w.toFixed(1)}, (vUv.y - 0.5) * ${TABLE.window.h.toFixed(1)});
   if (length(vec2(max(abs(q.x) - ${((TABLE.window.w - TABLE.window.h) / 2).toFixed(1)}, 0.0), q.y)) > ${(TABLE.window.h / 2 - 1).toFixed(1)}) discard;
   col = mix(C_BED, C_GLASS_W, 0.26);
@@ -148,7 +149,7 @@ const windowBody = (level: number) => /* glsl */ `
     float d = length(vec2(o.x, max(abs(o.y) - ${((TABLE.window.valve[1] - TABLE.window.valve[0]) / 2).toFixed(1)}, 0.0))) - ${(TABLE.window.valve[0] / 2).toFixed(1)};
     // its halo: no wider than 0.6 of itself
     col = mix(col, C_WARM_W, ${(0.5 * level).toFixed(3)} * (1.0 - smoothstep(0.0, ${(0.6 * TABLE.window.valve[0]).toFixed(1)}, d)));
-    col = mix(col, mix(C_WARM_W, C_VALVE_W, 1.0 - smoothstep(-8.0, -1.0, d)), ${level.toFixed(3)} * (1.0 - smoothstep(-1.0, 0.5, d)));
+    col = mix(col, mix(C_WARM_W, C_VALVE_W, ${core.toFixed(1)} * (1.0 - smoothstep(-8.0, -1.0, d))), ${level.toFixed(3)} * (1.0 - smoothstep(-1.0, 0.5, d)));
   }
   fam = 5.0;
 `
@@ -192,7 +193,7 @@ function buildTeaTable(kit: Kit) {
   // 0.45 of the lantern's core (`glow`) is `glow` drawn 0.32 toward `bed`
   const head = `const vec3 C_GLASS_W = ${glsl(pal.glass)};\nconst vec3 C_WARM_W = ${glsl(pal.warm)};\nconst vec3 C_VALVE_W = mix(${glsl(pal.bed)}, ${glsl(pal.glow)}, 0.68);`
   const face = mesh(new THREE.PlaneGeometry(w.w, w.h), TOP_SHADE, [w.x, midY, front + w.proud + 0.4], { id: glass.userData.id as number, cast: false })
-  face.material = kit.mat(TOP_SHADE, glass.userData.id as number, THREE.FrontSide, windowBody(day ? 0.5 : 1), new THREE.Vector4(1, 0, 0, 0), head)
+  face.material = kit.mat(TOP_SHADE, glass.userData.id as number, THREE.FrontSide, windowBody(day ? 0.5 : 1, day ? 0 : 1), new THREE.Vector4(1, 0, 0, 0), head)
   // the grille: nine upright slots (printed: no line of their own)
   const slotMat = (id: number) => ({ id: -id, cast: false })
   const g = T.grille

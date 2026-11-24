@@ -22,7 +22,8 @@ export const REACH = { half: 380, far: 700 }
  */
 const CLUSTERS = [
   // (MAIN sees the wall from its foot to about 1,100 mm up, x -2,070 to 2,250; the name block holds x -2,000 to -1,000 above 350 mm: the dense part hangs just right of it)
-  [-850, 1260, 12, 900], [-520, 1300, 11, 820], [-170, 1240, 9, 640], [800, 1280, 8, 540], [1250, 1240, 6, 430], [1750, 1270, 5, 360], [2120, 1220, 3, 300],
+  // (run 2: every cluster hangs 250 mm lower: its sprays stood over 1,100 mm, out of MAIN's view or on glass as dark as themselves; now they lie on the lit band of the glass)
+  [-850, 1010, 12, 820], [-520, 1050, 11, 780], [-170, 990, 9, 620], [800, 1030, 8, 540], [1250, 990, 6, 430], [1750, 1020, 5, 360], [2120, 970, 3, 300],
 ] as const
 const rnd = (n: number) => { const x = Math.sin(n * 12.9898) * 43758.5453; return x - Math.floor(x) }
 /** each spray: its node (x, height), its depth behind the glass, its seed */
@@ -44,7 +45,8 @@ const CULMS = [[-700, 0.07, 9], [-330, -0.045, 8], [950, 0.085, 10], [1600, -0.0
  * to 0.3 of the lantern's core). None behind the name block, none within 0.08 T of the lantern on MAIN's frame.
  * (Fallback, if L2 passes 2.8 or they read as busy at 320 px: three, at 0.2.)
  */
-export const FAR_LAMPS = [[-1650, 195, 55, 0.47], [-420, 610, 45, 0.5], [1520, 300, 85, 0.45], [1760, 640, 55, 0.5]] as const
+// (run 2: smaller, unequal, a bright point with a soft ramp from its middle; the first moved from under the name block)
+export const FAR_LAMPS = [[-900, 215, 30, 0.5], [-420, 610, 24, 0.42], [1520, 300, 38, 0.46], [1760, 640, 27, 0.36]] as const
 /** §2 the screen, the fill: its peak, as `glass` drawn from `bed` (0.3 of the lantern's core) */
 const WALL_PEAK = 0.66
 /** §3 the pool: a mirror's strength by the view ray's angle to the water (0.42 at 10 degrees or less, 0.30 at MAIN's, 0.08 at 45 and steeper), and the height over which a reflection fades, mm */
@@ -83,6 +85,7 @@ uniform vec3 uRay0;
 uniform vec3 uRayX;
 uniform vec3 uRayY;
 uniform vec4 uHalo;   // the lantern's shade on the frame: centre and radii, device px from the bottom-left
+uniform float uHaloD; // amendment 01 §8: the lantern's depth before the lens, in tND's unit: its halo is tested against the awning's depth
 uniform float uFocal;
 uniform vec3 uAxis;   // the way the lantern's mouth points (down its cord, unit): it throws most of its light under itself, so the pool swings with it
 uniform vec3 uL;      // the light, world mm: by night the lantern's body where it hangs now, by day a point far toward the wall's light
@@ -115,7 +118,7 @@ const vec3 RAIN = ${glsl(pal.rain)};
 const vec3 LINE = ${glsl(theme === 'dark' ? pal.row : pal.ink)};
 const float MARK = -4000.0;
 // how far a spray 20 mm behind the glass moves the wall toward bed (1.45:1 asked; set from a measured frame)
-const float BAM_K = ${bamK(pal, 1.42).toFixed(3)};
+const float BAM_K = ${bamK(pal, 1.48).toFixed(3)};
 const float WALL_PEAK = ${WALL_PEAK.toFixed(2)};
 // §2 the small lamps' levels: valves, tea warmer, pilot lamp, far lamps (day constants: half, half, on, off)
 const vec4 SMALL = ${theme === 'dark' ? 'vec4(1.0, 1.0, 1.0, 1.0)' : 'vec4(0.5, 0.5, 1.0, 0.0)'};
@@ -200,12 +203,12 @@ vec3 wallAt(vec2 w, float bam) {
   vec3 c = mix(BED, GLASS, clamp(WALL_PEAK * g, 0.0, 1.0));
   // the far lamps, seen through the frosted glass: soft discs, each edge a ramp of half its radius
   for (int i = 0; i < ${FAR_LAMPS.length}; i++)
-    c = mix(c, mix(BED, GLOW, FAR[i].w), SMALL.w * uLk.w * (1.0 - smoothstep(0.5 * FAR[i].z, FAR[i].z, length(w - vec2(FAR[i].x, FLOOR_Y + FAR[i].y)))));
+    c = mix(c, mix(BED, GLOW, FAR[i].w), SMALL.w * uLk.w * pow(1.0 - smoothstep(0.12 * FAR[i].z, FAR[i].z, length(w - vec2(FAR[i].x, FLOOR_Y + FAR[i].y))), 1.6));
   // one hue: the wall's own, moved toward bed
   return mix(c, BED, BAM_K * bam);
 }
 // amendment 01 §3: how strongly the water mirrors along a view ray, by the ray's angle to it (by day halved)
-float poolK(vec3 d) { return (uDark > 0.5 ? 1.0 : 0.5) * mix(${POOL.k[0].toFixed(2)}, ${POOL.k[1].toFixed(2)}, smoothstep(0.174, 0.707, -normalize(d).y)); }
+float poolK(vec3 d) { return (uDark > 0.5 ? 1.0 : 0.5) * mix(mix(${POOL.k[0].toFixed(2)}, 0.30, smoothstep(0.174, 0.45, -normalize(d).y)), ${POOL.k[1].toFixed(2)}, smoothstep(0.45, 0.707, -normalize(d).y)); } // (amendment 01 §3: 0.42 at grazing, 0.30 at MAIN's angle, 0.08 at 45 degrees)
 
 // the ground a ray meets: the pool (still water: it mirrors the screen along the reflected ray, mixed toward bed), or the screen behind it
 vec3 ground(vec3 d, float bam) {
@@ -443,7 +446,10 @@ void main() {
   // the lantern's halo: soft, 1.2 of its height at most
   if (uDark > 0.5 && uHalo.w > 0.0) {
     float r = length((p - uHalo.xy) / (2.4 * uHalo.w));
-    c = mix(c, GLOW, 0.34 * uLk.x * uLk.x * pow(1.0 - smoothstep(0.3, 1.0, r), 2.0) * (1.0 - line / float(SS * SS)));
+    // amendment 01 §8: where the awning's cloth (the dry family) is nearer the lens than the lantern, no halo shows on it
+    vec4 hN = textureLod(tND, p / uRes, 0.0);
+    float open = abs(float(famOf(textureLod(tCol, p / uRes, 0.0))) - 4.0) < 0.5 && hN.z > 0.0 && hN.z < uHaloD ? 0.0 : 1.0;
+    c = mix(c, GLOW, open * 0.34 * uLk.x * uLk.x * pow(1.0 - smoothstep(0.3, 1.0, r), 2.0) * (1.0 - line / float(SS * SS)));
   }
   // amendment 01 §9: the figure's halo: 0.9 H round its head, 0.3 H at its waist, none on the tail
   if (uFigHead.w > 0.0) {

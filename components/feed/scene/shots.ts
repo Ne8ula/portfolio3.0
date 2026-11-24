@@ -115,6 +115,23 @@ export function askPose(seed: Shot, mouth: V3, figureH: number, w: number): Shot
   return { ...seed, c, t: add(c, fwd, dist) }
 }
 
+/**
+ * Direction 04 amendment 01 §6: the CRATE pose. The lens stands on the crate's own axis (yaw 0), `pitch` degrees down;
+ * the sleeves stand at the same lean (vinyl.ts), so the covers are parallel to the lens plane and the front one is a true
+ * square of `cover` u. `centre` is that cover's middle as it stands (mm), `side` its side: it stands at `x` of the
+ * frame's width (`w`, u) and `y` of its 1080u.
+ */
+export const CRATE_VIEW = { pitch: 6, x: 0.5, y: 0.6, cover: 440 }
+export function cratePose(seed: Shot, centre: V3, side: number, w: number): Shot {
+  const pitch = (CRATE_VIEW.pitch * Math.PI) / 180
+  const fwd: V3 = [0, -Math.sin(pitch), -Math.cos(pitch)]
+  const up: V3 = [0, Math.cos(pitch), -Math.sin(pitch)]
+  const scale = CRATE_VIEW.cover / side
+  const dist = 540 / Math.tan((seed.fov * Math.PI) / 360) / scale
+  const c = add(add(add(centre, fwd, -dist), [1, 0, 0], -((CRATE_VIEW.x - 0.5) * w) / scale), up, ((CRATE_VIEW.y - 0.5) * BLOCK.h) / scale)
+  return { ...seed, c, t: add(c, fwd, dist) }
+}
+
 /** Direction 03 §5: the rain poses (MAIN-R, CRATE-R) where the shot's own, drawn back, cannot hold §5's tests; the scene holds either to the frame and the lettering. */
 export const RAIN_POSES: Partial<Record<ShotName, Shot>> = {}
 

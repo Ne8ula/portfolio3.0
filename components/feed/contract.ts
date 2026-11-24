@@ -188,6 +188,8 @@ export type FeedScene = {
    * line of text. No rain mark (cell, landing, drip) is drawn within 4u of any of these, in every shot (round 5: was
    * 16u), so rain runs between lines of text. Rain falls everywhere else, and the awning is never cut for them. Until
    * the first call the scene keeps clear of `anchors().zones.text` instead. Each call replaces the rects of the one before.
+   * Direction 04 amendment 01 §7 (changes the 4u): the scene grows each rect by 16c itself; no mid or near streak, ring or
+   * splash crosses a grown rect, and a far streak beside one is drawn 1.25:1 or less on what is behind it.
    */
   setKeepOut?(rects: Array<{ left: number; top: number; right: number; bottom: number }>, options?: { topInset: number }): void;
   /** Record on the platter, arm, platter speed (§A3 objects). The tape is not the scene's business. */
@@ -195,8 +197,15 @@ export type FeedScene = {
   setHover(target: SceneTarget, index?: number): void;
   /** §A2: raise (true) or lower (false) the fan of sleeves in the crate. */
   setFan(on: boolean): void;
-  /** §A2: lift one sleeve (catalogue index) to the highlight height and print it jade; null clears. */
+  /**
+   * §A2: lift one sleeve (catalogue index) to the highlight height and print it jade; null clears.
+   * Direction 04 amendment 01 §6: in the open crate (`setFan(true)`) the chosen sleeve is always the front one: the order
+   * is a ring and this call turns it until `index` stands in front (one place on: Next; one back: Previous; any other: a
+   * jump), 580 ms at most; null leaves the ring as it stands.
+   */
   setHighlight(index: number | null): void;
+  /** Direction 04 amendment 01 §6: the catalogue index of the sleeve that stands in front of the crate now. */
+  crateFront?(): number;
   /** §A7: print (true) or drop (false) the light plate. */
   setLamp(on: boolean): void;
   /** Re-upload `options.printed` after the stage has repainted it. */

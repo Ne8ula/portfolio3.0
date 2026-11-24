@@ -126,6 +126,7 @@ export function buildCrate(kit: Kit, anisotropy: number, dx = 0, dy = 0, dz = 0)
   kit.brush.tag = { name: 'sleeve', group: 3, protect: true, pale: night, thick: 40 }
 
   let coverPx = COVER_PX
+  let lean = SLEEVE.lean
   /** The cover as a texture, bytes as painted (no colour management); null if the painter is not ready. */
   const cover = (i: number) => {
     const canvas = document.createElement('canvas')
@@ -252,11 +253,26 @@ export function buildCrate(kit: Kit, anisotropy: number, dx = 0, dy = 0, dz = 0)
 
   return {
     sleeves,
-    /** Amendment 08 §6(b): sleeve `front` stands at the front of the row, the others behind it in catalogue order; null: catalogue order. */
+    /** Direction 04 amendment 01 §6: the order is a ring: sleeve `front` stands at the front of the row, front + 1 behind it, and round; null: catalogue order. */
     order(front: number | null) {
-      let k = 1
-      sleeves.forEach((s, i) => s.setSlot(front === null ? i : i === front ? 0 : k++))
+      sleeves.forEach((s, i) => s.setSlot((i - (front ?? 0) + sleeves.length) % sleeves.length))
     },
+    /**
+     * Amendment 01 §6: every sleeve's lean, degrees: 20 in the row, the CRATE lens's pitch in the open crate (the covers
+     * then stand parallel to the lens plane). `UP` and `NORMAL` follow, so the flight, the picking and the anchors read
+     * the sleeves as they stand.
+     */
+    setLean(deg: number) {
+      lean = deg
+      const a = (deg * Math.PI) / 180
+      ;[UP[1], UP[2], NORMAL[1], NORMAL[2]] = [Math.cos(a), -Math.sin(a), Math.sin(a), Math.cos(a)]
+      sleeves.forEach((s) => { s.group.rotation.x = -a; s.setPose(s.pose) })
+    },
+    get lean() {
+      return lean
+    },
+    /** where the front sleeve's foot stands in the tray (slot 0, unlifted) */
+    front: [(x0 + x1) / 2, baseTop, z1 - WALL - 6] as V3,
     /** the block the sleeves cast as (ink look): hidden with the crate */
     caster,
     repaint,

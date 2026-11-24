@@ -21,52 +21,34 @@ export type Tint = 'sheet' | 'jade' | 'jadeDeep'
  * `bay`: the ribs' pitch along the edge, about (a rib stands at each end of the ridge, the rest evenly between);
  * `hem`, `swag`: the valance hangs `hem` under the edge at a rib and `swag` more at the middle of a bay, in `cuts` straight cuts.
  */
-export const ROOF = { eave: 1120, band: 8, rise: 65, out: 45, wind: 30, post: 10, inset: 20, bay: 240, hem: 16, swag: 34, cuts: 6 } as const
+// (direction 04 amendment 01 §8: the eaves raised from 1120 to 1320: the lantern's shade and tassel show whole under the valance from MAIN, and its post's arm, 1252 at its top, stands 68 mm under the roof)
+export const ROOF = { eave: 1320, band: 8, rise: 65, out: 45, wind: 30, post: 10, inset: 20, bay: 240, hem: 16, swag: 34, cuts: 6 } as const
 
-/** §B2 arrival, ms: blueprint to 1600, wireframe to 3000, object to 4800; CLEARING runs it backward in 3200. */
-export const ROOF_SEQ = { wire: 1600, object: 3000, end: 4800, back: 3200, step: 1000 / 12 } as const
-const T = {
-  // blueprint: [from, to]
-  plan: [0, 400], cross: [400, 600], centre: [600, 800], riser: [800, 1100], outline: [1100, 1400], tick: [1400, 1600],
-  // wireframe: the far pair of posts, the near pair, the edge's two rings from the corners, the hips from the corners up, the ridge from its middle
-  postFar: [1600, 1800], postNear: [1800, 2000], edge: [2000, 2400], hips: [2400, 2700], ridge: [2700, 3000],
-  // object: the posts (far pair, near pair), the underside, then the four sides far to near
-  solid: [3000, 3250], under: 3400, fill: [3500, 4700],
-} as const
-
-const share = (tau: number, [a, b]: readonly [number, number]) => Math.min(1, Math.max(0, (tau - a) / (b - a)))
-const stepped = (tau: number) => (tau >= ROOF_SEQ.end ? ROOF_SEQ.end : Math.max(0, Math.floor(tau / ROOF_SEQ.step + 1e-6) * ROOF_SEQ.step))
 /**
- * Round 4b: how far the lens has come from the shot's pose to its fitted one (0..1), `tau` ms into the arrival, on the
- * awning's stepped clock: from the blueprint's first step to the object phase's (3.0 s), eased; `back` (CLEARING): over
- * the whole reverse, ending with the fold.
+ * Direction 04 amendment 01 §8: the build, 2,600 ms, drafted before it is built: `jade` lines 1u, each drawn on by a moving
+ * pen end, every move eased in and out (cubic 0.65, 0, 0.35, 1), none shorter than 160 ms. Six beats: the ground (0 to
+ * 450), the poles (300 to 1,000), the eaves (800 to 1,450), the roof (1,200 to 1,800), two dimension lines (1,600 to
+ * 2,000), the cloth (1,900 to 2,600; the construction lines retract from 2,000 in the order drawn, 200 ms each; the
+ * outline is the object's own from 2,300). The removal is the same run backward in 1,500 ms. `step`: the tests' grid.
  */
+export const ROOF_SEQ = { cloth: 1900, own: 2300, end: 2600, back: 1500, step: 100 } as const
+const ease = (k: number) => (k <= 0 ? 0 : k >= 1 ? 1 : k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2)
+const share = (tau: number, [a, b]: readonly [number, number]) => ease((tau - a) / (b - a))
+/** How far the lens has come from the shot's pose to its fitted one (0..1), `tau` ms into the build: with the lines, before the cloth; `back`: over the whole removal. */
 export function roofFit(tau: number, back: boolean) {
-  const k = Math.min(1, stepped(tau) / (back ? ROOF_SEQ.end : ROOF_SEQ.object))
-  return k * k * (3 - 2 * k)
+  return ease(Math.min(1, tau / (back ? ROOF_SEQ.end : ROOF_SEQ.cloth)))
 }
 
-/** The awning `tau` ms into its arrival, on the 12-a-second grid: the phase, and how far each part has come (shares 0..1, counts). */
+/** The awning `tau` ms into its build: the phase, and the cloth's parts as they stand (occlusion and light follow the cloth, never the lines). */
 export function roofPose(tau: number) {
-  const t = stepped(tau)
+  const t = Math.min(ROOF_SEQ.end, Math.max(0, tau))
   return {
-    phase: t <= 0 ? 'none' : t < ROOF_SEQ.wire ? 'blueprint' : t < ROOF_SEQ.object ? 'wireframe' : t < ROOF_SEQ.end ? 'object' : 'done',
-    // blueprint marks: drawn in, then erased in the wireframe (the plan last)
-    plan: Math.min(share(t, T.plan), 1 - share(t, [T.edge[0], ROOF_SEQ.object])),
-    cross: t >= T.postNear[1] ? 0 : share(t, T.cross),
-    centre: t >= T.edge[1] ? 0 : share(t, T.centre),
-    riser: share(t, T.riser),
-    outline: share(t, T.outline),
-    tick: t >= T.hips[1] ? 0 : share(t, T.tick),
-    // wireframe
-    posts: [share(t, T.postFar), share(t, T.postNear)] as [number, number],
-    edge: share(t, T.edge),
-    hips: share(t, T.hips),
-    ridge: share(t, T.ridge),
-    // object: pairs of posts gone solid (0..2), the underside, sides filled (0..4)
-    solid: t < T.solid[0] ? 0 : t < T.solid[1] ? 1 : 2,
-    under: t >= T.under,
-    fill: Math.round(share(t, T.fill) * 4),
+    phase: t <= 0 ? 'none' : t < ROOF_SEQ.cloth ? 'blueprint' : t < ROOF_SEQ.end ? 'object' : 'done',
+    // the cloth: the posts and the underside as it begins, the four sides far to near over 500 ms, the valance's red edge last (200 ms)
+    solid: t < ROOF_SEQ.cloth ? 0 : 2,
+    under: t >= ROOF_SEQ.cloth,
+    fill: t >= ROOF_SEQ.end ? 4 : Math.min(4, Math.floor(share(t, [ROOF_SEQ.cloth, ROOF_SEQ.cloth + 500]) * 4 + 1e-6)),
+    piping: share(t, [ROOF_SEQ.end - 200, ROOF_SEQ.end]),
   }
 }
 
@@ -85,8 +67,25 @@ const mix = (a: V3, b: V3, k: number): V3 => [lerp(a[0], b[0], k), lerp(a[1], b[
 /** A rectangle's corners at height y: far left, far right, near right, near left (side s runs from corner s to s + 1: far, right, near, left). */
 const ring = (r: Rect, y: number): V3[] => [[r.x[0], y, r.z[0]], [r.x[1], y, r.z[0]], [r.x[1], y, r.z[1]], [r.x[0], y, r.z[1]]]
 const inset = (r: Rect, d: number): Rect => ({ x: [r.x[0] + d, r.x[1] - d], z: [r.z[0] + d, r.z[1] - d] })
-/** Along a two-point line, from share k0 to k1. */
-const part = ([a, b]: V3[], k0: number, k1: number): V3[] => (k1 <= k0 ? [] : [mix(a, b, k0), mix(a, b, k1)])
+/** A polyline from share k0 to k1 of its length: what a pen that has come to k1 has drawn, less what has been taken back to k0. */
+export const sub = (pts: V3[], k0: number, k1: number): V3[] => {
+  if (k1 <= k0 || pts.length < 2) return []
+  const d = pts.slice(1).map((p, i) => Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1], p[2] - pts[i][2]))
+  const [s0, s1] = [k0, k1].map((k) => k * d.reduce((a, b) => a + b, 0))
+  const out: V3[] = []
+  let at = 0
+  d.forEach((len, i) => {
+    const [a, b] = [Math.max(s0, at), Math.min(s1, at + len)]
+    if (b > a && len > 0) {
+      if (!out.length) out.push(mix(pts[i], pts[i + 1], (a - at) / len))
+      out.push(mix(pts[i], pts[i + 1], (b - at) / len))
+    }
+    at += len
+  })
+  return out
+}
+/** One line of the drawing: drawn on from `at[0]` to `at[1]` ms; `out`: a construction line, taken back from that ms on in 200; `n`: the straight segments it counts as. */
+type Draft = { pts: V3[]; at: [number, number]; dash?: boolean; out?: number; n: number }
 
 export type RoofPen = {
   /** a line `u` wide; `lift`: mm toward the lens */
@@ -145,20 +144,52 @@ export function buildRoof(plan: Rect, floorY: number) {
       }),
     )
     const parts: RoofPart[] = [{ faces: panels[0] }, { faces: panels[1] }, { faces: valance, both: true }]
-    return { parts, piping: [valance[0].p[1], ...valance.map(f => f.p[0])], mid: mix(mix(hi[s], hi[n], 0.5), mix(ridge[0], ridge[1], 0.5), 0.5), ribs: ribs.length - 1 }
+    // §8 beat 4: seven rafters across the slope, from the edge up to the hip or the ridge
+    const rafters = Array.from({ length: 7 }, (_, j): V3[] => [eave(((j + 1) * len) / 8), up(((j + 1) * len) / 8)])
+    return { parts, rafters, piping: [valance[0].p[1], ...valance.map(f => f.p[0])], mid: mix(mix(hi[s], hi[n], 0.5), mix(ridge[0], ridge[1], 0.5), 0.5), ribs: ribs.length - 1 }
   })
   const under: RoofFace = { p: [lo[0], lo[1], lo[2], lo[3]], tone: 'ink' }
   // Posts stand outside the table, inset from the canopy's corners; the far pair first.
   const feet = ring(inset(plan, ROOF.inset), floorY)
   const posts = feet.map((f): [V3, V3] => [f, [f[0], E, f[2]]])
   const floor = ring(plan, floorY + 1)
-  const centre: V3[][] = [[[plan.x[0] - 80, floorY + 1, cz], [plan.x[1] + 80, floorY + 1, cz]], [[cx, floorY + 1, plan.z[0] - 80], [cx, floorY + 1, plan.z[1] + 80]]]
   const cross = (f: V3, r: number): V3[][] => [[[f[0] - r, f[1] + 1, f[2]], [f[0] + r, f[1] + 1, f[2]]], [[f[0], f[1] + 1, f[2] - r], [f[0], f[1] + 1, f[2] + r]]]
   const hips: V3[][] = [[hi[0], ridge[0]], [hi[1], ridge[1]], [hi[2], ridge[1]], [hi[3], ridge[0]]]
-  const mid = mix(ridge[0], ridge[1], 0.5)
   // the edge with its valance: from the swags' foot to the edge's top
   const foot = ring(plan, E - ROOF.hem - ROOF.swag)
   const solids = { eave: [0, 1, 2, 3].map((s) => [foot[s], foot[(s + 1) % 4], hi[(s + 1) % 4], hi[s]]), post: posts.map((p) => [...p]) }
+  // -- amendment 01 §8: the drawing, in the order drawn. Feet: far left, far right, near right, near left; it starts from the near left.
+  const drafts: Draft[] = []
+  const round = [3, 0, 1, 2]
+  // 1. the ground: a cross tick 40 mm at each pole's foot, then the dashed footprint joining them
+  round.forEach((f, i) => cross(feet[f], 20).forEach((l) => drafts.push({ pts: l, at: [i * 45, i * 45 + 160], out: 0, n: 1 })))
+  drafts.push({ pts: [...round.map((f) => floor[f]), floor[3]], at: [200, 450], dash: true, out: 0, n: 4 })
+  // 2. the poles: four centre lines from foot to eave, 70 ms apart, each leaving two level ticks at its thirds
+  round.forEach((f, i) => {
+    const [a, b] = posts[f]
+    const t0 = 300 + 70 * i
+    drafts.push({ pts: [a, b], at: [t0, t0 + 490], n: 1 })
+    for (const k of [1 / 3, 2 / 3]) { const m = mix(a, b, k); drafts.push({ pts: [[m[0] - 22, m[1], m[2]], [m[0] + 22, m[1], m[2]]], at: [t0 + 490 * k, t0 + 490 * k + 160], out: 0, n: 1 }) }
+  })
+  // 3. the eaves: the rectangle in one pen path, then the ridge and the four hips
+  drafts.push({ pts: [...round.map((f) => lo[f]), lo[3]], at: [800, 1200], n: 4 }, { pts: ridge, at: [1150, 1310], n: 1 })
+  hips.forEach((h) => drafts.push({ pts: h, at: [1290, 1450], n: 1 }))
+  // 4. the roof: seven rafters across the far slope and the near one, 50 ms apart; then the valance's scallops, front then sides, over a dashed chord
+  for (let j = 0; j < 7; j++) for (const sd of [0, 2]) drafts.push({ pts: sides[sd].rafters[sd ? j : 6 - j], at: [1200 + 50 * j, 1360 + 50 * j], out: 0, n: 1 })
+  ;[2, 1, 3].forEach((sd, i) => {
+    drafts.push({ pts: [lo[sd], lo[(sd + 1) % 4]].map((q): V3 => [q[0], q[1] - ROOF.hem, q[2]]), at: [1560 + 30 * i, 1720 + 30 * i], dash: true, out: 0, n: 1 })
+    drafts.push({ pts: sides[sd].piping, at: [1600 + 30 * i, 1760 + 30 * i], n: 1 })
+  })
+  // 5. two dimension lines with end ticks and extension lines, no figures: under the front eave, and beside the near right pole
+  const dim = (a: V3, b: V3, off: V3, t0: number) => {
+    const [p, q] = [a, b].map((e): V3 => [e[0] + off[0], e[1] + off[1], e[2] + off[2]])
+    const tick = (e: V3): V3[] => [[e[0] - off[0] * 0.25, e[1] - off[1] * 0.25, e[2] - off[2] * 0.25], [e[0] + off[0] * 0.25, e[1] + off[1] * 0.25, e[2] + off[2] * 0.25]]
+    drafts.push({ pts: [a, p], at: [t0, t0 + 160], out: 0, n: 1 }, { pts: [b, q], at: [t0, t0 + 160], out: 0, n: 1 }, { pts: [p, q], at: [t0 + 80, t0 + 300], out: 0, n: 1 }, { pts: tick(p), at: [t0 + 240, t0 + 400], out: 0, n: 1 }, { pts: tick(q), at: [t0 + 240, t0 + 400], out: 0, n: 1 })
+  }
+  dim(foot[3], foot[2], [0, -90, 0], 1600)
+  dim(posts[2][0], posts[2][1], [110, 0, 0], 1600)
+  // 6. the construction lines retract from 2,000 ms in the order drawn, 200 ms each, the last by 2,600
+  drafts.filter((d) => d.out !== undefined).forEach((d, i, all) => (d.out = 2000 + (400 * i) / Math.max(1, all.length - 1)))
   /** how high the canopy's top stands over (x, z); null off its plan */
   const height = (x: number, z: number): number | null => {
     const d = Math.min(x - plan.x[0], plan.x[1] - x, z - plan.z[0], plan.z[1] - z)
@@ -181,47 +212,23 @@ export function buildRoof(plan: Rect, floorY: number) {
     drip: ring(plan, E - ROOF.hem),
     /** `Anchors.solids`: per side of the edge its four corners; per post its two ends */
     solids,
-    /** An overhead lens: no object: the edge's plan on the floor with corner ticks and post marks, 1u jadeDeep. */
+    /** An overhead lens: no object: the edge's plan on the floor with corner ticks and post marks, 1u jadeDeep; drawn on as a dashed footprint first. */
     drawPlan(pen: RoofPen, tau: number) {
-      const a = roofPose(tau)
-      if (a.phase === 'none') return
-      if (a.phase === 'blueprint') {
-        for (let s = 0; s < 4; s++) pen.dash(part([floor[s], floor[(s + 1) % 4]], 0, share(stepped(tau), T.plan)), 'sheet')
-        return
-      }
+      if (tau <= 0) return
+      if (tau < ROOF_SEQ.cloth) return pen.dash(sub([...floor, floor[0]], 0, share(tau, [0, 450])), 'sheet')
       for (const l of [[...floor, floor[0]], ...floor.flatMap((c) => cross(c, 50)), ...feet.flatMap((f) => cross(f, 24))]) pen.line(l, 1, 'jadeDeep')
     },
-    /**
-     * The arrival's lines `tau` ms in: the blueprint's dashes and the wireframe's edges. `filled`: the sides the object
-     * shows by now (an edge goes when the faces it bounds have filled).
-     */
-    draw(pen: RoofPen, tau: number, filled: boolean[]) {
-      const a = roofPose(tau)
-      if (a.phase === 'none' || a.phase === 'done') return
-      // -- blueprint: 1u sheet dashes; marks only
-      if (a.phase !== 'object') {
-        if (a.plan > 0) for (let s = 0; s < 4; s++) pen.dash(part([floor[s], floor[(s + 1) % 4]], 0, a.plan), 'sheet')
-        if (a.cross > 0) feet.slice(0, Math.ceil(a.cross * 4)).forEach((f) => cross(f, 40).forEach((l) => pen.dash(l, 'sheet')))
-        if (a.centre > 0) centre.slice(0, Math.ceil(a.centre * 2)).forEach((l) => pen.dash(l, 'sheet'))
-        // a riser stands where its post will: the dashes under the rising post have turned solid
-        posts.forEach((p, i) => pen.dash(part(p, a.posts[i < 2 ? 0 : 1], a.riser), 'sheet'))
-        // the edge's outline at height: an edge draws in from the corners, the dashes under it turn solid
-        if (a.outline > 0) for (let s = 0; s < 4; s++) pen.dash(part([lo[s], lo[(s + 1) % 4]], a.edge / 2, Math.min(a.outline, 1 - a.edge / 2)), 'sheet')
-        // the ridge's place, from its middle
-        if (a.tick > 0) [ridge[0], ridge[1]].forEach((r) => pen.dash(part([mid, r], a.ridge, a.tick), 'sheet'))
+    /** how many straight segments the drawing holds `tau` ms in (the amendment asks 44 or more at its fullest, and none lost before 2,000 ms) */
+    segments: (tau: number) => drafts.reduce((sum, d) => sum + (share(tau, d.at) > (d.out === undefined ? (tau >= ROOF_SEQ.own ? 1 : 0) : share(tau, [d.out, d.out + 200])) ? d.n : 0), 0),
+    /** The drawing `tau` ms in: every line from where it has been taken back to, to where its pen has come. */
+    draw(pen: RoofPen, tau: number) {
+      if (tau <= 0 || tau >= ROOF_SEQ.end) return
+      for (const d of drafts) {
+        const pts = sub(d.pts, d.out === undefined ? (tau >= ROOF_SEQ.own ? 1 : 0) : share(tau, [d.out, d.out + 200]), share(tau, d.at))
+        if (pts.length < 2) continue
+        if (d.dash) pen.dash(pts, 'jade')
+        else pen.line(pts, 1, 'jade', 6)
       }
-      if (a.phase === 'blueprint') return
-      // -- wireframe: 1.5u jade, hidden edges and all
-      const wire = (points: V3[]) => points.length > 1 && pen.line(points, 1.5, 'jade', 6)
-      posts.forEach((p, i) => (i < 2 ? a.solid < 1 : a.solid < 2) && wire(part(p, 0, a.posts[i < 2 ? 0 : 1])))
-      for (let s = 0; s < 4; s++) {
-        const n = (s + 1) % 4
-        // side s's edges: its two rings' stretches (from both corners) and the hip at its end, shared with side n
-        if (!filled[s]) for (const r of [lo, hi]) [part([r[s], r[n]], 0, a.edge / 2), part([r[s], r[n]], 1 - a.edge / 2, 1)].forEach(wire)
-        if (!filled[s]) wire(part([lo[s], hi[s]], 0, a.edge))
-        if (!filled[s] || !filled[(s + 3) % 4]) wire(part(hips[s], 0, a.hips))
-      }
-      if (!filled[0] || !filled[2]) [ridge[0], ridge[1]].forEach((r) => wire(part([mid, r], 0, a.ridge)))
     },
   }
 }

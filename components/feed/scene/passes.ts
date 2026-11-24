@@ -32,6 +32,8 @@ export type InkView = {
   rayX: [number, number, number]
   rayY: [number, number, number]
   halo: [number, number, number, number]
+  /** the lantern's depth before the lens, m (tND's unit) */
+  haloD?: number
   /** amendment 04 §4: world to clip (16 numbers, column-major); the light on the frame, device px from the bottom-left; mm per device px at the subject and the sine of the lens's pitch */
   vp: number[]
   key: [number, number]
@@ -125,6 +127,7 @@ export function createPasses(
         uPool: { value: new THREE.Vector4(0, 0, 0, 0) },
         uFocal: { value: 1 },
         uHalo: { value: new THREE.Vector4() },
+        uHaloD: { value: 0 },
         uVP: { value: new THREE.Matrix4() },
         uKey: { value: new THREE.Vector2() },
         uMm: { value: new THREE.Vector2(1, 1) },
@@ -311,6 +314,7 @@ export function createPasses(
     u.uRayX.value.set(...view.rayX)
     u.uRayY.value.set(...view.rayY)
     u.uHalo.value.set(...view.halo)
+    u.uHaloD.value = view.haloD ?? 0
     u.uVP.value.fromArray(view.vp)
     u.uKey.value.set(...view.key)
     u.uMm.value.set(...view.mm)

@@ -10,21 +10,20 @@ import type { WeatherView } from './weather'
 
 // round 4c, the awning (amendment 02 §B2's timings kept): at rest nothing; blueprint 1.6 s, wireframe 1.4 s, object 1.8 s, at 12 steps a second
 const END = ROOF_SEQ.end
-assert.equal(END, 4800)
+assert.equal(END, 2600)
 // round 8: the clock's rule (amendment 07: it runs in MAIN only, and stands while a change is in flight), ahead of the two blocks below that fail (the roof's, the cycle's timings)
 assert.deepEqual([weatherClock('MAIN', true, false, 16), weatherClock('MAIN', true, true, 16), weatherClock('MAIN', false, false, 16), weatherClock('CRATE', true, false, 16), weatherClock('DECK', true, false, 16)], [16, 0, 0, 0, 0])
 console.log('weather.test.ts: the clock runs in MAIN only: ok')
 assert.equal(roofPose(0).phase, 'none')
 const steps = Array.from({ length: Math.round(END / ROOF_SEQ.step) + 1 }, (_, i) => roofPose((i + 1) * ROOF_SEQ.step + 1))
-assert.deepEqual([...new Set(steps.map((p) => p.phase))], ['blueprint', 'wireframe', 'object', 'done'])
-assert.deepEqual(['blueprint', 'wireframe', 'object'].map((ph) => steps.filter((p) => p.phase === ph).length), [19, 16, 22]) // 1.6, 1.4 and 1.8 s on a 83 ms grid: the phases turn at steps 20 (1.67 s) and 36 (3.0 s)
-// posts rise the far pair first; the object: posts by pairs, the underside, then the four sides one at a time, never emptying
-const wire = roofPose(1700)
-assert.ok(wire.posts[0] > 0 && wire.posts[1] === 0)
+// direction 04 amendment 01 §8: the build is 2,600 ms on a 100 ms grid: the drawing to 1,900, then the cloth; the sides fill one at a time, never emptying
+assert.deepEqual([...new Set(steps.map((p) => p.phase))], ['blueprint', 'object', 'done'])
 assert.ok(steps.every((p, i) => !i || (p.fill >= steps[i - 1].fill && p.fill - steps[i - 1].fill <= 1 && p.solid >= steps[i - 1].solid)))
-assert.ok(steps.every((p) => (p.fill === 0 || (p.under && p.solid === 2)) && (p.phase !== 'wireframe' || (p.solid === 0 && p.fill === 0))))
-// between two steps nothing moves
-assert.deepEqual(roofPose(2010), roofPose(2080))
+assert.ok(steps.every((p) => (p.fill === 0 || (p.under && p.solid === 2)) && (p.phase !== 'blueprint' || (p.solid === 0 && p.fill === 0))))
+// the drawing holds 44 segments or more at its fullest, and loses none before 2,000 ms
+const roofTest = buildRoof(roofPlan([[-600, 600, -200, 300]], -450), 270)
+const segs = Array.from({ length: 21 }, (_, k) => roofTest.segments(k * 100))
+assert.ok(Math.max(...segs) >= 44 && segs.every((n, k) => !k || n >= segs[k - 1]), `segments ${segs.join(' ')}`)
 const done = roofPose(END)
 assert.deepEqual([done.phase, done.solid, done.under, done.fill], ['done', 2, true, 4])
 // round 5: the awning's outline on a frame is a hull: a square with a point inside it; in it, near it (pad), out of it
@@ -69,12 +68,13 @@ const view = (): WeatherView => ({
   plinth: [0, 0, 0, 0],
   disc: [0, 0, 0, 0],
 })
+void view // (amendment 01 §7: `tick` no longer asks for the lens; `draw` does)
 const run = (reduced = false) => {
   const sent: [string, boolean, number][] = []
   let now = 0
   const w = createWeather({ scene: new THREE.Scene(), pal: INK_DARK, reduced, foot: [], emit: (state, held) => sent.push([state, held, Math.round(now / 100) / 10]) })
   const go = (ms: number, busy = false) => {
-    for (const end = now + ms; now < end; now += 1000 / 60) w.tick(now, busy ? 0 : 1000 / 60, 1000 / 60, view)
+    for (const end = now + ms; now < end; now += 1000 / 60) w.tick(now, busy ? 0 : 1000 / 60, 1000 / 60)
   }
   return { w, sent, go }
 }
