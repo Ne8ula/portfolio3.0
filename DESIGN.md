@@ -1,146 +1,180 @@
-# DESIGN.md — Needle Drop
+# DESIGN.md — Needle Drop, the Chinese jazz bar
 
-The site is being rebuilt to this system on `redesign/v4`; `docs/redesign-v4/direction-03.md` is the build spec, as amended by `docs/redesign-v4/direction-03-amendment-01.md` to `-05.md`. Units: `u = min(vh/1080, vw/1500)` CSS px; "px" is CSS px; the scene is in mm.
+The visual system of the site as it stands on `redesign/v5-jazz-bar`: present state only. It is a digest of the owner's words (`docs/redesign-v4/owner-direction-07.md` to `-13.md`) and of the spec (`docs/redesign-v4/direction-04.md` with `direction-04-amendment-01.md` and `-03.md` to `-08.md`). **Order of authority:** his words, then the later amendment, then this file; where this file and a source differ, the source wins and this file is corrected. Each section ends with its source. Units: `u` is the scene's and `c` the DOM's (§4); mm are the scene's world; figures are for V16 (1920 × 1080), dark, unless said. Dark is the default theme; the light theme is the same build, tuned second. Sections marked **(open: section 14)** describe what is built but is overtaken by owner direction 13 and waits for `direction-04-amendment-09.md`.
 
-## 1. Idea
+**Ruled but not built yet (orchestrator's note, 2026-11-24):** amendment-08 §2 (the day key and the one graded field by day), §3 (mist as level veils), §4 (the leaf turn) and §5 (the water's mirror) and amendment-07 §7 (the deal onto `/projects`) are written below as the standing spec; the site still shows the solid mist, a plain part change and no deal. Amendment-08 §1's jade switch exists with candidates `a`, `b`, `c` unfilled.
 
-- **Idea:** a turntable in a jade tea room at night.
-- **Idiom:** every control is a record on a player seen from above (§6), drawn in ink-painting tones with one red seal, in a Chongqing tea room whose wall, rain and lantern are the only weather and light; the language model is one more record on the desk.
-- **Subject:** the record player and its records. In every shot and theme the disc on the platter is the largest lit object and the brightest area over 1% of the frame; wall, lantern and crate are held below it.
-- **Navigation is the vinyl road:** crate, record, deck, needle on a band, liner notes. The site is composed camera shots of one desk, one shot per state.
+## 1. The idea
 
-## 2. Never on screen
+- **What it is.** A record player on a long hi-fi table that stands in still water, in a Chinese jazz bar at night: a red lantern over it, a wall of frosted jade glass with bamboo shadow behind, a crate of six records, a 问 gourd, a kettle and a cup. His words for the light: "the red lantern interior with the objects have the glowing glass turntables"; for the themes: "Dark by default. Light theme stays but is tuned second."
+- **The picture is ink, the things are materials.** "Line but with ink strokes at the important stuff", the marks "just some of them placed strategically"; and "translucent matte glass or jade stone rather than blender default graybox objects with lighting and shaders on it."
+- **The objects are the interface.** Choosing is done on the things of the table and the camera travels between composed views (§9), in the manner he names: "the classic ATLUS UI inspiration from Metaphor and Persona (the camera movement, the different interactions of UI and the objects, etc.)". A manner, never a copy: his reference pictures are for manner and nothing from them is reproduced.
+- **Spare.** "Nothin needs to be cut"; "it's just rearrange the information, and also you repeat a lot of the same information when it's viewable on different parts"; "objects in the scene is enough, but place it with more space between them". So no object, route or fact is cut, nothing is said twice in one view, the chrome has one pointer, and there is no idle cue ("Pick a Record should not be there").
+- **Ordinary components, in the site's material:** "we can still use UI components when needed ... instead of shades, it could be like a chinese fog, like those chinese traditional paintings."
+- **Never on screen:** a hanging sheet, a printout, pin-feed paper or perforations; a glass panel behind text; frame-wide bloom, vignette, grain, letterbox, flare or lens blur; a chat panel; a third-party logo; a hue outside §2.
 
-- The printing idea: printing desk, hanging sheet, print bridge, pin-feed paper, sprocket holes, perforations, tear lines, punch-card furniture, line screen, halftone dot.
-- The standard kit: glass panel, rounded corner, pill, drop shadow, gradient, corner bracket, terminal boot text, square-bracket legend, a filled chip behind a word.
-- A straight divider, column rule, box or zebra tone between rows.
-- A square bullet, a ruled label-and-value pair, a step rail, a control whose words are off its record, plinth or numbered row, a fact curved or turned.
-- Fog, a pagoda roof, words on the wall, any header but header b, 雾, 山城.
-- A chat panel, bubble, avatar or message list.
-- A hue outside §3; a browser default focus ring; an underline.
+Source: owner-direction-07 (answers 1 to 6), -09 (answers 2 and 7); direction-04 head and §7; amendment-01 §2; rubric H8, H10.
 
-The plinth aside, the one filled label form is the sleeve's numeral tab: a square `sheet` tab riding above the cover's top edge like a crate divider's, carrying 壹–玖 only, `jade` when current. In the DOM nothing is drawn over a cover's artwork.
+## 2. The palette
 
-## 3. Tokens
-
-| Token | Job | Dark | Light |
+| Token (`--nd-<name>`) | Night | Day | Role |
 |---|---|---|---|
-| `bed` | field, floor, page ground | `#0A1310` | `#EAE5D6` |
-| `ink` | object bodies, line | `#040807` | `#13251E` |
-| `letter` | all lettering | `#CFCBB8` | `#13251E` |
-| `sheet` | paper: sleeves, label, steam, cup, insert card | `#CFCBB8` | `#FAF7EE` |
-| `row` | sleeves in shade; quiet marks | `#435A4D` | `#DDE5D9` |
-| `rule` | hairlines, grooves | `#1B2A24` | `#9DB6A5` |
-| `top` | slab, plinth, awning cloth | `#2F4439` | `#C3D6C7` |
-| `topShade` | their shade | `#1B2A24` | `#9DB6A5` |
-| `jade` | "this one, now" | `#58D9A0` | `#0E9F6E` |
-| `jadeDeep` | wall flank, jade in shade, the single at rest | `#0F7F5A` | `#0A6B4B` |
-| `glass` | the wall's lit core and mid (starting value) | `#679E84` | `#D5E6D6` |
-| `warm` | the accent | `#BE2A1F` | `#BE2A1F` |
-| `glow` | the lantern's light | `#F0622E` | not drawn |
-| `rain` | rain glyphs, landings, drips | `#C3F1DD` | `#085E41` |
+| `bed` | `#0A1310` | `#EAE5D6` | the page's ground; the empty water; the dark every unlit thing falls to (never black) |
+| `ink` | `#040807` | `#13251E` | the six brushed strokes; the line by day; stopper, collar, sleds, post; the contact card's shell |
+| `letter` | `#CFCBB8` | `#13251E` | all lettering |
+| `sheet` | `#CFCBB8` | `#FAF7EE` | paper: covers, the disc's label, the bar's arm; by day the inside page, the mist and the key light |
+| `row` | `#435A4D` | `#DDE5D9` | the line by night; quiet marks |
+| `rule` | `#1B2A24` | `#9DB6A5` | hairlines: the bar's rail, grooves, seams, the scrollbar's groove |
+| `top` | `#2F4439` | `#C3D6C7` | the table's slab; the card's label by night |
+| `topShade` | `#1B2A24` | `#9DB6A5` | the table's body; by night the mist and the tea's field under words |
+| `jade` | `#58D9A0` | `#0E9F6E` | "this one, now" (below); the stone of the disc and the gourd |
+| `jadeDeep` | `#0F7F5A` | `#0A6B4B` | jade in shade and in depth; the bar's record body |
+| `glass` | `#4C7B64` | `#D5E6D6` | the frosted wall; the table's window; glass in the bar; the rim an object takes from the wall; by day the tea's field |
+| `warm` | `#BE2A1F` | `#BE2A1F` | the lantern's body and tassel; the small lamps; the stylus point in the bar; the card's `EJECT` switch |
+| `glow` | `#F0622E` | not drawn | the lantern's light and what it warms |
+| `rain` | `#C3F1DD` | `#085E41` | rain's streaks and rings; the palest jade: the figure's lit fragments, the slot's card under hover |
 
-- **Copies.** The same names and hexes live in three places: the shader ink table (`components/feed/scene/inks.ts`), the cover painter, and the CSS variables `--nd-<name>`. A unit test holds them equal per theme; change all three together.
-- **Hues.** The jade family, one red, neutrals. Nothing else.
-- **Jade's job.** Jade means "this one, now" and only that: the disc on the platter, the present Side's rim, the band under a stylus, the stylus leader, the current numeral, the one rule under a view's level-1 line, hover and focus. Every page and theme shows it at work. The wall is `glass` and `jadeDeep`, never `jade`.
-- **Marks, not words.** `jade` colours lines, outlines, rims, bands, tabs, discs and numerals. Small words are `letter` in every state; "current" and "hover" are shown by a mark. Body text holds 7:1 and labels 4.5:1 on every ground.
-- **Quiet.** A placeholder numeral and the outline of a control not yet available are quiet: `row` in dark, `rule` in light. A quiet mark never turns `jade`. A numeral is `letter` at rest. In light a glyph that would be `jade` is `jadeDeep`; fills and the rule stay `jade`.
-- **Accent.** `warm` is the 渝 seal, the now-playing mark's centre, the lantern's body, cap and tassel, the stylus head on the arm, the label's centre ring and the awning's piping. No object carries a `warm` outline. Never text other than 渝.
-- **Lantern and glow.** The lantern's body is flat `warm`, not emissive. Its light is a two-step flat halo in `glow` and a rim on the slab top, at night only; the floor carries no warm wash, only one neutral `topShade` pool under the lantern's plumb point with the cast shadows knocked out of it in `bed`. `glow` is light, not a second accent: it never fills an object, a letter or a DOM element. On the slab top the brightest 5% patch stays at 1.6:1 or less against the median, and nothing clips.
+- **One set, four copies.** The hexes are identical in CSS (`components/notes/tokens.css`, imported by `app/globals.css`), in the shader's ink table (`components/feed/scene/inks.ts`), in the cover painter and in the plates (`public/v4/plate-*.png`); change them together, then re-run `docs/redesign-v4/spikes/make-plate.cjs`.
+- **Hues.** The jade family, one red with its light, neutrals; nothing else. A lit pixel lies between its token and that token carried toward `glow` (the lantern) or `glass` (the wall, the disc), with smooth falloff; a wash may grade between two neighbouring ladder tokens. No third hue and no new hex.
+- **Jade's job** is selection: the open row and its numeral, the band under the stylus, the hover outline of a scene object, the one rule under a view's title, the thumb of a scrollbar. Jade as stone is the disc and the gourd (§7). Every page and theme shows a green of the family at work.
+- **Warm is quiet:** the lantern, the small lamps of §6, one point in the bar, one switch on the card, the 渝 seal. Never lettering other than 渝.
+- **Under words:** in the DOM one flat hex under every word, no blur or opacity over lettering; over the canvas the worst pixel under a text rect gives 7:1 for body and 4.5:1 for labels.
 
-## 4. Type
+Source: `components/notes/tokens.css`; `components/feed/scene/inks.ts`; CLAUDE.md "Rules that bite" (Tokens); direction-04 §1, §4, §7; amendment-01 §2; amendment-06 §2 (the tea's field); rubric H7.
 
-Three families, on every route and in every texture.
+## 3. Type
 
-| Role | Family | Use |
+| Role | Face | Use |
 |---|---|---|
-| English | Autarchist (`autarchist-vf`) | 500 for level-1 lines; 450 for the band in play and section heads; 400 for top-line words, other bands and body. Capitals for headings, sentence case for body. Never above 700 |
-| Chinese | ZCOOL XiaoWei 400 | every size |
-| Labels and rain | IBM Plex Mono 500, capitals, tracking 0.08em | 12 to 14u, never under 11 px |
+| English | Autarchist (`autarchist-vf`) | titles at 500, section heads at 450, the bar's words and body at 400; sentence case for body |
+| Chinese | ZCOOL XiaoWei 400 (`--font-nd-xiaowei`) | 熊浩辰, the numerals 壹 to 玖, 问, 答, 渝, the bar's 唱片 and 联系, the window's 晴 and 雨 |
+| Labels | IBM Plex Mono 500, capitals, tracking 0.08em | state lines, tags, hints (`ENTER PLAY · ARROWS NEXT`), band names at 12c |
 
-Two scales, clearly apart: display (cap 44u or more) and label (12 to 14u). Body is 24u on 36u, never under 16 px. One ruled line per view and no other divider: the 4u `jade` rule under its level-1 line, as long as its ink.
+- **Sizes as built:** the name `Alex Xiong` 80c in MAIN and in the tea; a title on the inside page 52c with a 3c `jade` rule; body 19c on 30c (20c on 30c in the tea), never over 68 characters a line; write-ins arrive by whole words.
+- **Chinese on screen comes only from the owner's confirmed set:** 壹 贰 叁 肆 伍 陆 柒 捌 玖, 问, 答, 渝, 熊浩辰, 晴, 雨, 唱片, 联系. In code: `HAN` in `components/feed/scene/scene-harness.tsx` (what the canvas may draw), `NUMERALS` in `components/notes/labels.ts`, `PROFILE.chineseName` for the name, and the bar's own words in `components/notes/record-bar.tsx`. Catalogue strings and cover art print as written.
+- **Facts.** Every fact on screen is DOM text from `lib/projects/catalog.ts` and `lib/portfolio/profile.ts`, unmodified, with its `data-fact`; the canvas carries no lettering but covers, the disc's label and 问. Interface words (`EJECT`, `COPY`, `ASK YOUR OWN`, `BACK TO THE DESK`) state no fact.
 
-## 5. Ink treatment
+Source: `app/layout.tsx`, `components/feed/stage/fonts.ts`, `components/notes/notes.css`; amendment-03 §1, amendment-07 §2 (sizes); CLAUDE.md "Rules that bite" (Facts); rubric H6.
 
-The look is Chinese ink painting, not print: the player and its records drawn tight, the room (shadows, pool, wall, leaves, steam, kettle, cup, table legs, crate) washed.
+## 4. The two units
 
-1. **Flat.** Inside a fill every pixel is one token hex; the paper tooth only moves edges.
-2. **Wash edge.** A wash meeting open ground has a static tooth-displaced edge with a tide line one step darker inside it, and breaks into dry streaks at its far end, away from the light.
-3. **Brush line.** 1.0 to 3.2 px, tapering to nothing at free ends; washed objects carry it on shade edges and undersides only.
-4. **Boneless leaves.** Single strokes without outline: darkest near, a step under the wall and dry-broken far; none behind the name.
-5. **Empty field.** In the main shot objects cover 20% of the frame at most; the open field is 60% of it at V16, 70% at ultrawide.
-6. **One light.** Night: the lantern; shadows fall away from its plumb point. Day: the wall; shadows fall toward the camera and to the right. No object is shaded from two sides.
+- `--u: min(100vh / 1080, 100vw / 1500)` is the scene's; `--c: min(var(--u), 1px)` is the DOM's, so chrome keeps its 1920 × 1080 pixel sizes on taller viewports. DOM anchored to the scene takes its position from the scene's anchors (`contract.ts`) and its size from c.
+- **Wider than 16:9** adds field round the same composition: the left-hand object of a view (inside page, cup) keeps its u size and its place under the bar at the frame's left, and the scene's picture is centred in what lies right of it. No object or chrome is clipped and no backdrop edge ends inside the frame; a form that runs off the edge in the same way at V16, V21 and V32 is a bleed, not a clip. Without WebGL, or on a direct load of a plain route, there is no canvas: the DOM sheets of §11 stand over the plates.
 
-No field of parallel lines of equal pitch and weight, and no dot lattice, anywhere.
+Source: `app/globals.css` (`:root`); CLAUDE.md "Rules that bite" (Two units, Ultrawide); amendment-03 §1 to §3; rubric H2.
 
-## 6. Furniture: records on a player
+## 5. The picture
 
-Three forms and no other.
+- **The line.** One line on each silhouette edge and crease: 1.5u, one weight, no tooth, wobble or taper, straight where the geometry is straight and a true curve where it is curved; `ink` by day, `row` by night. It does not answer to the light and stays 1.5u on screen at every camera distance. No line of any token is drawn in a reflection.
+- **The brushed strokes: six in the whole scene.** `ink`, 12 to 20u at the widest, a blunt landing, the last third running dry in three or more gaps; still. (1) The lantern's post and arm; (2) under the player, along the plinth's near foot; (3) under the crate, along its near foot; (4) in the table's shadow gap under the top's near edge, landing at the left and dry by 70%; (5) down the gourd's flank away from the lantern; (6) the kettle's handle. Nothing else is marked: one face of the table and one of the player carry a stroke. By night a stroke stands on a lit face; if it does not, move the light, not the stroke.
+- **The wash.** None is laid by hand: no tide line, dry streak, band or second tone on any face. A fill is the object's own token, lit by the print pass (§6); tone that grades is computed light, or a grade between two neighbouring ladder tokens inside the stone (§7). Soft edges belong to light, to the bamboo's shadows and to the mist, and to nothing else.
+- **The paper.** The ground is flat: no tooth, grain or noise texture on any face (the kettle's pebble is the one grain), and the empty water is `bed` within 2/255. Paper as a thing is the covers, the inside page and the disc's label (§7); mist is "paper showing through".
+- **A quiet field.** The subject is the crate, the player and the lantern; round it the frame stays spare. On the 320 px copy of MAIN, outside every object's and text's box, 5% of pixels or fewer carry an edge, and the subject holds three times the field's edge energy or more; within 40u of the player no leaf, lamp or dash.
 
-| Form | Built as |
-|---|---|
-| Side | a label disc on its vinyl: `top` at rest, `jadeDeep` with a `jade` rim when present or hovered; banded, one band per row |
-| Arm | the tonearm, never without a Side: lowered on the one present, and on a Player under hover or focus; otherwise parked clear of the rim |
-| Plinth | the player's body: a `top` rectangle with the 1.5u outline, holding one Side, one whole Arm, its legends and the Side's lead-in groove in `topShade` arcs. The three make a Player |
+Source: direction-04 §1; amendment-01 §5; amendment-03 §4, §5b; amendment-04 §2; amendment-07 §4; CLAUDE.md "Rules that bite" (Tokens).
 
-- **Words** sit on a label, as a plinth's legend, as one caption centred within 20u under a loose Side, or in a numbered row; never beside a loose Side.
-- **Rows.** A numeral (壹–玖) stands beside its word, never behind it (1.8 × the cap, foot on the baseline, half a cap away), at the record's end: left on a plinth, right on the canvas. Rows part by pitch alone.
-- **Records** appear as a sleeve unit: tab, cover, title, credits (fact values with no visible label, a hidden one for assistive technology).
-- **Text.** Running text is plain, 48u clear of any form. A legend or row shares any 400 × 300 crop with an arc, rim, Arm or numeral; nothing parts a caption from its Side. The only long lines are the view's `jade` rule and a stylus leader.
+## 6. Light
 
-## 7. Chrome devices and their sources
+- **Computed, not drawn.** "The current lighting feels baked in, real time lighting might make it look like the jazz bar image please." The light is worked per pixel inside the print pass, with smooth falloff and no step or band; a lit pixel is never darker than the same pixel unlit (warm light, never brown paint). No post-processing package and nothing from the grade kit (§1).
+- **The lantern is the key** and the only light that casts shadows: a point light at its body in `glow`; the body `warm` at its rim to `glow` at its core, with a soft halo of 1.2 times its height at most. It sways ±1.5° with a period of 7 s; a click pushes it to ±7°, damped over 5 s, and pool, highlights and shadows follow every frame. Its tassel switches the theme. Its ribs: **(open: section 14)**.
+- **The small warm lights** ("Add more, smaller lighting sources, also warm lighting like the lantern"): five valves behind the table's window (0.45 of the lantern's core), the tea warmer under the kettle (0.35), a pilot lamp on the plinth (0.5), and seven to nine far lamps behind the glass on one loose line 40 to 110u above the waterline (3 to 5u, 0.30 at most). All `warm` to `glow`, steady, shadowless; none brighter, larger or redder than the lantern. The wall is the fill (peak 0.3, brightest low behind the table); the disc and the gourd hold a faint inner light (§7).
+- **Shadow.** A cast shadow is the same fill unlit, in the object's own darker token with a ramp, never `ink`; the unlit falls to `bed`, not black. No shadow is cast on the water. Each object's edge toward the wall takes a `glass` rim 2 to 4u wide, which parts a dark thing from the dark.
+- **The lamp ratio (L2)** on the table top, brightest 5% patch against the median: capped at 3:1 in either theme (H3); aim 2.2 to 2.7 by night (2.4 measured). Nothing clips but the lantern's core. In ASK the lantern falls to 40% and the wall to 25%; in the contact view to 70% and 60%.
+- **By day** the lantern is unlit, the far lamps are off, valves and warmer are at half; the key is re-toned to `sheet` on the lantern's bearing, as a grade across the top and not a pool (L2 1.2 to 1.4 ruled; 1.0 measured), and the wall and water are one field graded top to bottom with no line along the waterline.
 
-A device with no row here is not built.
+Source: owner-direction-07 (answer 4), -08 (answer 2); direction-04 §4; amendment-01 §2; amendment-04 §2; amendment-07 §4; amendment-08 §2; CLAUDE.md "Rules that bite" (Lamp); rubric H3.
 
-| Device | Source |
-|---|---|
-| Top band, 128u tall: four Sides and one Arm, labels 唱片, 联系, 问 | records; Chongqing |
-| Records index `RECORDS` 壹–玖 | records; Chongqing |
-| Band list 壹–伍, the band in play enlarged in place | the player |
-| Stylus leader: one `jade` line from the stylus tip to the row it plays | the player |
-| Way back: a Player named for where it leads, `ESC` on its label; the same on every page | the player |
-| Section heads, lists and link groups as Players (§6) | the player |
-| Now-playing line: title and author in turn, cut on the platter's turn | records (the label) |
-| Name block: 熊浩辰 over `Alex Xiong`, one `jade` rule | ink painting; Chongqing |
-| 渝 seal in `warm` beside a record's title | ink painting |
-| Weather tag: a Side labelled 晴 or 雨, caption `W` | Chongqing |
-| Theme: two pressings, `NIGHT` and `DAY`, the Arm on the present one; the lantern's tassel | records; Chongqing |
-| Liner notes: the cover, a list Player as track index, a gatefold per record, the neighbours as three Sides | records |
-| Crate laid flat (listing); insert card (contact) | records |
-| Jade single 问, answers under 答 with the `PRESSED` label | the language model; records |
-| Lead-in ring (loading) | records |
-| Scroll: a banded Side in the right gutter under its Arm; focus as a square `jade` outline | the player |
+## 7. Materials
 
-## 8. Lettering
+- **Every object is a material a viewer could name,** set in the print pass by four terms (how far its shade side falls, its shadow's own tone, what its edge and thin parts do, one sheen or none), with no hue outside its own ladder: the table's top smoked frosted glass, its body satin lacquer, sleds and post blackened steel, the plinth and the crate frosted glass, the arm satin aluminium with a matte black headshell, the kettle cast iron, the cup glazed celadon (its one crisp spot is the only hard highlight in the scene), the tray honed slate.
+- **Jade: the disc and the gourd,** one stone. The options he chose (answers 7C, 8B): "keep today's brighter green but give it the milky, translucent stone feel", and "jade stone with a faint inner light"; his own words: "I think its the inherent material being lacking". After `refs/owner/d09-2`: a milky face inside a narrow range of tone, a deeper clear ring round the label, light through the thin rim, no mirror highlight. As built, each stone pixel is what lies under the stone with milk over it: the body `jade` carried toward `glass` (saturation 0.65 of the token's or more), the band under the stylus 1.12 to 1.2:1 over the others, the gourd lit through from the lantern with its shade side the greener side, never grey. **A bake-off is running** (amendment-08 §1): `?jade=0` is this build, `a` "Film", `b` "Stone", `c` "Frost"; none is kept yet, and the three candidates share one rule: no ink contour round the stone. The bar's record is the same stone in flat tints.
+- **Glass.** The wall is frosted jade glass lit from behind; the table's window is clear glass over lit valves. In the chrome, glass is three small things only (the record, the pointer's carriage and cartridge, the Night/Day window): flat tints, straight or true-arc hard edges, no blur, no rounded corner, no shadow. No glass panel stands behind text anywhere.
+- **Paper and card.** Sleeves are printed card with a 1u pale line on spine and mouth; the inside page follows the theme (his answer 3B): dark with pale words and `jade` marks by night, cream with `ink` words by day, one flat hex under the words. The lantern is paper over ribs **(open: section 14)**.
+- **Water (open: section 14).** The whole floor is still, dark, shallow water running off every frame edge, with no shore, rim or tile in any shot; the table rests on it ("directly on a water surface"). As built: a waterline where each leg, the post and each pole enters; the table's mirror under it in tone only, 1.5:1 over `bed` at the waterline and gone 220 mm under it, cut by three to five level gaps; light lying in broken paths of level dashes, only in a column under a light (the lantern 5 to 9, each valve three, each far lamp two); a slow swell that wavers every mirrored upright; two fallen leaves afloat. Rain adds rings.
 
-- All lettering is selectable DOM above the canvas, in `letter`. Navigation hangs at 48u from the left edge, content at 120u.
-- **Header b** is the only header: 熊浩辰 in one row over `Alex Xiong`, each cap 56u, one `jade` rule, the role beneath; in the main shot it keeps within 360 × 240u. It never covers the table or the lit wall and holds its place in every weather.
-- **Silk.** Chinese at 96u or more sits partly behind soft silk patches: three of nine cells per glyph at most, never 熊's bottom row. The real copy stays whole and selectable.
-- **Chinese on screen** comes only from the confirmed set: 壹 贰 叁 肆 伍 陆 柒 捌 玖, 问, 答, 渝, 熊浩辰, 晴, 雨, 唱片, 联系. 渝 carries no English label. Catalogue strings and cover artwork print as written.
-- **Hover and focus.** A control answers with its Arm (§6) and nothing grows; a scene object takes a `jade` outline and a mono tag naming the action. Focus adds a square 1.5u `jade` outline round the target.
-- Hit targets are 44 × 44 px or more.
+Source: owner-direction-09 (answers 3, 7, 8 and the tenth point); amendment-03 §4, §5b; amendment-07 §1, §4; amendment-08 §1, §5; direction-04 §5; `refs/owner/d09-2-jade-vinyl-material.png`.
 
-## 9. Motion
+## 8. The room and the objects
 
-- **A device per change.** Each change is made by a named object of the desk (lantern, sleeves, disc, platter, tonearm, stylus, opening sleeve, jade single, awning) and none is shared: no iris, fade, wash, wipe or page swap. Its half-time frame shows the object off its rest, its mark, and what is changing because of it.
-- Marks are flat token colour, no alpha, nothing under 6u, stepped at 24/s. The camera travels between fixed poses.
-- **Skip.** A key or click during a change cuts it to its end state, then acts there in full. Pointer movement never skips.
-- **Reduced motion.** Every change is one cut with no marks.
+- **The room.** Behind the table one wall of frosted jade glass, from the floor line to above the frame's top and off both sides, on a sill 40 mm high whose foot is the waterline. On it, bamboo as leaf shadows behind the glass ("I also like the new bamboo direction"): grown, not repeated, over 14 to 22% of the wall in view, softer and fainter by depth, swaying 6 mm at most, 1.10:1 or less across the subject's width; none behind the name block. Right of the table's end, three real stems stand in the water. The bamboo, shadows and stems: **(open: section 14)**. The far lamps and the water are §6 and §7.
+- **The table** ("make it retrofuturist, and modern in that way") is the record player's own amplifier, built as a hi-fi console 1,780 mm long: one slab with rounded corners over a shadow gap; under it a closed capsule body whose front carries one band of detail (a grille under the crate, a `glass` window with five valves under the player, two knobs under the tea, one `jade` inlay joining them); two sleds of flat bar standing in the water. Its top carries nothing but the objects; no neon edge, underglow, hologram, screen, cable or lettering.
+- **On it, left to right** ("Right place, enough air"; no object moves): **the crate** with its six sleeves at the left end; **the player** (plinth, platter, the one disc, the arm, a pilot lamp); **the gourd**, jade, 问 on its upper bulb, an `ink` stopper, stand and cord, and on its lower bulb a moulded `ink` collar with the contact card seated in its slot, showing one `jade` stripe; **the tea**: a slate tray, the iron kettle with its steam, the celadon cup **(open: section 14)**. The lantern hangs from its post behind the table, over the gap between player and gourd. Nothing touches the water but the sleds and the post.
+- **Sizes in MAIN,** against T, the top's near edge (58.7% of the frame's width): the plinth 0.259 T, the front sleeve 0.190 T, the kettle 0.343 of the plinth, the gourd 1.265 kettles; air between neighbours 0.033 T or more; the name block 48c or more from every object.
+- **Weather.** Rain cycles in MAIN only; `W` holds it. It is streaks and rings, never glyphs: three layers at one slant, 7° from upright, rings on the water, and no streak, ring or splash across lettering. With it comes the awning (roof, scalloped valance with a red edge, four poles in the water): opaque, a dark roof over a lit room, drafted in `jade` construction lines over 2,600 ms before its cloth is filled, the camera drawing back to hold all of it.
 
-## 10. Weather
+Source: owner-direction-08; -09 (answer 9); direction-04 §2, §3; amendment-01 §1, §4, §7, §8, §11; amendment-03 §5; amendment-04 §1; amendment-07 §4; CLAUDE.md "Flow and URLs"; `captures/round-13/EX-rain-main-V16-dark.png` (the camera in rain).
 
-Rain only, cycling on its own, with one control (`W`, the weather tag) to hold it; the first 20 s are clear. Rain is ASCII punctuation in `rain`, glyphs 22u or taller, across the whole frame in every shot, with drawn landings; 雨 may lead a stream. It keeps off the lines of live text and nothing else. In rain a one-layer cloth awning on thin posts covers the table, arriving as blueprint, wireframe, then object, and the camera pulls back to show all of it clear of the name. Reduced motion gets a still.
+## 9. The views and their camera
 
-## 11. Light theme
+- **The desk, `/`.** The whole table with the record turning; the name block at the upper left: 熊浩辰 over `Alex Xiong`, one `jade` rule, the role **(open: section 14)**. No cue: hover names the action (a `jade` outline and a mono tag). First paint is server HTML over a plate, which the canvas takes over in place.
+- **The crate, `/?view=crate`** ("the covers should be directly facing the viewer"). The lens stands on the crate's own axis, 6° down; the chosen sleeve is always the front one, lifted clear of the crate's lip, its cover a true square 440u a side; behind it each sleeve steps up and to the right, showing its numeral strip. The order is a ring: arrows or the wheel browse, Enter, a click or 1 to 6 plays. In the DOM: the title once and `ENTER PLAY · ARROWS NEXT`.
+- **The sleeve, `/?record=<slug>`** (`&track=1..5` is the part; one view tells the whole project). The disc is drawn out of its sleeve's mouth, turned flat, carried and lowered on the platter, touching nothing and never cut by the card; one disc is out of its sleeve at a time. The gatefold comes to the lens at the left, stands closed for 500 ms (the cover first: his answer 2C), then opens "like a book" on its left spine to rest at 150°, running off the frame's left edge. Its inside page (776u square: x 136 to 912, y 260 to 1,036) carries the text (§11). The right half is MAIN's picture moved: crate, player, lantern and gourd whole. The needle on a band is the part, and the lens answers with a yaw of (n − 3) × 1.5°. The crate there, Escape or `BACK TO THE CRATE` closes.
+- **The tea, `/?about=1` (open: section 14).** Entered from ABOUT or a click on the cup or the kettle. The lens cranes up to look down at 64° (62 to 66), with no horizon; the cup leaves its tray and rests under the lens in the left half, seen straight down its own axis (436u to the lip's outside, centred at 488, 606), the about text standing on its tea; the right half is a picture in its own right: the lantern, the gourd, the tray and the kettle on the table's end over water.
+- **The gourd, `/?ask=1`.** A click on the gourd or `ASK 问`: the stopper lifts, the lantern dims, the lens goes lower and nearer, and a figure of glowing fragments rises from the gourd's mouth on a tail, "a genie", ready at 2,300 ms; the questions stand at the left (§11). The figure "should resemble a panda": head and upper body in two tones, no drawn face, lounging through four lazy poses, turning its head to a hovered question **(open: section 14)**. It is never a likeness of any game's or film's character and is used nowhere outside this view.
+- **The contact card, `/?contact=1` (open: section 14).** From `CONTACT 联系` or a click on the gourd's slot, whose own highlight is the card sliding out pale, never the outline the gourd takes for Ask. The lens dollies to the gourd (600u tall), which must hold up there ("i dont want any resolution loss here of the object gourd"); the card pops from its slot, tips up, crosses to the left and lands as the DOM card (§11), ready at 2,000 ms; `EJECT`, Escape or the gourd sends it home in 900 ms.
+- **Across views.** State is the URL; the stage root is `[data-nd-stage]` with `data-shot`. Each view is a fixed pose reached by one eased camera move, with no cut. A neighbour is whole in frame or wholly out; one the frame would cut is not drawn in that view, its light still falling **(open: section 14)**. The return to the desk keeps the record last played in front. PROJECTS chosen from the scene deals the six sleeves into one row that lands on the covers of `/projects` **(open: section 14)**.
 
-The same room by day: the dark theme re-toned token by token, with the same geometry, poses, line weights, lettering rects, devices and motion. Only light differs: the lantern is out and day comes through the wall. The control is visible on every route (`NIGHT` and `DAY`, key `T`, the lantern's tassel).
+Source: CLAUDE.md "Flow and URLs" (the stage root, first paint, the return); owner-direction-08 to -11; amendment-01 §6; amendment-03 §1, §2; amendment-04 §1, §2, §6; amendment-05 §1, §3; amendment-06 §1; amendment-07 §2, §7.
 
-## 12. Ultrawide, narrow, phone
+## 10. The bar and the chrome
 
-- **Ultrawide.** Poses are equal in mm, so a wider frame adds wall, flank and floor, never a larger desk. Chrome pins to the viewport's edges at 48u sides and 40u top and bottom. In the main shot, the deck shot and the summary plate only wall and floor cross the frame, no wall edge ending on open floor or crossing lettering; the slab and every object are whole or absent (the deck and Ask shots draw no crate). A DOM sheet with no canvas sets its content in a centred column of min(viewport − 240u, 1680u); its top line stays pinned to the edges.
-- **Narrow** (768 px or more across, aspect under 25:18): the same poses drawn back, a two-row top band.
-- **Phone** (under 768 px): no canvas; every route is a DOM sheet under a 4:3 still of the desk, in the same tokens, type and furniture.
+- **One bar, one form** on every state, page and first paint ("The current header design feels nice"). No word of it moves between states and nothing of it is cut by a viewport edge. In the scene it has no ground of its own; on the plain pages it stands on a band, so scrolled content never runs under its words.
+- **The record,** at the left, whole at every width: a disc at the deck's angle, an ellipse 128c × 48c, jade in three flat steps with one fixed sheen, its label turning once in 4 s, always. It is the `DESK` choice. Beside it the place block (`DESK`, `CRATE`, `DECK`, `ABOUT`, `CONTACT`, `ASK`, `PROJECTS`, with a label line such as `BACK TO THE DESK  ESC`), then the row: `PROJECTS 唱片`, `ABOUT`, `CONTACT 联系`, `ASK 问`.
+- **One pointer** ("one big pointer swapping the different selections"; "make the needle more realistic"): on a 1c rail in `rule`, one carriage carrying the arm of a linear-tracking deck: tube, headshell with a finger lift, a `glass` cartridge and a stylus whose point is the only `warm` in the bar. It rests over the current place's word, and at the desk on the record's outer groove: needle down. On hover or focus of a choice it slides there in 320 ms, sideways only, and back 400 ms after the pointer leaves. One `[data-pointer]` in any document; the scene's own tonearm, with its leader to the open band, is the only other arm on the site.
+- **The window:** Night/Day is "a unique display rather than bundled up with the rest of the choices": two overlapping panes 56c × 72c at the right end, `NIGHT` and `DAY`, the present theme's in front; a click slides the front pane behind in 280 ms. Its caption, `W 晴` or `W 雨`, holds the weather. The theme is `<html data-theme>`, stored as `nd-theme`.
+- **Mist is the overlay's ground,** never a shade: `topShade` by night, `sheet` by day; a solid plate of that hex only under lettering that stands on the mist itself, with a 64c feather; everything else level veils that lift what is darker than themselves and leave every lit thing as it is, so the frame can only grow lighter. What lies under it is inert; Escape or a click closes. Behind the contact card: **(open: section 14)**.
+- **Small chrome.** Focus is a square `jade` ring; targets are 44 px or more; a scrollbar is a 1c groove in `rule` with a 2c `jade` thumb; an empty state is the record emblem with a blank label, an error the lantern emblem in outline, unlit, each over one line of label type.
 
-## 13. Facts
+Source: owner-direction-07 (answers 2, 5, 6), -08 (answers 3, 5); direction-04 §5 to §7; amendment-01 §10; amendment-03 §4, §6; amendment-07 §7; amendment-08 §3; CLAUDE.md "Rules that bite" (The bar); rubric H11.
 
-Every fact on screen is DOM text from `lib/projects/catalog.ts` and `lib/portfolio/profile.ts`, unmodified: never re-cased, truncated, excerpted or paraphrased. Nothing is invented, and placeholder records state no fact.
+## 11. The DOM surfaces
+
+- **The insert: the gatefold's inside page.** *Head,* on every part: the title with the 渝 seal and a `jade` rule; kind, status, date; role; links. *Index,* a column at the right, nearest the player: five rows, each an emblem 56c, a numeral 壹 to 伍 and a band's name (`WHAT IT IS`, `THE PROBLEM`, `THE WORK`, `OUTCOMES`, `MADE WITH`), the open row in `jade`, joined to the stylus by a `jade` leader. *Part,* left of the index: one text box; part 壹 opens with the record's cover, 208c square, beside its one line; a part taller than its box scrolls inside it. *Foot:* the previous and next record, `BAR 3/5`. A part change turns the body as a leaf hinged on the gutter (420 ms); nothing fades, slides or wipes. The five emblems are the same on every project: the record, the gourd, the sled table, the lantern, the kettle and cup, each a one-ink silhouette of the scene's own object.
+- **The about text (open: section 14).** On the cup's tea, set on the round's upright axis inside 340c of its centre: 熊浩辰, the name at 80c, a `jade` rule 200c wide, the role, then the paragraphs of `PROFILE.about` in one block 520c wide. He asked for it "with no scroll": text longer than one page (90 words, three paragraphs) is set as pages of whole paragraphs with numerals `1 2 3`.
+- **The contact card (open: section 14).** One object, a cartridge: an `ink` shell 1,000c × 680c with a cut corner, a label carrying both names and the gourd's own line drawing, and "5 distinct looking links/buttons/ui", each a different part of the object: 壹 `LinkedIn` the `jade` side tab, 贰 `Instagram` the `glass` shutter, 叁 `Email` the letter, 肆 the address strip with `COPY`, 伍 the résumé sheet standing out of the top; the way out is the `warm` `EJECT` switch. Keys 1 to 5; no third-party logo; the same card comes down from under the bar on the plain pages.
+- **The questions.** In the left column on mist, not a chat panel: the ready questions as rows 壹 to 伍; the chosen row's numeral turns `jade` and its answer opens beneath it under 答, 60 characters wide at most, one row open at a time; answers are the fact files' own strings. Last, quiet: `ASK YOUR OWN`, which answers `NOT AVAILABLE YET`; then `BACK TO THE DESK`.
+- **`/projects`.** Six compared on one screen under `RECORDS 唱片`: per column a numeral tab, the cover from the DOM painter, the title, role, date and one line; 柒 to 玖 stand as quiet `NOT YET` places.
+- **The liner notes, `/projects/<slug>`** (a direct load, or no WebGL): the insert printed whole. The cover at the left; one sheet in the inside page's hex with the head, the five emblems as anchors, the five parts open one under another, and the neighbours as the foot. The page scrolls and needs no script. **`/about`** is the same round in CSS with a plate of the tea view's right half beside it.
+- **`/summary`** is the recruiter sheet, and what `/` shows without WebGL: its own form in this palette, type and label style, its panels in the inside page's hex, over `plate-summary-*`; every plate's foot and sides equal the page's ground, so no plate edge shows.
+
+Source: amendment-03 §1, §3; amendment-04 §3, §5; amendment-05 §2; amendment-06 §4; amendment-07 §2, §5, §6; amendment-08 §4; direction-04 §8; CLAUDE.md "Flow and URLs"; `captures/round-13/E7-projects-V16-dark.png`; commit 7b0ff25 (the plates' edges); rubric H5.
+
+## 12. Motion
+
+- **The scene makes every change:** an object moves and the lens travels in one eased move (cubic 0.65, 0, 0.35, 1), and interface and objects answer each other: the pointer slides, the arm lowers on a band, the cover opens, the leaf turns, the card ejects. In the DOM, words arrive whole, by whole words; no opacity between 0 and 1 over lettering. Any key or click during a change cuts it to its end state.
+- **Times:** the sleeve view complete by 2,400 ms and a record change in 2,600 at most; the tea in 1,800, back in 800; the figure ready at 2,300; the card ready at 2,000, home in 900; a part's leaf 420; the pointer 320; mist in 600 and out in 400. Speed as a requirement: **(open: section 14)**.
+- **In a held frame** only these move. Clear weather: the disc and the bar's record, the steam, the bamboo, the lantern with its light, the water's slow swell (20 to 30 mm a second) and what it mirrors, the mist's veils, and in ASK the figure. Rain adds streaks, rings, splashes and drips.
+- **Reduced motion** is one cut to the end state everywhere, words whole: the lantern hangs still with its light still computed, the swell is frozen at one phase, rain is one held still, the figure is formed and still, mist is there at once.
+
+Source: owner-direction-09 (answer 2); direction-04 §4, §5, §8; amendment-01 §7, §11; amendment-03 §5b; amendment-04 §2, §6; amendment-05 §1; amendment-06 §1; amendment-08 §3, §4.
+
+## 13. The rules that cap a score
+
+- **H1, vinyl broken:** any step of crate, record, deck, project is missing, does not respond, or does not end on that record's project.
+- **H2, desk or ultrawide unfinished:** at V21 or V32 a table without sides, supports and ground contact, an open face, a floor or backdrop edge ending inside the frame, a clipped object or chrome, or stretched content.
+- **H3, hot light pool:** the lamp ratio above 3:1 in any theme, or a region of the table top clipped.
+- **H4, restyle, not redesign:** three or more of camera, object set, entry sequence, chrome layout, and material and type look unchanged from the baseline.
+- **H5, recruiter version plain:** `/summary` an unstyled or default document, or one without the palette, type roles and label style.
+- **H6, facts altered or invented:** a public string changed, or a fact on screen that differs from, or is not in, the two fact files.
+- **H7, jade absent:** no green of the jade family doing a job on the desk, a project and the summary, in every theme.
+- **H8, unrelated idiom:** a governing device with no source of the owner's, or a print bridge, hanging sheet, pin-feed paper, sprocket holes or perforations in any capture.
+- **H9, one theme:** light or dark missing, not reachable by a visible control, or a second design rather than a re-toning; dark is the default.
+- **H10, model object absent or dead:** the model object is not the gourd and the figure that rises from it, or is a generic chat panel, or a question gets neither an answer nor a designed unavailable state.
+- **H11, too busy:** an idle cue caption; more than one tonearm or pointer in one view's chrome; a wavering or squiggly edge on any chrome; strokes or washes on every face of the table or the player; the record boxes on the ground.
+
+Source: `docs/redesign-v4/rubric.md`, the caps table (frozen: never edited; builders never score).
+
+## 14. Open under direction 13
+
+- **The water.** As built: night-dark water in `bed`, the table's mirror in tone only at 1.5:1, dashes of light only under a light (§7). He asks: "Water is too dark, I can barely see the reflections and ripples, the desks did not fully reflect."; and, answering, "ensure the lighting is also properly reflected". To be ruled by `direction-04-amendment-09.md`.
+- **The tea view and its text.** As built: the cup full of tea lifted to the lens, the about text on it in pages (§9, §11). He asks: "The cup should be empty now, the about page should add a new pouring animation, and then expand on the teacup. The actual teacup about me is too many texts and feels static. The liquid should feel like those multilayered glass effects in minecraft"; "And rearrange the texts creatively, to indicate my skills, my introduction, etc."; "make the interaction feel like the user is drinking the tea slowly, also fix the steam, it's weird". To be ruled by `direction-04-amendment-09.md`.
+- **The panda.** As built: a head and upper body of fragments in two tones, in four lazy poses (§9). He asks: "The Panda feels off. It should be an abstract panda with the particles comprising the ink strokes like the second reference image" (`refs/owner/d13-2`). To be ruled by `direction-04-amendment-09.md`.
+- **The lantern's ribs.** As built: paper over ribs, the ribs drawn as lines on its body (§6, §7). He asks: "Also the lines on the lantern make it less realistic." To be ruled by `direction-04-amendment-09.md`.
+- **The bamboo.** As built: leaf shadows over 14 to 22% of the wall and three real stems at the right (§8). He asks: "Add more short bamboos on the screen, keep the ones already here."; "Remove the 3D bamboo on the right side, the scene feels too busy especially when its raining." To be ruled by `direction-04-amendment-09.md`.
+- **The contact card and its mist.** As built: the cartridge with six forms, on mist (§9 to §11). He asks: "Redesign the Contacts UI, it looks way too messy. It should have a Skeuomorphism feeling. The Fog behind it feels cheap and fake."; and of what lies behind it, "Like blurred out of focus". To be ruled by `direction-04-amendment-09.md`.
+- **Objects removed in a view.** As built: a neighbour the frame would cut is not drawn in that view (§9). He asks: "None of the objects should be deleted when the user clicks on the vinyl crate, or the gourd, etc. The rest of the objects should stay in the scene, just render it unclickable unless the user presses ESC, or navigates from the top bar." To be ruled by `direction-04-amendment-09.md`.
+- **The projects-list transition.** Ruled, not built: the sleeves deal from the crate onto the covers of `/projects` (§9); as built there is no transition. He asks: "There should be a clean transition between the project's page to any of the 3D scene, especially a transition between the project's page to taking the vinyl out." To be ruled by `direction-04-amendment-09.md`.
+- **The name block.** As built: 熊浩辰 over `Alex Xiong`, a `jade` rule, the role (§9). He asks: "Can we redesign the main desk page Alex Xiong, 熊浩辰, Creative Technologist text display, it feels boring."; "not too large, the desk is still the main focus, I just want it to be more design-focused rather than listing the three texts". To be ruled by `direction-04-amendment-09.md`.
+- **Speed.** As built: frame time was parked by his earlier word, "Frame time not important right now" (§12). He asks: "Also the website currently runs laggy, I have GPU acceleration on, and with no games running. So ensure it optimize it." To be ruled by `direction-04-amendment-09.md`.
+
+Source: owner-direction-13 (his ten points and his answers), -09 (frame time); the "as built" of each line from the sections named.
