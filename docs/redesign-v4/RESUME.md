@@ -129,11 +129,27 @@ commits named below are shared with `redesign/v4`):**
   `portfolio-engineer` on `briefs/r26-scene-speed-and-plain-points.md`
   (speed; nothing removed in any view; the three real stems out; the
   lantern's ribs out; plates; `--b5`, `--b6`).
-- **C2. NOT STARTED.** When amendment 09 is in: commit it; write
-  `briefs/r27-scene-*.md` and `briefs/r27-stage-*-astra.md` from its
-  "Order" with his sentences quoted; launch both; relaunch each from its
-  PROGRESS.md until done. SPEED before and after each scene run, numbers
-  kept here.
+  - Design DONE (6a344f2; `claude-fable-5-2` confirmed from the session
+    log; lint, tsc clean, unit 159 of 159 on the orchestrator's run):
+    `direction-04-amendment-09.md`, 133 lines, nothing rendered. The
+    name block's line is A, `Hi! Welcome to my project player.` (B `Hi!
+    Welcome to my portfolio.`; C `Hi! Glad you dropped in. The record's
+    on.`): his to change by one string. Said openly in it: review 27's
+    "differentiated controls" as six forms is lost to his "way too
+    messy"; rubric axis 4's "arrives on mist" conflicts with his point
+    6, so the round-14 briefs quote his points 6 and 7 and answers 8A
+    and 9A beside that anchor. Most at risk: the tea's nested bands
+    (may read as a target), the panda by night (may read as a skull),
+    the focus pass, the lighter water against plates that end in `bed`.
+  - Stage r26 and scene r26: RUNNING.
+- **C2. BRIEFS WRITTEN (a90ba69), NOT LAUNCHED:**
+  `briefs/r27-scene-direction-13.md` and
+  `briefs/r27-stage-direction-13-astra.md`, from amendment 09's "Order"
+  with his sentences quoted. Each launches when its lane's r26 run has
+  returned and is committed (one writer per set of files); relaunch
+  each from its PROGRESS.md (`captures/b5-scene/PROGRESS.md`;
+  `captures/r27-stage/PROGRESS.md`) until done. SPEED before and after
+  each scene run, numbers kept here.
 - **C3. NOT STARTED. The jade bake-off** (amendment 08 section 1): brief
   the scene engineer to fill candidates a (Film), b (Stone), c (Frost)
   and run `--b7 --only=jade`; copy the four sets to
