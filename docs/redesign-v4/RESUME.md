@@ -451,9 +451,16 @@ commits named below are shared with `redesign/v4`):**
     crate's click test intercepted by the canvas (a visitor's click
     not shown either way); the DOM cartridge still on the plain
     routes.
-  - **PROBE 2 LAUNCHED (a fresh `portfolio-reviewer`):** the cartridge
-    WITH its words, cold, then against his two sentences; its answer
-    goes to `reviews/28c-probe-cartridge-2.md`.
+  - **PROBE 2 DONE (`reviews/28c-probe-cartridge-2.md`;
+    `claude-gpt-6.1-sol` confirmed; not a scored round):** "much
+    stronger?" **"Yes."** "The same shader as the other objects?"
+    **"Only partly"** (kept as a fail): the cream nameplate and key
+    tops are even fields, the casing front is uniform by day, the
+    support and contact shadow are unclear. **Owed by the scene after
+    the water:** light with direction on the paper faces and the day
+    casing inside the words' contrast; a seen support and contact
+    shadow at the heel; clearer sockets; the rectangular patch behind
+    the gourd's glyph (two reviewers).
   - **Stage run 9 LAUNCHED 2026-11-24:** (A) no key without its word
     at any size; (B) the crate's click as a visitor makes it; (C) the
     remaining exit paths and the deal through history Back; (D) the
