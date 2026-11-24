@@ -514,6 +514,12 @@ commits named below are shared with `redesign/v4`):**
     those five files to 602adeb, so the stage lane stands at its last
     tested commit: tsc clean, unit 175 of 176, the gate's script as
     tested. Nothing of run 10's list (A to E) is done.
+  - **Stage run 10 RELAUNCHED on Astra 2026-11-24** (the owner: "Usage
+    limit was lifted for Codex Astra. Resume on that please."): told to
+    read the saved patch first, then (A) round-14's manifest and a
+    `--list` mode, (B) the words' arrival, (C) tone lines on the text
+    itself, (D) history Back, (E) a visitor's walk; and to save in
+    small whole steps in case it is cut off again.
   - **What the stage lane still owes, for whoever takes it** (Astra
     after Nov 29, or `portfolio-engineer` on the owner's word, one
     writer per set of files): the words' arrival on their beats
