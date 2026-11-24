@@ -48,7 +48,7 @@ export const face = (base: V3, pose: SleevePose) => {
 // shortcut: 44 mm pitch, not §4.4's 46: six sleeves at 46 with a 20 deg lean are 338 mm
 // deep and pass through the back wall of a 316 mm tray; restore 46 if the tray grows.
 const PITCH = 44
-const COVER_PX = 512
+const COVER_PX = 1024 // (r27 run 3: the size `repaint` always took them to at the first layout: painted once now, not twice)
 /** A sleeve standing less than this out of the row, mm, is shut: its spine band is not printed (see `band`). */
 const SHUT = 20
 /** Direction 02 (owner-confirmed): the record numbers, formal numerals 1 to 6, on each sleeve and its spine. */

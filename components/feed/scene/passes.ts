@@ -221,6 +221,67 @@ export function createPasses(
   const measureMat = look
     ? fsMat(WALL_MEASURE_FRAG, { tCol: shared.tCol, uRes: { value: new THREE.Vector2(GLOW.w, GLOW.h) } })
     : null
+  /**
+   * Direction 04 amendment 09 §6 (the owner: "The Fog behind it feels cheap and fake.", "9A (Like blurred out of focus)"): the focus pass, three small
+   * programs of their own (nothing of it is in the print fragment). The printed frame is taken to a quarter size, each tap weighed by how far out of
+   * focus it stands (so what is sharp does not bleed into the soft room: no halo round the gourd), blurred once each way with nine taps, and mixed
+   * back by depth: sharp within `near` m of the depth in focus, wholly soft from `far` m, one smoothstep between; what no mesh covers (the wall, the
+   * water) and every mirror image is soft; the part `uKeep` (the card in flight) is sharp. Only run while `focus.k` is over 0.
+   * The print itself is drawn to the canvas as ever and copied from there: drawn into a target of its own it is another variant of the print program
+   * to three (the output's colour space is in its key), and that variant took 1.9 s to link on contact's first frame.
+   */
+  // (`step`: the taps stand 1.5 texels of the quarter frame apart, 6 px: a far lamp, a point, comes out a disc about 28 px across: 24 to 32u asked)
+  const FOCUS = { near: 0.12, far: 0.6, step: 1.5 }
+  const focus = { k: 0, depth: 0, keep: -1 }
+  const FOCUS_K = /* glsl */ `
+uniform sampler2D tND;
+uniform vec3 uFocus; // the depth in focus (m), the pass's strength, the part kept sharp
+float softAt(vec2 uv) {
+  vec4 nd = textureLod(tND, uv, 0.0);
+  if (abs(abs(nd.a) - uFocus.z) < 0.5) return 0.0;
+  if (abs(nd.a) < 0.5 || nd.b < 0.0) return 1.0;
+  return smoothstep(${FOCUS.near.toFixed(2)}, ${FOCUS.far.toFixed(2)}, abs(nd.b - uFocus.x));
+}`
+  let printed: THREE.FramebufferTexture | null = null
+  const tPrint = { value: null as THREE.Texture | null }
+  const rtSoft = look ? [0, 1].map(() => new THREE.WebGLRenderTarget(4, 4, { ...linear, depthBuffer: false, type: THREE.HalfFloatType })) : null
+  const uFocus = { value: new THREE.Vector3() }
+  const focusDown = rtSoft && fsMat(/* glsl */ `precision highp float;
+uniform sampler2D tPrint;
+uniform vec2 uRes;${FOCUS_K}
+void main() {
+  vec2 uv = gl_FragCoord.xy / uRes;
+  vec4 sum = vec4(0.0);
+  for (int i = 0; i < 4; i++) {
+    vec2 at = uv + (vec2(float(i % 2), float(i / 2)) - 0.5) * 2.0 / (4.0 * uRes);
+    float k = softAt(at);
+    sum += vec4(textureLod(tPrint, at, 0.0).rgb * k, k);
+  }
+  gl_FragColor = sum * 0.25;
+}`, { tPrint, tND: shared.tND, uFocus, uRes: { value: new THREE.Vector2() } })
+  const focusBlur = rtSoft && fsMat(/* glsl */ `precision highp float;
+uniform sampler2D tSoft;
+uniform vec2 uStep;
+uniform vec2 uRes;
+void main() {
+  vec2 uv = gl_FragCoord.xy / uRes;
+  vec4 sum = textureLod(tSoft, uv, 0.0) * 0.2042;
+  sum += (textureLod(tSoft, uv + uStep, 0.0) + textureLod(tSoft, uv - uStep, 0.0)) * 0.1802;
+  sum += (textureLod(tSoft, uv + 2.0 * uStep, 0.0) + textureLod(tSoft, uv - 2.0 * uStep, 0.0)) * 0.1238;
+  sum += (textureLod(tSoft, uv + 3.0 * uStep, 0.0) + textureLod(tSoft, uv - 3.0 * uStep, 0.0)) * 0.0663;
+  sum += (textureLod(tSoft, uv + 4.0 * uStep, 0.0) + textureLod(tSoft, uv - 4.0 * uStep, 0.0)) * 0.0276;
+  gl_FragColor = sum;
+}`, { tSoft: { value: rtSoft[0].texture }, uStep: { value: new THREE.Vector2() }, uRes: { value: new THREE.Vector2() } })
+  const focusMix = rtSoft && fsMat(/* glsl */ `precision highp float;
+uniform sampler2D tPrint;
+uniform sampler2D tSoft;
+uniform vec2 uRes;${FOCUS_K}
+void main() {
+  vec2 uv = gl_FragCoord.xy / uRes;
+  vec4 sharp = textureLod(tPrint, uv, 0.0);
+  vec4 soft = textureLod(tSoft, uv, 0.0);
+  gl_FragColor = vec4(mix(sharp.rgb, soft.rgb / max(soft.a, 0.001), softAt(uv) * uFocus.y * step(0.004, soft.a)), sharp.a);
+}`, { tPrint, tSoft: { value: rtSoft[0].texture }, tND: shared.tND, uFocus, uRes: shared.uRes })
   const quad = new THREE.Mesh(tri, printMat)
   quad.frustumCulled = false
   const fsScene = new THREE.Scene()
@@ -237,9 +298,59 @@ export function createPasses(
     quad.material = printMat
     renderer.compile(fsScene, fsCam)
   }
+  // (the focus pass's three, each a few lines: with the others, so contact's dolly links nothing)
+  if (focusDown && focusBlur && focusMix && rtSoft) {
+    for (const [m, target] of [[focusDown, rtSoft[0]], [focusBlur, rtSoft[1]], [focusMix, null]] as const) { quad.material = m; renderer.setRenderTarget(target); renderer.compile(fsScene, fsCam) }
+    renderer.setRenderTarget(null)
+    quad.material = printMat
+  }
   /** Both programs are linked (true as well where the context cannot say without waiting, and for the harness's earlier pass) */
   const linked = () =>
     !bamMat || !renderer.extensions.has('KHR_parallel_shader_compile') || [printMat, bamMat, twigMat!].every((m) => (renderer.properties.get(m) as { currentProgram?: { isReady(): boolean } }).currentProgram?.isReady() ?? true)
+
+  /**
+   * r27 run 3, speed (the owner: "the website currently runs laggy"). `compileAll`: every material of the scene goes to the compiler as the build ends
+   * (three hands them over without waiting), so they link beside the print pass and the first frame does not link them one after another (225 ms of a
+   * first visit). `warm`: one mesh that the scene has not drawn yet (it is hidden: the sleeve's rig, the lifted cup, the card, the figure) is drawn
+   * once into a target of the aux pass's own make, so its program's first use and its textures' upload are not paid in the first frame of its view's
+   * move (35 to 100 ms each). True while one is left. Nothing of it reaches a pass the print reads.
+   */
+  const compileAll = () => {
+    renderer.setRenderTarget(rtAux)
+    renderer.compile(scene, camera)
+    renderer.setRenderTarget(null)
+  }
+  const rtWarm = rtAux.clone()
+  rtWarm.setSize(4, 4)
+  const warmed = new WeakSet<THREE.Object3D>()
+  const WARM_LAYER = 5
+  const warm = () => {
+    let next: THREE.Object3D | null = null
+    scene.traverse((o) => {
+      if (next || warmed.has(o) || !(o as THREE.Mesh).material) return
+      let shown = true
+      for (let a: THREE.Object3D | null = o; a; a = a.parent) shown &&= a.visible
+      if (shown) warmed.add(o) // (drawn by the print as it stands)
+      else next = o
+    })
+    const o = next as THREE.Object3D | null
+    if (!o) return false
+    warmed.add(o)
+    const chain: THREE.Object3D[] = []
+    for (let a: THREE.Object3D | null = o; a; a = a.parent) if (!a.visible) { chain.push(a); a.visible = true }
+    const [culled, layers, mask] = [o.frustumCulled, o.layers.mask, camera.layers.mask]
+    o.frustumCulled = false
+    o.layers.enable(WARM_LAYER)
+    camera.layers.set(WARM_LAYER)
+    renderer.setRenderTarget(rtWarm)
+    renderer.render(scene, camera)
+    renderer.setRenderTarget(null)
+    camera.layers.mask = mask
+    o.layers.mask = layers
+    o.frustumCulled = culled
+    for (const a of chain) a.visible = false
+    return true
+  }
 
   const fullscreen = (material: THREE.ShaderMaterial, target: THREE.WebGLRenderTarget | null) => {
     quad.material = material
@@ -255,7 +366,8 @@ export function createPasses(
    * platter re-prints its own box, not the whole edge search.
    */
   const render = (W: number, H: number, dpr: number, bake: boolean, rect?: { x: number; y: number; w: number; h: number } | null) => {
-    const part = !bake && rect ? rect : null
+    // (amendment 09 §6: while the focus pass runs the whole frame is printed: the canvas outside a part's box holds the frame as mixed, not as printed)
+    const part = !bake && rect && focus.k <= 0 ? rect : null
     if (bake) {
       rtLit.setSize(W, H)
       rtGround.setSize(W * SS, H * SS)
@@ -337,7 +449,32 @@ export function createPasses(
     if (masked) maskMat ??= fsMat(lightMaskFrag(look.pal, look.theme, FLOOR_Y), printMat.uniforms)
     fullscreen((masked && maskMat) || printMat, null)
     renderer.setScissorTest(false)
+    if (focus.k > 0 && rtSoft && focusDown && focusBlur && focusMix) {
+      // 5. amendment 09 §6: the room out of focus: the printed frame copied off the canvas, a quarter size, nine taps each way, mixed back by depth
+      if (!printed || printed.image.width !== W || printed.image.height !== H) {
+        printed?.dispose()
+        printed = new THREE.FramebufferTexture(W, H)
+        printed.minFilter = printed.magFilter = THREE.LinearFilter
+        tPrint.value = printed
+      }
+      renderer.copyFramebufferToTexture(printed)
+      const [w, h] = [Math.ceil(W / 4), Math.ceil(H / 4)]
+      for (const t of rtSoft) t.setSize(w, h)
+      uFocus.value.set(focus.depth, focus.k, focus.keep)
+      focusDown.uniforms.uRes.value.set(w, h)
+      fullscreen(focusDown, rtSoft[0])
+      focusBlur.uniforms.uRes.value.set(w, h)
+      focusBlur.uniforms.tSoft.value = rtSoft[0].texture
+      focusBlur.uniforms.uStep.value.set(FOCUS.step / w, 0)
+      fullscreen(focusBlur, rtSoft[1])
+      focusBlur.uniforms.tSoft.value = rtSoft[1].texture
+      focusBlur.uniforms.uStep.value.set(0, FOCUS.step / h)
+      fullscreen(focusBlur, rtSoft[0])
+      fullscreen(focusMix, null)
+    }
   }
+  /** amendment 09 §6: the focus pass: its strength (0: not run), the depth in focus before the lens (m), the part kept sharp at any depth */
+  const setFocus = (k: number, depth: number, keep = -1) => Object.assign(focus, { k: Math.min(1, Math.max(0, k)), depth, keep })
 
   /**
    * Direction 04 §4: the light as it stands this frame. `at`: the lantern's body (by night the shadow's light stands there too);
@@ -522,6 +659,9 @@ export function createPasses(
     measureMat?.dispose()
     for (const m of [litMat, printMat, ground.material]) m.dispose()
     tri.dispose()
+    printed?.dispose()
+    rtSoft?.forEach((t) => t.dispose())
+    rtWarm.dispose()
     ground.geometry.dispose()
   }
 
@@ -549,5 +689,5 @@ export function createPasses(
     }
     return { w, h, data }
   }
-  return { idMask, render, linked, setEdge, lines, setLight, setSmall, setTea, setMirror, d04, setStrokes, setDry, setStage, setLamp, setHot, setInk, setBreaks, setOnly, setFlat, setWall, setPool, measureWall, uniformNames, dispose }
+  return { idMask, render, linked, warm, compileAll, setFocus, setEdge, lines, setLight, setSmall, setTea, setMirror, d04, setStrokes, setDry, setStage, setLamp, setHot, setInk, setBreaks, setOnly, setFlat, setWall, setPool, measureWall, uniformNames, dispose }
 }

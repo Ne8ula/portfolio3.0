@@ -225,6 +225,22 @@ export type FeedScene = {
   crateFront?(): number;
   /** Direction 04 amendment 03 §1: in `SLEEVE`, true while the insert rests in its box over the cover (`insertMin` / `insertMax`): the DOM face may be shown. */
   insertHome?(): boolean;
+  /**
+   * Direction 04 amendment 09 §8: the closed sleeve's cover (the printed face, facing the lens) at the sleeve view's first beat, CSS px of the canvas at
+   * its present size; the same for every record; no draw. Before a scene exists the same box comes from `components/feed/scene/cover-box.ts`
+   * `coverBoxAt(width, height)` (no three.js in it).
+   */
+  coverBox?(index: number): AnchorBox;
+  /** Direction 04 amendment 09 §8: the box of the disc's circle at that beat, `out` of its diameter (0.18 when omitted) past the sleeve's right edge; `cover-box.ts discBoxAt(width, height, out)` before a scene exists. */
+  discBox?(out?: number): AnchorBox;
+  /**
+   * Direction 04 amendment 09 §8: called once, after `ready` and `resize`, in place of `setState` and `setShot('SLEEVE')` for record `index` (it does
+   * nothing before `ready`). The scene stands in the sleeve view's first beat, printed before the call returns: the sleeve closed on `coverBox(index)`,
+   * its disc on `discBox(out)` turned `angle` rad clockwise from the label upright and turning on at 1,800 ms a turn. Then the view runs as built: the
+   * disc to the platter (landed at 1,120 ms), the cover open and `insertHome()` true at 1,720. `busy` from the call to 1,720 (one true, one false).
+   * Reduced motion: the sleeve view at rest in one cut, no `busy`.
+   */
+  startSleeve?(index: number, options?: { angle?: number; out?: number }): void;
   /** Direction 04 amendment 03 §1: the open part (the band the needle is on), 0 to 4; null while the arm is parked. Set by `setBand`. */
   part?(): number | null;
   /** Direction 04 amendment 03 §1: the leader's DOM end (the open emblem's right edge), CSS px of the canvas; the scene draws the jade line from there to the stylus, behind the crate. Null: no leader. */

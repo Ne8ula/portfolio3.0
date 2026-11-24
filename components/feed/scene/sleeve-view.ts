@@ -9,6 +9,7 @@ import * as THREE from 'three'
 import { paintCoverPicture, prepareCovers as preparePictures } from '@/components/notes/covers'
 import { PROJECTS } from '@/lib/projects/catalog'
 
+import { COVER_BOX } from './cover-box'
 import type { buildCrate } from './crate'
 import { NUMERALS, SLEEVE } from './crate'
 import { FAM_LIT, rgb } from './inks'
@@ -24,7 +25,8 @@ import { COVER_BODY, COVER_HEAD } from './shaders'
  * cover stands (mm: the least that keeps the cover under y 160u; 102u without it, 174u at 120); `panel`, `card`: the two
  * cards' thickness, mm; `gutter`: the shade at the fold on the cover's inside, mm; `over`: the landing's overshoot, u.
  */
-export const SLEEVE_VIEW = { side: 776, insert: 776, home: [136, 260], sheet: [136, 260], lift: 12, past: 136, rest: 130, back: 115, panel: 3, card: 1.5, gutter: 10, over: 12, px: 2048 } as const
+// (amendment 09 §8: the box, the card and the panel are cover-box.ts's, which the stage reads before the scene exists)
+export const SLEEVE_VIEW = { side: COVER_BOX.side, insert: 776, home: COVER_BOX.home, sheet: [136, 260], lift: 12, past: 136, rest: 130, back: 115, panel: COVER_BOX.panel, card: COVER_BOX.card, gutter: 10, over: 12, px: 2048 } as const
 const V = SLEEVE_VIEW
 /** a rig part: its token flat, and no mirror image in the pool */
 const RIG = 'fam = 5.0; if (uMir > 0.5) discard;'
@@ -48,7 +50,7 @@ const PAGE = /* glsl */ `
 const clamp = (k: number) => Math.min(1, Math.max(0, k))
 const smooth = (k: number) => k * k * (3 - 2 * k)
 
-export function buildSleeveView(kit: Kit, crate: ReturnType<typeof buildCrate>, camera: THREE.PerspectiveCamera, redraw?: () => void) {
+export function buildSleeveView(kit: Kit, crate: ReturnType<typeof buildCrate>, camera: THREE.PerspectiveCamera, redraw?: () => void, need?: () => number) {
   const S = SLEEVE.size
   const pal = kit.look?.pal
   const flat = (hex: string): Ink => ({ fam: FAM_LIT, weight: 0, col: rgb(hex) })
@@ -61,6 +63,7 @@ export function buildSleeveView(kit: Kit, crate: ReturnType<typeof buildCrate>, 
   canvas.width = canvas.height = V.px
   const texture = new THREE.CanvasTexture(canvas)
   texture.anisotropy = 8
+  const tMap = { value: texture as THREE.Texture }
   const paper = (id: number) => kit.mat(flat(pal?.row ?? '#EEF2E6'), id, THREE.FrontSide, RIG, new THREE.Vector4())
   // the back panel: its inner face is the inside page: night, the next darker token under the grooved panels' ground
   // (`top` gives 6.5:1 under the pale words, `topShade` 9.3:1); day, the covers' cream. Its face lies in the rig's plane.
@@ -74,11 +77,13 @@ export function buildSleeveView(kit: Kit, crate: ReturnType<typeof buildCrate>, 
   const id = kit.newId()
   const tints = { front: { value: 0 }, inside: { value: 0 } }
   // (uP.w 0.25: the cover is in view, so its strip keeps the numeral and prints no second title: shaders.ts COVER_BODY)
-  const coverMat = kit.mat(flat(pal?.sheet ?? '#FAF8F0'), id, THREE.FrontSide, COVER_BODY + TINT + RIG, new THREE.Vector4(0, 66 / S, 4 / S, 0.25), `${COVER_HEAD}\nuniform float uTint;`, { tMap: { value: texture }, uRow: { value: 0 }, uTint: tints.front })
+  const coverMat = kit.mat(flat(pal?.sheet ?? '#FAF8F0'), id, THREE.FrontSide, COVER_BODY + TINT + RIG, new THREE.Vector4(0, 66 / S, 4 / S, 0.25), `${COVER_HEAD}\nuniform float uTint;`, { tMap, uRow: { value: 0 }, uTint: tints.front })
   // amendment 07 §5: the inside face's own print: the cover's ground and its picture, lettering and tab left out
-  const strip = document.createElement('canvas')
-  strip.width = strip.height = STRIP.px
-  const stripTexture = new THREE.CanvasTexture(strip)
+  // (r27 run 3, speed: a strip a record, each painted once: before `ready` while the print pass links, or while the scene idles after it (`warm`), so a
+  // record's first opening paints nothing: 80 ms of the move's first frame went on it)
+  const strips = PROJECTS.map(() => { const c = document.createElement('canvas'); c.width = c.height = STRIP.px; return c })
+  const stripDone = strips.map(() => false)
+  const stripTexture = new THREE.CanvasTexture(strips[0])
   stripTexture.anisotropy = 8
   const insideMat = kit.mat(flat(pal?.sheet ?? '#FAF8F0'), id, THREE.FrontSide, INSIDE + TINT + RIG, new THREE.Vector4(V.gutter / S), 'uniform float uTint;\nuniform sampler2D tStrip;', { uTint: tints.inside, tStrip: { value: stripTexture } })
   // the stage's picture layer (components/notes/covers.ts paintCoverPicture) loads its own artwork: until it has, the strip is the cover's ground
@@ -90,8 +95,9 @@ export function buildSleeveView(kit: Kit, crate: ReturnType<typeof buildCrate>, 
    * holds no picture (a cover of type alone) or is not to hand: the Fallback, the record's numeral from its tab with the tab's dot, in the strip's upper third.
    */
   const paintStrip = (i: number) => {
-    const ctx = strip.getContext('2d')
+    const ctx = strips[i]?.getContext('2d')
     if (!ctx || !pal || !PROJECTS[i]) return
+    stripDone[i] = true
     const N = STRIP.px, M = STRIP.src
     const dark = [1, 2, 4].includes(i)
     const [ground, ink] = dark ? [pal.ink, pal.sheet] : [i === 3 ? pal.top : pal.sheet, pal.ink]
@@ -106,7 +112,8 @@ export function buildSleeveView(kit: Kit, crate: ReturnType<typeof buildCrate>, 
       has = !!sctx && paintCoverPicture(sctx, PROJECTS[i].slug, M, kit.look?.theme === 'light' ? 'light' : 'dark', { ink: pal.ink, sheet: pal.sheet, row: pal.row, topShade: pal.topShade, jade: pal.jade })
     } catch {
       // not prepared yet: once it is, this record's strip is painted again
-      if (painted !== i) void pictures.then((ok) => { if (ok && index === i) { painted = i; paintStrip(i); redraw?.() } })
+      stripDone[i] = false
+      if (painted !== i) void pictures.then((ok) => { if (ok && index === i) { painted = i; paintStrip(i); stripTexture.needsUpdate = true; redraw?.() } })
     }
     if (has && sctx) {
       const img = sctx.getImageData(0, 0, M, M), d = img.data
@@ -143,8 +150,10 @@ export function buildSleeveView(kit: Kit, crate: ReturnType<typeof buildCrate>, 
       ctx.arc(x, 0.2 * N + 0.95 * h, 0.3 * h, 0, 2 * Math.PI)
       ctx.fill()
     }
-    stripTexture.needsUpdate = true
   }
+  let prepared = false
+  const warmed = strips.map(() => false)
+  void pictures.then(() => { prepared = true })
   hinge.position.set(-S / 2, 0, 0)
   const cover = kit.mesh(new THREE.BoxGeometry(S, S, V.card), kit.ink.ROW, [S / 2, 0, V.card / 2], { parent: hinge, id, cast: false })
   const card = paper(id)
@@ -181,15 +190,31 @@ export function buildSleeveView(kit: Kit, crate: ReturnType<typeof buildCrate>, 
       if (!crate.sleeves[next]) return false
       if (next === index) return true
       index = next
+      // (r27 run 3, speed: where the frame shows the cover no larger than the crate's own print of it (1,024 px: every frame up to 1,414 device px
+      // high), that print is the lens's cover too, and nothing is painted or uploaded as the move starts: 320 ms of its first frame went on it)
+      const shared = crate.textures[next]
       const ctx = canvas.getContext('2d')
-      if (ctx) {
+      if (shared && (shared.image as HTMLCanvasElement).width >= (need?.() ?? V.px)) tMap.value = shared
+      else if (ctx) {
         try {
           crate.paint(ctx, next, V.px)
         } catch { /* the painter is not ready: the sleeve's ground stands */ }
+        tMap.value = texture
         texture.needsUpdate = true
       }
       painted = -1
-      paintStrip(next)
+      if (!stripDone[next]) paintStrip(next)
+      stripTexture.image = strips[next]
+      stripTexture.needsUpdate = true
+      return true
+    },
+    /** r27 run 3, speed: paint one strip not yet painted (the pictures being to hand); true while one is left. Called a frame apart, never during a move. */
+    warm() {
+      if (!prepared) return true
+      const i = stripDone.findIndex((done, k) => !done && !warmed[k])
+      if (i < 0) return false
+      warmed[i] = true
+      paintStrip(i)
       return true
     },
     /**
@@ -264,6 +289,8 @@ export function buildSleeveView(kit: Kit, crate: ReturnType<typeof buildCrate>, 
     get shown() {
       return group.visible
     },
+    /** amendment 09 §8: the cover's printed face as it stands, in the world: top left, top right, bottom right, bottom left */
+    corners: () => [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([x, y]) => cover.localToWorld(new THREE.Vector3((x * S) / 2, (y * S) / 2, V.card / 2)).toArray()),
     /** the gatefold (its origin is the middle of the page's face) */
     group,
     boxU,

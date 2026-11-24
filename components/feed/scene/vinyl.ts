@@ -476,6 +476,22 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
       extra = a
       if (landed && cur >= 0) deck.records[cur].group.rotation.y = phase - angle - extra
     },
+    /**
+     * Amendment 09 §8: the disc that lies on the platter is handed to the caller, who places it itself (true: it is off the
+     * mat and no longer turns with it; its group is returned), or set down on the mat turned `yaw` rad (false).
+     */
+    hand(off: boolean, yaw = 0) {
+      const slot = Math.max(cur, 0)
+      const g = deck.records[slot].group
+      if (off) land(false, -1)
+      else {
+        g.position.set(deck.platter.position.x, PLATTER.top, deck.platter.position.z)
+        g.rotation.set(0, yaw, 0)
+        phase = yaw + angle + extra
+        land(true, slot)
+      }
+      return g
+    },
     /** the record in the air or on the platter, if any */
     get disc() {
       return deck.records.find((r) => r.group.visible)?.group ?? null

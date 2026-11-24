@@ -44,7 +44,9 @@ function printedArtwork(slug: string, px: number, lettering: boolean, C: typeof 
   ctx.drawImage(image, sx, sy, sw, sh, fx * px + (fw * px - sw * scale) * (horror ? .22 : .5), fy * px + (fh * px - sh * scale) / 2, sw * scale, sh * scale)
   const data = ctx.getImageData(0, 0, px, px)
   const rgb = (hex: string) => [1, 3, 5].map(start => Number.parseInt(hex.slice(start, start + 2), 16))
-  const colors = [rgb(C.sheet), rgb(C.shade), rgb(C.ink)]
+  // (r27 run 3, speed: the three tones as whole RGBA words, written through a 32-bit view: an array a pixel cost 250 ms a cover at 2,048 px; the bytes are the same)
+  const colors = [rgb(C.sheet), rgb(C.shade), rgb(C.ink)].map(([r, g, b]) => new Uint32Array(new Uint8Array([r!, g!, b!, 255]).buffer)[0]!)
+  const words = new Uint32Array(data.data.buffer)
   const levels = new Uint8Array(px * px)
   for (let p = 0; p < levels.length; p++) {
     const i = p * 4
@@ -62,8 +64,7 @@ function printedArtwork(slug: string, px: number, lettering: boolean, C: typeof 
       }
       for (let candidate = 0; candidate < 3; candidate++) if (counts[candidate]! > counts[level]!) level = candidate
     }
-    const color = colors[level]!
-    data.data.set([...color, 255], p * 4)
+    words[p] = colors[level]!
   }
   ctx.putImageData(data, 0, 0)
   return canvas
