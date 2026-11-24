@@ -201,11 +201,16 @@ async function road(run, browser, size, theme, slug, ids, log) {
     if (ids.main) await shot(run, page, ids.main, 'MAIN at rest after Arrive, before any input');
     const crate = await point(page, ['crate']);
     await step('crate-open', `mouse click on the crate at (${Math.round(crate.x)}, ${Math.round(crate.y)})`, true, () => page.mouse.click(crate.x, crate.y), expectShot('CRATE'));
-    const sleeve = await sleevePoint(page, n);
-    await step('browse', `mouse moved onto sleeve ${n + 1} (${slug}) at (${Math.round(sleeve.x)}, ${Math.round(sleeve.y)})`, false, () => page.mouse.move(sleeve.x, sleeve.y, { steps: 8 }), expectShot('CRATE'));
-    const hovered = await page.locator('.needle-page h1').textContent();
-    if (hovered !== run.titles[slug]) throw new Error(`sleeve ${n + 1} anchor titled ${hovered}; expected ${run.titles[slug]}`);
-    if (ids.a) await shot(run, page, ids.a, `The crate opened by a real click, then the pointer moved onto sleeve ${n + 1} (${slug})`);
+    let sleeve = await sleevePoint(page, n);
+    await step('browse', `key ${n + 1}: bring sleeve ${n + 1} (${slug}) to the front`, true, () => page.keyboard.press(String(n + 1)), expectShot('CRATE'));
+    const front = await page.locator('.needle-page h1').textContent();
+    if (front !== run.titles[slug]) throw new Error(`front sleeve ${n + 1} titled ${front}; expected ${run.titles[slug]}`);
+    if (ids.a) {
+      await shot(run, page, ids.a, `The crate opened by a real click, then key ${n + 1} brought ${slug} to the front`);
+      const anchors = await page.evaluate(() => ({ objects: window.__nd.scene.anchors().objects, u: Math.min(innerHeight / 1080, innerWidth / 1500) }));
+      run.items.get(ids.a).square = require('./square.cjs')(anchors.objects, anchors.u);
+    }
+    sleeve = await sleevePoint(page, n);
     await step('choose', 'mouse click on that sleeve', true, () => page.mouse.click(sleeve.x, sleeve.y), (d) => (d.shot === 'DECK' && d.url.includes(`record=${slug}`)) || `data-shot ${d.shot}, url ${d.url}; expected DECK at ?record=${slug}`, ids.b && (async () => {
       await sleep(350);
       await shot(run, page, ids.b, 'Requested 350 ms after the click on the sleeve: half of Choose (0.7 s), the disc in flight', { timed: true });
@@ -217,7 +222,7 @@ async function road(run, browser, size, theme, slug, ids, log) {
     if (!ids.d) return;
     await step('open-notes', 'key F', true, () => page.keyboard.press('f'), (d) => d.url.startsWith(`/projects/${slug}`) || `url ${d.url}; expected /projects/${slug}`);
     await shot(run, page, ids.d, `From the deck by key F: ${slug}'s liner notes, the scene still mounted`);
-    if (log) log.push('', `**Inputs from MAIN to project content: ${inputs}** (facts are on screen at DECK after input 2; the notes open on input 3). Then the in-app return, three times:`);
+    if (log) log.push('', `**Inputs from MAIN to project content: ${inputs}** (facts are on screen at DECK after input 3; the notes open on input 4). Then the in-app return, three times:`);
     await step('return-1', 'key Escape (notes to DECK)', true, () => page.keyboard.press('Escape'), (d) => (d.shot === 'DECK' && d.url.includes(`record=${slug}`)) || `data-shot ${d.shot}, url ${d.url}; expected DECK at ?record=${slug}`);
     await step('return-2', 'key Escape (DECK to CRATE)', true, () => page.keyboard.press('Escape'), expectShot('CRATE'));
     await step('return-3', 'key Escape (CRATE to MAIN)', true, () => page.keyboard.press('Escape'), (d) => (d.shot === 'MAIN' && /^\/(\?.*)?$/.test(d.url) && !/record=|view=/.test(d.url)) || `data-shot ${d.shot}, url ${d.url}; expected MAIN at /`);
@@ -400,6 +405,7 @@ const seqAliases = Object.fromEntries([
   ['record-to-deck', ['SEQ-choose-half-V16-dark', 'SEQ-choose-landing-V16-dark', 'SEQ-choose-end-V16-dark']],
 ].flatMap(([row, sources]) => ['start', 'half', 'end'].map((state, i) => [`SEQ-${row}-${state}-V16-dark`, sources[i]])));
 const weatherIds = ['start', 'half', 'end'].map((state) => `SEQ-weather-${state}-V16-dark`);
+const awningIds = Array.from({ length: 6 }, (_, i) => `EX-awning-build-${i + 1}-V16-dark`);
 const seqIds = () => SEQUENCES.flatMap(([row, , , , extra = []]) => ['start', 'half', ...extra.map(([label]) => label), 'end'].map((f) => `SEQ-${row}-${f}-V16-dark`));
 
 /** Every row: the frame before the input, at half its time, and after `busy` has ended, each timestamped. Also the extras' T1. */
@@ -456,6 +462,7 @@ async function sequences(run, browser) {
 /** Extras: RAIN in MAIN, and the awning's three phases as it arrives. */
 async function weather(run, browser) {
   await onStage(run, browser, 'V16', 'dark', async (page) => {
+    await page.clock.install();
     await enter(run, page);
     const set = (state, instant) => page.evaluate(([s, i]) => { const scene = window.__nd && window.__nd.scene; if (!scene || !scene.setWeather) return false; scene.setWeather(s, { instant: i }); return true; }, [state, instant]);
     const is = (re) => page.waitForFunction(([sel, source]) => new RegExp(source, 'i').test(document.querySelector(sel).dataset.weather || ''), [STAGE, re], { polling: 'raf', timeout: 15000 });
@@ -466,13 +473,14 @@ async function weather(run, browser) {
     await is('^clear$');
     await calm(page);
     await shot(run, page, weatherIds[0], 'Before requesting RAIN from held CLEAR');
+    await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 100));
     await set('rain', false);
-    await is('coming');
-    const t0 = Date.now();
-    // direction-03 §5: the awning arrives from 0.4 s: blueprint 1.6 s, wireframe 1.4 s, object 1.8 s; each frame at the middle of its phase
-    for (const [id, at] of [['EX-awning-1-blueprint-V16-dark', 1200], ['EX-awning-2-wireframe-V16-dark', 2700], [weatherIds[1], 2800], ['EX-awning-3-object-V16-dark', 4300], [weatherIds[2], 5200]]) {
-      await sleep(Math.max(0, t0 + at - Date.now()));
-      await shot(run, page, id, `Requested ${Date.now() - t0} ms after RAIN COMING; awning begins at 400 ms, nominal ${at} ms`, { timed: id !== weatherIds[2] });
+    // Capture clock, not screenshot latency: six ordered samples of the planned 2600 ms build.
+    const samples = [[awningIds[0], 400], [awningIds[1], 840], ['EX-awning-1-blueprint-V16-dark', 1200], [awningIds[2], 1280], [awningIds[3], 1720], [awningIds[4], 2160], [awningIds[5], 2600], ['EX-awning-2-wireframe-V16-dark', 2700], [weatherIds[1], 2800], ['EX-awning-3-object-V16-dark', 4300], [weatherIds[2], 5200]];
+    let elapsed = 0;
+    for (const [id, at] of samples) {
+      await page.clock.runFor(at - elapsed); elapsed = at;
+      await shot(run, page, id, `Capture clock held ${at} ms after RAIN COMING; amendment build sample`, { timed: true, sequence: true });
     }
   });
 }
@@ -507,4 +515,4 @@ async function probe(run, browser) {
   });
 }
 
-module.exports = { probe, rest, hover, loadingReady, arrive, road, askFrames, askIds, lightFrames, lightIds, darkDefault, writeAsk, nowPlaying, sequences, seqIds, seqAliases, weatherIds, weather };
+module.exports = { probe, rest, hover, loadingReady, arrive, road, askFrames, askIds, lightFrames, lightIds, darkDefault, writeAsk, nowPlaying, sequences, seqIds, seqAliases, weatherIds, awningIds, weather };

@@ -57,7 +57,7 @@ async function capture(run, browser, theme) {
         if (!await page.locator(selector).count()) throw new Absent(`no focus target ${selector} at ${route}`);
         const tabs = await tabTo(page, selector); await calm(page);
         check = { tabs, ...await page.evaluate(inspectFocus) };
-        check.pass = check.bar ? check.pointers === 1 && check.focusVisible && check.outline !== 'none' && check.outlineWidth > 0 && check.outlineColor === check.jade && check.visible : check.rings >= 2 && check.label && check.focusVisible && check.outline === 'none' && check.marker && check.weight >= 3 && check.color === check.jade && check.shadow === 'none' && check.visible && check.whole;
+        check.pass = check.pointers === 1 && check.focusVisible && check.visible && check.shadow === 'none' && (check.outline !== 'none' && check.outlineWidth > 0 && check.outlineColor === check.jade || check.rings >= 2 && check.label && check.marker && check.weight >= 3 && check.color === check.jade && check.whole);
         how = `${tabs} real Tab presses from a fresh ${route}; keyboard focus on ${selector}; no focus() or injected style`;
       } else {
         if (!await page.locator('.notes-scroll .player-scroll').count()) throw new Absent('this build has no document scroll Side; native document scrolling remains');

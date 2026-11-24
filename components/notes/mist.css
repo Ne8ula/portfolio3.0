@@ -23,3 +23,6 @@ html[data-theme='light'] .notes .notes-contact-draw { background: var(--nd-sheet
 @media (forced-colors: active) { .notes-mist i { background: Canvas; } .notes .notes-contact-draw { border-color: CanvasText; } }
 
 html[data-theme='light'] .notes-mist i { mix-blend-mode: normal; }
+
+.notes[data-contact-open] .notes-mist i:first-child { inset: auto; left: calc(var(--mist-x) - var(--mist-width) / 2 - 32 * var(--c)); top: calc(var(--mist-y) - var(--mist-height) / 2 - 32 * var(--c)); width: calc(var(--mist-width) + 64 * var(--c)); height: calc(var(--mist-height) + 64 * var(--c)); background: var(--mist-tone); mask-image: linear-gradient(to right, transparent, #000 calc(32 * var(--c)), #000 calc(100% - 32 * var(--c)), transparent), linear-gradient(to bottom, transparent, #000 calc(32 * var(--c)), #000 calc(100% - 32 * var(--c)), transparent); mask-composite: intersect; }
+.notes[data-contact-open] .notes-mist i:nth-child(n+2) { display: none; }

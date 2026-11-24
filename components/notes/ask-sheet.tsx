@@ -1,17 +1,26 @@
 'use client'
 
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { PROJECTS } from '@/lib/projects/catalog'
 import { pressedQuestions } from './ask-data'
 import { NUMERALS } from './labels'
 import './ask.css'
 
-export function AskRows({ slug, active, onSelect }: { slug?: string; active?: number; onSelect?: (index: number) => void }) {
+export function AskRows({ slug, active, onSelect, onHover }: { slug?: string; active?: number; onSelect?: (index: number) => void; onHover?: (index: number | null) => void }) {
   const questions = pressedQuestions(PROJECTS.find(item => item.slug === slug))
   const [local, setLocal] = useState(-1), id = useId()
   const selected = active ?? local
   const choose = (index: number) => { if (onSelect) onSelect(index); else setLocal(selected === index ? -1 : index) }
-  return <div className="notes-ask-rows" data-question-rows>
+  const pointed = useRef<number | null>(null), focused = useRef<number | null>(null)
+  const rowAt = (target: EventTarget) => {
+    const button = target instanceof Element ? target.closest<HTMLElement>('[data-question]') : null
+    return button ? button.dataset.question === 'own' ? questions.length : Number(button.dataset.question) : null
+  }
+  return <div className="notes-ask-rows" data-question-rows
+    onPointerOver={event => { pointed.current = rowAt(event.target); onHover?.(pointed.current ?? focused.current) }}
+    onPointerLeave={() => { pointed.current = null; onHover?.(focused.current) }}
+    onFocusCapture={event => { focused.current = rowAt(event.target); onHover?.(focused.current ?? pointed.current) }}
+    onBlurCapture={() => { focused.current = null; onHover?.(pointed.current) }}>
     {questions.map((item, i) => <section className="notes-ask-row" data-open={selected === i} key={item.question}>
       <button type="button" data-question={i} aria-expanded={selected === i} aria-controls={`${id}-${i}`} onClick={() => choose(i)}><span className="notes-han" lang="zh-Hans" aria-hidden="true">{NUMERALS[i]}</span><span>{item.question}</span></button>
       <div className="notes-answer" id={`${id}-${i}`} hidden={selected !== i}>

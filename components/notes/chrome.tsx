@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { barFoot } from './bar-geometry'
+import { clearPosition } from '@/components/feed/stage/header-layout'
 import { PROFILE } from '@/lib/portfolio/profile'
 import { PROJECTS } from '@/lib/projects/catalog'
 import { SITE_NAV } from '@/lib/site/navigation'
@@ -150,11 +151,21 @@ export function ContactCard() {
       const c = Math.min(1, innerHeight / 1080, innerWidth / 1500)
       const left = Math.max(20, Math.min(post ? post.x - 40 * c : 20, innerWidth - 680 * c - 20))
       card.style.setProperty('--contact-left', left + 'px')
+      card.style.translate = 'none'
+      const preferred = card.getBoundingClientRect(), objects = window.__nd?.scene.anchors().objects
+      if (open && objects?.lanternMin && objects.lanternMax) {
+        const a = objects.lanternMin, b = objects.lanternMax
+        const lantern = { left: Math.min(a.x, b.x), top: Math.min(a.y, b.y), right: Math.max(a.x, b.x), bottom: Math.max(a.y, b.y) }
+        const bounds = { left: 20, top: preferred.top, right: innerWidth - 20, bottom: innerHeight - 20 }
+        // Keep the 48c solid margin and 32c feather clear of the lantern too.
+        const next = clearPosition(preferred, [lantern], bounds, 80 * c) ?? clearPosition(preferred, [lantern], bounds, 32 * c)
+        if (next) card.style.translate = `${next.left - preferred.left}px ${next.top - preferred.top}px`
+      }
       const box = card.getBoundingClientRect()
       frame.style.setProperty('--mist-x', (box.left + box.width / 2) + 'px')
       frame.style.setProperty('--mist-y', (box.top + box.height / 2) + 'px')
-      frame.style.setProperty('--mist-width', (box.width + 480 * c) + 'px')
-      frame.style.setProperty('--mist-height', (box.height + 480 * c) + 'px')
+      frame.style.setProperty('--mist-width', (box.width + 96 * c) + 'px')
+      frame.style.setProperty('--mist-height', (box.height + 96 * c) + 'px')
     }
     const sync = () => {
       const next = location.hash === '#contact'

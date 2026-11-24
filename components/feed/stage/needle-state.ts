@@ -10,7 +10,7 @@ const index = (value: unknown, max: number, fallback = 0) => typeof value === 'n
 /** URL owns the level; history may restore only the cursor within that level. */
 export function readNeedle(search: string, saved?: Partial<NeedleState> | null, last = 0): NeedleState {
   const q = new URLSearchParams(search)
-  const state = { ...MAIN, raised: index(saved?.raised, 9, index(last, 6)), band: index(saved?.band, 5), bar: index(saved?.bar, 1000) }
+  const state = { ...MAIN, raised: index(saved?.raised, PROJECTS.length, index(last, PROJECTS.length)), band: index(saved?.band, 5), bar: index(saved?.bar, 1000) }
   const record = PROJECTS.findIndex(p => p.slug === q.get('record'))
   if (q.has('record') && record < 0) return { ...state, shot: 'CRATE' }
   if (record >= 0) { state.record = record; state.raised = record; state.shot = 'DECK' }

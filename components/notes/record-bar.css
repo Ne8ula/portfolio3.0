@@ -4,8 +4,7 @@ html:has(.record-bar) { scroll-padding-top: calc(var(--band-height, 144px) + 24p
 .record-bar { --bc: var(--c); --pointer-x: calc(168.32 * var(--bc)); --pointer-y: calc(88 * var(--bc)); --rail-y: calc(20 * var(--bc)); --rail-end: calc(1060 * var(--bc)); position: relative; width: 100%; height: var(--band-height); color: var(--nd-letter); }
 .record-bar-rail { position: absolute; left: calc(112 * var(--bc)); top: var(--rail-y); width: calc(var(--rail-end) - 112 * var(--bc)); height: max(1px, calc(2 * var(--bc))); background: var(--nd-glass); pointer-events: none; }
 html[data-theme='light'] .record-bar-rail { background: var(--nd-rule); }
-html[data-theme='light'] .record-bar-pointer > path { stroke: var(--nd-ink); }
-.record-bar-pointer g > rect:first-child { stroke: var(--nd-ink); stroke-width: 1; }
+.record-bar-pointer [data-part='cartridge'] { stroke: var(--nd-rule); stroke-width: .5; }
 .record-bar-desk { position: absolute; left: calc(48 * var(--bc)); top: calc(72 * var(--bc)); width: calc(128 * var(--bc)); min-height: 44px; }
 .record-bar-desk svg { display: block; width: 100%; height: calc(51 * var(--bc)); overflow: visible; }
 .record-bar-label { animation: bar-turn 4s linear infinite; }

@@ -55,12 +55,27 @@ export function RecordBar({ current, contact = false, backHref = '/', backLabel 
       {children && <div className="record-bar-index">{children}</div>}
     </div>
     <svg className="record-bar-pointer" data-pointer data-bar-head data-band={target} viewBox="-28 -74 40 84" aria-hidden="true">
-      <rect x="-24" y="-74" width="20" height="12" fill="var(--nd-glass)" stroke="var(--nd-jade)" />
-      <path d={target === 'desk' ? 'M-14-68L-3.36-17.31' : 'M-14-68L-3.36-25.31'} stroke="var(--nd-sheet)" strokeWidth="3" />
+      <g data-part="carriage">
+        <rect x="-24" y="-74" width="20" height="12" fill="var(--nd-glass)" stroke="var(--nd-jade)" />
+        <circle cx="-14" cy="-62" r="1.5" fill="var(--nd-rule)" />
+      </g>
+      <g data-part="arm">
+        <path d={`M-15.5-61.6L-4.36 ${target === 'desk' ? -10.75 : -18.75}L-2.36 ${target === 'desk' ? -11.25 : -19.25}L-12.5-62.4Z`} fill="var(--nd-sheet)" />
+        <path d={`M-15-61.7L-3.86 ${target === 'desk' ? -10.88 : -18.88}`} stroke="var(--nd-rule)" />
+      </g>
       <g transform={target === 'desk' ? 'translate(0 8)' : undefined}>
-        <rect x="-6" y="-24" width="12" height="20" fill="var(--nd-sheet)" />
-        <path d="M-3-20v11h6" fill="none" stroke="var(--nd-ink)" />
-        <rect data-pointer-tip x="-2" y="-4" width="4" height="4" fill="var(--nd-warm)" />
+        <g data-part="headshell">
+          <path d="M-12-19H4V-16H-12Z" fill="var(--nd-sheet)" />
+          <path d="M4-19Q10-19 10-25" fill="none" stroke="var(--nd-sheet)" strokeWidth="1.5" />
+        </g>
+        <g data-part="cartridge">
+          <path d="M-10-16H2V-10L-1-7H-10Z" fill="var(--nd-glass)" />
+          <path d="M-10-13H2" stroke="var(--nd-rule)" />
+        </g>
+        <g data-part="stylus">
+          <path d="M-2.11-6.53L0-2" stroke="var(--nd-rule)" />
+          <circle data-pointer-tip cx="0" cy="-2" r="1" fill="var(--nd-warm)" />
+        </g>
       </g>
     </svg>
     <div className="record-bar-window" data-theme-window>

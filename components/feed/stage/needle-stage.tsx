@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { ProjectSheet } from '@/components/notes/project-sheet'
 import { BandRow, ContactCard, Control, Credit, DeskPlate, HeaderB, LooseSide, NUMERALS, RecordCover, Seal, Side, SummarySheet, TopLine, setTheme } from '@/components/notes'
@@ -18,7 +18,7 @@ import './needle-stage.css'
 
 type Command = 'crate' | 'choose' | 'raise' | 'band' | 'drop' | 'back' | 'ask' | 'question' | 'bar' | 'weather' | 'notes'
 type HistoryEntry = { state: NeedleState; from?: string; askFrom?: string }
-type SceneHandle = FeedScene & { info(): Record<string, unknown>; turn?: () => { count: number; phase: number; angle: number } }
+type SceneHandle = FeedScene & { setAskHover?: (row: number | null) => void; info(): Record<string, unknown>; turn?: () => { count: number; phase: number; angle: number } }
 declare global { interface Window { __nd?: { scene: SceneHandle; handoff?: { target: AnchorBox; actual: AnchorBox | null; error: number | null } } } }
 const fact = (record: number, field: string) => `projects.${PROJECTS[record].slug}.${field}`
 const isTrack = (s: NeedleState) => /^T[1-5]$/.test(s.shot)
@@ -47,7 +47,7 @@ export function NeedleStage() {
   const questionBandRef = useRef(0)
   const [hover, setHover] = useState('')
   const canvas = useRef<HTMLCanvasElement>(null), root = useRef<HTMLDivElement>(null)
-  const sceneRef = useRef<SceneHandle | null>(null)
+  const sceneRef = useRef<SceneHandle | null>(null), leaderMask = useId()
   const command = useRef<(name: Command, n?: number) => void>(() => {})
   const send = (name: Command, n?: number) => command.current(name, n)
 
@@ -99,6 +99,7 @@ export function NeedleStage() {
       askInstant = instant
       clearTimeout(askTimer); askTimer = undefined; clearTimeout(mistTimer); clearTimeout(answerTimer)
       scene.setAnswering?.(false)
+      scene.setAskHover?.(null)
       setAskPhase(s.shot === 'ASK' && !instant && scene.askReady ? 'rise' : 'ready')
       setAskMist(s.shot === 'ASK' && instant)
       if (s.shot === 'ASK' && !instant) mistTimer = setTimeout(() => setAskMist(true), 1300)
@@ -181,7 +182,7 @@ export function NeedleStage() {
       }
       if (name === 'raise') {
         // Publish the title and cue before the scene paints the highlighted sleeve.
-        const next = { ...s, raised: (n + 9) % 9 }; flushSync(() => publish(next)); save(next); scene?.setHighlight(next.raised)
+        const next = { ...s, raised: (n + PROJECTS.length) % PROJECTS.length }; flushSync(() => publish(next)); save(next); scene?.setHighlight(next.raised)
       }
       if (name === 'band' && s.shot === 'DECK') {
         const next = { ...s, band: (n + 5) % 5 }; publish(next); save(next); scene?.setBand?.(next.band)
@@ -230,12 +231,11 @@ export function NeedleStage() {
       if (event.type === 'weather') { weatherValue = { state: event.state.toUpperCase(), held: event.held }; setWeather(weatherValue) }
       if (event.type === 'hover') {
         setHover(event.target === 'crate' && stateRef.current.shot === 'MAIN' ? 'CRATE · OPEN' : event.target === 'single' || event.target === 'ask' || event.target === 'gourd' ? 'ASK' : event.target === 'lantern' ? 'PUSH' : event.target === 'tassel' ? 'NIGHT · DAY' : '')
-        if (event.target === 'sleeve' && stateRef.current.shot === 'CRATE' && event.index !== undefined) command.current('raise', event.index)
         if (event.target === 'band' && event.index !== undefined) command.current('band', event.index)
       }
       if (event.type === 'pick') {
         if (event.target === 'crate') command.current('crate')
-        if (event.target === 'sleeve' && event.index !== undefined) command.current('choose', event.index)
+        if (event.target === 'sleeve' && event.index !== undefined) command.current(stateRef.current.shot === 'CRATE' && event.index !== stateRef.current.raised ? 'raise' : 'choose', event.index)
         if (event.target === 'band') command.current(stateRef.current.shot === 'ASK' ? 'question' : 'drop', event.index ?? stateRef.current.band)
         if (event.target === 'single' || event.target === 'ask' || event.target === 'gourd') command.current(stateRef.current.shot === 'ASK' ? 'back' : 'ask')
         if (event.target === 'tassel') setTheme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light')
@@ -283,9 +283,9 @@ export function NeedleStage() {
       if (/^[7-9]$/.test(k)) { scene?.shake?.(Number(k) - 1); setHover('NOT YET PRESSED'); return }
       if (s.shot === 'MAIN') { if (/^[1-6]$/.test(k)) command.current('choose', Number(k) - 1); else if (k === 'enter' || k === ' ') command.current('crate') }
       else if (s.shot === 'CRATE') {
-        if (/^[1-6]$/.test(k)) command.current('choose', Number(k) - 1)
+        if (/^[1-6]$/.test(k)) command.current('raise', Number(k) - 1)
         else if (k === 'enter' || k === ' ') command.current('choose', s.raised)
-        else if (k === 'arrowup' || k === 'arrowdown') command.current('raise', s.raised + (k === 'arrowdown' ? 1 : -1))
+        else if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) command.current('raise', s.raised + (k === 'arrowdown' || k === 'arrowright' ? 1 : -1))
       } else if (s.shot === 'DECK') {
         if (/^[1-5]$/.test(k)) command.current('band', Number(k) - 1)
         else if (k === 'arrowup' || k === 'arrowdown') command.current('band', s.band + (k === 'arrowdown' ? 1 : -1))
@@ -322,24 +322,32 @@ export function NeedleStage() {
       if (disposed) return
       if (scene && root.current) {
         const anchors = scene.anchors(), u = Math.min(innerHeight / 1080, innerWidth / 1500), c = Math.min(u, 1)
-        const { gourdMin, gourdMax, gourdMouth, figureMin, figureMax, lanternMin } = anchors.objects
+        const { gourdMin, gourdMax, gourdMouth, figureMin, figureMax, figureHeadMin, figureHeadMax, lanternMin } = anchors.objects
         const gourdHit = root.current.querySelector<HTMLElement>('[data-gourd-hit]')
         if (gourdHit && gourdMin && gourdMax) {
           Object.assign(gourdHit.style, { display: 'block', left: Math.min(gourdMin.x, gourdMax.x) + 'px', top: Math.min(gourdMin.y, gourdMax.y) + 'px', width: Math.abs(gourdMax.x - gourdMin.x) + 'px', height: Math.abs(gourdMax.y - gourdMin.y) + 'px' })
         }
         if (gourdMin && gourdMax && gourdMouth && figureMin && figureMax && stateRef.current.shot === 'ASK') {
           // Open the whole right-hand field, including the lantern, rather than punching an oval through it.
-          const left = Math.min(gourdMin.x, gourdMax.x, gourdMouth.x, figureMin.x, figureMax.x, lanternMin?.x ?? Infinity)
+          const left = Math.min(gourdMin.x, gourdMax.x, gourdMouth.x, figureMin.x, figureMax.x, figureHeadMin?.x ?? Infinity, figureHeadMax?.x ?? Infinity, lanternMin?.x ?? Infinity)
           root.current.style.setProperty('--mist-clear-left', left - 32 * c + 'px')
           root.current.style.setProperty('--mist-mouth-y', gourdMouth.y + 'px')
           root.current.style.setProperty('--mist-figure-y', Math.min(figureMin.y, figureMax.y) + 'px')
           root.current.style.setProperty('--mist-gourd-y', Math.max(gourdMin.y, gourdMax.y) + 'px')
         }
-        const rects = letteringLines(root.current).map(b => ({ left: b.left - 4 * u, top: b.top - 4 * u, right: b.right + 4 * u, bottom: b.bottom + 4 * u }))
+        // The scene owns the 16c expansion; hand it tight, canvas-local ink rectangles.
+        const origin = canvas.current?.getBoundingClientRect()
+        const rects = letteringLines(root.current).map(b => ({ left: b.left - (origin?.left ?? 0), top: b.top - (origin?.top ?? 0), right: b.right - (origin?.left ?? 0), bottom: b.bottom - (origin?.top ?? 0) }))
         const band = root.current.querySelector('.needle-page [data-chrome="band"]')
         const topInset = band ? band.getBoundingClientRect().bottom : 0
         const signature = JSON.stringify([rects, topInset])
         if (signature !== keepOutKey) { keepOutKey = signature; scene.setKeepOut?.(rects, { topInset }) }
+        const occlusion = root.current.querySelector<SVGRectElement>('[data-leader-occlusion]')
+        const crate = anchors.solids?.find(solid => solid.name === 'crate')
+        if (occlusion) {
+          const box = crate ? { x: crate.left - 6 * c, y: crate.top - 6 * c, width: crate.right - crate.left + 12 * c, height: crate.bottom - crate.top + 12 * c } : { x: 0, y: 0, width: 0, height: 0 }
+          for (const [name, value] of Object.entries(box)) occlusion.setAttribute(name, String(value))
+        }
         const tip = anchors.objects.stylus
         const row = root.current.querySelector('.needle-column [aria-pressed="true"] [data-part="numeral"]')?.getBoundingClientRect()
         const line = root.current.querySelector<SVGLineElement>('[data-stylus-leader]')
@@ -391,7 +399,7 @@ export function NeedleStage() {
   const fallback = mode === 'phone' || mode === 'failed'
   const showingNotes = notes !== null && notesPhase === 'open'
   const parts = landing && landingParts(landing, innerWidth, innerHeight, root.current?.querySelector('.notes-topline')?.getBoundingClientRect().bottom ?? 128)
-  const ask = <><h1 id="ask-stage-title" className="notes-visually-hidden">ASK</h1><AskRows slug={project?.slug} active={state.question === null ? -1 : state.question === 0 ? state.record === null ? 5 : 3 : state.question - (state.record === null ? 1 : 6)} onSelect={index => send('question', index)} /><button type="button" className="notes-control notes-mono" onClick={() => send('back')}>{returnLabel(back)}</button></>
+  const ask = <><h1 id="ask-stage-title" className="notes-visually-hidden">ASK</h1><AskRows slug={project?.slug} active={state.question === null ? -1 : state.question === 0 ? state.record === null ? 5 : 3 : state.question - (state.record === null ? 1 : 6)} onSelect={index => send('question', index)} onHover={index => sceneRef.current?.setAskHover?.(index)} /><button type="button" className="notes-control notes-mono" onClick={() => send('back')}>{returnLabel(back)}</button></>
   if (fallback && state.shot !== 'ASK') return <div className={spikeFonts}><SummarySheet rendererFailure={mode === 'failed'} /></div>
   return <div ref={root} className={`notes needle-stage ${spikeFonts}`} data-initial={!hydrated ? '' : undefined} data-nd-stage data-shot={notes !== null && notesPhase === 'open' ? 'NOTES' : state.shot} data-notes={notes !== null ? notesPhase : undefined} data-busy={busy || notes !== null && notesPhase !== 'open'} data-weather={weather.state} data-ready={ready || fallback} data-reduced={reduced} data-fallback={fallback} data-ask-phase={askPhase}>
     <div className="notes-page needle-page" onClickCapture={event => {
@@ -418,7 +426,7 @@ export function NeedleStage() {
         {isTrack(state) && hover && <div className="needle-shot-cue" data-device="cue"><LooseSide size={52} caption={hover} state="hover" onClick={() => hover.includes('ASK') ? send('ask') : hover === 'PUSH' ? sceneRef.current?.pushLantern?.() : setTheme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light')} /></div>}
         {rows.length > 1 && <div className="needle-bars" data-device="bar-controls"><LooseSide size={64} word="↑" caption="PREVIOUS BAR" onClick={() => send('bar', -1)} /><span className="notes-mono" data-device="bar-counter">BAR {state.bar + 1}/{rows.length}</span><LooseSide size={64} word="↓" caption="NEXT BAR" onClick={() => send('bar', 1)} /></div>}
       </main>}
-      {state.shot === 'DECK' && <svg className="needle-leader" aria-hidden="true" data-device="stylus-leader"><line data-stylus-leader /></svg>}
+      {state.shot === 'DECK' && <svg className="needle-leader" aria-hidden="true" data-device="stylus-leader"><defs><mask id={leaderMask} maskUnits="userSpaceOnUse"><rect width="100%" height="100%" fill="white" stroke="none" /><rect data-leader-occlusion fill="black" stroke="none" /></mask></defs><line data-stylus-leader mask={`url(#${leaderMask})`} /></svg>}
       {!ready && !fallback && <div className="needle-loading" data-device="lead-in"><svg viewBox="0 0 400 180" aria-hidden="true"><ellipse cx="200" cy="90" rx="190" ry="76" /><ellipse cx="200" cy="90" rx="52" ry="22" /></svg><span className="notes-mono">{leadReady ? 'READY' : 'LEAD-IN'}</span></div>}
     </div>
     {notes === null && <Mist ask={state.shot === 'ASK' && (askMist || fallback)} onClose={() => send('back')} />}
