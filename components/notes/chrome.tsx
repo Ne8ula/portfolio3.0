@@ -86,7 +86,7 @@ export function TopLine({ current, record, noWebGL = false, onRecord, documentPa
       })}
     </nav> : null
   return <header ref={band} className="notes-topline" data-device="top-line" data-chrome="band">
-    <RecordBar current={current} contact={contact} backHref={backHref} backLabel={backLabel} askHref={documentPage ? '?ask=1#ask' : undefined} weather={weather}>{index}</RecordBar>
+    <RecordBar current={current} contact={contact} backHref={backHref} backLabel={backLabel} askHref={documentPage ? '?ask=1#ask' : undefined} aboutHref={phone || noWebGL || !webGL ? '/about' : '/?about=1'} weather={weather}>{index}</RecordBar>
   </header>
 }
 

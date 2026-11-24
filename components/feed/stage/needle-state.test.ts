@@ -3,6 +3,16 @@ import { PROJECTS } from '@/lib/projects/catalog'
 import { MAIN, needleHref, parentNeedle, readNeedle, returnLabel } from './needle-state'
 
 describe('Needle Drop URL state', () => {
+  it('round trips tea and returns to MAIN with the same front record', () => {
+    const tea = readNeedle('?about=1', undefined, 3)
+    expect(tea).toMatchObject({ shot: 'TEA', record: null, raised: 3 })
+    expect(needleHref(tea)).toBe('/?about=1')
+    expect(readNeedle(needleHref(tea).slice(1), tea)).toEqual(tea)
+    expect(parentNeedle(tea)).toEqual({ ...MAIN, raised: 3 })
+    expect(returnLabel(parentNeedle(tea))).toBe('BACK TO THE DESK')
+    expect(readNeedle('?about=0').shot).toBe('MAIN')
+    expect(readNeedle('?about=1&ask=1').shot).toBe('ASK')
+  })
   it('round trips every record, band and Ask scope', () => {
     for (const [record, project] of PROJECTS.entries()) {
       expect(readNeedle(`?record=${project.slug}`).band).toBe(0)

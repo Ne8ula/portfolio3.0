@@ -1,0 +1,29 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`b5 tea: the pre-build about page fact set > retains every fact key and its unmodified text 1`] = `
+[
+  "profile.about.0=Hello! I&#x27;m Alex Xiong, a creative technologist specializing in product design and UX research, based in New York City.",
+  "profile.about.1=I",
+  "profile.about.1=I started in games because I wanted to make people feel something. At NYU I studied game design, co-founded Silverjay Studio, and co-directed Song of Maka, an award-winning narrative adventure now in post-production. As I sat through playtests, I realized the thing I couldn&#x27;t stop watching was the players. Why they hesitated, where they got lost, what made them stay. That curiosity slowly became the catalyst to pivot.",
+  "profile.about.2=Now",
+  "profile.about.2=Now I&#x27;m at Cornell Tech studying HCI and Information Science, and I build NPCs in the Game Assemblies Lab that hold a conversation instead of reciting one: LLM-driven characters in Unreal Engine 5 with emotional states, real voices, and no scripted lines. Lately I&#x27;ve been distilling that system into a small local model, and building a desktop companion that lives on your screen and talks back with context.",
+  "profile.about.3=The through-line is simple. Play stopped being a separate place a long time ago; the systems behind our apps, feeds, and tools all borrow from games. I love continuing to learn about the human side of interactive media and create more projects not just for impact, but also for beauty.",
+  "profile.capabilities.0=Product",
+  "profile.capabilities.0=Product Management",
+  "profile.capabilities.1=UI/UX",
+  "profile.capabilities.1=UI/UX Design",
+  "profile.capabilities.2=UX",
+  "profile.capabilities.2=UX Research",
+  "profile.capabilities.3=Game",
+  "profile.capabilities.3=Game Design",
+  "profile.chineseName=熊浩辰",
+  "profile.email=alexxiong0522@gmail.com",
+  "profile.links.0.label=LinkedIn",
+  "profile.links.1.label=Instagram",
+  "profile.links.2.label=Email",
+  "profile.name=Alex Xiong",
+  "profile.summary=Producer",
+  "profile.targetRole=Creative",
+  "profile.targetRole=Creative Technologist",
+]
+`;

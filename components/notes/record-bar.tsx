@@ -6,7 +6,7 @@ import type { Place } from './chrome'
 import './record-bar.css'
 
 export type BarWeather = { han: string; held: boolean; title: string; onClick: () => void }
-export function RecordBar({ current, contact = false, backHref = '/', backLabel = 'BACK TO THE DESK', askHref = '/?ask=1', weather, children }: { current: Place; contact?: boolean; backHref?: string; backLabel?: string; askHref?: string; weather?: BarWeather; children?: ReactNode }) {
+export function RecordBar({ current, contact = false, backHref = '/', backLabel = 'BACK TO THE DESK', askHref = '/?ask=1', aboutHref = '/about', weather, children }: { current: Place; contact?: boolean; backHref?: string; backLabel?: string; askHref?: string; aboutHref?: string; weather?: BarWeather; children?: ReactNode }) {
   const host = useRef<HTMLElement>(null), theme = useTheme()
   const place = current === 'TRACK' ? 'DECK' : current
   const selected = contact ? 'contact' : ['PROJECTS', 'ABOUT', 'ASK'].includes(place) ? place.toLowerCase() : place === 'DESK' ? 'desk' : 'place'
@@ -34,7 +34,7 @@ export function RecordBar({ current, contact = false, backHref = '/', backLabel 
   useEffect(() => () => clearTimeout(timer.current), [])
   const enter = (id: string) => { clearTimeout(timer.current); setEngaged(id) }
   const leave = () => { clearTimeout(timer.current); timer.current = setTimeout(() => setEngaged(null), 400) }
-  const choices = [['projects', 'PROJECTS', '唱片', '/projects'], ['about', 'ABOUT', '', '/about'], ['contact', 'CONTACT', '联系', '#contact'], ['ask', 'ASK', '问', askHref]]
+  const choices = [['projects', 'PROJECTS', '唱片', '/projects'], ['about', 'ABOUT', '', aboutHref], ['contact', 'CONTACT', '联系', '#contact'], ['ask', 'ASK', '问', askHref]]
   return <nav ref={host} className="record-bar" data-bar data-current-band={selected} aria-label="Main navigation" onPointerLeave={leave} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) leave() }}>
     <div className="record-bar-rail" aria-hidden="true" />
     <a className="record-bar-desk" href="/" aria-label="DESK" data-bar-band="desk" onPointerEnter={() => enter('desk')} onFocus={() => enter('desk')}>

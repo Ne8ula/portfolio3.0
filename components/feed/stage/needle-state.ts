@@ -18,6 +18,7 @@ export function readNeedle(search: string, saved?: Partial<NeedleState> | null, 
   if (record >= 0 && q.has('track') && /^[1-5]$/.test(q.get('track') ?? '')) {
     state.band = Number(q.get('track')) - 1
   }
+  if (q.get('about') === '1') { state.shot = 'TEA'; state.record = null; state.band = 0 }
   if (q.has('ask')) {
     state.shot = 'ASK'
     const id = Number(q.get('q'))
@@ -27,6 +28,7 @@ export function readNeedle(search: string, saved?: Partial<NeedleState> | null, 
 }
 export function needleHref(s: NeedleState): string {
   const q = new URLSearchParams()
+  if (s.shot === 'TEA') return '/?about=1'
   if (s.shot === 'ASK') q.set('ask', '1')
   if (s.record !== null) q.set('record', PROJECTS[s.record].slug)
   if (s.shot === 'CRATE') q.set('view', 'crate')
