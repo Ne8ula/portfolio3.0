@@ -471,6 +471,19 @@ commits named below are shared with `redesign/v4`):**
   waits for his word. The two engineers in flight were launched before
   he spoke: any timing they report is discounted, and their next
   briefs say this.
+- **C2d. OWNER DIRECTION 17 (2026-11-24, in session;
+  `owner-direction-17.md`):** "The water reflection feels too
+  cartoonish, just make it realistic please." Reading taken: the
+  drawn manner of amendment 09 section 1 (hard level gaps, lens marks,
+  the lantern's orange lozenges) goes; one continuous mirror bent by a
+  smooth ripple field, softer with distance, Fresnel toward the
+  viewer, light as a glitter path; tone W and the whole mirror stand.
+  No design amendment first (the manner he calls cartoonish came from
+  the last one): the brief is `briefs/r30-scene-water-realistic.md`,
+  written from his sentence and his pictures `d13-6`, `d13-7`. **It is
+  the FIRST item of the scene's next run** (after run 17, the turned
+  cartridge), then a cold probe beside his pictures, then the plates.
+  **No scored round before it is built.**
 - **C3. PROBE DONE, WINNER NOT YET THE BUILD (see C2 below: `b`). The jade bake-off** (amendment 08 section 1): brief
   the scene engineer to fill candidates a (Film), b (Stone), c (Frost)
   and run `--b7 --only=jade`; copy the four sets to
