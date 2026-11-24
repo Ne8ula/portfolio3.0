@@ -321,13 +321,30 @@ commits named below are shared with `redesign/v4`):**
     build (the day disc's groove field not one flat green; the
     gourd's vein softened or removed), then the plates and `--b6`'s
     jade lines.
-  - **Scene run 17 LAUNCHED 2026-11-24** on amendment 11: the corner
-    points first, then the turned, grounded, deeper, lit object and
-    the frames for a second cold probe (`captures/b9-scene/run17/`).
-    **Still owed by the scene after it:** the kept jade candidate made
-    the build (plates, `--b6`'s jade lines); the rings; the side-cut
-    cures; the day kettle and cup; the cartridge's plates; `--b5` and
-    `--b6` in full with stale lines brought to his words.
+  - **Scene run 17 DONE IN PART (7732195; `claude-fable-5-2`
+    confirmed; lint, tsc clean; unit 175 of 176; no failed build):**
+    amendment 11's cartridge: a true turn (24.5 degrees) and lean (32),
+    a 96k shell, keys 44k proud with seen sides, a 40k press, the
+    lacquer shell lit by night, four corner points per word face. The
+    orchestrator's eye: plainly a thick physical thing now. **Kept:**
+    it stands on the player's plinth, not the table (no room there;
+    rung 3) and hides most of the player; no cast shadow reads; by
+    night the paper faces are flat `sheet` (lit they gave 3.2 to
+    5.2:1); by day the shell's lit edges print darker; the turn 29.5
+    degrees at 21:9 and 32:9; the plates not begun. The engineer's own
+    answer: thick yes; lit by that lantern, half; on that table, no.
+    **Next for the cartridge:** the stage's words (run 8, in flight),
+    then a second cold probe WITH words, then what it marks.
+  - **Scene run 18 LAUNCHED 2026-11-24** on
+    `briefs/r30-scene-water-realistic.md` (owner direction 17): (A)
+    the water rebuilt as a continuous mirror through a ripple field,
+    its frames in `captures/b9-scene/water/`, the plates; (B) if
+    context remains, jade `b` made the build with the two cures.
+    **Still owed by the scene after it:** a cold probe of the water;
+    jade `b` if not done; the cartridge's shadow, day shell and lit
+    paper; its plates; the rings as part of the water; the side-cut
+    cures; the day kettle and cup; the picture-only inside strips;
+    `--b5` and `--b6` in full with stale lines brought to his words.
   - ASSUMPTIONS given to the scene as rulings: (1) section 7's law is
     relaxed to his own reading, "an object may run off the frame's
     edge": the V16 poses stand, nothing is dollied back; a side cut is
