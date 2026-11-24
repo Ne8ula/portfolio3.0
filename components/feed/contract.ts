@@ -291,3 +291,6 @@ export type FeedScene = {
 };
 
 export type CreateFeedScene = (canvas: HTMLCanvasElement, options: FeedSceneOptions) => FeedScene;
+
+/** Direction 04 amendment 09 §3: the figure's ten brush marks, in the order `info().figure.marks` gives them (near: the questions' side). Each: `{ name, x, y, left, top, right, bottom }` in CSS px of the canvas, as it lies now. */
+export type FigureMark = 'ear-far' | 'ear-near' | 'patch-far' | 'patch-near' | 'nose' | 'mouth' | 'back' | 'arm' | 'haunch' | 'tail';

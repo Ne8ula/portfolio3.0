@@ -143,9 +143,7 @@ const STONE_0 = /* glsl */ `vec3 stone(vec3 tok, vec3 P, vec3 N, vec3 Nv, float 
   // the lantern's light on it is jade carried toward glow, an eighth at most: never brown
   c = mix(c, GLOW, uDark * (1.0 - sh) * min(0.12, 0.3 * k.y + 0.06 * k.x * wrap));
   vec3 F = uFig.xyz - P;
-  // (amendment 07 §3, run 7: and a rain rim on the gourd's shoulders, where its faces turn up at the limb: about 2u)
-  float rimF = uDark * 0.6 * (1.0 - smoothstep(0.2, 0.42, Nv.z)) * smoothstep(0.05, 0.4, N.y) * step(length(P.xz - uSpecB.xz), 2.6 * uSpecB.w);
-  return mix(c, RAIN, uFig.w * max(rimF, 0.25 * clamp((dot(N, normalize(F)) + 0.3) / 1.3, 0.0, 1.0) / (1.0 + dot(F, F) / 160000.0)));
+  return mix(c, RAIN, uFig.w * 0.25 * clamp((dot(N, normalize(F)) + 0.3) / 1.3, 0.0, 1.0) / (1.0 + dot(F, F) / 160000.0));
 }
 `
 /** the stone's seven tones: a candidate's where it gives one (jade.ts), or undefined */
@@ -571,8 +569,7 @@ vec3 lit(vec3 tok, vec3 P, vec3 N, float sh, float fam, float matter) {
     }
     vec3 F = uFig.xyz - P;
     float fd = length(F);
-    // (amendment 07 §3, thrown light: on the top a jade pool, on every other face rain)
-    c = mix(c, N.y > 0.9 ? JADE : RAIN, (N.y > 0.9 ? 0.26 : 0.3) * uFig.w * clamp((dot(N, F / fd) + 0.3) / 1.3, 0.0, 1.0) / (1.0 + fd * fd / 160000.0));
+    c = mix(c, RAIN, 0.3 * uFig.w * clamp((dot(N, F / fd) + 0.3) / 1.3, 0.0, 1.0) / (1.0 + fd * fd / 160000.0));
   } else {
     float ndl = clamp((dot(N, normalize(uL - P)) + 0.15) / 1.15, 0.0, 1.0);
     c = mix(mix(tok, SHADE, 0.45), tok, clamp(0.45 + 0.75 * ndl * (1.0 - sh), 0.0, 1.0));
@@ -617,22 +614,6 @@ vec3 lit(vec3 tok, vec3 P, vec3 N, float sh, float fam, float matter) {
   return c;
 }
 
-// amendment 07 §3 (run 7), the figure's thrown light: printed, not emitted, on what stands near it, rising with it (uFig.w; a fifth over in an answer):
-// a rain rim on the gourd's stopper (its shoulders' is laid in stone, the lantern's flank's with the lantern's own paper), a jade pool on the top within
-// 1.2 W of the gourd, a jade patch on the kettle's lid and shoulder, a jade edge on the canes' side toward it. N0: the normal as the lens sees it (the limb is where
-// its z is small: about 2u on these round things). By night only: by day nothing is thrown.
-vec3 thrown(vec3 c, vec3 tok, vec3 P, vec3 N, vec3 N0, float fam) {
-  if (uFig.w <= 0.0 || uDark < 0.5) return c;
-  vec3 F = uFig.xyz - P;
-  float fd = length(F);
-  float toF = dot(N, F / fd);
-  float rim = 1.0 - smoothstep(0.2, 0.42, N0.z);
-  bool byGourd = length(P.xz - uSpecB.xz) < 2.6 * uSpecB.w && P.y > TOP_Y + 4.0;
-  if (byGourd && P.y > uSpecB.y + 0.9 * uSpecB.w && length(P.xz - uSpecB.xz) < 0.8 * uSpecB.w) return mix(c, RAIN, 0.5 * uFig.w * max(rim, 0.5 * step(0.7, N.y)));
-  if (length(P - uSpecA.xyz) < 1.6 * uSpecA.w && P.y > uSpecA.y - 0.1 * uSpecA.w && N.y > 0.25) return mix(c, JADE, 0.22 * uFig.w * clamp(toF, 0.0, 1.0));
-  if (N.y > 0.9 && abs(P.y - TOP_Y) < 2.0) return mix(c, JADE, 0.15 * uFig.w * exp(-pow(length(P.xz - uSpecB.xz) / (3.6 * uSpecB.w), 2.0)));
-  return c;
-}
 
 // run 8: the ground is read at one place a sample. It was written at six, and each was laid in line four times a pixel: most of the program, and what
 // took it to the edge of what the compiler links. sampleIn returns what stands over the ground at the sample and says how the ground is to be read under
@@ -783,8 +764,7 @@ vec3 sampleIn(vec2 uv, out float isLine) {
       c = mix(c, deep, gg < -0.5 ? 0.62 : 0.16 * (1.0 - gg));
       if (fl.a > 0.875 && lvl > 0.0) c = GLOW;
       if (uDark < 0.5) return c;
-      // (amendment 07 §3, run 7: the figure's light on the flank toward it: a rain edge at the limb)
-      return mix(mix(mix(BED, WARM, 0.18), c, 0.3 + 0.7 * lvl), RAIN, 0.55 * uFig.w * (1.0 - smoothstep(0.2, 0.42, N0.z)) * smoothstep(0.05, 0.45, dot(N, normalize(uFig.xyz - P))));
+      return mix(mix(BED, WARM, 0.18), c, 0.3 + 0.7 * lvl);
     }
     // the tassel's block: its top fifth lit, the rest falling to the darker red
     if (lvl > 0.0) { float t = (uL.y - 118.0 - P.y) / 44.0; return mix(t < 0.2 ? mix(WARM, GLOW, 0.7 * lvl) : mix(WARM, deep, 0.6 * smoothstep(0.2, 1.0, t)), deep, 0.5 * (1.0 - lvl)); }
@@ -815,7 +795,7 @@ vec3 sampleIn(vec2 uv, out float isLine) {
     int sk = kindOf(s, famOf(textureLod(tCol, up, 0.0)));
     if (sk == 0 || (sk == 1 && (s.z < 0.0 || s.z > nd.z + 0.03))) c = mix(c, GLASS, 0.55 * uLk.w);
   }
-  return thrown(c, tok, P, N, N0, fam);
+  return c;
 }
 vec3 sampleAt(vec2 uv, float bam, out float isLine) {
   gNeed = false;
