@@ -113,11 +113,20 @@ nobody asks him anything more.
    repeated fan) at about the cover built now, and the real stems
    (how many, where, how lit, their line), off the name block; and the
    rain's counts beside it.
+5b. **The water.** His tenth point, given right after his answers: "Also
+   make the ground feel more like the tablet is directly on a water
+   surface." (the table). In round 11 the ground read as a gloss floor
+   with faint mirrored line work. Re-rule amendment 02 §5 against his
+   sentence: what makes a stranger say water in MAIN, CRATE, the sleeve
+   view and the tea view in clear weather (the surface itself: a slow
+   swell, the mirror image broken as water breaks it, where the sleds
+   and the post meet it, what the lantern and the valves do on it), at
+   320 px too, without business (H11) and with no edge inside any frame
+   at V16, V21 and V32 (H2). Rain's rings stand as built.
 6. **What carries from amendment 02**, stated by section number with
    any change the new views force: §1 the bar's ground (now also for the
    insert's scrolling part), §3's lantern and table-top light (its
-   record ruling is replaced by section 4 here), §4 dark detail, §5 the
-   pool, §6 the figure, §7 the contact card, §8, §9. One line each.
+   record ruling is replaced by section 4 here), §4 dark detail, §6 the figure, §7 the contact card, §8, §9. One line each.
 7. **Evidence.** How the rubric's E5c, E5d and E6 ("Project page, first
    and one scrolled screen, two different projects") are to be captured
    now that the sleeve view is the project page, and what E8-about

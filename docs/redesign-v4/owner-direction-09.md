@@ -133,6 +133,17 @@ behind.
 
 > C
 
+## A tenth point, added by him right after his answers
+
+> Also make the ground feel more like the tablet is directly on a water
+> surface.
+
+("tablet": the table.) Read as: the pool is to read plainly as water with
+the table standing directly on its surface, in clear weather too. Round
+11's builder and reviewer both described the present ground as a gloss
+floor more than as water; amendment 02 §5 (level slits in the
+reflections) is to be re-ruled against this sentence.
+
 ## What it settles (the orchestrator's reading)
 
 - **One project view.** Choosing a record flies the disc to the platter
