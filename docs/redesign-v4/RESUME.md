@@ -586,6 +586,20 @@ believe direction 19 is also good to go as well."). Runs are in
     one width only, the awning's solids still the board's; and one
     `npm run build` run by mistake, unverified. All of it in
     PROGRESS's "Run 27". Next in the scene: item 8.
+  - **(Later, a fresh Cline session, 2026-11-25 about 11:30.) Scene
+    run 28 built: item 8.** `make-plate.cjs --only=tea` prints
+    `plate-tea-<tile|cup>-<night|day>.png` and writes `tea-box.ts`:
+    four of four pass (19 to 68 KB, clear borders, corners inside).
+    The eighteen: 18 of 18 pass in one run; the file error did not
+    return. Slots 1,423 and 865; MAIN, tea and rain 0 bytes changed;
+    tsc and lint clean; no build run. **Kept fails:** there is NO rain
+    plate (every plate is printed in clear weather, so none shows the
+    cloth); six of the eighteen differ from HEAD by 2 to 61 pixels of
+    1/255, cause not found; the cup's plate has no foot's shade; one
+    size; the tea's four are outside the gate; no unit test; run 27's
+    kept fails untouched. All of it in PROGRESS's "Run 28". **The
+    stage can now build `/about` on the plates** (note 10: LANDED).
+    Next in the scene: the cup's panes, the pour's rest.
 
   - **The page he names for the cloth was fetched once, as text only
     (its canvas did not render):** "Text Path Studies — Cloth": a
@@ -611,7 +625,7 @@ believe direction 19 is also good to go as well."). Runs are in
 | `owner-direction-15.md` | "The skeuomorphism could be much stronger. The cartridge could have the same shader as the other objects as well." | built (amendments 10, 11): a turned, thick, lit scene object with its words on its faces. Cold readings: "much stronger?" **Yes**; "same shader?" **only partly** (kept fail). He since called its flow "a great example" |
 | `owner-direction-16.md` | a game runs on his GPU: "ignore the ms requirement" | **in force: nobody measures frame time, stalls or time to ready; no `--only=SPEED`.** The frame counter at rest is still checked. Last clean record: cold visit 2.6 to 2.9 s, every view 16.7 ms |
 | `owner-direction-17.md` | the water "too cartoonish ... make it realistic" | **CLOSED by his word in 18: "Water is perfect."** Never touch the water (`light.ts`: `WATER2`, `waterPassFrag`). Reviews 28d and 28e ("Somewhat") are records he overruled |
-| `owner-direction-18.md` | the gourd's shadow; the tea view redesigned on the cartridge's model; the pour clipping; the awning as cloth; the name block redesigned with small motion; the panda livelier. Answers 1C, 2A, 3A, 4B "and yes", 5D | **OPEN: this is the work.** Built and not yet read cold: the gourd's shadow, the panda, the name block (four of its checks fail; amendment 14 being written for them), the pour, and behind an opt-in the tea view's lens, cup and tile (eb1961a). NOT built: the dabs, the sip on the new road, the tile's words (being bound under a flag), the cloth, the tea plates, `/about`. See "Loop log" |
+| `owner-direction-18.md` | the gourd's shadow; the tea view redesigned on the cartridge's model; the pour clipping; the awning as cloth; the name block redesigned with small motion; the panda livelier. Answers 1C, 2A, 3A, 4B "and yes", 5D | **OPEN: this is the work.** Built and not yet read cold: the gourd's shadow, the panda, the name block (four of its checks fail; amendment 14 being written for them), the pour, and behind an opt-in the tea view's lens, cup and tile (eb1961a). NOT built: the dabs, the sip on the new road, the tile's words (being bound under a flag), `/about` (the cloth and the tea plates are in: scene runs 27 and 28). See "Loop log" |
 | `owner-direction-19.md` | the unattended loop in fresh sessions; the shorter tracks; SPEC.md; a project from its catalogue entry | the loop and tracks in force; SPEC.md written (89ab87d; long, not proofread); amendment 13 written (fb0ea85; nothing rendered); item 3's build NOT started (it waits behind direction 18 on each lane); its picture sheet not yet written |
 | `owner-direction-20.md` | "dont waste credits while waiting"; "limit credit usage as much as possible" | in force: no polling, three frames per return, one reviewer for the four probes |
 | `owner-direction-21.md` | "Continue until direction 18 is set, I believe direction 19 is also good to go as well." | in force: direction 18 first on each lane, 19's items when a lane is idle |

@@ -308,7 +308,137 @@ export const cartridgePlateSrc = (theme: 'dark' | 'light', state: CartState = 'u
   assert(Object.values(checks).every(c=>c.result==='pass'),'a cartridge plate fails: '+Object.entries(checks).filter(([,c])=>c.result!=='pass').map(([f])=>f).join('; '))
   return checks
 }
+// Run 28 (direction 04 amendment 12 section 1, `/about`; owner direction 18: "do a redesign but in similar interaction flow to make it look better and polished
+// like the gourd cartridge flow (which is a great example)"): the tea view of the tile's road for the route that has no canvas, printed by the scene as the
+// cartridge's plates are. The tea view at rest on the harness with the opt-in (`tile=1`), 1920 by 1080 CSS px, reduced motion (one cut: the cup full, the tile
+// up, the dabs in their border, no words: the harness prints none). Two plates a theme from ONE frame, so the two are at one scale beside each other:
+// `plate-tea-tile-<night|day>.png` (the tile's part id and its dabs, the same id negative) and `plate-tea-cup-<night|day>.png` (the cup's ids: its wall, lip,
+// foot ring, band, the tea, the dashes and the two leaves). Alpha is the part's share of each pixel (scene.idMask's `share`), so the ground is clear; an edge
+// pixel takes the colour of the part's own whole pixels beside it. NOT in the cup's plate: the shade the cup lays on the tray (it is the tray's own pixels, and
+// by night the print pass's shadow: no id separates it; as the cartridge's shade on the plinth is not drawn). One crop a plate for both themes (the box round
+// the part grown 24k), so one aspect and one set of corners. With them components/feed/scene/tea-box.ts is written (no three.js, no import).
+// The tests, on the files as written: alpha 0 along all four borders; 180 KB a plate at most; the tile's four corners inside its plate and its face's middle
+// on the tile; the cup's mouth's middle on the cup; day's corners the night's; the view at rest (TEA, the tile up and home, the dabs in their frame, the cup
+// full); no page error. `TEA_DPR`: the device ratio (1.8, the cartridge's: about 1.7 px to the k).
+const TEA={dpr:Number(process.env.TEA_DPR)||1.8,growK:24,k:[600,400],maxBytes:180*1024,box:path.resolve(__dirname,'../../../components/feed/scene/tea-box.ts')}
+/** a part cut out of a printed frame (raw RGB, `W` wide) onto a clear ground: `part` its share mask inside `bounds` (base64, one byte a pixel), `crop` the plate's box, device px */
+function cutOut(frame,W,part,crop){
+  const [w,h]=[crop.width,crop.height],rgba=Buffer.alloc(w*h*4),tight=Buffer.from(part.mask,'base64'),[bx,by,bw,bh]=[part.bounds[0],part.bounds[1],part.bounds[2]-part.bounds[0],part.bounds[3]-part.bounds[1]]
+  assert.equal(tight.length,bw*bh,'the mask is its bounds\' size')
+  const al=(x,y)=>{const [u,v]=[x+crop.left-bx,y+crop.top-by];return u<0||v<0||u>=bw||v>=bh?0:tight[v*bw+u]}
+  let edgePx=0,orphan=0
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const a=al(x,y),o=(y*w+x)*4;let i=((y+crop.top)*W+x+crop.left)*3,c=[frame.data[i],frame.data[i+1],frame.data[i+2]]
+    if(a>0&&a<255){edgePx++;let n=0,sum=[0,0,0];for(let r=1;r<=3&&!n;r++)for(let v=-r;v<=r;v++)for(let u=-r;u<=r;u++){if(Math.max(Math.abs(u),Math.abs(v))!==r||x+u<0||y+v<0||x+u>=w||y+v>=h||al(x+u,y+v)<255)continue;i=((y+v+crop.top)*W+x+u+crop.left)*3;for(let k=0;k<3;k++)sum[k]+=frame.data[i+k];n++}
+      if(n)c=sum.map(v=>Math.round(v/n));else orphan++}
+    rgba[o]=a?c[0]:0;rgba[o+1]=a?c[1]:0;rgba[o+2]=a?c[2]:0;rgba[o+3]=a
+  }
+  return {rgba,edgePx,orphan}
+}
+async function renderTea(browser,evidence=path.resolve(__dirname,'../captures/b9-scene/run28/plates')) {
+  fs.mkdirSync(out,{recursive:true});fs.mkdirSync(evidence,{recursive:true})
+  const checks={},tables={},crops={},[width,height,dpr]=[1920,1080,TEA.dpr]
+  let pxPerK=0
+  for(const [theme,name] of [['dark','night'],['light','day']]) {
+    const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:dpr}),errors=[]
+    page.on('pageerror',e=>errors.push(e.message))
+    try {
+      const response=await page.goto(`http://localhost:3000/v4-scene?look=ink&labels=0&rm=1&grain=0&weather=clear&tile=1&shot=TEA&theme=${theme}`,{waitUntil:'networkidle',timeout:120000})
+      assert.equal(response.status(),200);await page.waitForFunction(()=>window.__feedScene?.ready);await page.evaluate(()=>document.fonts.ready)
+      await page.waitForFunction(()=>!window.__feedScene.scene.busy?.(),null,{timeout:30000});await page.waitForTimeout(700)
+      const d=await page.evaluate(()=>{
+        const s=window.__feedScene.scene,i=s.info(),o=s.anchors().objects
+        // (a part's share mask, cut to the box round it: one byte a pixel, base64)
+        const part=ids=>{
+          const m=s.idMask(ids,true,true);let x0=m.w,y0=m.h,x1=-1,y1=-1
+          for(let y=0;y<m.h;y++)for(let x=0;x<m.w;x++)if(m.data[y*m.w+x]){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}
+          let b='';for(let y=y0;y<=y1;y++)b+=String.fromCharCode.apply(null,m.data.subarray(y*m.w+x0,y*m.w+x1+1))
+          return {size:[m.w,m.h],bounds:[x0,y0,x1+1,y1+1],mask:btoa(b)}
+        }
+        // (the tile's own id, and its dabs: marks of it, the same id negative; the cup: the tray cup's whole run of ids: the cup made again is of its first,
+        // and its tea is drawn in the tray cup's tea's own material, a later id of that run; the stream, the beads and the rings of that run are not drawn at rest)
+        const [tileId,cupIds]=[i.tea.tile.id,i.partIds.objects.cup]
+        return {renderer:i.renderer,shot:i.shot,state:s.teaTile(),tea:s.tea(),ids:{tile:tileId,cup:cupIds},tile:part([tileId,-tileId]),cup:part(cupIds),
+          corners:['TL','TR','BR','BL'].map(c=>[o['teaTile'+c].x,o['teaTile'+c].y]),mouth:[o.roundCentre.x,o.roundCentre.y]}
+      })
+      assert(!/swiftshader|software|llvmpipe/i.test(d.renderer),`Real GPU required: ${d.renderer}`)
+      const frame=await raw(await page.locator('main > canvas').screenshot({type:'png',style:HIDE})),[W,H]=[frame.info.width,frame.info.height]
+      const len=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])
+      // (1k as the face prints it, device px: the mean of its top and bottom edges over 600k)
+      pxPerK=dpr*(len(d.corners[0],d.corners[1])+len(d.corners[3],d.corners[2]))/(2*TEA.k[0])
+      const atRest=d.shot==='TEA'&&d.state.up&&d.state.home&&d.state.phase==='frame'&&d.state.dabs>0&&d.tea.level===0.85
+      for(const which of ['tile','cup']) {
+        const p=d[which],file=`plate-tea-${which}-${name}.png`
+        assert.deepEqual(p.size,[W,H],'the mask is the frame\'s size');assert(p.bounds[2]>p.bounds[0],`no pixel of the ${which} in the frame`)
+        // (one crop a plate, taken from the first theme printed, night: the box round the part grown 24k)
+        if(!crops[which]){const g=Math.ceil(TEA.growK*pxPerK);crops[which]={left:p.bounds[0]-g,top:p.bounds[1]-g,width:p.bounds[2]-p.bounds[0]+2*g,height:p.bounds[3]-p.bounds[1]+2*g}}
+        const crop=crops[which],[w,h]=[crop.width,crop.height]
+        assert(crop.left>=0&&crop.top>=0&&crop.left+w<=W&&crop.top+h<=H,`the ${which} and its margin stand inside the frame`)
+        const {rgba,edgePx,orphan}=cutOut(frame,W,p,crop)
+        await sharp(rgba,{raw:{width:w,height:h,channels:4}}).png({compressionLevel:9,effort:10}).toFile(path.join(out,file))
+        fs.copyFileSync(path.join(out,file),path.join(evidence,file))
+        // -- the tests, on the file as written --
+        const written=await sharp(path.join(out,file)).ensureAlpha().raw().toBuffer({resolveWithObject:true}),bytes=fs.statSync(path.join(out,file)).size,A=(x,y)=>written.data[(y*w+x)*4+3]
+        assert.deepEqual([written.info.width,written.info.height],[w,h])
+        let border=0;for(let x=0;x<w;x++)border=Math.max(border,A(x,0),A(x,h-1));for(let y=0;y<h;y++)border=Math.max(border,A(0,y),A(w-1,y))
+        const frac=q=>q.map(([x,y])=>[(x*dpr-crop.left)/w,(y*dpr-crop.top)/h].map(v=>Math.round(v*1e5)/1e5))
+        // (the tile: its face's four corners and their middle; the cup: its mouth's middle)
+        const pts=which==='tile'?frac(d.corners):frac([d.mouth]),mid=[0,1].map(k=>pts.reduce((a,q)=>a+q[k],0)/pts.length)
+        const inside=pts.every(q=>q.every(v=>v>0&&v<1)),alphaAtMiddle=inside?A(Math.round(mid[0]*w),Math.round(mid[1]*h)):0
+        tables[`${which}-${name}`]=pts
+        const same=name==='day'?Math.max(...pts.flatMap((q,i)=>q.map((v,k)=>Math.abs(v-tables[`${which}-night`][i][k])))):0
+        checks[file]={renderer:d.renderer,size:[w,h],cropDevicePx:crop,pxPerK:Math.round(pxPerK*1000)/1000,bytes,kb:Math.round(bytes/102.4)/10,edgePx,edgePxWithNoWholeNeighbour:orphan,ids:d.ids,
+          alpha:{borderMax:border,result:verdict(border===0)},weight:{maxBytes:TEA.maxBytes,result:verdict(bytes<=TEA.maxBytes)},points:{fractions:pts,inside,alphaAtMiddle,result:verdict(inside&&alphaAtMiddle===255)},
+          sameAsNight:{maxFractionOff:same,result:verdict(same<=1e-4)},rest:{shot:d.shot,tile:d.state,level:d.tea.level,result:verdict(atRest)},errors}
+        checks[file].result=verdict(border===0&&bytes<=TEA.maxBytes&&same<=1e-4&&inside&&alphaAtMiddle===255&&atRest&&!errors.length)
+        fs.writeFileSync(path.join(evidence,'tea-plates.json'),JSON.stringify({checks,tables},null,1))
+        console.log(file,checks[file].result,`${w}x${h}`,`${checks[file].kb} KB (180 asked): ${checks[file].weight.result}`,`alpha along the four borders ${border}: ${checks[file].alpha.result}`,`1k = ${checks[file].pxPerK} px`,`${which==='tile'?'corners':'mouth'} inside ${inside}, alpha at the middle ${alphaAtMiddle}`,name==='day'?`against night ${same}`:'',`at rest: ${checks[file].rest.result}`,`page errors ${errors.length}`,d.renderer)
+      }
+    }finally{await page.close()}
+  }
+  // -- tea-box.ts: written only when its text changes (the dev server compiles a save) --
+  const plate=which=>{const c=crops[which];return `{ width: ${c.width}, height: ${c.height}, aspect: ${Math.round((c.width/c.height)*1e5)/1e5}, pxPerK: ${Math.round(pxPerK*1000)/1000} }`},J=v=>JSON.stringify(v)
+  const text=`// GENERATED by docs/redesign-v4/spikes/make-plate.cjs (renderTea), with the four plates public/v4/plate-tea-<tile|cup>-<night|day>.png.
+// Do not edit by hand: re-run the script. No three.js, no scene and no import: safe on a route with no canvas (as cartridge-box.ts).
+// Direction 04 amendment 12 section 1, \`/about\`: the tea view's porcelain tile (standing, its border of dabs on, no words) and its cup (full, with its band and
+// its two leaves), each a picture printed by the scene at the tea view's rest pose in that view's light, on a clear ground. Both are cut from one frame, so
+// the two plates are at one scale (\`pxPerK\`): shown at one px-per-k they stand beside each other as in the scene. Night and day are the same geometry.
+// Every point is [x, y] as a fraction of its plate (0..1 from its left and from its top). The tile's four points are its printed face's corners in the order
+// top left, top right, bottom right, bottom left: lay the words' element flat at TEA_TILE_K (600 by 400, 1k as 1c or any one scale), transform-origin 0 0, and
+// one matrix3d: the homography from that box to the four points times the plate's shown size, the same code as over the scene's teaTile* anchors.
+// The shade the cup lays on the tray is NOT in its plate (no surface is under it on a page), and neither is the heap of dry leaves by the tile's foot.
+
+export type TeaPoint = readonly [number, number]
+export type TeaQuad = readonly [TeaPoint, TeaPoint, TeaPoint, TeaPoint]
+export type TeaPlate = 'tile' | 'cup'
+
+/** each plate: its size in px as written, its aspect (width over height), how many of its px one k of the tile's face prints (the same for both) */
+export const TEA_PLATE: Record<TeaPlate, { readonly width: number; readonly height: number; readonly aspect: number; readonly pxPerK: number }> = {
+  tile: ${plate('tile')},
+  cup: ${plate('cup')},
+}
+
+/** the tile's face in k (width, height): the box the stage lays its words in before the matrix3d */
+export const TEA_TILE_K: readonly [number, number] = ${J(TEA.k)}
+
+/** the tile's printed face on its plate: top left, top right, bottom right, bottom left */
+export const TEA_TILE: TeaQuad = ${J(tables['tile-night'])}
+
+/** the middle of the cup's mouth on its plate */
+export const TEA_CUP_MOUTH: TeaPoint = ${J(tables['cup-night'][0])}
+
+/** the file for a theme (the site's \`dark\` is the plate's \`night\`) and a plate */
+export const teaPlateSrc = (theme: 'dark' | 'light', which: TeaPlate) => \`/v4/plate-tea-\${which}-\${theme === 'light' ? 'day' : 'night'}.png\`
+`
+  if(!fs.existsSync(TEA.box)||fs.readFileSync(TEA.box,'utf8')!==text){fs.writeFileSync(TEA.box,text);console.log('tea-box.ts written')}else console.log('tea-box.ts unchanged')
+  assert(Object.values(checks).every(c=>c.alpha.result==='pass'),'a tea plate is not clear along a border')
+  assert(Object.values(checks).every(c=>c.weight.result==='pass'),'a tea plate is over 180 KB: '+Object.entries(checks).filter(([,c])=>c.weight.result!=='pass').map(([f,c])=>`${f} ${c.kb} KB`).join('; '))
+  assert(Object.values(checks).every(c=>c.result==='pass'),'a tea plate fails: '+Object.entries(checks).filter(([,c])=>c.result!=='pass').map(([f])=>f).join('; '))
+  return checks
+}
+
 assert.equal(verdict(false),'FAIL');assert.equal(Object.keys(tokens('dark')).length,14);assert.equal(hull([[0,0],[2,0],[1,1],[2,2],[0,2]]).length,4)
-module.exports={renderPlates,renderCartridge,toneCheck,wallColumns,tokens}
-// node make-plate.cjs: every plate (the fourteen, then the cartridge's four); `--only=cartridge`: those four alone
-if(require.main===module)(async()=>{const browser=await chromium.launch({channel:'chromium',headless:true,args:GPU});try{if(!process.argv.includes('--only=cartridge'))await renderPlates(browser,path.resolve(__dirname,'../captures/r8-scene/plates'));await renderCartridge(browser)}finally{await browser.close()}})().catch(error=>{console.error(error);process.exitCode=1})
+module.exports={renderPlates,renderCartridge,renderTea,toneCheck,wallColumns,tokens}
+// node make-plate.cjs: the eighteen (the fourteen, then the cartridge's four), as before; `--only=cartridge`: those four alone;
+// `--only=tea` (run 28): the tea's four and tea-box.ts alone (they are not among the eighteen: the gate's count stands)
+if(require.main===module)(async()=>{const only=(process.argv.find(a=>a.startsWith('--only='))||'').slice(7),browser=await chromium.launch({channel:'chromium',headless:true,args:GPU});try{if(only==='tea')await renderTea(browser);else{if(only!=='cartridge')await renderPlates(browser,path.resolve(__dirname,'../captures/r8-scene/plates'));await renderCartridge(browser)}}finally{await browser.close()}})().catch(error=>{console.error(error);process.exitCode=1})
