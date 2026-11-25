@@ -75,6 +75,8 @@ export function SceneHarness({ className }: { className?: string }) {
         scene = live
         const panel = () => {} // compatibility: no tape is constructed or painted
         const record = num('record') ?? null
+        // run 24 (amendment 12 section 1): `tile=1` is the stage's opt-in `setTeaTile(true)`: the tea view on the tile's road
+        if (ink && q.get('tile') === '1') live.setTeaTile?.(true)
         live.setState({ view: 'desk', record }, { instant: true })
         if (ink && q.has('shot')) live.setShot?.(q.get('shot') as Parameters<NonNullable<typeof live.setShot>>[0], { instant: true })
         if (ink && q.has('band')) live.setBand?.(Number(q.get('band')))

@@ -363,6 +363,9 @@ export function buildTea(kit: Kit, yawDeg: number, lamp: V3 = [325, 1050, 30]) {
     pourInfo,
     /** amendment 06 §1: the cup's own meshes (while the tea view's cup stands before the lens its place on the tray is empty) */
     cupParts,
+    /** run 24 (amendment 12 section 1): the cup's id and its glaze, for the cup made again and the tile of its set (tile.ts) */
+    cupId,
+    glaze: CELADON,
     /** amendment 07 §2: the ring of tea left on the tray where the cup stood */
     ring,
     /** Show baked phase `k` (0..7): six steps a second while the scene moves, one phase under reduced motion. */

@@ -274,6 +274,24 @@ export type FeedScene = {
    * the glazed floor's); `fieldRadius`: CSS px (284u: every rect inside it). No draw by asking.
    */
   tea?(): { layer: 0 | 1 | 2 | 3; level: number; bands: number; fieldHex: string; fieldHexes: [string, string, string, string]; fieldRadius: number };
+  /**
+   * Direction 04 amendment 12 section 1 (run 24), the opt-in: the tea view on the tile's road. Called once after the scene is made (any view; in `TEA`
+   * it re-lays at once). Until `true`: the tea view as built (the cup lifted to the lens, no tile, no `teaTile*` anchors). After: the cup made again and
+   * the tile are drawn in every view, `setShot('TEA')` goes to the close lens with the cup on its tray, `roundHome()` is true when the tile stands at
+   * rest, `roundCentre` and `roundRadius` are the cup's mouth on the frame, `tea().fieldHex` the tile's face, and `anchors().objects.teaTileTL`, `TR`,
+   * `BR`, `BL`, `teaTileMin`, `teaTileMax` (CSS px of the canvas: the face's four corners, 600k by 400k) are present in `TEA` while the tile stands.
+   */
+  setTeaTile?(on: boolean): void;
+  /**
+   * Amendment 12 section 1: the tile as it stands. `up`: standing; `home`: standing at rest in `TEA`, the words may show (true with `roundHome()`);
+   * `turn`, `lean`: degrees as seen (its right wall seen: positive; back from plumb); `light`: the cosine of the lantern's incidence at its face's
+   * middle; `rung`: 0 its face lit by the print pass, 1 printed flat at its token; `dabs`: how many dabs are drawn; `phase`: where they stand.
+   */
+  teaTile?(): { up: boolean; home: boolean; turn: number; lean: number; light: number; rung: 0 | 1; dabs: number; phase: 'spray' | 'rows' | 'frame' };
+  /** Amendment 12 section 1: one layer's lines of words, each a box in k from the face's top left (x 0 to 600, y 0 to 400). Kept; it draws nothing by itself; a later call for a layer replaces the first. */
+  setTeaLines?(layer: 0 | 1 | 2 | 3, boxes: AnchorBox[]): void;
+  /** Amendment 12 section 2: the angle the lantern hangs at on its hook as last drawn, radians (positive: its foot to the right on the frame; 0 at rest under reduced motion). No draw by asking. */
+  lanternAngle?(): number;
   /** Direction 04 amendment 04 §2: open or close contact. Open: the lens goes to the gourd's slot, the card pops, flies to `card` (the DOM card's shell box, CSS px of the canvas) and is handed over (`contact` events). Close: the mesh appears on `card`, flies back and seats; the lens returns to the shot it left. */
   setContact?(on: boolean, options?: { card?: AnchorBox; instant?: boolean }): void;
   /**
