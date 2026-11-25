@@ -26,6 +26,12 @@ const S = 1.55
 // (amendment 09 §2, the steam re-ruled: "never a cream slash": a wisp 2.5 mm wide (8 before), its tone what lies behind it carried 35% toward rain)
 const STEAM = { ribbons: [1, 1], segs: 48, tall: 132, wide: 2.5, sway: 12, turns: 0.9, phases: 8 }
 const RAD = Math.PI / 180
+/**
+ * Run 23 (amendment 12 section 1), the pour, mm: the kettle's `lift`; its `tip`, rad; the spout's tip `over` the lip and `inset` (a share of the mouth's
+ * radius in from the lip, on the kettle's side); the cup's `wall`; the stream `thick` at the spout and where it lands; its tube; the pour's `age`, s
+ * (700 ms of stream) and when the spout runs `dry` (the last bead is down before the kettle rights).
+ */
+const ARC = { lift: 45, tip: 38 * RAD, over: 35, inset: 0.25, wall: 2.2, thick: [3.5, 2], segs: 44, sides: 5, age: 0.7, dry: 0.58 }
 
 /**
  * Run 21 (amendment 08 section 2; round 13: "E11 ready light, lower-right kettle/cup: nearly flat filled shapes"). By day the print pass shades a body
@@ -169,10 +175,87 @@ export function buildTea(kit: Kit, yawDeg: number, lamp: V3 = [325, 1050, 30]) {
   teaDisc.scale.setScalar(1e-4)
   if (shadows) cupParts.push(shadows.cup) // (the cup's shadow goes with the cup while the tea view's cup stands at the lens)
   // and the stream from the spout: a ribbon 3 mm wide, jade carried 40% toward rain, a lit face (flat, no shadow)
-  const stream = mesh(new THREE.BoxGeometry(3, 1, 3), { fam: FAM_LIT, weight: 0, col: pal ? (rgb(pal.jade).map((v, i) => v + (rgb(pal.rain)[i] - v) * 0.4) as unknown as typeof SHEET.col) : JADE_DEEP.col }, [CUP.x, y0, CUP.z], { cast: false })
+  // run 23 (amendment 12 section 1; the owner: "The teapot pour directly clips into the cup"): a tube along the water's own falling arc (`arc`, below),
+  // its rings laid again each step of the pour; never drawn at rest
+  const streamGeo = new THREE.BufferGeometry()
+  streamGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array((ARC.segs + 1) * ARC.sides * 3), 3))
+  streamGeo.setIndex(Array.from({ length: ARC.segs * ARC.sides }, (_, n) => { const [i, j] = [Math.floor(n / ARC.sides), n % ARC.sides]; const [a, b] = [i * ARC.sides + j, i * ARC.sides + ((j + 1) % ARC.sides)]; return [a, a + ARC.sides, b, b, a + ARC.sides, b + ARC.sides] }).flat())
+  streamGeo.computeVertexNormals()
+  const stream = mesh(streamGeo, { fam: FAM_LIT, weight: 0, col: pal ? (rgb(pal.jade).map((v, i) => v + (rgb(pal.rain)[i] - v) * 0.4) as unknown as typeof SHEET.col) : JADE_DEEP.col }, [0, 0, 0], { cast: false, side: THREE.DoubleSide })
   stream.visible = false
-  stream.scale.setScalar(1e-4)
+  stream.frustumCulled = false
   const tipAt = new THREE.Vector3()
+  /** from the cup toward the kettle on the tray, unit; the kettle's turn that points its spout down that line */
+  const away = [(POT.x - CUP.x) / Math.hypot(POT.x - CUP.x, POT.z - CUP.z), (POT.z - CUP.z) / Math.hypot(POT.x - CUP.x, POT.z - CUP.z)]
+  const bearing = Math.atan2(CUP.z - POT.z, POT.x - CUP.x)
+  /** the spout's tip in the kettle's own frame (x toward the cup is negative), mm */
+  const SPOUT = [-(50 + 60 * Math.sin(lean)) * S, (34 + 60 * Math.cos(lean)) * S]
+  const LIP = { r: 30 * S, inner: 30 * S - ARC.wall, y: 36.25 * S }
+  const sm = (x: number) => { const k = Math.min(1, Math.max(0, x)); return k * k * (3 - 2 * k) }
+  /**
+   * The kettle `k` of the way into its pour (0 home .. 1 pouring), three beats: it lifts 45 mm (to 0.42), swings its spout down the line to the cup and
+   * draws back until the tip stands over the mouth a quarter of the mouth's radius in from the lip on its own side (to 0.75), then tips 38 degrees ABOUT
+   * ITS SPOUT (the body and handle rise behind, as a hand pours) while the tip comes down to 35 mm over the lip. Tipped about its foot, as before, the tip
+   * went 38 mm past the cup's middle and 9 mm under the lip: through the wall. Returns the kettle's place, turn and tilt and its tip's height over the tray.
+   */
+  const kettleAt = (k: number) => {
+    const [a, b, c] = [sm(k / 0.42), sm((k - 0.42) / 0.33), sm((k - 0.75) / 0.25)]
+    const tilt = ARC.tip * c
+    const [reach, drop] = [-(SPOUT[0] * Math.cos(tilt) - SPOUT[1] * Math.sin(tilt)), SPOUT[0] * Math.sin(tilt) + SPOUT[1] * Math.cos(tilt)]
+    const tipY = SPOUT[1] + ARC.lift * a + (LIP.y + ARC.over - SPOUT[1] - ARC.lift) * c
+    const back = (Math.hypot(POT.x - CUP.x, POT.z - CUP.z) - (1 - ARC.inset) * LIP.inner + SPOUT[0]) * -b + (reach + SPOUT[0])
+    return { x: POT.x + away[0] * back, y: tipY - drop, z: POT.z + away[1] * back, yaw: bearing * b, tilt, tipY, reach }
+  }
+  /** the water's speed out of the spout, mm a second: it lands on the tea's middle when the cup is half full (a true fall: level out of the spout, then gravity) */
+  const fallS = (h: number) => Math.sqrt((2 * Math.max(0, h)) / 9810)
+  const speed = ((1 - ARC.inset) * LIP.inner) / ((fallS(LIP.y + ARC.over - 3 * S) + fallS(LIP.y + ARC.over - 27 * S)) / 2)
+  /**
+   * How thick the water is that left the spout `e` s into the pour, as a share of the rope (0: none): three beads, then one rope, thinning into five beads
+   * at its end. What is in the air `t` s below the spout left it at `age - t`: so the front falls, and the last beads fall after the spout has run dry.
+   */
+  const water = (e: number) => {
+    if (e < 0 || e > ARC.dry) return 0
+    const bead = (x: number) => Math.sqrt(Math.max(0, Math.sin(Math.PI * Math.min(1, (x % 0.025) / 0.014))))
+    if (e < 0.075) return bead(e)
+    if (e < ARC.dry - 0.125) return 1
+    return bead(e - (ARC.dry - 0.125)) * (1 - 0.4 * ((e - (ARC.dry - 0.125)) / 0.125))
+  }
+  /** the stream's ring `i` with the tea at `fill` and the pour `age` s old: its middle, mm from the cup's axis (toward the kettle) and over the tray, and its radius */
+  const arc = (i: number, fill: number, age: number) => {
+    const top = LIP.y + ARC.over
+    const t = (i / ARC.segs) * fallS(top - (3 + 24 * fill) * S)
+    return { out: (1 - ARC.inset) * LIP.inner - speed * t, up: top - 4905 * t * t, r: (ARC.thick[0] + (ARC.thick[1] - ARC.thick[0]) * (i / ARC.segs)) / 2 * water(age - t) }
+  }
+  /** the cup's wall in section, mm (radius, height over the tray): the lathe's own stations, and how far a point stands from its solid (2.2 mm thick, inward of them) */
+  const WALL_AT = [[18, 0], [19, 3], [26, 22], [30, 36.25]].map(([r, y]) => [r * S - ARC.wall / 2, y * S])
+  const toWall = (out: number, up: number) => {
+    let least = Infinity
+    for (let i = 0; i + 1 < WALL_AT.length; i++) {
+      const [[r0, h0], [r1, h1]] = [WALL_AT[i], WALL_AT[i + 1]]
+      const k = Math.min(1, Math.max(0, ((Math.abs(out) - r0) * (r1 - r0) + (up - h0) * (h1 - h0)) / ((r1 - r0) ** 2 + (h1 - h0) ** 2)))
+      least = Math.min(least, Math.hypot(Math.abs(out) - r0 - (r1 - r0) * k, up - h0 - (h1 - h0) * k) - ARC.wall / 2)
+    }
+    return least
+  }
+  /** `info().tea.pour`: the whole pour walked once, 2 ms a step (it is one fixed path: the same numbers before and after it runs) */
+  let poured: { wall: number; lip: number; land: number; spout: number } | null = null
+  const pourInfo = () => {
+    if (poured) return poured
+    const m = { wall: Infinity, lip: Infinity, land: 0, spout: Infinity }
+    for (let ms = 0; ms <= 700; ms += 2) {
+      const [fill, lipS] = [ms / 700, fallS(ARC.over)]
+      for (let i = 0; i <= ARC.segs; i++) { const p = arc(i, fill, (ms / 700) * ARC.age); if (p.r > 0) m.wall = Math.min(m.wall, toWall(p.out, p.up) - p.r) }
+      m.land = Math.max(m.land, Math.abs(arc(ARC.segs, fill, 1).out))
+      m.lip = Math.min(m.lip, LIP.inner - Math.abs((1 - ARC.inset) * LIP.inner - speed * lipS) - ARC.thick[0] / 2)
+    }
+    // the spout's underside over the lip's level, through the lift, the swing and the tip: its mouth's rim (r 6 S) and its root's (r 9 S, 60 S back along it)
+    for (let k = 0; k <= 1.0001; k += 0.01) {
+      const p = kettleAt(k)
+      // (the lowest point of its mouth's rim, r 6 S; its root stands 80 mm outside the lip)
+      m.spout = Math.min(m.spout, p.tipY - 6 * S * Math.sin(lean + p.tilt) - LIP.y)
+    }
+    return (poured = { wall: Math.round(m.wall * 100) / 100, lip: Math.round(m.lip * 100) / 100, land: Math.round(m.land * 100) / 100, spout: Math.round(m.spout * 100) / 100 })
+  }
 
   kit.brush.tag = null
   kit.brush.warp = kit.brush.round = 0
@@ -254,8 +337,9 @@ export function buildTea(kit: Kit, yawDeg: number, lamp: V3 = [325, 1050, 30]) {
      * cup (0: none, the cup empty; 1: 0.85 of its depth), the stream standing from the spout to it while it rises. The handle's stroke goes with the kettle.
      */
     pour(tip: number, fill: number) {
-      pot.position.y = y0 + 40 * tip
-      pot.rotation.set(0, Math.atan2(CUP.z - POT.z, POT.x - CUP.x) * tip, 35 * RAD * tip)
+      const at = kettleAt(tip)
+      pot.position.set(at.x, y0 + at.y, at.z)
+      pot.rotation.set(0, at.yaw, at.tilt)
       pot.updateMatrixWorld(true)
       if (bail && bailHome) bailHome.forEach((p, i) => { tipAt.set(p[0] - POT.x, p[1] - y0, p[2] - POT.z).applyMatrix4(pot.matrixWorld); bail[i] = [tipAt.x, tipAt.y, tipAt.z] })
       const level = y0 + (3 + 24 * fill) * S
@@ -263,12 +347,20 @@ export function buildTea(kit: Kit, yawDeg: number, lamp: V3 = [325, 1050, 30]) {
       teaDisc.position.y = level
       // (hidden by size as well: the scene's own passes over a part's meshes set `visible` for the whole cup)
       teaDisc.scale.setScalar(fill > 0 ? (19.5 + 6.5 * fill) / 26 : 1e-4)
-      tipAt.set(-(50 + 60 * Math.sin(lean)) * S, (34 + 60 * Math.cos(lean)) * S, 0).applyMatrix4(pot.matrixWorld)
-      stream.visible = fill > 0 && fill < 1 && tip > 0.5
-      stream.position.set(tipAt.x, (tipAt.y + level) / 2, tipAt.z)
-      stream.scale.set(stream.visible ? 1 : 1e-4, stream.visible ? Math.max(1, tipAt.y - level) : 1e-4, stream.visible ? 1 : 1e-4)
-      for (const m of [teaDisc, stream]) m.updateMatrixWorld(true)
+      // the stream: only from the kettle fully tipped (its tip then stands where `arc` starts); each ring a small polygon about the arc, level
+      stream.visible = fill > 0 && fill < 1 && tip >= 1
+      if (stream.visible) {
+        const pos = streamGeo.getAttribute('position') as THREE.BufferAttribute
+        for (let i = 0; i <= ARC.segs; i++) {
+          const p = arc(i, fill, fill * ARC.age)
+          for (let j = 0; j < ARC.sides; j++) { const a = (j / ARC.sides) * 2 * Math.PI; pos.setXYZ(i * ARC.sides + j, CUP.x + away[0] * p.out + p.r * Math.cos(a), y0 + p.up, CUP.z + away[1] * p.out + p.r * Math.sin(a)) }
+        }
+        pos.needsUpdate = true
+      }
+      teaDisc.updateMatrixWorld(true)
     },
+    /** `info().tea.pour` (amendment 12 section 1): the stream's least distance to the cup's wall, its inset where it crosses the lip's level, how far from the tea's middle it lands, the spout's underside over the lip; mm */
+    pourInfo,
     /** amendment 06 §1: the cup's own meshes (while the tea view's cup stands before the lens its place on the tray is empty) */
     cupParts,
     /** amendment 07 §2: the ring of tea left on the tray where the cup stood */
