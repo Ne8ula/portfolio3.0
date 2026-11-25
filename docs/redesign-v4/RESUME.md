@@ -150,6 +150,15 @@ agent). Cap gate a to e passed at 90 views at db27ab5.
   unit, its frames, orphan browsers, `captures/.gpu-lock` gone, and
   commit its lane's files only. If it died without a report: patch,
   restore.
+- **D2, Fable answers again (2026-11-24, 20:49):** on resuming, one
+  cheap `portfolio-design` call replied and its session log shows
+  `claude-fable-5-2` only; no key error. Nothing was changed by the
+  orchestrator to get there. `design12` and `scene22` relaunched with
+  `captures/run-d/launch.ps1`; stage run 11 still running beside them
+  (184 requests on `claude-gpt-6-astra`, edits inside its own lane
+  only, none committed). If this line is the last: look in
+  `captures/run-d/` for each run's `.done.txt` and `.out.json` before
+  launching anything.
 
 
 ### His directions, newest wins (read each file's "His words" and "His answer")
