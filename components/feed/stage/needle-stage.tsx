@@ -1,10 +1,12 @@
 'use client'
 
-import { useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { ProjectSheet } from '@/components/notes/project-sheet'
 import { BandRow, ContactCard, Control, Credit, DeskPlate, HeaderB, LooseSide, NUMERALS, RecordCover, Seal, Side, SummarySheet, TopLine, setTheme } from '@/components/notes'
 import { AboutSheet, AboutText } from '@/components/notes/about-sheet'
+import { TeaTile } from '@/components/notes/tea-tile'
+import { cartridgeQuad, type FaceQuad } from '@/components/notes/cartridge-face'
 import { AskRows } from '@/components/notes/ask-sheet'
 import { Mist } from '@/components/notes/mist'
 import { PROJECTS } from '@/lib/projects/catalog'
@@ -42,6 +44,9 @@ export function NeedleStage() {
   const [ready, setReady] = useState(false), [busy, setBusy] = useState(false)
   const [insertHome, setInsertHome] = useState(false), [insertInstant, setInsertInstant] = useState(false)
   const [teaHome, setTeaHome] = useState(false), [teaInstant, setTeaInstant] = useState(false)
+  const [tileEnabled, setTileEnabled] = useState(false)
+  const [tileFace, setTileFace] = useState<{ corners: FaceQuad | null; home: boolean }>({ corners: null, home: false })
+  const [tileLayer, setTileLayer] = useState<0 | 1 | 2 | 3>(0)
   const [notes, setNotes] = useState<number | null>(null)
   const [notesPhase, setNotesPhase] = useState<'preparing' | 'landing' | 'open'>('preparing')
   const [landing, setLanding] = useState<Landing | null>(null)
@@ -57,6 +62,7 @@ export function NeedleStage() {
   const sceneRef = useRef<SceneHandle | null>(null), leaderMask = useId()
   const command = useRef<(name: Command, n?: number) => void>(() => {})
   const send = (name: Command, n?: number) => command.current(name, n)
+  const teaLines = useCallback((layer: 0 | 1 | 2 | 3, boxes: AnchorBox[]) => sceneRef.current?.setTeaLines?.(layer, boxes), [])
 
   useEffect(() => {
     if (!hydrated) return
@@ -96,8 +102,12 @@ export function NeedleStage() {
     try { const stored = sessionStorage.getItem('nd-last-record'); if (stored !== null && PROJECTS[Number(stored)]) marked = last = Number(stored) } catch { /* Storage is optional. */ }
     const entry = () => history.state?.nd as HistoryEntry | undefined
     const initial = readNeedle(location.search, entry()?.state, last)
+    const tileOn = new URLSearchParams(location.search).get('tile') === '1'
+    setTileEnabled(tileOn)
+    let tileKey = ''
     const save = (s: NeedleState, extra: Partial<HistoryEntry> = {}, push = false) => {
       const url = new URL(needleHref(s), location.origin)
+      if (tileOn) url.searchParams.set('tile', '1')
       if (new URLSearchParams(location.search).get('contact') === '1') url.searchParams.set('contact', '1')
       url.hash = location.hash
       history[push ? 'pushState' : 'replaceState']({ ...history.state, nd: { ...entry(), ...extra, state: s } }, '', url)
@@ -115,6 +125,7 @@ export function NeedleStage() {
       // Hide the DOM face in this input task; insertHome() restores it only when the scene lands.
       root.current?.querySelector('[data-sleeve-insert]')?.setAttribute('data-home', 'false')
       teaWasHome = false; setTeaHome(false); teaCut = instant; setTeaInstant(instant); teaWritingUntil = 0
+      if (tileOn) { setTileLayer(0); setTileFace({ corners: null, home: false }); tileKey = '' }
       scene.setState({ view: s.shot === 'CRATE' ? 'crate' : 'desk', record: s.record }, { instant })
       scene.setFan(s.shot === 'CRATE')
       scene.setHighlight(s.shot === 'CRATE' ? s.raised : null)
@@ -394,6 +405,11 @@ export function NeedleStage() {
       frame = 0
       if (disposed || document.hidden || notesIndex !== null) return
       if (scene && root.current) {
+        const lantern = root.current.querySelector<SVGElement>('.name-block-lantern')
+        if (lantern && scene.lanternAngle) {
+          lantern.style.animation = 'none'
+          lantern.style.transform = `rotate(${rm ? 0 : scene.lanternAngle()}rad)`
+        }
         const anchors = scene.anchors(), u = Math.min(innerHeight / 1080, innerWidth / 1500), c = Math.min(u, 1)
         const objects = scene.objects?.()
         for (const [selector, name] of [['[data-gourd-hit]', 'gourd'], ['[data-slot-hit]', 'gourd'], ['[data-tea-hit]', 'cup'], ['[data-crate-hit]', 'crate']]) {
@@ -406,7 +422,13 @@ export function NeedleStage() {
         const tea = root.current.querySelector<HTMLElement>('[data-tea-view]')
         const teaText = tea?.querySelector<HTMLElement>('[data-tea-text]'), fieldHex = scene.tea?.().fieldHex
         if (teaText && fieldHex && teaText.style.getPropertyValue('--tea-ground') !== fieldHex) teaText.style.setProperty('--tea-ground', fieldHex)
-        if (tea && roundCentre && roundRadius) {
+        if (tileOn) {
+          const corners = cartridgeQuad(anchors.objects, 'teaTile')
+          const home = teaReady && !!corners && !!scene.teaTile?.().home && !!scene.roundHome?.()
+          const key = JSON.stringify([corners, home])
+          if (key !== tileKey) { tileKey = key; setTileFace(previous => ({ corners: corners ?? previous.corners, home })) }
+        }
+        if (!tileOn && tea && roundCentre && roundRadius) {
           const width = 568 * c, height = 568 * c
           Object.assign(tea.style, { left: roundCentre.x - width / 2 + 'px', top: roundCentre.y - height / 2 + 'px', width: width + 'px', height: height + 'px' })
         }
@@ -469,8 +491,8 @@ export function NeedleStage() {
         const line = root.current.querySelector<SVGLineElement>('[data-stylus-leader]')
         if (line && tip && row) { line.setAttribute('x1', String(tip.x)); line.setAttribute('y1', String(tip.y)); line.setAttribute('x2', String(row.right)); line.setAttribute('y2', String((row.top + row.bottom) / 2)) }
       }
-      // Track a move and its word reveal, not the scene's unrelated idle animation.
-      if (scene && (scene.busy?.() || performance.now() < layoutUntil)) frame = requestAnimationFrame(tick)
+      // MAIN's small lantern reads the scene's angle, never an independent sway clock.
+      if (scene && (scene.busy?.() || performance.now() < layoutUntil || !rm && stateRef.current.shot === 'MAIN' && !root.current?.hasAttribute('data-contact-open'))) frame = requestAnimationFrame(tick)
     }
     const layoutObserver = new MutationObserver(wakeLayout)
     if (root.current) layoutObserver.observe(root.current, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['data-shot', 'data-ready', 'data-busy', 'data-home', 'data-ask-phase', 'data-contact-open', 'hidden', 'inert', 'aria-selected', 'aria-pressed'] })
@@ -504,6 +526,7 @@ export function NeedleStage() {
           const printed = document.createElement('canvas')
           scene = createFeedScene(target, { printed, look: { name: 'ink', theme: document.documentElement.dataset.theme === 'light' ? 'light' : 'dark', hanFont: getComputedStyle(target).getPropertyValue('--font-nd-xiaowei').trim() }, reducedMotion: rm, onEvent })
           sceneRef.current = scene; window.__nd = { scene }
+          if (tileOn) scene.setTeaTile?.(true)
           if (!hasRecordFlight()) apply(stateRef.current, true)
           fit()
         }).catch(() => { if (!disposed) { failRecordFlight(); setMode('failed') } })
@@ -564,7 +587,11 @@ export function NeedleStage() {
         {rows.length > 1 && <div className="needle-bars" data-device="bar-controls"><LooseSide size={64} word="↑" caption="PREVIOUS BAR" onClick={() => send('bar', -1)} /><span className="notes-mono" data-device="bar-counter">BAR {state.bar + 1}/{rows.length}</span><LooseSide size={64} word="↓" caption="NEXT BAR" onClick={() => send('bar', 1)} /></div>}
       </main>}
       {state.shot === 'DECK' && <svg className="needle-leader" aria-hidden="true" data-device="stylus-leader"><defs><mask id={leaderMask} maskUnits="userSpaceOnUse"><rect width="100%" height="100%" fill="white" stroke="none" /><rect data-leader-occlusion fill="black" stroke="none" /></mask></defs><line data-stylus-leader mask={`url(#${leaderMask})`} /></svg>}
-      {state.shot === 'TEA' && <main className="needle-tea" data-tea-view><AboutText home={teaHome} instant={reduced || teaInstant} onLayer={(pane, instant) => {
+      {state.shot === 'TEA' && tileEnabled && <main className="needle-tea" data-tea-view><TeaTile corners={tileFace.corners} layer={tileLayer} home={teaHome && tileFace.home && !contact} busy={busy} onLines={teaLines} onLayer={layer => {
+        setTileLayer(layer)
+        sceneRef.current?.setTeaLayer?.(layer, { instant: reduced })
+      }} onReturn={() => send('back')} /></main>}
+      {state.shot === 'TEA' && !tileEnabled && <main className="needle-tea" data-tea-view><AboutText home={teaHome} instant={reduced || teaInstant} onLayer={(pane, instant) => {
         const scene = sceneRef.current, layer = ([0, 1, 2, 3] as const)[pane - 1]
         if (layer === undefined || !scene?.setTeaLayer) return
         // The setter ignores its current layer; cut the in-flight view before restoring that layer.

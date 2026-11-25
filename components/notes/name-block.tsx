@@ -47,8 +47,6 @@ export function NameBlock() {
     const scene = (event: Event) => {
       const detail = (event as CustomEvent<SceneEvent>).detail
       if (detail.type === 'hover' && detail.target === 'tea') wisp()
-      // shortcut: the scene has no angle getter yet; share its push event and five-second damping.
-      if (detail.type === 'pick' && detail.target === 'lantern') animate('.name-block-lantern', [0, 7, -4.5, 2.8, -1.7, .8, 0].map(angle => ({ transform: `rotate(${angle}deg)` })), 5000)
     }
     const focus = (event: FocusEvent) => { if ((event.target as Element).closest('[data-bar-band="about"],[data-tea-hit]')) wisp() }
     const hover = (event: PointerEvent) => {

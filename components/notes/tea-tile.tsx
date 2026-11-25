@@ -9,7 +9,7 @@ import './tea-tile.css'
 
 type Layer = 0 | 1 | 2 | 3
 type TeaTileProps = {
-  corners: FaceQuad
+  corners: FaceQuad | null
   layer: Layer
   home: boolean
   busy?: boolean
@@ -18,13 +18,13 @@ type TeaTileProps = {
   onLines?: (layer: Layer, boxes: AnchorBox[]) => void
 }
 
-/** Dormant until teaTile() answers: no change to the existing cup view. */
+/** The same printed face at every layer; the scene alone decides when it stands. */
 export function TeaTile({ corners, layer, home, busy = false, onLayer, onReturn, onLines }: TeaTileProps) {
-  const host = useRef<HTMLDivElement>(null), wheelUntil = useRef(0)
-  const face = cartridgeFace(corners, 600, 400)
+  const host = useRef<HTMLDivElement>(null), wheelUntil = useRef(0), focusAfter = useRef<Layer | null>(null)
+  const face = corners && cartridgeFace(corners, 600, 400), scale = face?.scale
   const ready = home && !busy && !!face
   useEffect(() => {
-    if (!onLines) return
+    if (!onLines || !scale) return
     let cancelled = false
     void document.fonts.ready.then(() => {
       const root = host.current
@@ -36,7 +36,8 @@ export function TeaTile({ corners, layer, home, busy = false, onLayer, onReturn,
         const origin = root.getBoundingClientRect()
         root.querySelectorAll<HTMLElement>('[data-tea-layer]').forEach((section, index) => {
           const boxes: AnchorBox[] = []
-          section.querySelectorAll('[data-fact],.tea-tile-label').forEach(node => {
+          const nodes = [...section.querySelectorAll('[data-fact],.tea-tile-label'), ...root.querySelectorAll('.tea-tile-foot button,.tea-tile-foot .tea-tile-label')]
+          nodes.forEach(node => {
             const range = document.createRange(); range.selectNodeContents(node)
             for (const rect of range.getClientRects()) boxes.push({ left: rect.left - origin.left, top: rect.top - origin.top, right: rect.right - origin.left, bottom: rect.bottom - origin.top })
           })
@@ -45,27 +46,35 @@ export function TeaTile({ corners, layer, home, busy = false, onLayer, onReturn,
       } finally { root.style.transform = transform }
     })
     return () => { cancelled = true }
-  }, [onLines])
+  }, [onLines, scale])
   useEffect(() => {
     const root = host.current
     if (!root || !ready) return
+    if (focusAfter.current !== null) root.querySelector<HTMLButtonElement>(`[data-tea-select="${focusAfter.current}"]`)?.focus({ preventScroll: true })
     const turn = (next: number) => {
       if (document.hidden || document.querySelector('.notes[data-contact-open]')) return
       if (next > 3) { onReturn?.(); return }
       const value = Math.max(0, next) as Layer
+      focusAfter.current = value
       if (value !== layer) onLayer?.(value)
       root.querySelector<HTMLButtonElement>(`[data-tea-select="${value}"]`)?.focus({ preventScroll: true })
     }
     const key = (event: KeyboardEvent) => {
       const target = event.target instanceof Element ? event.target : null
-      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || target?.closest('a,button,input,textarea,select,[contenteditable]') && !target.closest('[data-tea-select]')) return
+      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || document.querySelector('.notes[data-contact-open]')) return
+      if (event.key === 'Tab') {
+        const buttons = [...root.querySelectorAll<HTMLButtonElement>('[data-tea-select]')]
+        const at = buttons.indexOf(document.activeElement as HTMLButtonElement)
+        event.preventDefault(); buttons[(at + (event.shiftKey ? 3 : 1)) % 4]?.focus({ preventScroll: true }); return
+      }
+      if (target?.closest('a,button,input,textarea,select,[contenteditable]') && !target.closest('[data-tea-select]')) return
       if (target?.closest('[data-tea-select]') && ['Enter', ' '].includes(event.key)) return
       const down = ['ArrowDown', 'ArrowRight', 'PageDown', ' ', 'Enter'].includes(event.key)
       if (!down && !['ArrowUp', 'ArrowLeft', 'PageUp'].includes(event.key)) return
       event.preventDefault(); turn(layer + (down ? 1 : -1))
     }
     const wheel = (event: WheelEvent) => {
-      if (Math.abs(event.deltaY) < 2) return
+      if (Math.abs(event.deltaY) < 2 || document.querySelector('.notes[data-contact-open]')) return
       event.preventDefault()
       if (performance.now() < wheelUntil.current) return
       wheelUntil.current = performance.now() + 600
@@ -76,8 +85,8 @@ export function TeaTile({ corners, layer, home, busy = false, onLayer, onReturn,
       if (select) turn(Number(select.dataset.teaSelect))
       else if (!target.closest('a,button')) turn(layer + 1)
     }
-    window.addEventListener('keydown', key); root.addEventListener('wheel', wheel, { passive: false }); root.addEventListener('click', click)
-    return () => { window.removeEventListener('keydown', key); root.removeEventListener('wheel', wheel); root.removeEventListener('click', click) }
+    window.addEventListener('keydown', key); window.addEventListener('wheel', wheel, { passive: false }); root.addEventListener('click', click)
+    return () => { window.removeEventListener('keydown', key); window.removeEventListener('wheel', wheel); root.removeEventListener('click', click) }
   }, [ready, layer, onLayer, onReturn])
   const style = {
     transform: face?.transform ?? 'none', visibility: face ? 'visible' : 'hidden',
