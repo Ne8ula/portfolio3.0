@@ -371,13 +371,23 @@ commits named below are shared with `redesign/v4`):**
     shading only; the jade by day not read by a reviewer; the
     cartridge's plates, the side-cut cures, the day kettle and cup not
     begun.
-  - **Scene run 20 LAUNCHED 2026-11-24:** (A) the water's second pass
-    from review 28d (the lantern's trail as one irregular connected
-    reflection; calm and ruffled patches and waves off the level; rain
-    rings as waves; the black scraps; ripples seen by day), frames in
-    `captures/b9-scene/water2/` for a third cold reading; (B) if
-    context remains, the cartridge's plates, its contact shade by
-    night, the day kettle and cup.
+  - **Scene run 20 DONE (1012666; `claude-fable-5-2` confirmed; lint,
+    tsc clean; unit 176 of 177; no failed build):** the water's second
+    surface: the lantern's light as one wavering column; nine waves
+    off the level with calm and ruffled patches; rain's drops and the
+    poles as ring-waves; ripples seen by day. Hard runs by night with
+    the lights 57/51 to 0. The water program 1,320 / 1,030 slots; the
+    print fragment unchanged (1,428 / 872). Run 18's water kept behind
+    `WATER2` until the reading rules. **Kept:** the column is drawn in
+    by a constant, not physics; a pale triangle (the gourd's mirrored
+    head) near the foot by night; the rings evenly spaced.
+  - **WATER PROBE 3 LAUNCHED** on `captures/b9-scene/water2/`; its
+    answer goes to `reviews/28e-probe-water-2.md`.
+  - **Scene run 21 LAUNCHED 2026-11-24, the last before round 14:**
+    (A) the cartridge's plates and `cartridge-box.ts` for the plain
+    routes; (B) its contact shade seen by night and present from the
+    touch-down; (C) the day kettle and cup; (D) the cheap side-cut
+    cures; (E) all plates.
   - ASSUMPTION: the crate is one of the sleeve view's own things
     (DESIGN.md section 9: "The crate there, Escape or `BACK TO THE
     CRATE` closes"), so his point 7 does not make it inert there.
