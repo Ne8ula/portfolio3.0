@@ -203,10 +203,31 @@ agent). Cap gate a to e passed at 90 views at db27ab5.
   'gourd'` block in `feed-scene.ts` `boneList`; the panda is flat (0
   to 3 mm of z) and needs a second clock (`uClock` stands while a row
   is hovered) and `setAskHover(row)` passing the row.
-- **Design, amendment 12:** still running, slowly (no file yet at
-  21:03; its log moved again at 21:02). If this line is the last:
-  look in `captures/run-d/` for each run's `.done.txt` and `.out.json`
-  before launching anything.
+- **D4, amendment 12 IN and committed (ad9f72f)**
+  (`claude-fable-5-2` only, 65 requests; it wrote that one file; 72
+  lines). A ruling only: nothing rendered, the cloth page not opened.
+  It rules: the tea's words on a **porcelain tile** of the cup's set
+  (flat on the tray at rest, stood up, turned and leaned when the view
+  opens; one `matrix3d` from `teaTileTL/TR/BR/BL`); the lens at 30
+  degrees with the cup on its tray and the focus pass re-used; the
+  pour's clearances (6 mm inside the lip, 4 mm from the wall); about
+  900 leaf dabs going spray, rows, border; a sip lifts the cup 24 mm;
+  the name block as a sleeve's paper strip, cut-corner tags and four
+  small motions (360c by 308c); the awning's 22 + 3 weave lines that
+  bend, sag even when still. **His to strike (taken unattended):** the
+  渝 seal on the name strip; `teaOpen` from 2,300 to 2,600 ms; motion
+  and a lit lantern core on the name block. **Not ruled by it:** the
+  panda (plain, with the scene engineer).
+- **Briefs from its "Order", his sentences quoted in each item:**
+  `briefs/r32-scene-direction-18.md` (launcher name `scene32`) and
+  `briefs/r32-stage-direction-18-astra.md` (`stage18`).
+- **Running now:** scene run 22, third attempt (the gourd's shadow,
+  the panda, slivers; `gourd.ts` and `feed-scene.ts` being edited, not
+  committed) and stage run 12 on `stage18` (the name block first; the
+  tea's words wait on the scene's tile). `scene32` is launched only
+  when scene run 22 is in and committed: one writer per set of files.
+  If this line is the last: look in `captures/run-d/` for each run's
+  `.done.txt` and `.out.json` before launching anything.
 
 
 ### His directions, newest wins (read each file's "His words" and "His answer")
