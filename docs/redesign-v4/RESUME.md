@@ -544,21 +544,24 @@ commits named below are shared with `redesign/v4`):**
     those five files to 602adeb, so the stage lane stands at its last
     tested commit: tsc clean, unit 175 of 176, the gate's script as
     tested. Nothing of run 10's list (A to E) is done.
-  - **Stage run 10 RELAUNCHED on Astra 2026-11-24** (the owner: "Usage
-    limit was lifted for Codex Astra. Resume on that please."): told to
-    read the saved patch first, then (A) round-14's manifest and a
-    `--list` mode, (B) the words' arrival, (C) tone lines on the text
-    itself, (D) history Back, (E) a visitor's walk; and to save in
-    small whole steps in case it is cut off again.
-  - **What the stage lane still owes, for whoever takes it** (Astra
-    after Nov 29, or `portfolio-engineer` on the owner's word, one
-    writer per set of files): the words' arrival on their beats
-    (start from the patch); tone lines on the text itself; history
-    Back from a record; round-14's own manifest carrying the new
-    groups; the plain routes' plates once the scene prints them.
-    **Not a blocker for round 14:** the new groups can be run one by
-    one into the round's folder (`--only=CONTACT`, `SEQ-contact`,
-    `SEQ-cart-press`, `CART-checks`, `EX-inert`, `EX-ask-plate`).
+  - **Stage run 10 DONE (db27ab5; `claude-gpt-6-astra` confirmed; the
+    saved patch applied and finished; lint, tsc clean; unit 176 of
+    177; cap gate PASS):** a round now writes CONTACT, SEQ-contact,
+    SEQ-cart-press, CART-checks and SEQ-deal with the rest, an INDEX
+    row for every file, and `--list` (488 manifest entries, no
+    browser); a default round runs no SPEED; the cartridge's words
+    arrive on their beats; history Back from a record restores the
+    list; a visitor's walk 45 of 45. **Kept:** on the text rects
+    themselves keys four and five and EJECT fail tone (a word leaves
+    its face at some width: 1.00:1 by day, 2.69:1 by night); the tea's
+    focus rectangle on layers two to four; the plain routes' DOM
+    cartridge.
+  - **Stage run 11 LAUNCHED 2026-11-24, the last before round 14:**
+    (A) no glyph off its face at any width; (B) the plain routes'
+    cartridge from the scene's plates if `cartridge-box.ts` is there;
+    (C) keyboard focus on the tea's numerals only; key four's mark;
+    (D) `--list` by file, and E3, rain and the figure's groups run
+    fresh.
   - ASSUMPTION (B): his "a frame within 16.7 ms" is read as "no frame
     misses a 60 Hz refresh": the check passes at a 95th percentile of
     17.0 ms or less with no interval over 33 ms after ready, raw
