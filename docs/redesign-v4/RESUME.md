@@ -90,6 +90,46 @@ agent). Cap gate a to e passed at 90 views at db27ab5.
   taken out again, so the file is unmodified. NOT yet proven: no agent
   has run since; `/status` shows which account a session bills to.
 
+### Run D log (newest last; keep it short)
+
+- **D0, the two checks (2026-11-24, evening): both pass.** His dev server
+  answered HTTP 200 on `http://localhost:3000` (it was down at the
+  first try; he started it). One `portfolio-reviewer` answered and its
+  session log shows `claude-gpt-6.1-sol` only; the "not scoped to a
+  workspace" error did not return. The command line printed one
+  warning, `[claude-code:unrecognized_model]
+  {"model":"claude-gpt-6.1-sol[1m]"}`, and ran all the same.
+- **The tree at the start:** `.claude/settings.local.json` is modified
+  since the handover (three `ANTHROPIC_CUSTOM_MODEL_OPTION*` lines for
+  Fable added; `"onFailure": "block"` gone from the two gateway
+  `readiness-gate` hooks). Not the orchestrator's: left as found,
+  never staged. With the block gone a gateway that is not ready no
+  longer stops a launch, so the model check after every agent matters.
+- **How agents are launched in this run (an assumption, his to
+  overturn):** this orchestrator session has no Agent tool, so each
+  agent is its own headless Claude Code process (`claude -p ...
+  --agent <name> --session-id <id>`) started from
+  `C:\Users\alexx\Documents\portfolio3.0`, its model read afterwards from
+  `~/.claude/projects/c--Users-alexx-Documents-portfolio3-0/<id>.jsonl`.
+  Each is given only its profile's tools, with file edits allowed
+  only on its lane's own paths (the design lead: the amendment file
+  alone; a reviewer: Read, Grep, Glob). Nothing in `.claude/` is
+  changed for it. Output goes to `captures/run-d/` (local).
+- **One capture at a time across lanes:** both engineers' briefs carry
+  a lock (`mkdir docs/redesign-v4/captures/.gpu-lock` before any
+  Playwright run, `rmdir` after).
+- **D1, launched together (2026-11-24, evening):** `portfolio-design` on
+  `briefs/r31-design-amendment-12.md` with his answers;
+  `portfolio-engineer` on `briefs/r31-scene-run22.md` (the gourd's
+  shadow by 1C, the panda, three slivers; reads
+  `scene-run22-partial.patch` first); `portfolio-engineer-astra` on
+  `briefs/r31-stage-run11-astra.md` (no glyph off its face, the plain
+  routes' cartridge from the plates, the tea's focus, the capture's
+  open lines; reads `stage-run11-partial.patch` first). None has
+  reported yet: if this line is the last, look for their processes and
+  their output in `captures/run-d/` before launching anything.
+
+
 ### His directions, newest wins (read each file's "His words" and "His answer")
 
 | File | What he asked | State |
