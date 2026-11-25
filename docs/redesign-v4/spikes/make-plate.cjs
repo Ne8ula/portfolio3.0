@@ -188,6 +188,127 @@ async function renderPlates(browser, evidence=path.resolve(__dirname,'../capture
   assert(Object.values(checks).every(c=>c.edge.result==='pass'),"H2: a plate's foot or side is not the page's ground: "+Object.entries(checks).filter(([,c])=>c.edge.result!=='pass').map(([f,c])=>`${f} (${edgeNote(c.edge)})`).join('; '))
   return checks
 }
-assert.equal(verdict(false),'FAIL');assert.equal(Object.keys(tokens('dark')).length,14)
-module.exports={renderPlates,toneCheck,wallColumns,tokens}
-if(require.main===module)(async()=>{const browser=await chromium.launch({channel:'chromium',headless:true,args:GPU});try{await renderPlates(browser,path.resolve(__dirname,'../captures/r8-scene/plates'))}finally{await browser.close()}})().catch(error=>{console.error(error);process.exitCode=1})
+// Run 21 (amendment 10 section 5 as amendment 11 section 5 re-rules it; owner direction 15: "The skeuomorphism could be much stronger. The cartridge could have
+// the same shader as the other objects as well."): the contact cartridge for the routes that have no canvas, printed by the scene. The contact view at rest
+// on the harness at 1920 by 1080 CSS px, the object at its rest pose in that view's light; the frame as printed is the picture, and its alpha is how much of each
+// pixel is the cartridge's own (its part id, counted over the print's samples: scene.idMask's `share`), so the ground is clear. The shade it lays on the plinth
+// is not drawn (no surface is under it on a page); its cheeks are (they are the object's). An edge pixel, where the print averaged the object with the room
+// behind it, takes the colour of the object's own pixels beside it: no tone of the room is carried onto a page. Four files, one crop (the box round the object
+// grown 24k), so one aspect and one set of corners; `down` has the five keys pressed and their pips lit. With them components/feed/scene/cartridge-box.ts is
+// written (no three.js): each word face's four corners as fractions of the plate, read from the scene's own anchors in the same frame.
+// The tests, on the files as written: alpha 0 along all four borders; 180 KB a plate at most; every face's corners inside the plate and its middle on the object;
+// night and day the same corners. `pxPerK`: amendment 10 asks 2 px to the k and its Fallback 1.5 for a plate over its weight. Run 21, measured at 2 px to the k
+// (device ratio 2.4, 2454 by 1671): day 87 KB, night 232 KB up and 255 KB down (the lantern's light across the lacquer): the Fallback is taken for all four
+// (ratio 1.8: one crop and one aspect); `CART_DPR=2.4` prints the 2 px set again.
+const CART={dpr:Number(process.env.CART_DPR)||1.8,growK:24,maxBytes:180*1024,box:path.resolve(__dirname,'../../../components/feed/scene/cartridge-box.ts')}
+const hull=pts=>{const p=[...pts].sort((a,b)=>a[0]-b[0]||a[1]-b[1]),cr=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]),half=l=>{const h=[];for(const q of l){while(h.length>1&&cr(h[h.length-2],h[h.length-1],q)<=0)h.pop();h.push(q)}h.pop();return h};return [...half(p),...half(p.reverse())]}
+async function renderCartridge(browser,evidence=path.resolve(__dirname,'../captures/b9-scene/run21/plates')) {
+  fs.mkdirSync(out,{recursive:true});fs.mkdirSync(evidence,{recursive:true})
+  const checks={},tables={},[width,height,dpr]=[1920,1080,CART.dpr]
+  let crop=null,meta={},sizes=null
+  for(const [theme,name] of [['dark','night'],['light','day']])for(const state of ['up','down']) {
+    const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:dpr}),errors=[],file=`plate-cartridge-${name}-${state}.png`
+    page.on('pageerror',e=>errors.push(e.message))
+    try {
+      const response=await page.goto(`http://localhost:3000/v4-scene?look=ink&labels=0&rm=1&grain=0&weather=clear&theme=${theme}`,{waitUntil:'networkidle',timeout:120000})
+      assert.equal(response.status(),200);await page.waitForFunction(()=>window.__feedScene?.ready);await page.evaluate(()=>document.fonts.ready)
+      await page.evaluate(down=>{const s=window.__feedScene.scene;s.setContact(true,{instant:true});s.holdCartShade(false);if(down)for(const n of [1,2,3,4,5])s.setCartridgeKey(n,'down')},state==='down')
+      await page.waitForFunction(()=>!window.__feedScene.scene.busy?.(),null,{timeout:30000});await page.waitForTimeout(700)
+      const d=await page.evaluate(()=>{
+        const s=window.__feedScene.scene,i=s.info(),o=s.anchors().objects,m=s.idMask([i.contact.cardId],true,true)
+        let x0=m.w,y0=m.h,x1=-1,y1=-1
+        for(let y=0;y<m.h;y++)for(let x=0;x<m.w;x++)if(m.data[y*m.w+x]){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}
+        const quad=n=>['TL','TR','BR','BL'].map(c=>[o[n+c].x,o[n+c].y])
+        return {renderer:i.renderer,cart:i.contact.cart,handle:s.cartridge(),size:[m.w,m.h],bounds:[x0,y0,x1+1,y1+1],mask:(()=>{let b='';for(let y=y0;y<=y1;y++)b+=String.fromCharCode.apply(null,m.data.subarray(y*m.w+x0,y*m.w+x1+1));return btoa(b)})(),shot:i.shot,
+          faces:Object.fromEntries(['Label','Key1','Key2','Key3','Key4','Key5','Slider','Eject'].map(n=>[n[0].toLowerCase()+n.slice(1),quad('cart'+n)])),shell:quad('card'),
+          clips:Object.fromEntries(Object.entries(s.cartClips()).map(([n,q])=>[n,q.map(p=>[p.x,p.y])]))}
+      })
+      assert(!/swiftshader|software|llvmpipe/i.test(d.renderer),`Real GPU required: ${d.renderer}`)
+      assert.equal(d.handle.home,true);assert.deepEqual(d.handle.keys,Array(5).fill(state==='down'?d.cart.keyDown:d.cart.keyUp))
+      const frame=await raw(await page.locator('main > canvas').screenshot({type:'png',style:HIDE})),[W,H]=[frame.info.width,frame.info.height]
+      assert.deepEqual(d.size,[W,H],'the mask is the frame\'s size')
+      // (1k as the face prints it at its middle, device px: the mean of its four edges over the shell's 1000k by 680k)
+      const len=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]),pxPerK=dpr*(len(d.shell[0],d.shell[1])+len(d.shell[3],d.shell[2]))/2000
+      sizes={label:[d.cart.label[2]-d.cart.label[0],d.cart.label[3]-d.cart.label[1]-2],...Object.fromEntries(d.cart.keys.map(([a,b],i)=>[`key${i+1}`,[b-a-2*d.cart.keyChamfer,d.cart.keyY[1]-d.cart.keyY[0]-2*d.cart.keyChamfer]])),slider:[d.cart.slider[2]-d.cart.slider[0],d.cart.slider[3]-d.cart.slider[1]],eject:[d.cart.eject[2]-d.cart.eject[0],d.cart.eject[3]-d.cart.eject[1]]}
+      if(!crop){const g=Math.ceil(CART.growK*pxPerK);crop={left:d.bounds[0]-g,top:d.bounds[1]-g,width:d.bounds[2]-d.bounds[0]+2*g,height:d.bounds[3]-d.bounds[1]+2*g};assert(crop.left>=0&&crop.top>=0&&crop.left+crop.width<=W&&crop.top+crop.height<=H,'the object and its margin stand inside the frame');meta={width:crop.width,height:crop.height,pxPerK,dpr}}
+      const [w,h]=[crop.width,crop.height],rgba=Buffer.alloc(w*h*4),tight=Buffer.from(d.mask,'base64'),[bx,by,bw,bh]=[d.bounds[0],d.bounds[1],d.bounds[2]-d.bounds[0],d.bounds[3]-d.bounds[1]]
+      assert.equal(tight.length,bw*bh)
+      const al=(x,y)=>{const [u,v]=[x+crop.left-bx,y+crop.top-by];return u<0||v<0||u>=bw||v>=bh?0:tight[v*bw+u]}
+      let edgePx=0,orphan=0
+      for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+        const a=al(x,y),o=(y*w+x)*4;let i=((y+crop.top)*W+x+crop.left)*3,c=[frame.data[i],frame.data[i+1],frame.data[i+2]]
+        if(a>0&&a<255){edgePx++;let n=0,sum=[0,0,0];for(let r=1;r<=3&&!n;r++)for(let v=-r;v<=r;v++)for(let u=-r;u<=r;u++){if(Math.max(Math.abs(u),Math.abs(v))!==r||x+u<0||y+v<0||x+u>=w||y+v>=h||al(x+u,y+v)<255)continue;i=((y+v+crop.top)*W+x+u+crop.left)*3;for(let k=0;k<3;k++)sum[k]+=frame.data[i+k];n++}
+          if(n)c=sum.map(v=>Math.round(v/n));else orphan++}
+        rgba[o]=a?c[0]:0;rgba[o+1]=a?c[1]:0;rgba[o+2]=a?c[2]:0;rgba[o+3]=a
+      }
+      await sharp(rgba,{raw:{width:w,height:h,channels:4}}).png({compressionLevel:9,effort:10,...(process.env.CART_COLOURS?{palette:true,colours:Number(process.env.CART_COLOURS),dither:Number(process.env.CART_DITHER??1)}:{})}).toFile(path.join(out,file))
+      fs.copyFileSync(path.join(out,file),path.join(evidence,file))
+      // -- the tests, on the file as written --
+      const written=await sharp(path.join(out,file)).ensureAlpha().raw().toBuffer({resolveWithObject:true}),bytes=fs.statSync(path.join(out,file)).size,A=(x,y)=>written.data[(y*w+x)*4+3]
+      assert.deepEqual([written.info.width,written.info.height],[w,h])
+      let border=0;for(let x=0;x<w;x++)border=Math.max(border,A(x,0),A(x,h-1));for(let y=0;y<h;y++)border=Math.max(border,A(0,y),A(w-1,y))
+      const frac=q=>q.map(([x,y])=>[(x*dpr-crop.left)/w,(y*dpr-crop.top)/h].map(v=>Math.round(v*1e5)/1e5))
+      const table={faces:Object.fromEntries(Object.entries(d.faces).map(([n,q])=>[n,frac(q)])),shell:frac(d.shell),press:[1,2,3,4,5].map(n=>frac(hull(d.clips['press'+n]))),pips:[1,2,3,4,5].map(n=>frac(d.clips['pip'+n]))}
+      const faceRows=Object.fromEntries(Object.entries(table.faces).map(([n,q])=>{const mid=[0,1].map(k=>(q[0][k]+q[1][k]+q[2][k]+q[3][k])/4),inside=q.every(p=>p.every(v=>v>0&&v<1)),alpha=A(Math.round(mid[0]*w),Math.round(mid[1]*h));return [n,{inside,alphaAtMiddle:alpha,result:verdict(inside&&alpha===255)}]}))
+      tables[`${name}-${state}`]=table
+      const same=name==='day'?Math.max(...Object.keys(table.faces).flatMap(n=>table.faces[n].flatMap((p,i)=>p.map((v,k)=>Math.abs(v-tables[`night-${state}`].faces[n][i][k]))))):0
+      checks[file]={renderer:d.renderer,size:[w,h],cropDevicePx:crop,pxPerK:Math.round(pxPerK*1000)/1000,bytes,kb:Math.round(bytes/102.4)/10,edgePx,edgePxWithNoWholeNeighbour:orphan,
+        alpha:{borderMax:border,result:verdict(border===0)},weight:{maxBytes:CART.maxBytes,result:verdict(bytes<=CART.maxBytes)},faces:faceRows,sameCornersAsNight:{maxFractionOff:same,result:verdict(same<=1e-4)},handle:d.handle,errors}
+      checks[file].result=verdict(border===0&&bytes<=CART.maxBytes&&same<=1e-4&&Object.values(faceRows).every(r=>r.result==='pass')&&!errors.length&&d.shot==='CONTACT')
+      fs.writeFileSync(path.join(evidence,'cartridge-plates.json'),JSON.stringify({checks,tables},null,1))
+      console.log(file,checks[file].result,`${w}x${h}`,`${checks[file].kb} KB (180 asked): ${checks[file].weight.result}`,`alpha along the four borders ${border}: ${checks[file].alpha.result}`,`1k = ${checks[file].pxPerK} px`,`faces ${Object.values(faceRows).filter(r=>r.result==='pass').length} of 8 on the object`,name==='day'?`corners against night ${same}`:'',d.renderer)
+    }finally{await page.close()}
+  }
+  // -- cartridge-box.ts: written only when its text changes (the dev server compiles a save) --
+  const k=tables['night-up'],kd=tables['night-down'],cart=sizes,J=v=>JSON.stringify(v)
+  const text=`// GENERATED by docs/redesign-v4/spikes/make-plate.cjs (renderCartridge), with the four plates public/v4/plate-cartridge-<night|day>-<up|down>.png.
+// Do not edit by hand: re-run the script. No three.js and no scene: safe on a route with no canvas (as cover-box.ts).
+// Direction 04 amendment 10 section 5 as amendment 11 section 5 re-rules it: the contact cartridge as a picture printed by the scene, at its rest pose in the
+// contact view's light, on a clear ground. One crop for the four plates, so one aspect and one set of corners; night and day are the same geometry.
+// Every point is [x, y] as a fraction of the plate (0..1 from its left and from its top). A face's four points are its flat top's corners in the order top
+// left, top right, bottom right, bottom left: lay the face's element flat at its own size (CARTRIDGE_FACE_K, 1k as 1c or any one scale), transform-origin 0 0,
+// and one matrix3d: the homography from that box to the four points times the plate's shown size, the same code as over the scene's cart* anchors.
+
+export type CartPoint = readonly [number, number]
+export type CartQuad = readonly [CartPoint, CartPoint, CartPoint, CartPoint]
+export type CartFace = 'label' | 'key1' | 'key2' | 'key3' | 'key4' | 'key5' | 'slider' | 'eject'
+export type CartState = 'up' | 'down'
+
+/** the plate: its size in px as written, its aspect (width over height), how many of its px one k of the shell's face prints at the face's middle */
+export const CARTRIDGE_PLATE = { width: ${meta.width}, height: ${meta.height}, aspect: ${Math.round((meta.width/meta.height)*1e5)/1e5}, pxPerK: ${Math.round(meta.pxPerK*1000)/1000} } as const
+
+/** each face's flat size in k (width, height), the box the stage lays its words in before the matrix3d */
+export const CARTRIDGE_FACE_K: Record<CartFace, readonly [number, number]> = ${J(cart)}
+
+/** the faces' corners: \`up\` at rest (keys 44k proud), \`down\` with all five keys pressed (4k proud; the label, the slider and the strip do not move) */
+export const CARTRIDGE_FACES: Record<CartState, Record<CartFace, CartQuad>> = {
+  up: ${J(k.faces)},
+  down: ${J(kd.faces)},
+}
+
+/** the shell's face (1000k by 680k), its four corners; the cheeks stand outside it */
+export const CARTRIDGE_SHELL: CartQuad = ${J(k.shell)}
+
+/**
+ * Hover, focus and press without a scene (amendment 10 section 5): the \`down\` plate laid over the \`up\` plate and clipped. \`press[i]\`: the outline of all a
+ * press of key i + 1 changes (its cell from the bed's floor to its top at rest; a clip-path polygon, clockwise). \`pips[i]\`: its pip's box, grown 3k.
+ * A key's cell overlaps its left neighbour's top by a few px at this turn: if the clipped plate shows a seam there, the press is the pip alone (the Fallback).
+ */
+export const CARTRIDGE_CLIPS: { press: readonly (readonly CartPoint[])[]; pips: readonly CartQuad[] } = {
+  press: ${J(k.press)},
+  pips: ${J(k.pips)},
+}
+
+/** the file for a theme (the site's \`dark\` is the plate's \`night\`) and a state */
+export const cartridgePlateSrc = (theme: 'dark' | 'light', state: CartState = 'up') => \`/v4/plate-cartridge-\${theme === 'light' ? 'day' : 'night'}-\${state}.png\`
+`
+  if(!fs.existsSync(CART.box)||fs.readFileSync(CART.box,'utf8')!==text){fs.writeFileSync(CART.box,text);console.log('cartridge-box.ts written')}else console.log('cartridge-box.ts unchanged')
+  assert(Object.values(checks).every(c=>c.alpha.result==='pass'),'a cartridge plate is not clear along a border')
+  assert(Object.values(checks).every(c=>c.weight.result==='pass'),'a cartridge plate is over 180 KB: '+Object.entries(checks).filter(([,c])=>c.weight.result!=='pass').map(([f,c])=>`${f} ${c.kb} KB`).join('; '))
+  assert(Object.values(checks).every(c=>c.result==='pass'),'a cartridge plate fails: '+Object.entries(checks).filter(([,c])=>c.result!=='pass').map(([f])=>f).join('; '))
+  return checks
+}
+assert.equal(verdict(false),'FAIL');assert.equal(Object.keys(tokens('dark')).length,14);assert.equal(hull([[0,0],[2,0],[1,1],[2,2],[0,2]]).length,4)
+module.exports={renderPlates,renderCartridge,toneCheck,wallColumns,tokens}
+// node make-plate.cjs: every plate (the fourteen, then the cartridge's four); `--only=cartridge`: those four alone
+if(require.main===module)(async()=>{const browser=await chromium.launch({channel:'chromium',headless:true,args:GPU});try{if(!process.argv.includes('--only=cartridge'))await renderPlates(browser,path.resolve(__dirname,'../captures/r8-scene/plates'));await renderCartridge(browser)}finally{await browser.close()}})().catch(error=>{console.error(error);process.exitCode=1})

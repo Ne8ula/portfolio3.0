@@ -742,7 +742,8 @@ void main() {
    * averages them). With one sample of the four (`any` false, how it was read until run 4) a part thinner than a pixel, the
    * tip of the disc's crescent at a sleeve's mouth, was hit in one row and missed in the next: "a second piece".
    */
-  const idMask = (ids: number[], any = true) => {
+  // (run 21, the cartridge's plates: `share`: how much of the pixel is the part's, 0 to 255, the count of its samples: a plate's alpha)
+  const idMask = (ids: number[], any = true, share = false) => {
     const [W, H] = [rtAux.width, rtAux.height]
     const raw = new Uint16Array(W * H * 4)
     renderer.readRenderTargetPixels(rtAux, 0, 0, W, H, raw, undefined, 0)
@@ -750,10 +751,12 @@ void main() {
     const [w, h] = [Math.floor(W / SS), Math.floor(H / SS)]
     const data = new Uint8Array(w * h)
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      for (let k = 0; k < (any ? SS * SS : 1) && !data[y * w + x]; k++) {
+      let n = 0
+      for (let k = 0; k < (any ? SS * SS : 1) && (share || !n); k++) {
         const i = ((H - 1 - y * SS - Math.floor(k / SS)) * W + x * SS + (k % SS)) * 4
-        if (THREE.DataUtils.fromHalfFloat(raw[i + 2]) > 0 && want.has(Math.round(THREE.DataUtils.fromHalfFloat(raw[i + 3])))) data[y * w + x] = 1
+        if (THREE.DataUtils.fromHalfFloat(raw[i + 2]) > 0 && want.has(Math.round(THREE.DataUtils.fromHalfFloat(raw[i + 3])))) n++
       }
+      data[y * w + x] = share ? Math.round((255 * n) / (SS * SS)) : n
     }
     return { w, h, data }
   }
