@@ -2149,6 +2149,8 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       weather: weather?.info ?? null,
       /** round 4c: how this shot shows the awning */
       awning: weather ? awnNow() : null,
+      /** amendment 12 section 3 (run 27): the awning's cloth: its lines (22 on the roof, 3 on the valance) and its sag, mm (`awning` above is a word, so these stand beside it) */
+      awningCloth: weather?.info.cloth ? { lines: weather.info.cloth.lines, sag: weather.info.cloth.sag } : null,
       /**
        * round 5, for the capture script: while the awning stands, its canopy's points and its planes' points on the
        * canvas, CSS px (their hulls are its outline and the outline of its planes; null in a shot that does not show

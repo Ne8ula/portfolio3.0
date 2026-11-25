@@ -72,6 +72,26 @@ export function roofPlan(foot: [number, number, number, number][], wallZ: number
   return { x: [b[0] - ROOF.out - ROOF.wind, b[1] + ROOF.out], z: [Math.max(wallZ + 10, b[2] - ROOF.out - ROOF.wind / 2), b[3] + ROOF.out] }
 }
 
+/**
+ * Direction 04 amendment 12 section 3 (owner direction 18: "take a look at this cloth physics and try to add it (it doesnt have be
+ * text/typography, it can just be lines"; his answer 4B: the line pattern bending across the cloth). `lines`: the weave, 22 along the
+ * roof's length from the back edge to the eave and 3 on the valance along its hem; `sag`, mm: the eave's dip at the middle of a span
+ * between poles, and the sheet's middle under its edges; `grid`: the sheet's quads along and across; `seg`: a line's segments.
+ */
+export const CLOTH = { lines: { roof: 22, valance: 3 }, sag: { eave: 35, middle: 50 }, grid: [48, 12] as [number, number], valance: 4, seg: 48, rafters: true as boolean } as const
+/**
+ * How far the sheet hangs under the roof as built over (x, z), mm: held along its back edge and at the four pole heads (nothing there),
+ * `sag.eave` at the middle of the front and the side eaves, `sag.middle` more at the sheet's middle. Still: the cloth's shape at rest.
+ */
+export function clothSag(plan: Rect, x: number, z: number): number {
+  const u = Math.min(1, Math.max(0, (x - plan.x[0]) / (plan.x[1] - plan.x[0])))
+  const w = Math.min(1, Math.max(0, (z - plan.z[0]) / (plan.z[1] - plan.z[0])))
+  const [su, sw] = [Math.sin(Math.PI * u), Math.sin(Math.PI * w)]
+  // the front eave between its two poles; a side eave between the back edge and its front pole
+  const eave = su * w ** 4 + sw * ((1 - u) ** 4 + u ** 4)
+  return CLOTH.sag.middle * su * sw + CLOTH.sag.eave * Math.min(1, eave)
+}
+
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k
 const mix = (a: V3, b: V3, k: number): V3 => [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)]
 /** A rectangle's corners at height y: far left, far right, near right, near left (side s runs from corner s to s + 1: far, right, near, left). */

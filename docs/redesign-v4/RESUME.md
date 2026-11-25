@@ -572,6 +572,21 @@ believe direction 19 is also good to go as well."). Runs are in
     Cline session takes the cloth from
     `briefs/r35-scene-direction-18-run25.md` item 7 and PROGRESS's
     "Run 27 starts here".
+  - **(Later, a fresh Cline session, 2026-11-25 about 02:10.) `stage21`
+    IN:** exit 0, `model.txt` OK (only `claude-gpt-6-astra`). Gates a
+    to e pass (18 of 18 plates, 90 views); the name block 80 of 80;
+    **the tile's words partial: 168 pass, 28 fail** (early rest, dab
+    clearance, contrast under the words), the flag still opt-in. Its
+    report: `captures/loop/stage21.report.md`.
+  - **Scene run 27 built: the awning's cloth** (item 7; `cloth.ts`):
+    a sagging sheet and valance, 22 and 3 lines that bend with it,
+    moving only in rain. Slots 1,423 and 865; the old view 0 bytes
+    changed; reduced motion still. **Kept fails:** over the triangle
+    budget, U2 in part, none of the amendment's script tests written,
+    one width only, the awning's solids still the board's; and one
+    `npm run build` run by mistake, unverified. All of it in
+    PROGRESS's "Run 27". Next in the scene: item 8.
+
   - **The page he names for the cloth was fetched once, as text only
     (its canvas did not render):** "Text Path Studies — Cloth": a
     Verlet sheet of letters that answers pointer wind and grabbing,

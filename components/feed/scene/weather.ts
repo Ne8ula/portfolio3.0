@@ -14,7 +14,8 @@ import type { Palette, Rgb } from './inks'
 import type { Kit, V3 } from './kit'
 import { MARK_ID, STEP_MS } from './marks'
 import type { P2 } from './marks'
-import { ROOF, ROOF_SEQ, buildRoof, roofFit, roofPlan, roofPose, sub, wiped } from './roof'
+import { buildCloth } from './cloth'
+import { CLOTH, ROOF, ROOF_SEQ, buildRoof, roofFit, roofPlan, roofPose, sub, wiped } from './roof'
 import type { RoofFace, RoofPen, Tint } from './roof'
 import { WALL } from './screen'
 
@@ -178,6 +179,12 @@ export function createWeather(o: {
     }
     return { sides, under, posts, wipe, mid: roof.sides.map((side) => side.mid) }
   })()
+  /** amendment 12 section 3 (run 27): the roof and its valance as cloth, with its weave (cloth.ts); the panels above are no longer shown */
+  const cloth = o.kit ? buildCloth(o.kit, roof) : null
+  /** the cloth: how much it moves (0..1: it comes on with the rain and eases to nothing in 2 s when the rain stops; the sag stays), and its clock, s (reduced motion: one held phase) */
+  let move = o.reduced ? 1 : 0
+  let clothT = 1.9
+  let clothKey = ''
   /** the sides the object shows now (far, right, near, left) */
   let filled = [false, false, false, false]
 
@@ -584,7 +591,8 @@ void main() {
     if (!tips.length) return
     // on the awning: splashes on its roof (10 to 16 alive), and from each point of its valance a drip that falls to the pool and leaves its ring
     const faces = roof.sides.flatMap((side) => [...side.parts[0].faces, ...side.parts[1].faces].filter((f) => f.tone !== 'ink'))
-    for (let i = 0; i < RAIN.roof.n; i++) {
+    // (run 27, amendment 12 section 3: "Drops' rings on the roof ride the moved surface or are not drawn": on the cloth they are not drawn)
+    for (let i = 0; i < (cloth ? 0 : RAIN.roof.n); i++) {
       const period = RAIN.splash.ms * (1.15 + 0.5 * hash(i, 0, 11))
       const u = now / period + hash(i, 0, 12)
       const cyc = Math.floor(u)
@@ -635,8 +643,20 @@ void main() {
         changed ||= m.visible !== on
         m.visible = on
       }
-      awning.sides.forEach((m, s) => show(m, filled[s]))
-      show(awning.under, object && a.under)
+      // (run 27) the cloth stands for the panels, the valance and the flat underside: a sheet has two sides and sags under where the board's underside lay
+      awning.sides.forEach((m, s) => show(m, filled[s] && !cloth))
+      show(awning.under, object && a.under && !cloth)
+      if (cloth) {
+        const on = object && a.wipe > 0
+        if (cloth.show(on)) changed = true
+        if (on && v) {
+          cloth.frame(v.frame.x1 - v.frame.x0, v.frame.h)
+          // amendment 13, U2: the lines come on with the fill as drafted (jade) and settle to the quiet line over its last 400 ms
+          cloth.set(clothT, move, edge.roofY - CLOTH.sag.eave - CLOTH.sag.middle - 40, edge.valY - CLOTH.sag.eave - 20, (at - (END - 400)) / 400, a.piping)
+          const key = `${edge.roofY}|${edge.valY}`
+          if (key !== clothKey) { clothKey = key; changed = true }
+        }
+      }
       awning.posts.forEach((m, i) => show(m, object && a.solid > (i < 2 ? 0 : 1)))
     }
     if (v) {
@@ -679,7 +699,7 @@ void main() {
       }
       if (view.awn === 'plan') roof.drawPlan(pen, at)
       else if (view.awn === 'object') roof.draw(pen, at)
-      if (view.awn === 'object') roof.sides.forEach((side, i) => { if (filled[i] && a.piping > 0) ribbon(view, sub(side.piping, 0, a.piping).map(p => lift([p[0], Math.max(p[1], edge.valY), p[2]], 1)), 3, rgb(o.pal.warm), null) })
+      if (view.awn === 'object' && !cloth) roof.sides.forEach((side, i) => { if (filled[i] && a.piping > 0) ribbon(view, sub(side.piping, 0, a.piping).map(p => lift([p[0], Math.max(p[1], edge.valY), p[2]], 1)), 3, rgb(o.pal.warm), null) })
       // the moving line the cloth wipes behind: down the roof from the ridge, then down the valance from the eave
       if (object && a.wipe > 0 && a.wipe < 1) pen.line(roof.contour(edge.roofY), 1, 'jade', 6)
       if (object && a.drop > 0 && a.drop < 1) pen.line(roof.contour(edge.valY), 1, 'jade', 6)
@@ -775,6 +795,11 @@ void main() {
         landed += real / 8
         pending = true
       }
+      // the cloth moves only while rain is drawn: its clock runs with the rain's; it eases in over 600 ms and to nothing over 2 s
+      const moved = move
+      move = falls ? Math.min(1, move + real / 600) : Math.max(0, move - real / 2000)
+      if (g > 0 || moved > 0) clothT += real / 1000
+      if (move !== moved || (move > 0 && tau > 0)) pending = true
       const step = Math.floor(now / STEP_MS)
       if (step !== last || shown !== tau) {
         if (shown !== tau) pending = true
@@ -825,6 +850,8 @@ void main() {
         drips: count.drips,
         /** the awning: ms into its arrival, its phase and parts (roof.ts `roofPose`), its plan (mm) */
         roof: { ms: tau, ...roofPose(frozen ?? tau), segments: roof.segments(frozen ?? tau), plan: roof.plan, eave: ROOF.eave, filled, ribs: roof.sides.map((side) => side.ribs), valance: { hem: ROOF.hem, swag: ROOF.swag } },
+        /** amendment 12 section 3: the cloth: its weave's lines, its sag at rest (mm), how much it moves now (0..1), its clock (s), its triangles, its line's contrast on the cloth */
+        cloth: cloth ? { lines: CLOTH.lines, rafters: CLOTH.rafters ? 14 : 0, sag: CLOTH.sag, shown: cloth.shown, move, t: clothT, tris: cloth.tris, tones: cloth.tones } : null,
         /** s into the state (the clock stands while the scene is busy or the state is held) */
         t: t / 1000,
         hold,
@@ -837,6 +864,7 @@ void main() {
       }
     },
     dispose() {
+      cloth?.dispose()
       geo.dispose()
       ;(mesh.material as THREE.Material).dispose()
     },
