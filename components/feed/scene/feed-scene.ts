@@ -318,9 +318,16 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     tile.dabs.rest(inTea && tea2 && layer < 3 ? 2 : 0)
   }
   const cupDown = () => { timeline.drop('tea-tide'); timeline.drop('tea-leaves'); if (!tile) return; tile.hold(0); tile.tide(0); tile.ring(1); tile.splash(-1) }
-  /** the two leaves turn on the tea for 3 s after the pour and after each sip (each turn goes on from where the last one left them) */
+  // Carry the actual angle forward if another input interrupts a settling leaf.
+  // Travel and duration shorten together so shortening the drift adds no speed.
   let leafTurns = 0
-  const leafClip = (at: number): Clip => { const from = leafTurns++; return { at, dur: 3000, group: 'fx', key: 'tea-leaves', run: (k) => tile?.spin(from + easeOut(k)) } }
+  const leafClip = (at: number): Clip => {
+    const start = leafTurns, duration = 2500
+    return { at, dur: duration, group: 'fx', key: 'tea-leaves', run(k) {
+      leafTurns = start + (duration / 3000) * easeOut(k)
+      tile?.spin(leafTurns)
+    } }
+  }
   // amendment 09 §2: the tea in the lens cup: its layer (0 壹 .. 3 肆 the empty cup), the panes of tea left (3 poured; a fraction while the level falls), the
   // tip's slide, the tide line's radius (u), and when the next words may be shown (ms on the page's clock)
   const teaL = { layer: 0 as 0 | 1 | 2 | 3, panes: 3, slide: 0, tide: 0, wordsAt: 0 }
@@ -2491,7 +2498,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       if (tea2 && tile) {
         // run 26 (amendment 12 section 1, item 5): once the tile stands, its spray travels into rows under layer 1's coming lines (1,700 to 2,300); as the
         // words arrive each dab draws down to nothing and comes up in the border (2,300 to 2,600: not `busy`, the stage shows its words meanwhile); the
-        // two leaves turn on the tea for 3 s from the stream's end
+        // two leaves turn on the tea for 2.5 s from the stream's end
         cupDown(); dabsRest(false)
         const [pattern, rows, frame] = [tile.dabs, {}, {}]
         pattern.aim(0, teaLines[0])
@@ -3010,7 +3017,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
               cupNow.ring(k >= 1 ? 1 : (ms - 700) / 250)
             } },
             { at: 2500, dur: 0, group: 'fx', key: 'tea-tide', run: () => cupNow.tide(0) },
-            leafClip(700),
+            leafClip(950),
           )
         } else {
           list.push({ at: 0, dur: 600, group: 'cut', cast: true, run: (k) => {

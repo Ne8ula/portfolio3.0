@@ -6,7 +6,7 @@
 // Every point is [x, y] as a fraction of its plate (0..1 from its left and from its top). The tile's four points are its printed face's corners in the order
 // top left, top right, bottom right, bottom left: lay the words' element flat at TEA_TILE_K (600 by 400, 1k as 1c or any one scale), transform-origin 0 0, and
 // one matrix3d: the homography from that box to the four points times the plate's shown size, the same code as over the scene's teaTile* anchors.
-// The shade the cup lays on the tray is NOT in its plate (no surface is under it on a page), and neither is the heap of dry leaves by the tile's foot.
+// A short contact shade touches the foot on the page. The separate heap of dry leaves stays beside the live tile.
 
 export type TeaPoint = readonly [number, number]
 export type TeaQuad = readonly [TeaPoint, TeaPoint, TeaPoint, TeaPoint]

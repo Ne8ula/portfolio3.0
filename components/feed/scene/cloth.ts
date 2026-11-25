@@ -183,14 +183,36 @@ export function buildCloth(kit: Kit, roof: Roof, compact = false) {
   if (compact) for (const geometry of panels) geometry.dispose()
   kit.rim.value = was
 
-  /** polylines as ribbons a fixed width on the frame, moved with the cloth in the vertex stage: one draw */
+  // These sections of the compact sheet thinned below 1.25:1 through the sag
+  // at V16 / V32. Vertex widths interpolate back to 1u on the adjoining sections.
+  // Each span gives its first segment, last segment and printed width.
+  // Five threads still thinned after the 1.25u trial; their thin sections use 1.5u.
+  type Fold = readonly [first: number, last: number, width: number]
+  const foldSpans: Readonly<Record<number, readonly Fold[]>> = {
+    0: [[0, 0, 1.25], [6, 12, 1.5]],
+    4: [[2, 5, 1.25], [6, 12, 1.5], [13, 13, 1.25]],
+    5: [[0, 0, 1.25], [2, 9, 1.5], [10, 10, 1.25], [12, 14, 1.5], [16, 16, 1.5], [17, 17, 1.25]],
+    6: [[2, 2, 1.25], [4, 13, 1.25], [16, 16, 1.25]],
+    8: [[3, 14, 1.5], [15, 16, 1.25]],
+    9: [[3, 14, 1.5], [15, 15, 1.25], [16, 16, 1.5]],
+    10: [[2, 15, 1.25]],
+  }
+  function threadWidth(thread: number, vertex: number) {
+    let width = 1
+    if (compact) for (const [first, last, localWidth] of foldSpans[thread] ?? []) {
+      if (vertex >= first && vertex <= last + 1) width = Math.max(width, localWidth)
+    }
+    return width
+  }
+
+  /** Polylines measured in screen units and moved with their attached cloth vertices. */
   const ribbons = (lines: Pt[][], tint: Rgb, wide: number, edgeFrom = lines.length) => {
     const [pos, nxt, side, aM, aH]: number[][] = [[], [], [], [], []]
     const edgeFlag: number[] = []
     for (const [i, l] of lines.entries()) for (let k = 0; k + 1 < l.length; k++) {
       const [a, b] = [l[k], l[k + 1]]
       const on: V3 = [2 * b.p[0] - a.p[0], 2 * b.p[1] - a.p[1], 2 * b.p[2] - a.p[2]]
-      for (const [q, to, sd] of [[a, b.p, 1], [a, b.p, -1], [b, on, 1], [a, b.p, -1], [b, on, -1], [b, on, 1]] as [Pt, V3, number][]) { pos.push(...q.p); nxt.push(...to); side.push(sd); aM.push(...q.m); aH.push(...q.h) }
+      for (const [q, to, sd] of [[a, b.p, 1], [a, b.p, -1], [b, on, 1], [a, b.p, -1], [b, on, -1], [b, on, 1]] as [Pt, V3, number][]) { pos.push(...q.p); nxt.push(...to); side.push(sd * threadWidth(i, q === a ? k : k + 1)); aM.push(...q.m); aH.push(...q.h) }
       if (compact) for (let j = 0; j < 6; j++) edgeFlag.push(i >= edgeFrom ? 1 : 0)
     }
     const geo = new THREE.BufferGeometry()

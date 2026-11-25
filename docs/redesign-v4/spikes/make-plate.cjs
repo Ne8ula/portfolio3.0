@@ -314,8 +314,7 @@ export const cartridgePlateSrc = (theme: 'dark' | 'light', state: CartState = 'u
 // up, the dabs in their border, no words: the harness prints none). Two plates a theme from ONE frame, so the two are at one scale beside each other:
 // `plate-tea-tile-<night|day>.png` (the tile's part id and its dabs, the same id negative) and `plate-tea-cup-<night|day>.png` (the cup's ids: its wall, lip,
 // foot ring, band, the tea, the dashes and the two leaves). Alpha is the part's share of each pixel (scene.idMask's `share`), so the ground is clear; an edge
-// pixel takes the colour of the part's own whole pixels beside it. NOT in the cup's plate: the shade the cup lays on the tray (it is the tray's own pixels, and
-// by night the print pass's shadow: no id separates it; as the cartridge's shade on the plinth is not drawn). One crop a plate for both themes (the box round
+// pixel takes the colour of the part's own whole pixels beside it. A crescent under its foot is printed after the cut. One crop a plate for both themes (the box round
 // the part grown 24k), so one aspect and one set of corners. With them components/feed/scene/tea-box.ts is written (no three.js, no import).
 // The tests, on the files as written: alpha 0 along all four borders; 180 KB a plate at most; the tile's four corners inside its plate and its face's middle
 // on the tile; the cup's mouth's middle on the cup; day's corners the night's; the view at rest (TEA, the tile up and home, the dabs in their frame, the cup
@@ -335,7 +334,49 @@ function cutOut(frame,W,part,crop){
   }
   return {rgba,edgePx,orphan}
 }
-async function renderTea(browser,evidence=path.resolve(__dirname,'../captures/b9-scene/run28/plates')) {
+/** Finish the registered transparent print. Render-scale distances are proportional
+ * to the source plate width so regeneration also works at another print DPR. */
+function finishCup(rgba, width, height, daylight) {
+  const source=Buffer.from(rgba);
+  const unit=width/813;
+  const smooth=(lo,hi,v)=>{const t=Math.min(1,Math.max(0,(v-lo)/(hi-lo)));return t*t*(3-2*t);};
+  const index=(x,y)=>(y*width+x)*4;
+  const contactInk=tokens(daylight ? 'light' : 'dark').ink;
+  const dx=Math.round(10*unit),dy=Math.round(6*unit);
+  let contactPixels=0, meniscusPixels=0;
+  for(let y=Math.floor(height*.78);y<height;y++) for(let x=dx;x<width;x++) {
+    const i=index(x,y), front=source[i+3]/255;
+    if(front===1) continue;
+    const shadow=source[index(x-dx,y-dy)+3]/255 * smooth(.78,.91,y/height) * (daylight ? .55 : .78);
+    const under=shadow*(1-front);
+    if(under<1/255) continue;
+    const alpha=front+under;
+    for(const [channel,ink] of contactInk.entries()) rgba[i+channel]=Math.round((source[i+channel]*front+ink*under)/alpha);
+    rgba[i+3]=Math.round(alpha*255);
+    contactPixels++;
+  }
+  // Along the daylight tea's back arc the antialiased join prints repeated
+  // dark flecks below the continuous rim. Locate the jade band by its colour
+  // in each registered column and blend the band into the adjacent liquid.
+  if(daylight) for(let x=Math.round(.285*width);x<.775*width;x++) {
+    let top=-1;
+    for(let y=Math.round(.17*height);y<.35*height;y++){
+      const i=index(x,y);
+      if(source[i]<17 && source[i+1]>=118 && source[i+2]>=80){top=y;break;}
+    }
+    if(top<0) continue;
+    const depth=Math.max(3,Math.round(10*unit)), sample=index(x,top+depth+1);
+    for(let j=1;j<=depth;j++){
+      const i=index(x,top+j),mix=smooth(3*unit,depth, j);
+      if(source[i+1]>=Math.min(source[index(x,top)+1],source[sample+1])-4) continue;
+      for(let c=0;c<3;c++) rgba[i+c]=Math.round(source[index(x,top)+c]*(1-mix)+source[sample+c]*mix);
+      meniscusPixels++;
+    }
+  }
+  return {contactPixels,meniscusPixels,offset:[dx,dy]};
+}
+
+async function renderTea(browser,evidence=path.resolve(__dirname,'../captures/am15-scene/plates')) {
   fs.mkdirSync(out,{recursive:true});fs.mkdirSync(evidence,{recursive:true})
   const checks={},tables={},crops={},[width,height,dpr]=[1920,1080,TEA.dpr]
   let pxPerK=0
@@ -375,6 +416,7 @@ async function renderTea(browser,evidence=path.resolve(__dirname,'../captures/b9
         const crop=crops[which],[w,h]=[crop.width,crop.height]
         assert(crop.left>=0&&crop.top>=0&&crop.left+w<=W&&crop.top+h<=H,`the ${which} and its margin stand inside the frame`)
         const {rgba,edgePx,orphan}=cutOut(frame,W,p,crop)
+        if(which==='cup') finishCup(rgba,w,h,name==='day')
         await sharp(rgba,{raw:{width:w,height:h,channels:4}}).png({compressionLevel:9,effort:10}).toFile(path.join(out,file))
         fs.copyFileSync(path.join(out,file),path.join(evidence,file))
         // -- the tests, on the file as written --
@@ -406,7 +448,7 @@ async function renderTea(browser,evidence=path.resolve(__dirname,'../captures/b9
 // Every point is [x, y] as a fraction of its plate (0..1 from its left and from its top). The tile's four points are its printed face's corners in the order
 // top left, top right, bottom right, bottom left: lay the words' element flat at TEA_TILE_K (600 by 400, 1k as 1c or any one scale), transform-origin 0 0, and
 // one matrix3d: the homography from that box to the four points times the plate's shown size, the same code as over the scene's teaTile* anchors.
-// The shade the cup lays on the tray is NOT in its plate (no surface is under it on a page), and neither is the heap of dry leaves by the tile's foot.
+// A short contact shade touches the foot on the page. The separate heap of dry leaves stays beside the live tile.
 
 export type TeaPoint = readonly [number, number]
 export type TeaQuad = readonly [TeaPoint, TeaPoint, TeaPoint, TeaPoint]
@@ -438,7 +480,7 @@ export const teaPlateSrc = (theme: 'dark' | 'light', which: TeaPlate) => \`/v4/p
 }
 
 assert.equal(verdict(false),'FAIL');assert.equal(Object.keys(tokens('dark')).length,14);assert.equal(hull([[0,0],[2,0],[1,1],[2,2],[0,2]]).length,4)
-module.exports={renderPlates,renderCartridge,renderTea,toneCheck,wallColumns,tokens}
+module.exports={finishCup,renderPlates,renderCartridge,renderTea,toneCheck,wallColumns,tokens}
 // node make-plate.cjs: the eighteen (the fourteen, then the cartridge's four), as before; `--only=cartridge`: those four alone;
 // `--only=tea` (run 28): the tea's four and tea-box.ts alone (they are not among the eighteen: the gate's count stands)
 if (require.main === module) (async () => {
