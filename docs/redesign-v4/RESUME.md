@@ -393,11 +393,19 @@ commits named below are shared with `redesign/v4`):**
     the surface instead of trains; light as irregular sharper
     connected patches; then a fourth reading. If that too says
     "Somewhat", the water goes to round 14 as a kept fail.
-  - **Scene run 21 LAUNCHED 2026-11-24, the last before round 14:**
-    (A) the cartridge's plates and `cartridge-box.ts` for the plain
-    routes; (B) its contact shade seen by night and present from the
-    touch-down; (C) the day kettle and cup; (D) the cheap side-cut
-    cures; (E) all plates.
+  - **Scene run 21 DONE (380f8e9; `claude-fable-5-2` confirmed; lint,
+    tsc clean):** the cartridge's four plates and `cartridge-box.ts`
+    for the plain routes (18 of 18 plates pass); its cheeks and shade
+    from the touch-down, the shade seen by night (1.62:1); the kettle
+    and cup lit by day (1.54:1 and 1.44:1). **Kept:** `tea.ts` saved
+    once before its shader was linked; no narrow-screen stack; the
+    three side-cut slivers stand.
+  - **The scene lane is IDLE on purpose** until amendment 12 is in
+    (owner direction 18): its next run takes, in one, the gourd's
+    shadow under the lantern, then amendment 12's tea view (the pour
+    into the cup's mouth with it), the awning's cloth, and the scene's
+    part of the name block if any. The water is closed: nothing
+    touches it.
   - ASSUMPTION: the crate is one of the sleeve view's own things
     (DESIGN.md section 9: "The crate there, Escape or `BACK TO THE
     CRATE` closes"), so his point 7 does not make it inert there.
