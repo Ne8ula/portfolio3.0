@@ -38,9 +38,11 @@ describe('direction 18 scene-bound tea tile', () => {
   it('hides all words while busy and leaves the empty layer fact-free', () => {
     expect(render(2, true).match(/<section[^>]*visibility:hidden/g)).toHaveLength(4)
     const empty = render(3).match(/<section[^>]*data-tea-layer="4"[^>]*>(.*?)<\/section>/)![1]
-    expect(empty).not.toContain('data-fact')
-    expect(empty).toContain('BACK TO THE DESK')
-    expect(empty).toContain('tabindex="-1"')
+    expect(empty).toBe('')
+    const foot = render(3).match(/<footer[^>]*>(.*?)<\/footer>/)![1]
+    expect(foot).toContain('BACK TO THE DESK')
+    expect(foot).toContain('data-tea-foot="return" style="visibility:visible"')
+    expect(foot).toContain('tabindex="-1"')
   })
   it.each([[1920, 1080], [2560, 1080], [3840, 1080], [1366, 768]])('fits the fixed scene corners and printed floors at %i × %i', (width, height) => {
     const u = Math.min(height / 1080, width / 1500)

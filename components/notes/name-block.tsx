@@ -33,7 +33,7 @@ export function NameBlock() {
       if (motion.matches || document.hidden) return
       undo = writeWords(block.querySelector('.name-block-greeting')!, 0, 500)
       animate('.name-block-strip', [{ transform: 'translateY(calc(-24 * var(--c)))' }, { transform: 'none' }], 280, 200)
-      animate('.name-block-seal', [{ transform: 'scale(1.3)' }, { transform: 'scale(1)' }], 120, 500)
+      animate('.name-block-stamp', [{ transform: 'scale(1.3)' }, { transform: 'scale(1)' }], 120, 500)
       animate('.name-block-rule-ink', [{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], 480, 500)
       animate('.name-block-cup', [{ transform: 'translateY(calc(-6 * var(--c)))' }, { transform: 'none' }], 160, 980)
       PROFILE.capabilities.forEach((_, i) => animate(`.name-block-skills > span:nth-child(${i + 1})`, [{ transform: 'translateY(calc(-6 * var(--c)))' }, { transform: 'none' }], 120, 900 + 60 * i))
@@ -67,11 +67,11 @@ export function NameBlock() {
     <p className="name-block-greeting">{LABELS.welcome}</p>
     <div className="name-block-strip">
       <span className="name-block-han" lang="zh-Hans" data-fact="profile.chineseName">{PROFILE.chineseName}</span>
-      <span className="name-block-seal" lang="zh-Hans" aria-hidden="true">渝</span>
+      <span className="name-block-stamp" aria-hidden="true"><span className="name-block-seal" lang="zh-Hans">渝</span></span>
     </div>
     <div className="name-block-heading">
       <h1 data-fact="profile.name">{PROFILE.name}</h1>
-      <svg className="name-block-lantern" viewBox="0 0 30 40" aria-hidden="true"><path d="M15 0V9M10 9h10M10 34h10M15 34v6" /><ellipse cx="15" cy="22" rx="14" ry="12" /><path className="name-block-lantern-core" d="M12 12h6v20h-6z" /></svg>
+      <svg className="name-block-lantern" viewBox="0 0 30 40" aria-hidden="true"><path d="M15 0c-6 3 6 6 0 9M10 9h10M10 34h10M15 34c-6 2 6 4 0 6" /><ellipse cx="15" cy="22" rx="14" ry="12" /><path className="name-block-lantern-core" d="M12 12h6v20h-6z" /></svg>
     </div>
     <div className="name-block-rule" aria-hidden="true">
       <span className="name-block-rule-ink"><span className="name-block-glint" /></span>

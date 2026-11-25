@@ -24,7 +24,7 @@ export function TeaTile({ corners, layer, home, busy = false, onLayer, onReturn,
   const face = corners && cartridgeFace(corners, 600, 400), scale = face?.scale
   const ready = home && !busy && !!face
   useEffect(() => {
-    if (!onLines || !scale) return
+    if (!onLines) return
     let cancelled = false
     void document.fonts.ready.then(() => {
       const root = host.current
@@ -33,10 +33,14 @@ export function TeaTile({ corners, layer, home, busy = false, onLayer, onReturn,
       const transform = root.style.transform
       root.style.transform = 'none'
       try {
+        const pages = root.querySelector<HTMLElement>('.tea-tile-pages')!
+        pages.style.gap = '8px'
+        const labels = [...root.querySelectorAll<HTMLElement>('[data-tea-foot]')]
+        if (pages.offsetWidth + Math.max(...labels.map(node => node.offsetWidth)) > 520) pages.style.gap = '0px'
         const origin = root.getBoundingClientRect()
         root.querySelectorAll<HTMLElement>('[data-tea-layer]').forEach((section, index) => {
           const boxes: AnchorBox[] = []
-          const nodes = [...section.querySelectorAll('[data-fact],.tea-tile-label'), ...root.querySelectorAll('.tea-tile-foot button,.tea-tile-foot .tea-tile-label')]
+          const nodes = [...section.querySelectorAll('[data-fact],.tea-tile-label'), ...root.querySelectorAll('.tea-tile-pages button'), ...labels.filter(node => node.dataset.teaFoot === (index === 3 ? 'return' : 'sip'))]
           nodes.forEach(node => {
             const range = document.createRange(); range.selectNodeContents(node)
             for (const rect of range.getClientRects()) boxes.push({ left: rect.left - origin.left, top: rect.top - origin.top, right: rect.right - origin.left, bottom: rect.bottom - origin.top })
@@ -102,11 +106,11 @@ export function TeaTile({ corners, layer, home, busy = false, onLayer, onReturn,
       {index === 1 && <><h2 className="tea-tile-label">SKILLS</h2><ul className="tea-tile-capabilities">{PROFILE.capabilities.map((skill, i) => <li key={skill} data-fact={`profile.capabilities.${i}`}>{skill}</li>)}</ul></>}
       {index === 2 && <h2 className="tea-tile-label">NOW</h2>}
       {index < 3 && <p className="tea-tile-paragraph" data-fact={`profile.about.${index}`}>{PROFILE.about?.[index]}</p>}
-      {index === 3 && <button type="button" tabIndex={-1} className="tea-tile-label tea-tile-return" onClick={onReturn}>BACK TO THE DESK</button>}
     </section>)}
     <footer className="tea-tile-foot" style={{ visibility: ready ? 'visible' : 'hidden' }}>
       <nav className="tea-tile-pages" aria-label="Tea layers">{([0, 1, 2, 3] as const).map(index => <button type="button" key={index} data-tea-select={index} aria-current={index === layer} aria-label={index === 3 ? 'Empty cup' : `Tea layer ${index + 1}`}>{index === 3 ? '○' : NUMERALS[index]}</button>)}</nav>
-      <span className="tea-tile-label">ARROWS OR SCROLL · SIP</span>
+      <span className="tea-tile-label" data-tea-foot="sip" style={{ visibility: ready && layer !== 3 ? 'visible' : 'hidden' }}>ARROWS OR SCROLL · SIP</span>
+      <button type="button" tabIndex={-1} className="tea-tile-label tea-tile-return" data-tea-foot="return" style={{ visibility: ready && layer === 3 ? 'visible' : 'hidden' }} onClick={onReturn}>BACK TO THE DESK</button>
     </footer>
   </div>
 }

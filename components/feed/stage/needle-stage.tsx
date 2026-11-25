@@ -62,7 +62,11 @@ export function NeedleStage() {
   const sceneRef = useRef<SceneHandle | null>(null), leaderMask = useId()
   const command = useRef<(name: Command, n?: number) => void>(() => {})
   const send = (name: Command, n?: number) => command.current(name, n)
-  const teaLines = useCallback((layer: 0 | 1 | 2 | 3, boxes: AnchorBox[]) => sceneRef.current?.setTeaLines?.(layer, boxes), [])
+  const teaLineBoxes = useRef<Partial<Record<0 | 1 | 2 | 3, AnchorBox[]>>>({})
+  const teaLines = useCallback((layer: 0 | 1 | 2 | 3, boxes: AnchorBox[]) => {
+    teaLineBoxes.current[layer] = boxes
+    sceneRef.current?.setTeaLines?.(layer, boxes)
+  }, [])
 
   useEffect(() => {
     if (!hydrated) return
@@ -125,7 +129,7 @@ export function NeedleStage() {
       // Hide the DOM face in this input task; insertHome() restores it only when the scene lands.
       root.current?.querySelector('[data-sleeve-insert]')?.setAttribute('data-home', 'false')
       teaWasHome = false; setTeaHome(false); teaCut = instant; setTeaInstant(instant); teaWritingUntil = 0
-      if (tileOn) { setTileLayer(0); setTileFace({ corners: null, home: false }); tileKey = '' }
+      if (tileOn) { setTileLayer(0); setTileFace(previous => ({ ...previous, home: false })); tileKey = '' }
       scene.setState({ view: s.shot === 'CRATE' ? 'crate' : 'desk', record: s.record }, { instant })
       scene.setFan(s.shot === 'CRATE')
       scene.setHighlight(s.shot === 'CRATE' ? s.raised : null)
@@ -422,7 +426,7 @@ export function NeedleStage() {
         const tea = root.current.querySelector<HTMLElement>('[data-tea-view]')
         const teaText = tea?.querySelector<HTMLElement>('[data-tea-text]'), fieldHex = scene.tea?.().fieldHex
         if (teaText && fieldHex && teaText.style.getPropertyValue('--tea-ground') !== fieldHex) teaText.style.setProperty('--tea-ground', fieldHex)
-        if (tileOn) {
+        if (tileOn && stateRef.current.shot === 'TEA') {
           const corners = cartridgeQuad(anchors.objects, 'teaTile')
           const home = teaReady && !!corners && !!scene.teaTile?.().home && !!scene.roundHome?.()
           const key = JSON.stringify([corners, home])
@@ -526,7 +530,13 @@ export function NeedleStage() {
           const printed = document.createElement('canvas')
           scene = createFeedScene(target, { printed, look: { name: 'ink', theme: document.documentElement.dataset.theme === 'light' ? 'light' : 'dark', hanFont: getComputedStyle(target).getPropertyValue('--font-nd-xiaowei').trim() }, reducedMotion: rm, onEvent })
           sceneRef.current = scene; window.__nd = { scene }
-          if (tileOn) scene.setTeaTile?.(true)
+          if (tileOn) {
+            scene.setTeaTile?.(true)
+            for (const layer of [0, 1, 2, 3] as const) {
+              const boxes = teaLineBoxes.current[layer]
+              if (boxes) scene.setTeaLines?.(layer, boxes)
+            }
+          }
           if (!hasRecordFlight()) apply(stateRef.current, true)
           fit()
         }).catch(() => { if (!disposed) { failRecordFlight(); setMode('failed') } })
@@ -587,7 +597,7 @@ export function NeedleStage() {
         {rows.length > 1 && <div className="needle-bars" data-device="bar-controls"><LooseSide size={64} word="↑" caption="PREVIOUS BAR" onClick={() => send('bar', -1)} /><span className="notes-mono" data-device="bar-counter">BAR {state.bar + 1}/{rows.length}</span><LooseSide size={64} word="↓" caption="NEXT BAR" onClick={() => send('bar', 1)} /></div>}
       </main>}
       {state.shot === 'DECK' && <svg className="needle-leader" aria-hidden="true" data-device="stylus-leader"><defs><mask id={leaderMask} maskUnits="userSpaceOnUse"><rect width="100%" height="100%" fill="white" stroke="none" /><rect data-leader-occlusion fill="black" stroke="none" /></mask></defs><line data-stylus-leader mask={`url(#${leaderMask})`} /></svg>}
-      {state.shot === 'TEA' && tileEnabled && <main className="needle-tea" data-tea-view><TeaTile corners={tileFace.corners} layer={tileLayer} home={teaHome && tileFace.home && !contact} busy={busy} onLines={teaLines} onLayer={layer => {
+      {tileEnabled && <main className="needle-tea" data-tea-view><TeaTile corners={tileFace.corners} layer={tileLayer} home={state.shot === 'TEA' && teaHome && tileFace.home && !contact} busy={busy} onLines={teaLines} onLayer={layer => {
         setTileLayer(layer)
         sceneRef.current?.setTeaLayer?.(layer, { instant: reduced })
       }} onReturn={() => send('back')} /></main>}

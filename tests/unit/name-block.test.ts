@@ -22,13 +22,17 @@ describe('direction 18 name block', () => {
     expect(html).toContain('name-block-seal')
     expect(html.match(/data-fact="profile.capabilities\./g)).toHaveLength(PROFILE.capabilities.length)
   })
-  it('declares the 360c by 308c box, not the old table layout', () => {
+  it('declares the amendment 14 box and opaque ground', () => {
     const css = readFileSync('components/notes/name-block.css', 'utf8')
     const box = css.slice(0, css.indexOf('}'))
     expect(box).toContain('width: calc(360 * var(--c))')
-    expect(box).toContain('height: calc(308 * var(--c))')
+    expect(box).toContain('height: calc(256 * var(--c))')
+    expect(box).toContain('background: var(--nd-topShade)')
+    expect(css).toContain("html[data-theme='light'] .notes .notes-name-block { --name-rule: var(--nd-rule); background: var(--nd-row); }")
+    expect(css).toContain('width: min-content; max-width: 100%')
     expect(css).toContain('top: max(calc(164 * var(--c))')
     expect(css).not.toContain('border-bottom')
+    expect(renderToStaticMarkup(createElement(NameBlock))).toContain('<span class="name-block-stamp" aria-hidden="true"><span class="name-block-seal" lang="zh-Hans">渝</span></span>')
   })
   it('uses line A as interface text, never as a profile fact', () => {
     expect(LABELS.welcome).toBe('Hi! Welcome to my project player.')
