@@ -25,7 +25,7 @@ async function run() {
         assert(!/SwiftShader|llvmpipe|software/i.test(run.renderer));
         await take('MAIN');
         await page.locator('[data-bar-band="about"]').click(); await teaReady(page); await page.waitForTimeout(250); await take('TEA-1');
-        await page.locator('[data-tea-text]').focus(); await page.keyboard.press('ArrowDown'); await page.waitForTimeout(1250); await take('TEA-2-arrows');
+        await page.locator('[data-tea-select][aria-current="true"]').focus(); await page.keyboard.press('ArrowDown'); await page.waitForTimeout(1250); await take('TEA-2-arrows');
         check(`${label} arrows reach layer 2`, await page.locator('[data-tea-text]').getAttribute('data-layer') === '2');
         await page.mouse.move(width / 2, height / 2); await page.mouse.wheel(0, 120); await page.waitForTimeout(1250); await take('TEA-3-wheel');
         check(`${label} wheel reaches layer 3`, await page.locator('[data-tea-text]').getAttribute('data-layer') === '3');

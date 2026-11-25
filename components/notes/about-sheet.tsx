@@ -58,10 +58,13 @@ export function AboutText({ home = true, instant = true, onLayer, onReturn }: Te
       finish = setTimeout(settle, down ? 1150 : 600)
     }
     const key = (event: KeyboardEvent) => {
-      if (!home || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.target instanceof Element && event.target.closest('a,button,input,textarea,select,[contenteditable]')) return
+      const control = event.target instanceof Element && event.target.closest('[data-tea-select]')
+      if (!home || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.target instanceof Element && event.target.closest('a,button,input,textarea,select,[contenteditable]') && !control) return
+      if (control && ['Enter', ' '].includes(event.key)) return
       const down = ['ArrowDown', 'ArrowRight', ' ', 'PageDown', 'Enter'].includes(event.key)
       if (!down && !['ArrowUp', 'ArrowLeft', 'PageUp'].includes(event.key)) return
       event.preventDefault(); turn(current + (down ? 1 : -1))
+      root.querySelector<HTMLElement>(`[data-tea-select="${current}"]`)?.focus({ preventScroll: true })
     }
     const wheel = (event: WheelEvent) => {
       if (!home || document.querySelector('.notes[data-contact-open]') || Math.abs(event.deltaY) < 2) return
@@ -81,7 +84,7 @@ export function AboutText({ home = true, instant = true, onLayer, onReturn }: Te
     document.addEventListener('visibilitychange', visibility)
     return () => { clearTimeout(reveal); clearTimeout(finish); undo?.(); window.removeEventListener('keydown', key); window.removeEventListener('wheel', wheel); root.removeEventListener('click', click); document.removeEventListener('visibilitychange', visibility) }
   }, [home, instant])
-  return <div ref={box} className="tea-text" data-tea-text data-layer="1" data-home={home} inert={!home || undefined} tabIndex={home ? 0 : -1} role="region" aria-label="About · sip the tea">
+  return <div ref={box} className="tea-text" data-tea-text data-layer="1" data-home={home} inert={!home || undefined} role="region" aria-label="About · sip the tea">
     {[0, 1, 2, 3].map(index => <section className="tea-layer" key={index} data-tea-layer={index + 1} inert={index !== 0 || undefined} style={{ visibility: index === 0 ? 'visible' : 'hidden' }}>
       {index < 3 ? <TeaLayer index={index} /> : <button type="button" className="tea-label" onClick={onReturn}>BACK TO THE DESK</button>}
     </section>)}

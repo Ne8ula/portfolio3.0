@@ -42,7 +42,7 @@ async function capture(run, browser) {
       await page.waitForFunction(() => document.querySelector('[data-tea-layer="1"]')?.dataset.written !== 'false');
       await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 100));
       await take('ready-1');
-      await page.locator('[data-tea-text]').focus(); await page.keyboard.press('ArrowDown');
+      await page.locator('[data-tea-select][aria-current="true"]').focus(); await page.keyboard.press('ArrowDown');
       await page.clock.runFor(400); await take('sip-0400');
       await page.clock.runFor(1000); await take('layer-2');
       for (const n of [3, 4]) { await page.keyboard.press('ArrowDown'); await page.clock.runFor(1400); await take(`layer-${n}`); }

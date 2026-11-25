@@ -48,7 +48,7 @@ function args(argv) {
     else if (a.startsWith('--') || out.name) throw new Error(`usage: unknown argument ${a}`);
     else out.name = a;
   }
-  if (out.only && (!out.only.length || out.only.some((t) => !cartridge.groups.includes(t) && !interactions.groups.includes(t) && !amendments.ids().includes(t) && !/^(E([1-9]|1[0-3])|E5[a-d]|L[1-5]|T17|SEQ|EX|GATE|SPEED)$/.test(t)))) throw new Error('usage: --only expects SPEED, GATE, evidence groups E1..E13, E5a..E5d, L1..L5, T17, SEQ, EX or a named EX-focus/EX-scroll group');
+  if (out.only && (!out.only.length || out.only.some((t) => !cartridge.groups.includes(t) && !interactions.groups.includes(t) && !amendments.ids().includes(t) && t !== 'EX-rain-main' && !/^(E([1-9]|1[0-3])|E5[a-d]|L[1-5]|T17|SEQ|EX|GATE|SPEED)$/.test(t)))) throw new Error('usage: --only expects SPEED, GATE, evidence groups E1..E13, E5a..E5d, L1..L5, T17, SEQ, EX or a named EX-focus/EX-scroll group');
   if (out.only?.includes('SPEED') && out.only.length !== 1) throw new Error('usage: SPEED must run alone');
   let base;
   try { base = new URL(out.base); } catch { throw new Error('usage: --base must be an HTTP(S) origin'); }
@@ -107,14 +107,16 @@ async function main() {
   cartridge.register(run);
   if (!options.only?.includes('EX-tea-timing')) run.items.delete('EX-tea-timing');
   if (options.list) {
+    const planned = require('./capture-v4/planned-files.cjs');
+    planned.selfCheck();
     const groups = new Map();
     for (const id of run.items.keys()) if (wanted(run, id)) {
       const group = /^(SEQ|EX|CART)-/.test(id) ? id.split('-').slice(0, 2).join('-') : id.split('-')[0];
       if (!groups.has(group)) groups.set(group, []);
-      groups.get(group).push(id);
+      groups.get(group).push(...planned.files(id, run.slugs));
     }
-    for (const [group, ids] of groups) console.log(`GROUP ${group} ${ids.length}\n${ids.map(id => `  ${id}`).join('\n')}`);
-    console.log(`TOTAL ${[...groups.values()].flat().length} manifest entries (sequence entries may contain multiple frames); INDEX.md, manifest.json, checks.txt; no SPEED or real-clock tea readiness measurements`);
+    for (const [group, names] of groups) { const files = [...new Set(names)]; console.log(`GROUP ${group} ${files.length}\n${files.map(file => `  ${file}`).join('\n')}`); }
+    console.log(`TOTAL ${new Set([...groups.values()].flat()).size} indexed evidence files (bundles expanded; shared files counted once); excludes unindexed diagnostics and INDEX.md, manifest.json, checks.txt; no SPEED or real-clock tea readiness measurements`);
     return;
   }
 

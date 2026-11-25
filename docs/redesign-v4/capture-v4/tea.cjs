@@ -54,7 +54,7 @@ async function capture() {
       }
       await page.setViewportSize({ width: 1920, height: 1080 }); await layer(1)
       for (const [key, expected] of [['ArrowDown', 2], ['ArrowRight', 3], ['PageUp', 2], ['ArrowLeft', 1], ['PageDown', 2], ['Space', 3], ['Enter', 4], ['ArrowUp', 3]]) {
-        await page.locator('[data-tea-text]').focus(); await page.keyboard.press(key)
+        await page.locator(['Space', 'Enter'].includes(key) ? `[data-tea-select="${expected - 1}"]` : '[data-tea-select][aria-current="true"]').focus(); await page.keyboard.press(key)
         check(`key ${key}`, await page.locator('[data-tea-text]').getAttribute('data-layer') === String(expected))
       }
       await layer(1); await page.waitForTimeout(650)
@@ -65,7 +65,7 @@ async function capture() {
       await page.locator('[data-tea-layer="1"] .tea-paragraph').click()
       check('field click sips', await page.locator('[data-tea-text]').getAttribute('data-layer') === '2')
       const sceneFacts = await page.locator('[data-tea-text] [data-fact]').evaluateAll(nodes => nodes.map(node => `${node.dataset.fact}=${node.textContent}`).sort())
-      await layer(4); await page.locator('[data-tea-text]').focus(); await page.keyboard.press('Enter')
+      await layer(4); await page.locator('[data-tea-layer="4"] button').focus(); await page.keyboard.press('Enter')
       await page.waitForSelector('[data-nd-stage][data-shot="MAIN"]')
       check('empty cup step returns', new URL(page.url()).search === '')
       await page.goto(run.base + '/about', { waitUntil: 'networkidle' })
@@ -77,7 +77,7 @@ async function capture() {
         await page.emulateMedia({ reducedMotion: 'no-preference' })
         await page.goto(run.base + '/?about=1', { waitUntil: 'domcontentloaded' })
         await page.waitForSelector('[data-tea-text][data-home="true"]', { timeout: 120000 })
-        await page.locator('[data-tea-text]').focus(); await page.keyboard.press('ArrowDown')
+        await page.locator('[data-tea-select][aria-current="true"]').focus(); await page.keyboard.press('ArrowDown')
         await page.waitForTimeout(200)
         check('sip hides whole layers', await page.locator('[data-tea-layer]').evaluateAll(nodes => nodes.every(node => getComputedStyle(node).visibility === 'hidden')))
         await page.keyboard.press('ArrowDown')

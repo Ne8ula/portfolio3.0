@@ -22,6 +22,16 @@ function ids() {
   return [...require('./direction13.cjs').ids, ...require('./amendment07.cjs').ids, ...require('./comparisons.cjs').ids, ...extras, ...sequences.flatMap(([id]) => id === 'contact' ? ['SEQ-contact-reduced'] : [`SEQ-${id}`, `SEQ-${id}-reduced`]), ...wide.flatMap(size => THEMES.flatMap(theme => [`EX-tea-${size}-${theme}`, ...(size === 'V16' && theme === 'dark' ? [] : [`E8-contact-${size}-${theme}`])]))];
 }
 const register = run => need(run, ...ids());
+function sequenceFiles(id) {
+  const reduced = id.endsWith('-reduced'), name = id.slice(4).replace(/-reduced$/, '');
+  const entry = sequences.find(([n]) => n === name);
+  if (!entry) return null;
+  const times = reduced ? [0, entry[3].at(-1)] : entry[3];
+  return [`${id}-before.png`, ...times.flatMap(ms => {
+    const stem = `${id}-${String(ms).padStart(4, '0')}`;
+    return [`${stem}.png`, ...(name.startsWith('sleeve-open') && !reduced ? [`${stem}-sleeve-100.png`, `${stem}-disc-100.png`, ...(ms <= 1100 ? [`${stem}-crate-200.png`, `${stem}-deck-200.png`] : [])] : [])];
+  }), `${id}-home.png`];
+}
 async function small(run, source, id) {
   const file = `${id}.png`;
   await sharp(path.join(run.out, source)).resize({ width: 320 }).png().toFile(path.join(run.out, file));
@@ -187,10 +197,13 @@ function selfCheck() {
   require('./amendment07.cjs').selfCheck();
   require('./comparisons.cjs').selfCheck();
   assert.equal(new Set(ids()).size, ids().length);
+  assert.equal(sequenceFiles('SEQ-part').length, 7);
+  assert.equal(sequenceFiles('SEQ-sleeve-open-reduced').length, 4);
+  assert.equal(sequenceFiles('SEQ-sleeve-open').length, 163);
   assert.equal(steps(2400, 60).length, 41);
   assert.equal(steps(2400, 60).at(-1), 2400);
   assert(wanted({ only: ['SEQ-sleeve-open'] }, 'SEQ-sleeve-open'));
   assert(!wanted({ only: ['SEQ-part'] }, 'SEQ-tea-open'));
   assert.deepEqual(SIZES.V16, [1920, 1080]);
 }
-module.exports = { ids, register, capture, selfCheck };
+module.exports = { ids, register, capture, selfCheck, sequenceFiles };

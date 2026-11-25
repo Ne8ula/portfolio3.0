@@ -31,7 +31,9 @@ describe('direction 13 tea layers', () => {
     expect(html.match(/data-tea-select=/g)).toHaveLength(4)
     expect(html).toContain('BACK TO THE DESK')
     const opening = renderToStaticMarkup(createElement(AboutText, { home: false, instant: false }))
-    expect(opening).toContain('data-home="false" inert="" tabindex="-1"')
+    expect(opening).toContain('data-home="false" inert=""')
+    expect(html.match(/^<div[^>]*>/)?.[0]).not.toContain('tabindex')
+    expect(html.match(/<button[^>]*data-tea-select=/g)).toHaveLength(4)
     expect(facts(opening)).toEqual(facts(html))
   })
   it('renders three plain panes, without the retired round, fit ladder or page controls', () => {

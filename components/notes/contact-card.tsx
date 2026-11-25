@@ -1,7 +1,8 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import type { AnchorBox, SceneEvent } from '@/components/feed/contract'
+import type { AnchorBox, Anchors, SceneEvent } from '@/components/feed/contract'
+import { CARTRIDGE_PLATE, CARTRIDGE_FACES, CARTRIDGE_FACE_K, CARTRIDGE_CLIPS, cartridgePlateSrc, type CartFace } from '@/components/feed/scene/cartridge-box'
 import { PROFILE } from '@/lib/portfolio/profile'
 import { NUMERALS } from './labels'
 import { cartridgeFace, cartridgeQuad } from './cartridge-face'
@@ -32,60 +33,69 @@ export function ContactCard({ onOpenChange }: { onOpenChange?: (open: boolean) =
     let box: AnchorBox = { left: 0, top: 0, right: 0, bottom: 0 }
     let faceFrame = 0, followUntil = 0, flightAt = 0
     const onScene = () => card.dataset.ground === 'scene'
+    const projected = () => onScene() || card.dataset.ground === 'plate'
+    const plates = [...card.querySelectorAll<HTMLElement>('[data-cart-plate]')]
     const faces = [...card.querySelectorAll<HTMLElement>('[data-cart-face]')]
     const textRange = document.createRange()
     const hideFaces = () => { for (const face of faces) face.style.visibility = 'hidden' }
     const placeFaces = () => {
       faceFrame = 0
       const handle = scene(), cartridge = handle?.cartridge?.()
-      if (!open || !onScene() || !cartridge?.home) { hideFaces(); return }
-      const objects = handle!.anchors().objects, min = objects.cardMin, max = objects.cardMax
+      if (!open || !projected() || (onScene() && !cartridge?.home)) { hideFaces(); return }
+      const c = Math.min(1, innerHeight / 1080, innerWidth / 1500)
+      const origin = onScene() ? frame.querySelector('canvas')!.getBoundingClientRect() : card.getBoundingClientRect()
+      const objects: Anchors['objects'] = onScene() ? handle!.anchors().objects : { cardMin: { x: 0, y: 0 }, cardMax: { x: origin.width, y: origin.height } }
+      if (!onScene()) for (const face of faces) {
+        const name = face.dataset.cartFace!, key = (name[4].toLowerCase() + name.slice(5)) as CartFace
+        CARTRIDGE_FACES.up[key].forEach(([x, y], i) => { objects[name + ['TL', 'TR', 'BR', 'BL'][i]] = { x: x * origin.width, y: y * origin.height } })
+      }
+      const min = objects.cardMin, max = objects.cardMax
       if (!min || !max) { hideFaces(); return }
-      const origin = frame.querySelector('canvas')!.getBoundingClientRect(), c = Math.min(1, innerHeight / 1080, innerWidth / 1500)
       const snap = (n: number) => Math.round(n * devicePixelRatio) / devicePixelRatio
       const left = snap(min.x + origin.left), top = snap(min.y + origin.top)
       Object.assign(card.style, { left: `${left}px`, top: `${top}px`, width: `${max.x - min.x}px`, height: `${max.y - min.y}px` })
       card.style.setProperty('--cc', `${c}px`)
-      card.style.setProperty('--cart-words', cartridge.rung === 2 ? 'var(--nd-letter)' : 'var(--nd-ink)')
+      card.style.setProperty('--cart-words', cartridge?.rung === 2 ? 'var(--nd-letter)' : 'var(--nd-ink)')
       // EJECT is on the shell, not on the paper governed by rung.
       card.style.setProperty('--cart-eject', document.documentElement.dataset.theme === 'light' ? 'var(--nd-sheet)' : 'var(--nd-letter)')
-      card.dataset.rung = String(cartridge.rung)
+      card.dataset.rung = String(cartridge?.rung ?? 1)
       for (const face of faces) {
         const name = face.dataset.cartFace!, quad = cartridgeQuad(objects, name), index = Number(face.dataset.control)
-        const width = (name === 'cartLabel' ? 872 : name === 'cartSlider' ? 48 : name === 'cartEject' ? 60 : index === 4 ? 256 : 136) * c
-        const height = (name === 'cartLabel' ? 246 : name === 'cartSlider' ? 62 : name === 'cartEject' ? 34 : 148) * c
+        const key = (name[4].toLowerCase() + name.slice(5)) as CartFace
+        const [w, h] = CARTRIDGE_FACE_K[key], width = w * c, height = h * c
         const projection = quad && cartridgeFace(quad.map(p => ({ x: p.x + origin.left - left, y: p.y + origin.top - top })) as typeof quad, width, height)
         if (!projection) { face.style.visibility = 'hidden'; continue }
         Object.assign(face.style, { width: `${width}px`, height: `${height}px`, transform: 'none' })
         face.dataset.scale = String(projection.scale)
         face.style.setProperty('--hit-pad', `${Math.max(0, (44 / projection.scale - Math.min(width, height)) / 2)}px`)
-        face.style.setProperty('--word-pad', `${3 / projection.scale}px`)
+        face.style.setProperty('--word-pad', `${Math.max(12 * c, 7 / projection.scale)}px`)
         let fits = true
         const words = name === 'cartEject' ? [face] : name === 'cartSlider' ? [] : [...face.querySelectorAll<HTMLElement>('span')]
         for (const word of words) {
           const small = word.matches('.notes-han, .copy-tag, .cartridge-eject-word')
           const base = word.dataset.fact === 'profile.name' ? 64 : word.dataset.fact === 'profile.chineseName' ? 44 : word.classList.contains('notes-han') ? 30 : word.hasAttribute('data-address') ? 17 : small ? 13 : 22
-          const floor = (name === 'cartLabel' ? 13 : small ? 10 : 11) / projection.scale
+          const floor = (name === 'cartLabel' || !small && !word.hasAttribute('data-address') ? 13 : 11) / projection.scale
           let size = Math.max(base * c, floor)
           word.style.fontSize = `${size}px`; delete word.dataset.wrap
-          const available = name === 'cartLabel' ? width - 240 * c : width - 6 / projection.scale
+          const available = name === 'cartLabel' ? width - 240 * c : name === 'cartEject' ? width - 2 * c : width - 2 * Math.max(12 * c, 7 / projection.scale)
           textRange.selectNodeContents(word)
           const measure = () => textRange.getBoundingClientRect().width
-          if (word.hasAttribute('data-address') && measure() > available) word.dataset.wrap = 'true'
           const measured = measure()
           if (measured > available) { size = Math.max(floor, size * available / measured); word.style.fontSize = `${size}px` }
+          if (measure() > available && !small && name !== 'cartLabel') word.dataset.wrap = 'true'
           if (measure() > available + .5) fits = false
         }
-        // A two-line address gives its space back from the mark, never from the word.
-        const address = face.querySelector<HTMLElement>('[data-address]'), mark = face.querySelector<SVGElement>('svg')
-        if (address && mark) {
-          const available = height - 16 * c - address.getBoundingClientRect().height - 46 * c - 4 * c
+        // Wrapped words take space from the mark, never from the type floor.
+        const footer = face.querySelector<HTMLElement>('[data-address], [data-word]'), mark = face.querySelector<SVGElement>('svg')
+        if (footer && mark) {
+          const top = (footer.hasAttribute('data-address') ? 12 : 46) * c
+          const available = height - 16 * c - footer.getBoundingClientRect().height - top - 4 * c
           const size = Math.max(0, Math.min(56 * c, available))
-          Object.assign(mark.style, { width: `${size}px`, height: `${size}px`, left: `${(width - size) / 2}px` })
+          Object.assign(mark.style, { top: `${top}px`, width: `${size}px`, height: `${size}px`, left: `${(width - size) / 2}px` })
         }
         face.style.transform = projection.transform
         face.dataset.words = fits ? 'shown' : 'hidden'
-        const risen = !index || card.dataset.instant === 'true' || performance.now() >= flightAt + 1820 + (index - 1) * 45
+        const risen = !onScene() || !index || card.dataset.instant === 'true' || performance.now() >= flightAt + 1820 + (index - 1) * 45
         face.style.visibility = risen && ready ? 'visible' : 'hidden'
         if (name === 'cartEject' && !fits) face.style.visibility = 'hidden'
       }
@@ -94,12 +104,32 @@ export function ContactCard({ onOpenChange }: { onOpenChange?: (open: boolean) =
     const follow = (duration = 0) => { followUntil = Math.max(followUntil, performance.now() + duration); if (!faceFrame && onScene() && open) faceFrame = requestAnimationFrame(placeFaces) }
     const setKey = (control: HTMLElement, state: 'rest' | 'hover' | 'down') => {
       const n = control.hasAttribute('data-eject') ? 'eject' : Number(control.dataset.control) as 1 | 2 | 3 | 4 | 5
-      scene()?.setCartridgeKey?.(n, state); follow(reduced() ? 0 : 300)
+      if (onScene()) { scene()?.setCartridgeKey?.(n, state); follow(reduced() ? 0 : 300) }
+      else if (projected() && n !== 'eject') {
+        // Amendment 10 fallback: the pressed plate cuts into its neighbour; keep the pip only.
+        const plate = plates[n], clip = CARTRIDGE_CLIPS.pips[n - 1]
+        plate.style.clipPath = `polygon(${clip.map(([x, y]) => `${x * 100}% ${y * 100}%`).join(',')})`
+        plate.style.display = state === 'rest' ? 'none' : 'block'
+        placeFaces()
+      }
     }
     const fit = () => {
       if (onScene()) { hideFaces(); scene()?.resize(0); follow(); return }
       const c = Math.min(1, innerHeight / 1080, innerWidth / 1500), stack = innerWidth < 1100 || c < .7
       card.dataset.stack = String(stack)
+      if (!scene() && !stack) {
+        card.dataset.ground = 'plate'
+        const bar = frame.querySelector('.notes-topline')?.getBoundingClientRect()
+        const top = (bar?.bottom ?? 144 * c) + 24 * c
+        const width = Math.min(1230 * c, innerWidth - 32, (innerHeight - top - 16) * CARTRIDGE_PLATE.aspect)
+        Object.assign(card.style, { left: `${Math.round((innerWidth - width) / 2)}px`, top: `${Math.round(top)}px`, width: `${width}px`, height: `${width / CARTRIDGE_PLATE.aspect}px` })
+        const theme = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'
+        plates.forEach((plate, i) => { plate.style.backgroundImage = `url("${cartridgePlateSrc(theme, i ? 'down' : 'up')}")`; plate.style.display = i ? 'none' : 'block' })
+        placeFaces(); return
+      }
+      delete card.dataset.ground
+      card.style.removeProperty('height'); card.style.removeProperty('--cc')
+      for (const face of faces) { face.removeAttribute('style'); delete face.dataset.words; for (const word of face.querySelectorAll<HTMLElement>('span, svg')) { word.removeAttribute('style'); delete word.dataset.wrap } }
       const width = stack ? Math.min(innerWidth - 32, 520) : 1000 * c
       const bar = frame.querySelector('.notes-topline')?.getBoundingClientRect()
       const top = stack ? Math.max(16, (bar?.bottom ?? 0) + 16) : Math.max((bar?.bottom ?? 144 * c) + 88 * c, (innerHeight - 680 * c) / 2 + 32 * c)
@@ -115,7 +145,7 @@ export function ContactCard({ onOpenChange }: { onOpenChange?: (open: boolean) =
       ready = true; card.dataset.ready = 'true'; card.inert = false
       // The scene's home event is already a frame boundary; do not add another frame or restart the rise clock.
       cancelAnimationFrame(faceFrame); faceFrame = 0
-      if (onScene()) placeFaces()
+      if (projected()) placeFaces()
       follow(320)
       card.focus({ preventScroll: true })
     }
@@ -192,7 +222,7 @@ export function ContactCard({ onOpenChange }: { onOpenChange?: (open: boolean) =
     }
     const targetControl = (target: EventTarget | null) => target instanceof Element ? target.closest<HTMLElement>('[data-control], [data-eject]') : null
     const pointer = (event: PointerEvent) => {
-      if (!open || !ready || !onScene()) return
+      if (!open || !ready || !projected()) return
       const control = targetControl(event.target)
       if (event.type === 'pointerup' || event.type === 'pointercancel') {
         if (pressed) { setKey(pressed, event.type === 'pointerup' && pressed.matches(':hover, :focus') ? 'hover' : 'rest'); pressed = null }
@@ -204,7 +234,7 @@ export function ContactCard({ onOpenChange }: { onOpenChange?: (open: boolean) =
     }
     const focus = (event: FocusEvent) => {
       const control = targetControl(event.target)
-      if (open && onScene() && control && card.contains(control) && pressed !== control) setKey(control, event.type === 'focusin' || control.matches(':hover') ? 'hover' : 'rest')
+      if (open && projected() && control && card.contains(control) && pressed !== control) setKey(control, event.type === 'focusin' || control.matches(':hover') ? 'hover' : 'rest')
     }
     const show = () => {
       if (open) return
@@ -219,7 +249,7 @@ export function ContactCard({ onOpenChange }: { onOpenChange?: (open: boolean) =
       if (!open) return
       if (target?.closest('[data-gourd-hit]')) { event.preventDefault(); event.stopImmediatePropagation(); close(); return }
       const control = target?.closest<HTMLElement>('[data-control]')
-      if (control && card.contains(control) && !onScene() && !activating && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
+      if (control && card.contains(control) && !projected() && !activating && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
         event.preventDefault(); event.stopImmediatePropagation()
         if (pressed) return
         pressed = control; control.dataset.pressed = 'true'
@@ -249,11 +279,11 @@ export function ContactCard({ onOpenChange }: { onOpenChange?: (open: boolean) =
       if (!open || event.ctrlKey || event.metaKey || event.altKey) return
       if (!ready) { event.preventDefault(); event.stopImmediatePropagation(); cut(); return }
       if (event.key === 'Escape') { event.preventDefault(); event.stopImmediatePropagation(); close(); return }
-      if (/^[1-5]$/.test(event.key) || (onScene() && ['Enter', ' '].includes(event.key))) {
+      if (/^[1-5]$/.test(event.key) || (projected() && ['Enter', ' '].includes(event.key))) {
         const control = /^[1-5]$/.test(event.key) ? card.querySelector<HTMLElement>(`[data-control="${event.key}"]`) : targetControl(document.activeElement)
         if (control && card.contains(control)) {
           event.preventDefault(); event.stopImmediatePropagation()
-          if (!event.repeat) { if (control.hasAttribute('data-eject')) close(); else if (onScene()) activateKey(control); else control.click() }
+          if (!event.repeat) { if (control.hasAttribute('data-eject')) close(); else if (projected()) activateKey(control); else control.click() }
         }
         return
       }
@@ -278,7 +308,7 @@ export function ContactCard({ onOpenChange }: { onOpenChange?: (open: boolean) =
       } else sync()
     }
     const resize = () => { if (open) { fit(); if (ready && !onScene()) scene()?.setContact?.(true, { card: box, instant: true }) } }
-    const theme = new MutationObserver(() => { if (open && onScene()) { hideFaces(); follow(320) } })
+    const theme = new MutationObserver(() => { if (open) { if (onScene()) { hideFaces(); follow(320) } else fit() } })
     theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
     const pointerEvents = ['pointerover', 'pointerout', 'pointerdown', 'pointerup', 'pointercancel'] as const
     for (const type of pointerEvents) addEventListener(type, pointer, true)
@@ -295,6 +325,7 @@ export function ContactCard({ onOpenChange }: { onOpenChange?: (open: boolean) =
     }
   }, [onOpenChange])
   return <section ref={node} className="contact-cartridge" data-contact-card data-ready="false" role="dialog" aria-modal="true" aria-label="Contact" tabIndex={-1}>
+    {[0, 1, 2, 3, 4, 5].map(n => <i key={n} data-cart-plate={n} aria-hidden="true" />)}
     <svg className="cartridge-shell" viewBox="0 0 1000 680" preserveAspectRatio="none" aria-hidden="true"><path d="M20 1H928L999 72V220H991V256H999V402H991V438H999V660Q999 679 980 679H20Q1 679 1 660V20Q1 1 20 1Z" /><path className="cartridge-edge" d="M2 660V20Q2 2 20 2H928L998 72" /><path className="cartridge-grip" d="M80 640H920V650H80Z" /><path className="cartridge-ridges" d="M200 600H800M200 612H800M200 624H800" /><path className="cartridge-triangle" d="m28 36 10-18 10 18Z" /></svg>
     <div className="cartridge-label" aria-hidden="true" />
     <header className="cartridge-name" data-cart-face="cartLabel"><span className="notes-han" lang="zh-Hans" data-fact="profile.chineseName">{PROFILE.chineseName}</span><span data-fact="profile.name">{PROFILE.name}</span><i /><svg className="cartridge-name-rule" viewBox="0 0 240 4" aria-hidden="true"><path d="M0 2H240" /></svg>
