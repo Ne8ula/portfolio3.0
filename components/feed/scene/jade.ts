@@ -19,10 +19,9 @@ export type JadeTones = Partial<Record<'body' | 'under' | 'tone' | 'rim' | 'thru
  *   as the lens sees it, the lantern's cast shadow there (0..1), mm a u, and the plinth's lit top under the disc's edge (`underDisc(P)`). It may read
  *   every uniform and helper above it in light.ts (`lamp`, `cloud`, `eye`, `uDisc`, `uSpin`, `uSpecB`, `uFig`, `uL`, `uLk`, `uDark`).
  * - `glow`: one GLSL statement in place of the disc's own light on the plinth round it (in `lit`: it reads and writes `c`, reads `r` from the disc's axis, `P`, `sh`).
- * - `patch`: the same for the gourd's patch on the top round its foot (`c`, `P`, `sh`, `away`: the unit way from the lantern, x z).
  * - `line: false`: no contour of any token is drawn round the stone (a hovered one keeps its jade outline); tone parts it from the ground.
  */
-export type JadeCandidate = { tones?: (pal: Palette, theme: InkTheme) => JadeTones; head?: string; stone?: string; glow?: string; patch?: string; line?: false }
+export type JadeCandidate = { tones?: (pal: Palette, theme: InkTheme) => JadeTones; head?: string; stone?: string; glow?: string; line?: false }
 
 // Amendment 08 section 1, the three candidates (run 16). Each commits to one physical idea and deletes the others; `0` carries none of this text.
 const hx = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255) as [number, number, number]
@@ -163,8 +162,5 @@ vec3 bTop(vec2 q, float r, float tw) {
 }
 `,
     // the caustic: a crescent beyond the disc away from the lantern, over 100 degrees of bearing: a 2 mm dark gap, a sharp inner edge, a 12 mm ramp out
-    glow: '{ float d = r - uDisc.w; c = mix(c, mix(JADE, RAIN, 0.3), 0.32 * smoothstep(0.64, 0.8, -dot(normalize(P.xz - uDisc.xz), normalize(uL.xz - uDisc.xz + vec2(1e-3)))) * step(2.0, d) * (1.0 - smoothstep(8.0, 20.0, d)) * step(abs(P.y - uDisc.y + 20.0), 30.0)); }',
-    // the gourd's patch in its shadow as the caustic: its inner edge sharp
-    patch: '{ vec2 g = P.xz - uSpecB.xz; float da = dot(g, away); c = mix(c, mix(JADE, RAIN, 0.3), 0.32 * (0.4 + 0.6 * sh) * step(52.0, da) * (1.0 - smoothstep(60.0, 110.0, da)) * (1.0 - smoothstep(10.0, 40.0, abs(dot(g, vec2(-away.y, away.x)))))); }',
-  },
+    glow: '{ float d = r - uDisc.w; c = mix(c, mix(JADE, RAIN, 0.3), 0.32 * smoothstep(0.64, 0.8, -dot(normalize(P.xz - uDisc.xz), normalize(uL.xz - uDisc.xz + vec2(1e-3)))) * step(2.0, d) * (1.0 - smoothstep(8.0, 20.0, d)) * step(abs(P.y - uDisc.y + 20.0), 30.0)); }',  },
 }

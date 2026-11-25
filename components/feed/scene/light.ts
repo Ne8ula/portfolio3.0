@@ -10,6 +10,7 @@ import { glsl } from './inks'
 import type { InkTheme, Palette } from './inks'
 import { JADE_CANDIDATES } from './jade'
 import type { JadeSwitch, JadeTones } from './jade'
+import { LANTERN } from './lantern'
 import { TOP_Y } from './path'
 import { SS } from './shaders'
 import { TRAY } from './tea'
@@ -440,6 +441,10 @@ float gTv = 0.0;
 float gMmU = 1.0;
 vec3 lit(vec3 tok, vec3 P, vec3 N, float sh, float fam, float matter) {
   int mt = int(matter + 0.5);
+  // (run 22, owner direction 18, answer 1C: "the gourd if the lantern is shining right on top, shouldnt have a drop shadow like that": the jade patch to one side of it is out and
+  // the gourd is in no shadow map (gourd.ts). What it throws is its lower bulb's shade from a lantern over it: soft, round its foot, the top's own shadow tone, its middle 0.17 of
+  // the lantern's bearing out (66 mm up under a lantern 455 mm up). By day the key is the wall's light: the lantern's own place is laid in)
+  if (N.y > 0.5 && P.y < uSpecB.y - 80.0 && P.y > uSpecB.y - 200.0) sh = max(sh, 0.85 * (1.0 - smoothstep(48.0, 80.0, length(P.xz - uSpecB.xz - 0.17 * (uSpecB.xz - ${theme === 'dark' ? 'uL.xz' : `vec2(${f1(LANTERN.x)}, ${f1(LANTERN.z)})`})))));
   if (mt == 1 || mt == 6) sh *= 0.6;
   if (fam > 6.5) return mix(DARK, BTONE, 0.8); // (jade in the pool's mirror image: its body, flat)
   if (fam > 4.5) return tok; // a lit face (the stylus head, the lit band, the shards): its token flat
@@ -526,12 +531,6 @@ vec3 lit(vec3 tok, vec3 P, vec3 N, float sh, float fam, float matter) {
     float r = length(P.xz - uDisc.xz);
     // (amendment 03 §4: a faint inner light: its glow on the plinth is jade, 30 mm wide at most)
     ${JADE_CANDIDATES[jade].glow ?? 'c = mix(c, JADE, 0.3 * pow(1.0 - smoothstep(uDisc.w, uDisc.w + 30.0, r), 2.0) * step(abs(P.y - uDisc.y + 20.0), 30.0) * step(uDisc.w, r));'}
-  }
-  // the gourd's own faint light on the top round its foot, within 60 mm
-  // (amendment 07 §1: its shadow carries its light: a jade core on the side away from the lantern, within 40 mm of its foot, ramping out over 60 mm, turning with the lantern)
-  if (N.y > 0.5 && P.y < uSpecB.y - 80.0 && P.y > uSpecB.y - 200.0) {
-    vec2 away = normalize(uSpecB.xz - uL.xz + vec2(1e-3));
-    ${JADE_CANDIDATES[jade].patch ?? 'c = mix(c, JADE, (0.1 + 0.28 * sh) * (1.0 - smoothstep(40.0, 100.0, length(P.xz - uSpecB.xz - 62.0 * away))));'}
   }
   return c;
 }

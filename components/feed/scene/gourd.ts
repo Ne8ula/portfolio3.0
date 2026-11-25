@@ -76,11 +76,14 @@ uniform float uAt;    // ms into the rise
 uniform float uClock; // the hold's clock, s
 uniform float uHover; // a question is hovered, 0..1
 uniform vec2 uShake;  // 1 an answer, 2 the unavailable row; how far through it
+uniform float uLife;  // run 22: the particles' own clock, s (it runs through a hover; 0 under reduced motion)
+uniform float uRow;   // the hovered row's place in the list: -1 the first, 1 the last
 out vec3 vN;
 out float vD;
 out vec2 vUv;
 out float vK;
 out float vWy;
+out float vZ; // run 22: its depth, -1 the farthest to 1 the nearest
 const float H = ${H.toFixed(2)};
 const vec2 HC = ${v2(HC)};
 const vec2 LAY[11] = vec2[11](${lay.map(v2).join(', ')});
@@ -102,6 +105,17 @@ void main() {
   float ahead = lay - 1.15 * front;
   float loose = smoothstep(0.0, 0.1, ahead);
   float size = (1.0 - smoothstep(0.08, 0.15, ahead)) * step(W.x + 1.0, uAt);
+  // run 22 (owner direction 18: "make it have depth, act like 3D"): where it lies in depth, mm toward the lens. The head is a dome (the nose foremost, the ears behind it);
+  // the back lies behind the arm; the tail swings back and comes to the mouth at 0. A stroke is as thick as it is dry: a hair line stands farther off its stroke than a wet mark
+  float calm = 1.0 - loose;
+  float dry = m == 10 ? 1.0 : 1.0 - max(aB.w, 0.0);
+  float z = 0.0;
+  if (m < 6) { vec2 hq = (p - HC) / (0.7 * H); z = 36.0 * sqrt(max(0.0, 1.0 - dot(hq, hq))) - 14.0 + (m < 2 ? -18.0 : m == 4 ? 8.0 : 0.0); }
+  else if (m == 6) z = -26.0 + 14.0 * sin(3.1416 * s);
+  else if (m == 7) z = 28.0 - 10.0 * s;
+  else if (m == 8) z = 6.0 + 12.0 * sin(3.1416 * s);
+  else if (m == 9) z = 18.0 * (1.0 - s) - 16.0 * sin(3.1416 * s);
+  z = (z + (aC.z - 0.5) * (m == 10 ? 70.0 : mix(14.0, 26.0, dry)) + 4.0 * (1.0 - dry)) * calm;
   if (m < 6) {
     // the head: six marks on one head, drifting 2 degrees over 6 s; hovered, it goes 0.10 H toward the questions and tilts 6 degrees, the near marks narrower, the far ones wider
     float k = m == 1 || m == 3 ? 0.7 : m == 0 || m == 2 ? 1.1 : 1.0;
@@ -110,6 +124,13 @@ void main() {
     vec2 q = p - HC + vec2(0.0, 0.5 * H); // (it turns about its chin: every mark of the six goes toward the questions)
     p = HC + vec2(q.x * cos(a) - q.y * sin(a), q.x * sin(a) + q.y * cos(a)) - vec2(0.1 * H * uHover, 0.5 * H);
     ang += a;
+    // (run 22) and it turns to the hovered row in depth: 12.6 degrees about its own upright, and down or up to the row (uRow: -1 the first, 1 the last): the nose goes
+    // farther than the ears, which is what shows it is not flat
+    float yw = 0.22 * uHover;
+    float hx = p.x - HC.x + 0.1 * H * uHover;
+    p.x -= z * sin(yw);
+    p.y -= 0.16 * z * uRow * uHover;
+    z = z * cos(yw) + hx * sin(yw);
   } else if (m < 10) {
     float i = float(m - 6);
     // a stroke's path sways 0.04 H on its own period (7 to 13 s), held where it is tied (the tail at both ends)
@@ -127,6 +148,22 @@ void main() {
     p.y += 0.05 * H * lift * (0.4 + 0.6 * aC.x);
     wl.x *= 1.0 - 0.4 * lift;
   }
+  // run 22 ("currently the particles are stiff, make it feel like each particle is moving"): no particle is locked to its mark. Each slides the way the brush went and back
+  // on its own period (2.6 to 5.4 s), a wet one 2 mm each way (its stroke stays whole), a dry one up to 9; at a stroke's dry end it scatters across the stroke as well, on a second period; it bobs in depth on a third. One slow
+  // breath runs up the figure from the gourd (5.2 s): the marks part 2% about the body's middle and fatten with it. uLife is 0 under reduced motion: formed and still
+  float ph = 6.2832 * aC.x;
+  vec2 way = vec2(cos(ang), sin(ang));
+  p += way * sin(6.2832 * uLife / (2.6 + 2.8 * aC.y) + ph) * (0.012 + 0.045 * dry) * H * calm;
+  p += vec2(-way.y, way.x) * sin(6.2832 * uLife / (1.7 + 1.9 * aC.z) + 2.3 * ph) * 0.03 * H * dry * smoothstep(0.45, 1.0, s) * calm;
+  z += 5.0 * sin(6.2832 * uLife / (3.1 + 2.3 * aC.x) + 4.1 * ph) * calm;
+  float br = sin(6.2832 * uLife / 5.2 - 1.6 * p.y / H) * calm;
+  p += (p - HC - vec2(0.6, -0.9) * H) * 0.02 * br * smoothstep(0.0, 0.8 * H, p.y);
+  wl.x *= 1.07 + 0.07 * br; // (never thinner than it was laid: the wet land keeps its cover)
+  // and at rest the whole figure turns a little about its upright (5 degrees each way, 11 s), held at the gourd's mouth: near and far marks slide past each other
+  float turn = 0.09 * sin(6.2832 * uLife / 11.0) * smoothstep(0.0, 1.2 * H, p.y) * calm;
+  float tx = p.x - HC.x - 0.45 * H;
+  p.x -= z * turn;
+  z = clamp(z + tx * turn, -58.0, 58.0); // (the room is 60 mm deep each way: gourd.ts figure)
   if (uShake.x > 1.5) {
     // the unavailable row: the strokes break into spatter and are laid again, the head last
     float o = sin(3.1416 * clamp(uShake.y * 1.3 - (m < 6 ? 0.3 : 0.0), 0.0, 1.0));
@@ -137,8 +174,11 @@ void main() {
     vec2 tip = m < 6 ? MC[m] : m < 10 ? bez((m - 6) * 4, m == 9 ? 1.0 - front : front) : p;
     p = mix(p, tip + (aC.xy - 0.5) * 0.1 * H, loose);
   }
+  // a mark nearer the lens is larger (over what the lens itself gives) and brighter (the fragment stage: vZ)
+  vZ = z / 58.0;
+  wl *= 1.0 + (vZ > 0.0 ? 0.3 : 0.12) * vZ; // (a far one shrinks less than a near one grows: a blot behind the face keeps its cover)
   vec2 ax = vec2(cos(ang), sin(ang));
-  vec4 at = vec4(p + (ax * position.x * wl.y + vec2(-ax.y, ax.x) * position.y * wl.x) * 2.0 * size, 2.0 * max(aB.w, 0.0) + aC.z, 1.0);
+  vec4 at = vec4(p + (ax * position.x * wl.y + vec2(-ax.y, ax.x) * position.y * wl.x) * 2.0 * size, z + 0.4 * aC.y, 1.0);
   vWy = (modelMatrix * at).y;
   vN = normalMatrix * vec3(0.0, 0.0, 1.0);
   vUv = position.xy + 0.5;
@@ -164,7 +204,14 @@ export function buildGourd(kit: Kit) {
   const ids: [number, number] = [kit.peekId(), 0]
   kit.brush.tag = { name: 'gourd', group: 2, line: false, protect: true }
   // the stand
-  kit.mesh(new THREE.CylinderGeometry(36, 40, 8, 48), INK, [0, 4, 0], { parent, object })
+  // (run 22, owner direction 18, answer 1C: stand, body and stopper are in no shadow map: from a lantern 455 mm up and 146 mm aside the map threw the upper bulb's shadow 140 mm
+  // down the table. Its shade is light.ts lit's: short, round its foot. Set on the mesh, not by the cast option, which would drop the brush tag)
+  // (the stand and the cord stood in the bulbs' shadow, which was the map's. Ink in shadow, as light.ts lit prints it: by night 0.37 of the way from bed to ink (its wrap 0.3,
+  // the 0.1 of the lantern's level), by day 0.2475 of the way from ink to topShade. They print that flat now, so nothing of the gourd itself changes: without it they took the
+  // light: warm brown by night, 1.69:1 over what they were; 1.2:1 darker by day)
+  const shaded = (a: string, b: string, k: number) => rgb(a).map((v, i) => v + (rgb(b)[i] - v) * k) as unknown as Ink['col']
+  const SHADED: Ink = { fam: 5, weight: 0, col: kit.look?.theme === 'dark' ? shaded(pal.bed, pal.ink, 0.37) : shaded(pal.ink, pal.topShade, 0.2475) }
+  kit.mesh(new THREE.CylinderGeometry(36, 40, 8, 48), SHADED, [0, 4, 0], { parent, object }).castShadow = false
   // the body: `top` by night, `sheet` by day
   // (direction 04 amendment 03 §4: the gourd is carved of the disc's jade: family 7, lit as stone by light.ts `stone`)
   const BODY: Ink = { fam: FAM_JADE, weight: 0, col: rgb(pal.jade) }
@@ -175,10 +222,12 @@ export function buildGourd(kit: Kit) {
   /** the body's radius at a height of the profile */
   const radiusAt = (y: number) => { let best = outline[1]; for (const q of outline) if (Math.abs(q.y - y) < Math.abs(best.y - y)) best = q; return best.x }
   const body = kit.mesh(new THREE.LatheGeometry(outline, 128), BODY, [0, 0, 0], { parent, object, side: THREE.DoubleSide })
+  body.castShadow = false
   // the cord at the waist: a line
-  const cord = kit.mesh(new THREE.TorusGeometry(21.5, 1.6, 8, 48).rotateX(Math.PI / 2), INK, [0, 122, 0], { parent, object, cast: false })
+  const cord = kit.mesh(new THREE.TorusGeometry(21.5, 1.6, 8, 48).rotateX(Math.PI / 2), SHADED, [0, 122, 0], { parent, object, cast: false })
   // the stopper (it lifts and hangs by its cord when the gourd opens)
   const stopper = kit.mesh(new THREE.CylinderGeometry(8, 10, 13, 24), INK, [0, 209.5, 0], { parent, object })
+  stopper.castShadow = false
   // 问 on the upper bulb: `letter` by night, `ink` by day; a lit face (it is lettering: its token flat)
   let tex: THREE.CanvasTexture | null = null
   if (kit.look?.han) {
@@ -348,15 +397,19 @@ export function buildGourd(kit: Kit) {
   const night = kit.look?.theme === 'dark'
   const mixHex = (a: string, b: string, k: number) => new THREE.Vector3(...rgb(a).map((v, i) => v + (rgb(b)[i] - v) * k))
   const LIT: Ink = { fam: 5, weight: 0, col: rgb(night ? pal.jade : pal.ink) }
-  const clocks = { uAt: { value: 0 }, uClock: { value: 0 }, uHover: { value: 0 }, uShake: { value: new THREE.Vector2() } }
+  const clocks = { uAt: { value: 0 }, uClock: { value: 0 }, uHover: { value: 0 }, uShake: { value: new THREE.Vector2() }, uLife: { value: 0 }, uRow: { value: 0 } }
   const shards = kit.mesh(geo, LIT, mouth, { id: -kit.newId(), cast: false })
   // (a bristle's mark, not a brick: its two ends taper; `mirKeep`: the figure has a mirror image in the pool, unlike the other marks)
   const figureMat = kit.mat(LIT, shards.userData.id as number, THREE.DoubleSide, `
     vec2 fq = abs(vUv - 0.5) * 2.0;
     if (fq.y > 1.0 - fq.x * fq.x * fq.x) discard;
     col = vK < 0.0 ? uSpat : mix(uHair, uCore, vK);
-    mirKeep = true;`, new THREE.Vector4(), 'uniform vec3 uHair; uniform vec3 uCore; uniform vec3 uSpat;', {
+    // run 22, tone by depth: a mark nearer the lens is brighter, a farther one sinks toward the ground
+    col = mix(col, vZ < 0.0 ? uFar : uNear, (vZ < 0.0 ? 0.4 : 0.45) * abs(vZ));
+    mirKeep = true;`, new THREE.Vector4(), 'in float vZ; uniform vec3 uHair; uniform vec3 uCore; uniform vec3 uSpat; uniform vec3 uNear; uniform vec3 uFar;', {
     uHair: { value: new THREE.Vector3(...LIT.col) }, uCore: { value: night ? mixHex(pal.rain, pal.jade, 0.3) : new THREE.Vector3(...LIT.col) }, uSpat: { value: night ? mixHex(pal.bed, pal.jade, 0.7) : new THREE.Vector3(...LIT.col) }, ...clocks,
+    // (run 22, tone by depth: the nearest marks go toward `rain` by night and stay `ink` by day; the farthest sink toward the ground they stand before)
+    uNear: { value: night ? mixHex(pal.jade, pal.rain, 1) : new THREE.Vector3(...LIT.col) }, uFar: { value: night ? mixHex(pal.bed, pal.jade, 0.4) : mixHex(pal.ink, pal.top, 0.6) },
   })
   figureMat.vertexShader = figureVert()
   shards.material = figureMat
@@ -370,6 +423,10 @@ export function buildGourd(kit: Kit) {
   let shake: { t0: number; kind: 'scatter' | 'cloud' } | null = null
   let hovered = false
   let hover = 0
+  /** run 22: the particles' own clock, s: it runs through a hover (`clock` stands there); the hovered row's place in the list (-1 the first, 1 the last) and where the head is on its way to it */
+  let life = 0
+  let row = 0
+  let rowNow = 0
   let writing = false
   let lastNow: number | null = null
   /** reduced motion: laid, still */
@@ -390,6 +447,12 @@ export function buildGourd(kit: Kit) {
     else if (now !== null && held === null && !hovered) clock += dt / 1000
     // a hovered row: the head is there in 400 ms
     hover = now === null ? (hovered ? 1 : 0) : hover + ((hovered ? 1 : 0) - hover) * (1 - Math.exp(-dt / 130))
+    // (it starts at 0 with each rise and stands through the close, so no particle jumps at either end; reduced motion: 0, formed and still)
+    if (ms <= 0) life = 0
+    else if (now !== null && laid) life += dt / 1000
+    rowNow = now === null ? row : rowNow + (row - rowNow) * (1 - Math.exp(-dt / 130))
+    clocks.uLife.value = still ? 0 : (held ?? life)
+    clocks.uRow.value = rowNow
     const sk = shake && now !== null ? (now - shake.t0) / (shake.kind === 'cloud' ? FIGURE.cloud : FIGURE.scatter) : 2
     if (sk >= 1) shake = null
     clocks.uAt.value = ms
@@ -449,8 +512,8 @@ export function buildGourd(kit: Kit) {
     light: (): [number, number, number, number] => [mouth[0] + HC[0] + 0.6 * H, mouth[1] + 0.6 * FIGURE.h, mouth[2] + 60, night ? smooth(350, FIGURE.ready, at) : 0],
     /** the halo's level: it opens as the head is laid; 1.15:1 while an answer writes */
     halo: () => smooth(FIGURE.ready - FIGURE.halo, FIGURE.ready, at) * (writing ? 1.15 : 1),
-    /** a question row is hovered: the head goes to it in 400 ms */
-    hover(on: boolean) { hovered = on },
+    /** a question row is hovered: the head goes to it in 400 ms; `at`: the row's place in the list, -1 the first to 1 the last (the head turns down or up to it) */
+    hover(on: boolean, at = 0) { hovered = on; if (on) row = Math.min(1, Math.max(-1, at)) },
     /** the answer is being written in: the halo lifts */
     writing(on: boolean) { writing = on },
     counts: { fragments: N, motes: 0, spatter: SPATTER.length, rung: RUNG, byMark: span.map((b) => b.n), /** the particles seated inside the face (an ellipse 1.12 by 1 H) that are not a patch's, the nose's or the mouth's */ inFace: Array.from({ length: N }, (_, i) => i).filter((i) => (aA[i * 4 + 3] < 2 || aA[i * 4 + 3] > 5) && Math.hypot((aA[i * 4] - HC[0] + 0.03 * H) / (0.56 * H), (aA[i * 4 + 1] - HC[1] + 0.12 * H) / (0.5 * H)) < 1).length },

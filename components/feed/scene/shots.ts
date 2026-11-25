@@ -125,14 +125,20 @@ export function askPose(seed: Shot, mouth: V3, figureH: number, w: number): Shot
  * square of `cover` u. `centre` is that cover's middle as it stands (mm), `side` its side: it stands at `x` of the
  * frame's width (`w`, u) and `y` of its 1080u.
  */
-export const CRATE_VIEW = { pitch: 6, x: 0.5, y: 0.6, cover: 440 }
+/**
+ * `truck` (run 22, amendment 09's bleed law): the lens stands 72u left of the crate's axis (80 allowed), so the frame's right side cuts no sliver: at V16 the lantern stood 13%
+ * in frame and is out; at V21 the gourd stood 18% in frame and is out. The lantern hangs farther off than the cover and goes 0.77 as far on the frame, which is why 56u was
+ * not enough. No dolly: the cover keeps its 440u. It comes in between 1,500u and 1,920u of width.
+ */
+export const CRATE_VIEW = { pitch: 6, x: 0.5, y: 0.6, cover: 440, truck: 72 }
+const ramp = (w: number, from: number, to: number) => Math.min(1, Math.max(0, (w - from) / (to - from)))
 export function cratePose(seed: Shot, centre: V3, side: number, w: number): Shot {
   const pitch = (CRATE_VIEW.pitch * Math.PI) / 180
   const fwd: V3 = [0, -Math.sin(pitch), -Math.cos(pitch)]
   const up: V3 = [0, Math.cos(pitch), -Math.sin(pitch)]
   const scale = CRATE_VIEW.cover / side
   const dist = 540 / Math.tan((seed.fov * Math.PI) / 360) / scale
-  const c = add(add(add(centre, fwd, -dist), [1, 0, 0], -((CRATE_VIEW.x - 0.5) * w) / scale), up, ((CRATE_VIEW.y - 0.5) * BLOCK.h) / scale)
+  const c = add(add(add(centre, fwd, -dist), [1, 0, 0], -((CRATE_VIEW.x - 0.5) * w + CRATE_VIEW.truck * ramp(w, 1500, 1920)) / scale), up, ((CRATE_VIEW.y - 0.5) * BLOCK.h) / scale)
   return { ...seed, c, t: add(c, fwd, dist) }
 }
 
@@ -155,7 +161,9 @@ export const shotPose = (name: ShotName): Shot => SHOTS[name]
  * on the slot's normal, `pitch` degrees down, at the distance where the gourd (`tall` mm) stands `gourd` u tall; the slot's
  * middle at `x` of the frame's width (`w`, u; the offset stops growing at 2,400u) and `y` of its 1080u. No lens change.
  */
-export const CONTACT_VIEW = { pitch: 8, x: 0.77, y: 0.66, gourd: 600 }
+// (run 22, `truck`: at V32 the crate stood 1% in frame, 87u of it at the left side: from 2,560u to 3,840u of width the lens trucks until the scene stands 90u to the left and
+// the crate is out. 90 is over the bleed law's 80u by its own Fallback ("the subject's own truck gives way by 40u more"). Nothing changes at V16 or V21)
+export const CONTACT_VIEW = { pitch: 8, x: 0.77, y: 0.66, gourd: 600, truck: -90 }
 export function contactPose(seed: Shot, at: V3, n: V3, tall: number, w: number): Shot {
   const pitch = (CONTACT_VIEW.pitch * Math.PI) / 180
   const fwd: V3 = [-n[0] * Math.cos(pitch), -Math.sin(pitch), -n[2] * Math.cos(pitch)]
@@ -163,7 +171,7 @@ export function contactPose(seed: Shot, at: V3, n: V3, tall: number, w: number):
   const up = cross(right, fwd)
   const scale = CONTACT_VIEW.gourd / tall
   const dist = 540 / Math.tan((seed.fov * Math.PI) / 360) / scale
-  const c = add(add(add(at, fwd, -dist), right, -((CONTACT_VIEW.x - 0.5) * Math.min(w, 2400)) / scale), up, ((CONTACT_VIEW.y - 0.5) * BLOCK.h) / scale)
+  const c = add(add(add(at, fwd, -dist), right, -((CONTACT_VIEW.x - 0.5) * Math.min(w, 2400) + CONTACT_VIEW.truck * ramp(w, 2560, 3840)) / scale), up, ((CONTACT_VIEW.y - 0.5) * BLOCK.h) / scale)
   return { ...seed, c, t: add(c, fwd, dist), zone: zoneOf('CONTACT'), rect: zoneOf('CONTACT') }
 }
 

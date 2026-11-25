@@ -774,11 +774,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       ]
       if (lantern?.shown) six.push({ name: 'post', group: 0, pts: lantern.path, wide: 14, peak: 0.3, tail: 4, seed: 6.1, knuckle: 1 })
       if (!wiping.crate && pickable.some((m) => m.userData.object === 'crate' && m.visible)) six.push({ name: 'crate', group: 0, pts: run(c.min[0], c.max[0], TOP_Y + 4, c.max[2] + 1, 0.78), wide: 15, peak: 0.3, tail: 4, seed: 8.4 })
-      if (gourd.group.visible) {
-        const K = GOURD.h / 216
-        const flank = (30 * Math.PI) / 180
-        six.push({ name: 'gourd', group: 0, pts: [[21, 122], [38, 104], [52, 84], [57, 62], [56, 44], [48, 22], [31, 9]].map(([r, y]): V3 => [GOURD.x + K * (r + 1) * Math.cos(flank), TOP_Y + K * y, GOURD.z + K * (r + 1) * Math.sin(flank)]), wide: 13, peak: 0.4, tail: 4, seed: 3.7 })
-      }
+      // (run 22, owner direction 18, answer 1C: stroke (5), down the gourd's flank, is out: under a lantern hanging over it, it read as a wrong shadow. Five strokes stand)
       if (tea.bail) six.push({ name: 'kettle', group: 0, pts: tea.bail, wide: 12, peak: 0.25, tail: 4, seed: 7.7 })
       return six
     }
@@ -2677,7 +2673,8 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     setQuestion,
     /** amendment 01 §9: a question row is hovered: the figure's head turns to 35 degrees toward the questions in 400 ms (null: its slow turn again) */
     setAskHover(row: number | null) {
-      gourd.hover(row !== null)
+      // (run 22: the row itself is passed: the head turns down or up to it; the rows are 0 to questionCount())
+      gourd.hover(row !== null, row === null || questionCount() < 1 ? 0 : (2 * row) / questionCount() - 1)
       invalidate()
     },
     /** amendment 01 §9: the answer is being written in: a wave of light climbs the figure every 900 ms */
