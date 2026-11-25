@@ -600,6 +600,25 @@ believe direction 19 is also good to go as well."). Runs are in
     kept fails untouched. All of it in PROGRESS's "Run 28". **The
     stage can now build `/about` on the plates** (note 10: LANDED).
     Next in the scene: the cup's panes, the pour's rest.
+  - **(Later, the orchestrator's own Cline session, 2026-11-25, after
+    7e997c3.) By his word the three Fable roles are separate Cline
+    sessions from now:** orchestrator, scene engineer, design lead.
+    The orchestrator's session writes documents, launches and commits;
+    it builds no product code, scores nothing and judges no frame.
+    Briefs committed, 0078a93. **Running: `stage22`**
+    (`portfolio-engineer-astra`, `loop/launch-agent.ps1`, pid 44248;
+    brief `r37-stage-tile-checks-and-about-astra.md`): the tile's 28
+    failing checks, then `/about` on the tea plates with a unit test
+    of `tea-box.ts`; the new view NOT made the default, its report
+    says yes or no. Its result lands in
+    `captures/loop/stage22.done.txt`, `.report.md`, `.model.txt`; its
+    evidence in `captures/r37-stage/`. Not waited for, not polled, not
+    yet in. **The scene brief waits for its session:**
+    `briefs/r37-scene-run29.md` (the scene's side of the tile checks,
+    the cup's panes, the pour's rest, run 27's kept fails; it ends
+    with PROGRESS's "Run 29" and commits nothing). `run-loop.ps1` not
+    started.
+
 
   - **The page he names for the cloth was fetched once, as text only
     (its canvas did not render):** "Text Path Studies — Cloth": a
