@@ -77,6 +77,17 @@ agent). Cap gate a to e passed at 90 views at db27ab5.
   returns, stop and tell him (he needs an API key scoped to a
   workspace, or the workspace id set): no agent can work round it.
 
+- **Done about it at the handover (2026-11-24), by his word "Fix the
+  gateway":** the Model Gateway plugin (`model-gateway@eigenwise-toolshed`,
+  the local proxy on `127.0.0.1:18764` that every request goes through)
+  was updated from 0.55.3 to 0.56.3 in the user and project scopes; it
+  takes effect when Claude Code is fully restarted. And
+  `ANTHROPIC_CUSTOM_HEADERS` in `.claude/settings.local.json`, which he
+  had set to the bare workspace id, now reads `anthropic-workspace-id:
+  wrkspc_…` (a header needs its name). NOT yet proven: no agent has
+  run since. `.claude/settings.local.json` is tracked and now shows as
+  modified: **never stage it** (as `docs/agent-handoff.md`).
+
 ### His directions, newest wins (read each file's "His words" and "His answer")
 
 | File | What he asked | State |
