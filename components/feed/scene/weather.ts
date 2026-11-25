@@ -133,6 +133,8 @@ export function createWeather(o: {
   kit?: Kit
   /** where the lit lantern hangs now (null: dark or not drawn): a streak within 500 mm of it takes `glow` */
   lamp?: () => V3 | null
+  /** run 20: the water's pass draws the rings (a drop's, a pole's) as waves of its own surface: no ring's line is laid here; `waves` holds them */
+  waves?: boolean
 }) {
   const TOK: Record<Tint | 'rain', Rgb> = { rain: rgb(o.pal.rain), jade: rgb(o.pal.jade), jadeDeep: rgb(o.pal.jadeDeep), sheet: rgb(o.pal.sheet) }
   const roof = buildRoof(roofPlan(o.roofFoot ?? o.foot, WALL.z), FLOOR_Y)
@@ -248,6 +250,10 @@ void main() {
   let outAt: number | null = null
   let last = -1
   let pending = true
+  /** run 20: what the water's pass bends its surface by: the drops that fell (x, z, mm; age s; eight at most) and the poles' feet in the water (x, z) */
+  const waves = { drops: [] as number[][], poles: [] as number[][] }
+  /** how long a drop's wave lives, ms (light.ts `dropK` has the same 1.3 s) */
+  const WAVE_MS = 1300
   let nQuads = 0
 
   const send = () => {
@@ -378,10 +384,11 @@ void main() {
   const X: V3 = [1, 0, 0]
   const Z: V3 = [0, 0, 1]
   /** a ring on the water at `a`, `age` ms after its drop landed: out to 45 mm in 650 ms, from 1.8:1 mixing into the water as it grows */
-  const poolRing = (v: WeatherView, a: V3, age: number) => {
+  const poolRing = (v: WeatherView, a: V3, age: number, wave = true) => {
+    if (o.waves && wave && age >= 0 && age < WAVE_MS && waves.drops.length < 8) waves.drops.push([a[0], a[2], age / 1000])
     if (age < 0 || age >= RAIN.ring.ms) return
     const k = age / RAIN.ring.ms
-    ringAt(v, [a[0], FLOOR_Y + 1.5, a[2]], X, Z, RAIN.ring.r * (1 - (1 - k) * (1 - k)), blend(TONE.ring, BED, k))
+    if (!o.waves) ringAt(v, [a[0], FLOOR_Y + 1.5, a[2]], X, Z, RAIN.ring.r * (1 - (1 - k) * (1 - k)), blend(TONE.ring, BED, k))
     count.rings += inFrame(v, v.proj(a)) && !v.keep.some((b) => inBox(v.proj(a), b)) ? 1 : 0
   }
   /** a splash on a face (the table's top, a panel of the awning): a 5 mm dot, and a ring to 18 mm in 220 ms */
@@ -569,9 +576,10 @@ void main() {
       }
     }
     // each ring drop's ring, and a second 150 ms later on every fifth
-    for (const e of drops.values()) {
-      poolRing(v, e.a, now - e.at)
-      if (e.two) poolRing(v, e.a, now - e.at - 150)
+    // (run 20: as waves, every other drop: a handful alive at a time, and none comes or goes in the middle of its life)
+    for (const [d, e] of drops) {
+      poolRing(v, e.a, now - e.at, d % 2 === 0)
+      if (e.two) poolRing(v, e.a, now - e.at - 150, false)
     }
     if (!tips.length) return
     // on the awning: splashes on its roof (10 to 16 alive), and from each point of its valance a drip that falls to the pool and leaves its ring
@@ -611,6 +619,7 @@ void main() {
     if (!pending) return false
     pending = false
     nQuads = 0
+    waves.drops.length = waves.poles.length = 0
     const at = frozen ?? shown
     const v: WeatherView | null = at > 0 || g > 0 ? view() : null
     // the awning as an object: posts by pairs, the underside, then its sides far to near
@@ -675,7 +684,9 @@ void main() {
       if (object && a.wipe > 0 && a.wipe < 1) pen.line(roof.contour(edge.roofY), 1, 'jade', 6)
       if (object && a.drop > 0 && a.drop < 1) pen.line(roof.contour(edge.valY), 1, 'jade', 6)
       // amendment 01 §3, §8: a 1u waterline in the line's token round each pole's foot, where it stands in the pool
-      if (object && a.solid > 0) for (const [f] of roof.posts) ringAt(view, [f[0], FLOOR_Y + 1.5, f[2]], X, Z, ROOF.post * 1.6, LINE, 10)
+      // (run 20: with the water's pass the foot makes rings of the water's own surface, as the sleds do)
+      if (object && a.solid > 0 && !o.waves) for (const [f] of roof.posts) ringAt(view, [f[0], FLOOR_Y + 1.5, f[2]], X, Z, ROOF.post * 1.6, LINE, 10)
+      if (object) roof.posts.forEach(([f], i) => { if (a.solid > (i < 2 ? 0 : 1)) waves.poles.push([f[0], f[2]]) })
       drawRain(view)
     }
     geo.setDrawRange(0, nQuads * 6)
@@ -774,6 +785,8 @@ void main() {
     },
     /** Lay the marks out for the frame about to be printed, if anything changed; true when the awning's parts changed. */
     draw,
+    /** run 20: the rings of the frame last laid out, for the water's pass (passes.ts `setRings`) */
+    waves,
     /** §A1: the leaves sway +-6 mm at 4 steps a second, +-14 mm at 6 in rain; it rises in RAIN COMING and falls in CLEARING. */
     get sway() {
       const k = phase === 'RAIN' ? 1 : phase === 'RAIN COMING' ? t / LASTS['RAIN COMING'] : phase === 'CLEARING' ? 1 - t / LASTS.CLEARING : 0

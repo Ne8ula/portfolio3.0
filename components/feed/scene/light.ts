@@ -825,11 +825,13 @@ void main() {
  * by the same measure, weaker on a facet turned toward the lens, with the lantern's light where a facet mirrors the lantern, and rings round what stands
  * or floats in it as waves of the same surface. Nothing is drawn on the water: no gap, no dash, no line.
  */
-export const waterPassFrag = (pal: Palette, theme: InkTheme, floorY: number, jade: JadeSwitch = '0'): string => /* glsl */ `${head(pal, theme, floorY)}
+const water1 = (pal: Palette, theme: InkTheme, floorY: number, jade: JadeSwitch): string => /* glsl */ `${head(pal, theme, floorY)}
 uniform sampler2D tPrint; // WATER_PASS: the printed frame, copied off the canvas
+// W1[
 // the surface's waves: bearing (x along the wall, y toward the lens: unit), length mm, slope; and how fast each travels toward the lens, mm a second
 const vec4 WAVE[7] = vec4[7](vec4(0.174, 0.985, 520.0, 0.010), vec4(-0.292, 0.956, 290.0, 0.012), vec4(0.259, 0.966, 170.0, 0.013), vec4(-0.139, 0.990, 105.0, 0.012), vec4(0.208, 0.978, 64.0, 0.010), vec4(-0.070, 0.998, 37.0, 0.016), vec4(0.052, 0.999, 23.0, 0.014));
 const float SPEED[7] = float[7](34.0, 27.0, 22.0, 18.0, 15.0, 13.0, 11.0);
+// W1]
 bool floorFirst(vec3 d) { vec3 dw = toWall(d); return d.y < -1e-5 && (dw.z > -1e-5 || -uCam.y / d.y < (WALL_Z - toWall(eye()).z) / dw.z); }
 // 1 where a sample of the frame shows water: a mirror image, or the ground where the ray meets the floor before the wall
 float wetAt(vec2 fc) {
@@ -862,6 +864,7 @@ vec4 lineAt(vec2 fc) {
   if (jade) return vec4(JADE, 1.0);
   ${JADE_CANDIDATES[jade].line === false ? 'return st ? vec4(0.0) : vec4(LINE, 1.0);' : 'return vec4(st ? mix(BED, DEEP, 0.5) : LINE, 1.0);'}
 }
+// W1[
 // a light's path on the water. l: the way to the light from the place (unit, the wall's axes); a: its half width as seen from there, rad; r1: the mirrored
 // ray off the surface as it lies; dy: how far the fine ripples lift that ray. Across the view it lies where the surface mirrors the light; along the
 // view it reaches as far as a facet is steep enough to turn the ray up to the light or beyond it: thick at the light's mirror point, thinning with distance
@@ -874,6 +877,7 @@ float glint(vec3 l, float a, vec3 dw, vec3 r1, float dy) {
   float sheen = 0.3 * (1.0 - smoothstep(0.4 * a, 2.4 * a, mx)) * exp(-my * my / 0.16);
   return max(streak, sheen) / (1.0 + my * my / 0.16);
 }
+// W1]
 // a ring's slope at x mm out from what makes it: a train of waves 30 mm long that leaves it and dies over 110 mm
 float ringK(float x, float t) { return 0.06 * cos(6.2832 * (x - 28.0 * t) / 30.0) * exp(-max(x, 0.0) / 110.0) * smoothstep(0.0, 10.0, x); }
 // a fallen bamboo leaf afloat (a lance blade 120 mm long, widest a third from its base), 0..1; its drift
@@ -1002,3 +1006,195 @@ void main() {
   gl_FragColor = vec4(mix(M0, c, f * (1.0 - textureLod(tLine, uv, 0.0).r)), 1.0);
 }
 `
+
+/**
+ * Run 20 (review 28d, a cold reader on run 18's water: "drawn water rather than realistic water"): the water's second surface. The same pass and the same
+ * read of the printed frame; what changed is the surface. Its waves run every way over the water, not only toward the lens (the lens's own angle lays the
+ * far ones level and leaves the near ones round); a slow field of calm and ruffled patches drifts over it, so the mirror stands nearly whole in one place
+ * and breaks in the next; a light on it is the light's own image in that surface, wide and soft (a facet's slope against the way to the light, no
+ * threshold): one wavering column, pinched where a slope turns away; a rain drop and an awning pole make rings of the same surface; and where there is
+ * little to mirror (by day) a facet turned to the lens shows the water's depth and one turned away the wall's light.
+ */
+const WATER2 = true
+const water2Main = (theme: InkTheme): string => /* glsl */ `
+uniform vec4 uDrop[8]; // rain: a drop's ring: where it fell (x, z, world mm), its age in seconds (under 0: none), its strength
+uniform vec3 uPole[4]; // the awning's poles: each foot (x, z, world mm) and 1 while it stands in the water
+// the surface's waves: bearing (x along the wall, y toward the lens: unit), length mm, slope; and how fast each travels, mm a second
+const vec4 WAVES[9] = vec4[9](vec4(0.208, 0.978, 640.0, 0.012), vec4(-0.616, 0.788, 430.0, 0.012), vec4(0.927, 0.375, 300.0, 0.011), vec4(-0.309, 0.951, 210.0, 0.014), vec4(0.695, 0.719, 150.0, 0.014), vec4(-0.951, 0.309, 108.0, 0.012), vec4(0.454, 0.891, 76.0, 0.014), vec4(-0.766, 0.643, 52.0, 0.013), vec4(0.139, 0.990, 36.0, 0.012));
+const float SPEEDS[9] = float[9](36.0, 30.0, 25.0, 21.0, 18.0, 15.0, 13.0, 11.0, 9.0);
+float hash2(vec2 q) { return fract(sin(dot(q, vec2(127.1, 311.7))) * 43758.5453); }
+// a smooth field, 0..1, one cell a unit
+float vnoise(vec2 x) {
+  vec2 i = floor(x);
+  vec2 f = fract(x);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash2(i), hash2(i + vec2(1.0, 0.0)), f.x), mix(hash2(i + vec2(0.0, 1.0)), hash2(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+// a drop's ring at x mm from where it fell, age seconds on: two or three ripples that leave the place at 110 mm a second and are gone in 1.3 s
+float dropK(float x, float age) {
+  float k = clamp(1.0 - age / 1.3, 0.0, 1.0);
+  float e = x - 110.0 * age;
+  return 0.16 * k * k * cos(6.2832 * e / 24.0) * exp(-e * e / 420.0) * smoothstep(0.0, 8.0, x);
+}
+// a light on the water: the light's own image in the surface as it lies. l: the way to the light (unit, the wall's axes); a: its half width seen from
+// the place, rad; G: the surface's slope along the lens's way (over 0: a facet turned to the lens) and across it; kap: how far along the lens's way the
+// light's mirror point is drawn in (1: where it is); whole: 1 for an image that stands whole where it is strongest. Wide and soft: nothing in it has an edge
+float lightOn(vec3 l, float a, vec3 dw, vec2 G, vec2 vdir, float kap, float whole) {
+  float m0 = dot(vec3(dw.x, -dw.y, dw.z) - l, vec3(vdir.y, 0.0, -vdir.x));
+  float y0 = kap * (l.y + dw.y);
+  float mx = m0 - 1.6 * dw.y * G.y;
+  float my = y0 - 2.0 * G.x;
+  float sx = 0.8 * a + 0.004;
+  float lit = exp(-mx * mx / (sx * sx) - my * my / 0.0081);
+  lit = mix(lit, smoothstep(0.08, 0.9, lit), whole);
+  // (under it the sheen of ripples too small for a pixel, along the same column: it joins the pieces)
+  float sheen = 0.25 * exp(-m0 * m0 / (2.0 * sx * sx) - y0 * y0 / 0.0144);
+  return lit + sheen * (1.0 - lit);
+}
+void main() {
+  vec2 p = gl_FragCoord.xy;
+  vec3 d = rayOf(p);
+  float f = 0.25 * (wetAt(p + vec2(-0.25, -0.25)) + wetAt(p + vec2(0.25, -0.25)) + wetAt(p + vec2(-0.25, 0.25)) + wetAt(p + vec2(0.25, 0.25)));
+  if (f <= 0.0 || d.y > -1e-5) discard;
+  vec2 uv = p / uRes;
+  vec3 M0 = textureLod(tPrint, uv, 0.0).rgb;
+  float dl = length(d);
+  vec3 dn = d / dl;
+  vec3 e = eye();
+  float far = -uCam.y / dn.y;
+  vec3 P = e + far * dn;
+  vec3 pw = toWall(P);
+  vec3 dw = toWall(dn);
+  // how far the mirrored thing stands from the water along the mirrored ray: nothing where it meets the water
+  vec4 nd = textureLod(tND, uv, 0.0);
+  float L0 = max(nd.z < 0.0 ? -nd.z * 1000.0 / uFocal * dl - far : dw.z < -1e-5 ? (WALL_Z - toWall(e).z) / dw.z - far : 6000.0, 0.0);
+  float ratio = L0 / (far + L0);
+  // px a radian; one px down the frame and one px across it as mm on the water; the lens's way along the water
+  float pxr = dl / length(uRayX);
+  float mm = far / pxr / max(-dn.y, 0.08);
+  float mmx = far / pxr;
+  vec2 vdir = normalize(dw.xz);
+  float t = uLk.y;
+  // calm under the wall, more toward the lens; and over that, patches of calm and of ruffled water that drift
+  float env = smoothstep(0.0, 900.0, pw.z - WALL_Z) * (0.55 + 0.45 * smoothstep(-300.0, 900.0, pw.z));
+  float n1 = vnoise(pw.xz / 640.0 + vec2(0.021, 0.013) * t);
+  float n2 = vnoise(pw.xz / 230.0 - vec2(0.017, 0.031) * t + 7.3);
+  float ruf = smoothstep(0.34, 0.7, 0.62 * n1 + 0.38 * n2);
+  float amp = env * mix(0.14, 1.4, ruf);
+  vec2 sw = vec2(0.0);
+  vec2 mid = vec2(0.0);
+  vec2 fine = vec2(0.0);
+  for (int i = 0; i < 9; i++) {
+    vec4 w = WAVES[i];
+    float fi = float(i);
+    // (a wave a pixel cannot hold fades out: its length against the pixel's own reach along its bearing)
+    float foot = abs(dot(w.xy, vdir)) * mm + abs(w.x * vdir.y - w.y * vdir.x) * mmx;
+    float ph = 6.2832 * (dot(pw.xz, w.xy) - SPEEDS[i] * t) / w.z + 1.7 * sin(dot(pw.xz, vec2(w.y, -w.x)) / (2.3 * w.z) + 2.1 * fi) + 5.0 * (n1 - 0.5) * cos(1.9 * fi) + 3.0 * (n2 - 0.5) * sin(2.7 * fi);
+    vec2 v = w.w * smoothstep(2.5, 6.0, w.z / foot) * cos(ph) * w.xy;
+    if (i < 2) sw += v; else if (i < 5) mid += v; else fine += v;
+  }
+  sw *= env;
+  mid *= amp;
+  fine *= amp;
+  // rings round what stands in the water (each sled's lower bar, each pole of the awning), round each leaf afloat and round each drop of rain
+  vec2 rs = vec2(0.0);
+  for (int i = 0; i < 2; i++) {
+    vec2 o = P.xz - vec2(i == 0 ? SLED.x : SLED.y, clamp(P.z, SLED.z, SLED.w));
+    float ds = length(o);
+    rs += ringK(ds - ${f1(SLEDS.wide / 2)}, t) * o / max(ds, 1.0);
+  }
+  for (int i = 0; i < 2; i++) {
+    vec2 o = P.xz - leafAt(i == 0 ? uLeafA : uLeafB);
+    float ds = length(o);
+    rs += 0.7 * ringK(ds - 45.0, t) * o / max(ds, 1.0);
+  }
+  for (int i = 0; i < 4; i++) {
+    vec2 o = P.xz - uPole[i].xy;
+    float ds = length(o);
+    rs += uPole[i].z * ringK(ds - 12.0, t) * o / max(ds, 1.0);
+  }
+  rs *= smoothstep(2.5, 6.0, 30.0 / mm);
+  vec2 rd = vec2(0.0);
+  for (int i = 0; i < 8; i++) {
+    vec2 o = P.xz - uDrop[i].xy;
+    float ds = length(o);
+    if (uDrop[i].z >= 0.0) rd += uDrop[i].w * dropK(ds, uDrop[i].z) * o / max(ds, 1.0);
+  }
+  rs += rd * smoothstep(2.0, 5.0, 24.0 / mm);
+  vec2 ring = vec2(WALL_CS.x * rs.x + WALL_CS.y * rs.y, WALL_CS.x * rs.y - WALL_CS.y * rs.x);
+  vec2 s = sw + mid + ring;
+  // where the bent surface sends the mirrored ray, as a step on the frame: the mirrored draw is read there
+  vec3 n0 = normalize(vec3(-s.x, 1.0, -s.y));
+  vec3 dr = reflect(dw, n0) - vec3(dw.x, -dw.y, dw.z);
+  vec3 a = vec3(dr.x, -dr.y, dr.z);
+  vec2 off = ratio * pxr * vec2(dot(a, toWall(normalize(uRayX))), dot(a, toWall(normalize(uRayY))));
+  off.x *= 1.4;
+  off *= min(1.0, 48.0 * uU / max(length(off), 1e-3));
+  // softer with distance from the thing mirrored, least in a calm patch: five taps down the frame, each a little aside
+  float b = clamp((0.004 + 0.014 * amp) * ratio * pxr, 0.75, 6.0 * uU);
+  vec3 acc = vec3(0.0);
+  for (int j = -2; j <= 2; j++) {
+    float fj = float(j);
+    vec2 at = p + off + b * vec2(abs(fj) > 1.5 ? -0.25 * fj : 0.5 * fj, fj);
+    acc += (3.0 - abs(fj)) * (tapWet(at + 0.25) && tapWet(at - 0.25) ? textureLod(tPrint, at / uRes, 0.0).rgb : M0);
+  }
+  vec3 R = acc / 9.0;
+  // a facet turned toward the lens mirrors less and shows the water's own depth; one turned away mirrors more
+  vec2 sf = s + fine;
+  vec3 n1f = normalize(vec3(-sf.x, 1.0, -sf.y));
+  float q = clamp(pow(max(1.0 - dot(-dw, n1f), 0.0) / (1.0 + dw.y), 3.0), 0.55, 1.5);
+  vec3 c = BED + (R - BED) * q;
+  // the surface itself, where there is little to mirror: a facet turned to the lens is the water's depth, one turned away the light of the wall
+  float tilt = dot(sf, vdir);
+  c = mix(c, tilt > 0.0 ? ${theme === 'dark' ? 'BED' : 'mix(GLASS, DEEP, 0.16)'} : ${theme === 'dark' ? 'mix(BED, GLASS, 0.55)' : 'SHEET'}, ${theme === 'dark' ? '0.15' : '0.30'} * smoothstep(0.0, 0.05, abs(tilt)));
+  // the lights: the same surface, steeper (a ripple too small to move the image still turns a facet to a light), along the lens's way and across it
+  vec2 sg = 2.2 * (sw + mid) + 1.0 * fine + 2.5 * ring;
+  vec2 G = vec2(dot(sg, vdir), sg.x * vdir.y - sg.y * vdir.x);
+  // the lantern (in the tea view: a light whose mirror point is the place the view was laid for)
+  float lv = uDark * uLk.x * (uTea.z > 0.0 ? 0.5 * uTea.z : 1.0);
+  if (lv > 0.0) {
+    vec3 Mt = vec3(uTea.x, FLOOR_Y, uTea.y);
+    vec3 vt = normalize(Mt - e);
+    vec3 toL = toWall((uTea.z > 0.0 ? Mt + 1200.0 * vec3(vt.x, -vt.y, vt.z) : uL) - P);
+    float ld = length(toL);
+    // (its image stands whole where it is strongest and thins softly; less of it under the table's front and none under its middle: the top stands between the lantern and that water)
+    float g = lightOn(toL / ld, 60.0 / ld, dw, G, vdir, uTea.z > 0.0 ? 1.0 : 0.12, 1.0) * (uTea.z > 0.0 ? 1.0 : smoothstep(${f1(TABLE.z[1] - 260)}, ${f1(TABLE.z[1] + 60)}, P.z));
+    c = mix(c, mix(WARM, GLOW, 0.45 + 0.45 * g), 0.85 * lv * g);
+  }
+  // the far lamps behind the wall, each a short path under its own mirror image
+  for (int i = 0; i < ${FAR_LAMPS.length}; i++) {
+    vec3 toL = vec3(FAR[i].x, FLOOR_Y + FAR[i].y, WALL_Z) - vec3(pw.x, FLOOR_Y, pw.z);
+    float ld = length(toL);
+    c = mix(c, mix(BED, LAMPC, FAR[i].w), 0.5 * SMALL.w * uLk.w * lightOn(toL / ld, 3.0 * FAR[i].z / ld, dw, 0.3 * G, vdir, 1.0, 0.0));
+  }
+  // the leaves afloat: the darker jade, no mirror image
+  float lf = max(max(leafOn(P.xz, uLeafA, mm), leafOn(P.xz, uLeafB, mm)), uTea.z * max(leafOn(P.xz, uLeafC, mm), leafOn(P.xz, uLeafD, mm)));
+  c = mix(c, mix(BED, DEEP, ${theme === 'dark' ? '0.28' : '0.7'}), lf);
+  // the plates: the water returns to bed toward the frame's foot and sides, as the print's ground does (to the print's own pixel)
+  if (uEdge.y + uEdge.w > 0.0) c = mix(M0, c, (uEdge.y > 0.0 ? smoothstep(uEdge.x, uEdge.x + uEdge.y, p.y) : 1.0) * (uEdge.w > 0.0 ? smoothstep(uEdge.z, uEdge.z + uEdge.w, min(p.x, uRes.x - p.x)) : 1.0));
+  // the silhouette's line over the water: looked for only where a real thing stands within its reach
+  bool nearby = false;
+  for (int i = 0; i < 8; i++) {
+    float ang = float(i) * 0.7853982;
+    vec4 sn = textureLod(tND, (p + vec2(cos(ang), sin(ang)) * (0.75 * uU + 0.4)) / uRes, 0.0);
+    nearby = nearby || (sn.z > 0.0 && sn.w > 0.5);
+  }
+  if (nearby) {
+    vec4 ln = vec4(0.0);
+    for (int i = 0; i < 4; i++) {
+      vec2 at = p + (vec2(float(i % 2), float(i / 2)) - 0.5) * 0.5;
+      vec4 sn = textureLod(tND, at / uRes, 0.0);
+      if (sn.z == 0.0 || (sn.z > 0.0 && sn.w > -0.5 && sn.w < 0.5)) ln += lineAt(at);
+    }
+    if (ln.a > 0.0) c = mix(c, ln.rgb / ln.a, ln.a / max(4.0 * f, 1.0));
+  }
+  gl_FragColor = vec4(mix(M0, c, f * (1.0 - textureLod(tLine, uv, 0.0).r)), 1.0);
+}
+`
+/** The water's pass: run 20's surface, or (WATER2 false) run 18's beside it: the marked parts of that one are its own, the rest is shared. */
+export const waterPassFrag = (pal: Palette, theme: InkTheme, floorY: number, jade: JadeSwitch = '0'): string => {
+  const w1 = water1(pal, theme, floorY, jade)
+  if (!WATER2) return w1
+  const shared = w1.replace(/\/\/ W1\[[\s\S]*?\/\/ W1\]\n/g, '')
+  return shared.slice(0, shared.indexOf('void main() {')) + water2Main(theme)
+}

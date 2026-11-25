@@ -304,7 +304,10 @@ void main() {
   // water's pixels are drawn again from that copy; every other pixel is left as printed. It reads the print pass's own uniform objects.
   let mirrored: THREE.FramebufferTexture | null = null
   const tMirror = { value: null as THREE.Texture | null }
-  const waterMat = d04 && look ? fsMat(waterPassFrag(look.pal, look.theme, FLOOR_Y, look.jade), { ...Object.fromEntries(['tND', 'tCol', 'tLine', 'uRes', 'uHot', 'uU', 'uCam', 'uRay0', 'uRayX', 'uRayY', 'uFocal', 'uL', 'uLk', 'uLeafA', 'uLeafB', 'uLeafC', 'uLeafD', 'uTea', 'uEdge'].map((k) => [k, printMat.uniforms[k]])), tPrint: tMirror }) : null
+  // run 20: the rain's rings as waves of the water's surface: each drop (x, z, world mm, its age s; under 0: none; its strength) and each pole's foot (x, z, 1)
+  const uDrop = { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, -1, 0)) }
+  const uPole = { value: Array.from({ length: 4 }, () => new THREE.Vector3()) }
+  const waterMat = d04 && look ? fsMat(waterPassFrag(look.pal, look.theme, FLOOR_Y, look.jade), { ...Object.fromEntries(['tND', 'tCol', 'tLine', 'uRes', 'uHot', 'uU', 'uCam', 'uRay0', 'uRayX', 'uRayY', 'uFocal', 'uL', 'uLk', 'uLeafA', 'uLeafB', 'uLeafC', 'uLeafD', 'uTea', 'uEdge'].map((k) => [k, printMat.uniforms[k]])), tPrint: tMirror, uDrop, uPole }) : null
   const quad = new THREE.Mesh(tri, printMat)
   quad.frustumCulled = false
   const fsScene = new THREE.Scene()
@@ -574,6 +577,11 @@ void main() {
   }
   /** owner direction 17: the water's clock alone, s (a part's print moves the water without the light being laid again: the print pass itself reads no clock but the bamboo's own) */
   const setClock = (t: number) => { if (waterMat) printMat.uniforms.uLk.value.y = t }
+  /** run 20: the rings the rain makes on the water, as weather.ts lays them out: eight drops at most (x, z, age s), the poles' feet that stand in it (x, z) */
+  const setRings = (drops: number[][], poles: number[][]) => {
+    uDrop.value.forEach((v, i) => (drops[i] ? v.set(drops[i][0], drops[i][1], drops[i][2], 1) : v.set(0, 0, -1, 0)))
+    uPole.value.forEach((v, i) => (poles[i] ? v.set(poles[i][0], poles[i][1], 1) : v.set(0, 0, 0)))
+  }
   /** Amendment 01 §3: draw the mirror image under the water (false: the Fallback's switch, and the harness's `?mirror=0`). */
   let mirror = true
   const setMirror = (on: boolean) => { mirror = on }
@@ -749,5 +757,5 @@ void main() {
     }
     return { w, h, data }
   }
-  return { idMask, render, linked, warm, compileAll, setFocus, setClock, bamPrints: () => bamPrints, setEdge, lines, setLight, setSmall, setTea, setMirror, d04, setStrokes, setDry, setStage, setLamp, setHot, setInk, setBreaks, setOnly, setFlat, setWall, setPool, measureWall, uniformNames, dispose }
+  return { idMask, render, linked, warm, compileAll, setFocus, setClock, setRings, bamPrints: () => bamPrints, setEdge, lines, setLight, setSmall, setTea, setMirror, d04, setStrokes, setDry, setStage, setLamp, setHot, setInk, setBreaks, setOnly, setFlat, setWall, setPool, measureWall, uniformNames, dispose }
 }

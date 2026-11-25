@@ -869,6 +869,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
           emit: (state, held) => options.onEvent({ type: 'weather', state, held }),
           kit,
           lamp: () => (lantern.shown && lampOn ? lantern.centre() : null),
+          waves: passes.d04,
         })
       : null
   /** a mesh's own box corners, in the world */
@@ -1271,6 +1272,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     if (lantern && look?.theme === 'dark') passes.setPool((lantern.glow.min[0] + lantern.glow.max[0]) / 2, (lantern.glow.min[2] + lantern.glow.max[2]) / 2, POOL, lantern.glow.min[1] - FLOOR_Y)
     // round 4c: a part of the awning came or went: the shadow mask and the glow are baked with it
     if (weather?.draw(weatherView)) bake = true
+    if (weather) passes.setRings(weather.waves.drops, weather.waves.poles) // run 20: the rain's rings are waves of the water's own surface
     // amendment 07 §1(a): the brush line is laid anew when the lens or a part moved
     if (bake) passes.lines.set(layChains(), size.w, size.h, size.u, size.dpr)
     renderer.info.reset() // `info().calls` is the whole frame's draw calls, not the last pass's
