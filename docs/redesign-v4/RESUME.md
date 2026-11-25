@@ -636,6 +636,30 @@ believe direction 19 is also good to go as well."). Runs are in
     lines alone carry the bend") is the first rung to try.
 
 
+### Amendment 15 continuation, November 25
+
+The owner moved orchestration and engineering to Astra and other GPT models for this continuation. All checkpoints are local to `redesign/v5-jazz-bar`. The existing settings, role notes, handoff edits and design drafts were kept out of the product checkpoints.
+
+| Local checkpoint | Scope and provenance |
+| --- | --- |
+| `d1f9058` | Stage 22 About page, tile/stage components and three unit files, recovered from the working tree. The stage session log recorded 301 GPT-6 Astra messages. |
+| `51ebc51` | Scene run 29 working tree, seven scene modules, plate generator and two cup images. The initial Cline model is unverified. The continuation's Codex turn metadata confirms GPT-6.2 Astra. |
+| `a8d71ed` | Amendment 15 stage gate. Six About cases sample three tile plates and one cup each, with the original twelve summary/fallback cases. The restored gate covers all 90 views. |
+| `7e9909d` | Amendment 15 leaf timing, cup contact shade, daylight meniscus and localized cloth widths. First cold reading on this combined candidate. |
+| `f4b4129` | Cup correction after the cold reading. Removed the innermost printed outline and reprinted both cups. Both tile files and their registration matched byte for byte. |
+
+The orchestrator used GPT-6.2 Astra, the stage engineer GPT-6 Astra, and the scene engineer GPT-6.2 Astra, confirmed from their separate Codex turn records. The four-part cold reader and the separate cup revision verifier each used GPT-6.1 Sol. Each review ran with a read-only sandbox and approvals disabled. Although the amendment's header described its model as unverified, Codex session `01a21470-528e-7da2-ac68-2a05bcfa1121` records the patch that created amendment 15 and identifies its model as GPT-6.2 Astra. [Cold review and follow-up](reviews/28f-amendment-15.md)
+
+At 1366 × 768 both capture paths reproduced the old 316k result when the Adobe stylesheet was blocked. With Autarchist Variable confirmed on the rendered glyphs, both paths wrapped to three lines and ended at 284k in both themes. The actual button box starts at 295.219k. The historical capture did not record its font, so its cause remains uncertain. Keep the original 32k leading, 44k tag rows and 12k row gap. [Stage evidence](captures/am15-stage/REPORT.md)
+
+The opt-in remains. The awning retains 22 roof lines, three hem lines, fixed supports and 1,888 triangles. After the 1.25u and 1.5u trials, edge-inclusive minima were 1.196:1 at night and 1.216:1 by day at 16:9 and 32:9. Held 21:9 passed. The formation and retraction readings at the measured fold also exceeded the upper contrast bound in some phases. Both measured widths and both contrast readings are preserved. The next change to that treatment needs a design ruling. [Scene evidence](captures/am15-scene/REPORT.md)
+
+On `f4b4129`, RTX 5080 hardware checks passed all 90 gate views, all 18 plate cases with a maximum seam of 0/255, and all 96 plain About checks including scripts disabled. Both historical 1366 capture paths passed 98/98. All three live passages fit at 3440 × 1440 and 3840 × 1080 in both themes. The visible theme control kept the skills layer and two panes selected. MAIN showed the rain cloth in both themes. The vinyl interaction from crate to record to sleeve, reduced motion and browser history passed the existing smoke checks. The browser error log was empty. [Combined results](captures/am15-combined/candidate-f4b4129/results.json) · [Gate](captures/am15-combined/candidate-f4b4129/GATE.txt) · [Navigation](captures/am15-combined/candidate-f4b4129/smoke.txt)
+
+One early 32:9 night reading on `7e9909d` measured 6.20:1 on the bare scene within the 8c text margin. The equivalent final-candidate check measured 7.76:1 on arrival and 9.69:1 at rest. Three further visits each measured 9.69:1 at both sampling points. These samples establish the observed results at those points. [First run](captures/am15-combined/candidate-7e9909d/results.json) · [Repeat visits](captures/am15-combined/contrast-f4b4129/results.json)
+
+Opening and all three sips held identical frame counts at 4, 4.5, 9 and 9.5 seconds in sixteen size/theme/input cases. The final cup change passed the eight repeated 1366 cases. Lint and TypeScript passed on the final candidate. Units recorded 192 passes and the existing protected profile-approval hash failure. The production build belongs to the later scored round. Nothing was pushed, published or deployed. [Final cup evidence](captures/am15-scene/cold-fix/REPORT.md)
+
 ### His directions, newest wins (read each file's "His words" and "His answer")
 
 | File | What he asked | State |
