@@ -228,6 +228,40 @@ agent). Cap gate a to e passed at 90 views at db27ab5.
   when scene run 22 is in and committed: one writer per set of files.
   If this line is the last: look in `captures/run-d/` for each run's
   `.done.txt` and `.out.json` before launching anything.
+- **D5, his direction 20 (`owner-direction-20.md`): spend fewer
+  credits.** (19 is his, from a second conversation: the unattended
+  loop in fresh sessions; its files are that conversation's and were
+  not staged here. **The next direction number is 21.**) No polling:
+  one blocking wait per run. Three frames at most opened per return;
+  no test agents; the four probes go to ONE fresh reviewer in one
+  cold session; round 14 keeps two reviewers, one build, one capture.
+  Models and the stop unchanged.
+- **D6, Run D's session ENDED HERE (21:30), with two runs still
+  alive and NOT brought in.** This tool cannot block longer than two
+  minutes, so waiting meant re-sending a very large conversation each
+  time: the waste he names. The loop of direction 19 waits by script,
+  so it takes over; **only he starts it** (`loop/run-loop.ps1`).
+  **First thing for the next session:**
+  - `scene22` (scene run 22, third attempt, `portfolio-engineer`):
+    the gourd's shadow, the panda, three slivers. In the tree,
+    uncommitted: `components/feed/scene/{feed-scene,gourd,jade,light}.ts`
+    and more, `public/v4/plate-*.png`.
+  - `stage18` (stage run 12, `portfolio-engineer-astra`, brief
+    `r32-stage-direction-18-astra.md`): the name block first.
+    Uncommitted: `components/notes/name-block.*`,
+    `tests/unit/name-block.test.ts` and more.
+  - For each: `captures/run-d/<name>.done.txt` (EXIT 0 or not) and
+    `<name>.out.json` (`result` is its report; `permission_denials`);
+    the model from `<name>.session.txt`'s session log
+    (`claude-fable-5-2`, `claude-gpt-6-astra`); lint, tsc, unit; three
+    frames it names; no capture browser left, `captures/.gpu-lock`
+    gone; commit that lane's files only, fails kept. No `.done.txt`
+    and no process alive, or no report: patch, restore, do not commit.
+  - Then `scene32` (`briefs/r32-scene-direction-18.md`) once the scene
+    lane is in; then "Next" items 4 to 6.
+  - Still open from stage run 11: the plain routes' cartridge frames
+    after its last edits; E3, rain and figure groups fresh (both are
+    in stage run 12's brief, item 5).
 
 
 ### His directions, newest wins (read each file's "His words" and "His answer")
