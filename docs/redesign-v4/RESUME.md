@@ -643,6 +643,18 @@ commits named below are shared with `redesign/v4`):**
   place, the awning's cloth, what is off in the name block); the
   design lead rules on the defaults meanwhile and his answers correct
   them. **No scored round before these are built.**
+  **HIS ANSWERS (in `owner-direction-18.md`): 1C, 2A, 3A, 4B "and
+  yes", 5D,** with two additions in his words: for the tea, "more
+  details to the teacup or around the teacup, like tea leaves, or the
+  porcelain pattern restructures itself molecule-ly/particle-ly, into
+  the information"; and "make the Panda AI more lively and
+  brushstroke-like, currently the particles are stiff, make it feel
+  like each particle is moving, make it have depth, act like 3D."
+  Routing: the gourd's shadow (1C: the green patch AND the black
+  flank stroke go) and the panda go straight to the scene (run 22,
+  launched); amendment 12, written on the defaults, is revised by the
+  design lead for 2A's porcelain particles and tea leaves when its
+  first pass returns.
 - **C3. PROBE DONE, WINNER NOT YET THE BUILD (see C2 below: `b`). The jade bake-off** (amendment 08 section 1): brief
   the scene engineer to fill candidates a (Film), b (Stone), c (Frost)
   and run `--b7 --only=jade`; copy the four sets to

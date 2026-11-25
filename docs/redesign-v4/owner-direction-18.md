@@ -100,3 +100,61 @@ and DESIGN.md section 8); the gourd's shadow as built. Owner direction
   gourd's shadow and the pour's clipping are plain and go straight to
   the scene engineer.
 - No scored round is taken until these are built.
+
+## The five questions put to him (2026-11-24), after he said "Ask any clarifying questions if needed."
+
+1. The gourd's shadow: which part is wrong? A the green patch on the
+   table to its lower right; B the black brush stroke down its right
+   flank; C both.
+2. Tea view: where do the words go? A printed in perspective on
+   something physical beside the cup, such as a card or tea tag, the
+   way the cartridge carries its labels; B floating level beside the
+   cup; C on the tea's surface, as now.
+3. Tea view: does the cup move? A it stays on its tray and the camera
+   comes in close at an angle, the room blurred behind; B it lifts
+   toward the camera first.
+4. The awning's cloth: what does he like in the page he linked? A the
+   whole sheet billowing and rippling in wind; B mainly the line
+   pattern bending across the cloth; C something else. And: should the
+   awning still appear only in rain?
+5. The name block: what feels off? A the layout; B the small emblems;
+   C too much in it; D all of it, redesign freely.
+
+## His answer, in his words
+
+> 1C, 2A (Maybe add more details to the teacup or around the teacup,
+> like tea leaves, or the porcelain pattern restructures itself
+> molecule-ly/particle-ly, into the information etc.), 3A (but based on
+> the answers and design decisions you choose for 2A, plan
+> accordingly), 4B (and yes), 5D
+>
+> Also make the Panda AI more lively and brushstroke-like, currently
+> the particles are stiff, make it feel like each particle is moving,
+> make it have depth, act like 3D.
+
+## What the answers settle (the orchestrator's reading)
+
+- **The gourd (1C):** both the green patch on the table to its lower
+  right and the black brush stroke down its right flank read as a
+  wrong shadow and go; its shadow is short and under it, as the
+  lantern over it would throw.
+- **The tea's words (2A):** printed in perspective on something
+  physical by the cup, as the cartridge carries its labels. And his own
+  ideas for it: "more details to the teacup or around the teacup, like
+  tea leaves", and "the porcelain pattern restructures itself
+  molecule-ly/particle-ly, into the information": the cup's painted
+  pattern breaks into particles that re-form as the about text. Every
+  word still ends as DOM text from the profile file with its
+  `data-fact`; the particles are the way it arrives.
+- **The cup (3A):** it stays on its tray and the camera comes close at
+  an angle with the room out of focus, "but based on the answers and
+  design decisions you choose for 2A, plan accordingly": the design
+  lead may move it if 2A's design needs that.
+- **The awning (4B, "and yes"):** what he likes is the line pattern
+  bending across the cloth; the awning still appears only in rain.
+- **The name block (5D):** all of it is off; a free redesign.
+- **The panda (new):** "more lively and brushstroke-like"; the
+  particles are "stiff"; "each particle is moving"; "make it have
+  depth, act like 3D". The stroke-panda of amendment 09 section 3
+  stands as the form; its particles get their own motion and real
+  depth.
