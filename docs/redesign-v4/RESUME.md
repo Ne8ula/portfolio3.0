@@ -324,6 +324,75 @@ believe direction 19 is also good to go as well."). Runs are in
     stands in both lanes and no engineer is alive: the `gate` job,
     then the one cold probe (`reviews/28f-…`), then round 14 ("Next",
     item 6).
+- **L2 (session 2, 2026-11-24, about 22:35): `scene32` and
+  `design-spec1` IN and committed; three runs launched.**
+  - `scene32` IN, **1242888** (EXIT 0; `model.txt` OK,
+    `claude-fable-5-2` only): scene run 23 built **item 1 only, the
+    pour** (`tea.ts`, two lines of `feed-scene.ts`; `info().tea.pour`:
+    wall 24.16 mm, lip 33.4 mm, by arithmetic, not off pixels), then
+    stopped at two thirds. Items 2 to 8 not begun; the stage can bind
+    nothing new; `contract.ts` unchanged; no plate re-made. Its kept
+    fails are in the commit message. Frames:
+    `captures/b9-scene/run23/pour/`.
+  - `design-spec1` IN, **89ab87d** (EXIT 0; `model.txt` OK): `SPEC.md`,
+    twenty sections, **2,439 lines against 450 aimed at, not
+    proofread**; tests cited, not copied; section 19 holds three
+    unsettled pairs (U1 what may move at rest in MAIN, U2 the awning's
+    construction lines, U3 the kettle cut at V16 only).
+  - Tree (the script's `checks.txt`): lint, tsc clean; unit 183 of 184
+    (only his approval case). **Cap gate still NOT run; the 18 of 18
+    plate run still owed.**
+  - Three frames opened by the orchestrator (not evidence): the stream
+    now enters the cup's mouth from a spout held over it, by night and
+    by day, seen from the old overhead lens only.
+  - **Why the scene run did one item:** `captures/b5-scene/PROGRESS.md`
+    is 230 KB and the brief said to read it. The brief now gives the
+    two places to read (note 10 at about line 492; run 23's entry at
+    about line 1653) and forbids the whole file. **Every scene brief
+    from now on says so.**
+  - **A hazard found and briefed:** the new lens without the stage
+    bound to the tile would break the tea view on `/`. `scene33` is
+    told to land the lens, cup and tile BESIDE the old view, on by one
+    opt-in the stage calls (its name goes into note 10) and by a query
+    flag on `/v4-scene`; the old view goes after the stage has
+    switched. An assumption, his to overturn.
+  - **SPEC in briefs:** the stage's and the design lead's new briefs
+    cite SPEC sections (the amendment wins where they differ, until a
+    section is checked); the scene's brief stays on amendment 12
+    mid-task. An assumption.
+  - **One denial, kept:** a shell loop over the run files ("A variable
+    in this command can't be checked before it runs"); the files were
+    read with the Read tool, as in L1.
+  - **Running:** `scene33` (scene; `briefs/r32-scene-direction-18.md`,
+    "Where the tree stands" rewritten for run 24: items 2, 3, 4
+    together, then `setTeaLines` and the lantern's angle, then 5 to
+    8); `stage19` (stage; `briefs/r34-stage-name-block-fails-astra.md`,
+    short track: the name block's four failing checks by SPEC 9.2's
+    ladder, what draws at rest in the tea view on `/`, run 11's owed
+    frames, the checks its `tee` line lost; it does NOT bind the tile
+    and does NOT run the gate); `design-a13` (design;
+    `briefs/r34-design-amendment-13.md`, writes
+    `direction-04-amendment-13.md`: direction 19 item 3, and it
+    settles SPEC's U1 to U3).
+  - **Next session, first:** collect the three (`model.txt` OK,
+    `report.md`, `checks.txt`, three frames each at most); commit each
+    lane alone, fails kept. Then:
+    - `scene33` gave the tile, the opt-in and the lantern's angle: the
+      stage's next run on `briefs/r32-stage-direction-18-astra.md`
+      items 2 to 5 with a new "Where the tree stands" (bind the tile
+      by the opt-in, the name block's lantern on the scene's angle,
+      `/about` only when `tea-box.ts` exists). Else relaunch the scene
+      on the same brief (update "Where the tree stands" from its
+      report) and leave the stage idle unless `stage19` left a rest.
+    - Amendment 13 in: two briefs from its "Order" (his sentence
+      quoted in each item), launched only on a lane that has no
+      direction 18 work it can do (direction 21: 18 first); its "For
+      his picture sheet" candidates wait for frames, then
+      `questions/01-<subject>.md`.
+    - When direction 18 stands in both lanes and no engineer is alive:
+      the `gate` job, then the one cold probe (`reviews/28f-…`: the
+      tea view, the panda, the name block, the cartridge), then round
+      14 ("Next", item 6).
 
 
 ### His directions, newest wins (read each file's "His words" and "His answer")
@@ -334,13 +403,14 @@ believe direction 19 is also good to go as well."). Runs are in
 | `owner-direction-15.md` | "The skeuomorphism could be much stronger. The cartridge could have the same shader as the other objects as well." | built (amendments 10, 11): a turned, thick, lit scene object with its words on its faces. Cold readings: "much stronger?" **Yes**; "same shader?" **only partly** (kept fail). He since called its flow "a great example" |
 | `owner-direction-16.md` | a game runs on his GPU: "ignore the ms requirement" | **in force: nobody measures frame time, stalls or time to ready; no `--only=SPEED`.** The frame counter at rest is still checked. Last clean record: cold visit 2.6 to 2.9 s, every view 16.7 ms |
 | `owner-direction-17.md` | the water "too cartoonish ... make it realistic" | **CLOSED by his word in 18: "Water is perfect."** Never touch the water (`light.ts`: `WATER2`, `waterPassFrag`). Reviews 28d and 28e ("Somewhat") are records he overruled |
-| `owner-direction-18.md` | the gourd's shadow; the tea view redesigned on the cartridge's model; the pour clipping; the awning as cloth; the name block redesigned with small motion; the panda livelier. Answers 1C, 2A, 3A, 4B "and yes", 5D | **OPEN: this is the work.** Built and not yet read cold: the gourd's shadow, the panda, the name block. NOT built: the tea view, the pour, the tile's words, the cloth, `/about`. See "Loop log" |
-| `owner-direction-19.md` | the unattended loop in fresh sessions; the shorter tracks; SPEC.md; a project from its catalogue entry | the loop and tracks in force; SPEC.md being written (`design-spec1`); amendment 13 and item 3 NOT started |
+| `owner-direction-18.md` | the gourd's shadow; the tea view redesigned on the cartridge's model; the pour clipping; the awning as cloth; the name block redesigned with small motion; the panda livelier. Answers 1C, 2A, 3A, 4B "and yes", 5D | **OPEN: this is the work.** Built and not yet read cold: the gourd's shadow, the panda, the name block (four of its checks fail), the pour. NOT built: the tea view (lens, cup, tile, dabs, sip), the tile's words, the cloth, `/about`. See "Loop log" |
+| `owner-direction-19.md` | the unattended loop in fresh sessions; the shorter tracks; SPEC.md; a project from its catalogue entry | the loop and tracks in force; SPEC.md written (89ab87d; long, not proofread); amendment 13 being written (`design-a13`); item 3's build NOT started |
 | `owner-direction-20.md` | "dont waste credits while waiting"; "limit credit usage as much as possible" | in force: no polling, three frames per return, one reviewer for the four probes |
 | `owner-direction-21.md` | "Continue until direction 18 is set, I believe direction 19 is also good to go as well." | in force: direction 18 first on each lane, 19's items when a lane is idle |
 
 Build specs: `direction-04.md` with amendments 01, 03 to 12 (a later
-one wins; 12 is ad9f72f). Probes (not scored
+one wins; 12 is ad9f72f), folded into `SPEC.md` (89ab87d; not
+proofread: the amendment wins where they differ). Probes (not scored
 rounds): `reviews/28-probe-jade.md` (candidate `b` "Stone" kept and
 now the build; the jade stays a kept fail by day), `28b`, `28c` (the
 cartridge), `28d`, `28e` (the water).
@@ -470,18 +540,24 @@ axis improved.
 
 ### Kept fails, open (never relabelled)
 
-- **Direction 18: not built:** the tea view, the pour, the tile's
-  words on the live scene, the cloth, `/about`. Built by fbeb93d and
-  f066daf and NOT read cold: the gourd's shadow, the panda's life, the
-  name block (their own kept fails are in those two commit messages;
-  the cap gate has not run since).
+- **Direction 18: not built:** the tea view (lens, focus, cup, tile,
+  dabs, sip), the tile's words on the live scene, the cloth, `/about`.
+  Built by fbeb93d, f066daf and 1242888 and NOT read cold: the gourd's
+  shadow, the panda's life, the name block, the pour (their own kept
+  fails are in those three commit messages; the cap gate has not run
+  since). The name block fails four of its own checks
+  (`name-clearances`, `name-contrast`, `name-background-span`,
+  `name-seal-contrast`); the stage's `tea-frames-at-rest` on `/` fails
+  while the scene alone is still.
 - **Direction 15, "the same shader": only partly** (review 28c): the
   cartridge's contact shade and its paper's light were strengthened
   after that reading and have not been read again. It stands on the
   player's plinth, not the table (no room there).
 - **The cartridge's lettering:** keys four and five and EJECT fail
   tone on the text rects themselves at some width (a glyph off its
-  face). The plain routes show the old DOM card.
+  face). The plain routes show the old DOM card. (Stage run 11, log
+  D3, measured both cured; neither has been seen in a round's capture
+  and the plain routes' final frames were never taken: still open.)
 - **The jade by day** read as "uniformly coloured" (review 28) and has
   not been read again since `b` was made the build with a cure.
 - **Side cuts:** CRATE's lantern 13% in frame at V16, its gourd 18% at
@@ -548,7 +624,10 @@ axis improved.
   after every `.ts` save; any shader body linked in a new profile in
   both themes before it is saved; nothing added to the print fragment;
   stop at two thirds of context with PROGRESS.md written
-  (`captures/b5-scene/PROGRESS.md`).
+  (`captures/b5-scene/PROGRESS.md`). **That file is 230 KB: the brief
+  names the two places to read (the newest note for the stage, the
+  newest run's entry) and forbids reading it whole** (run 23 did one
+  item for want of this).
 - **Every Astra brief:** pipe output through `tail` or `grep`; stop at
   two thirds of context; it writes no PROGRESS.md (its standing
   instructions), so its state comes in its report and is kept here;

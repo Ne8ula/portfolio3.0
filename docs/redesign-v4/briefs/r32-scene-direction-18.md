@@ -22,44 +22,77 @@ file`. Write no `$` variable, no `tee`, no `>` into a file (let your
 commands. A denied line is reported with its exact text and not tried
 another way; go on with what is not blocked.
 
-## Where the tree stands (2026-11-24, after run 22; committed fbeb93d, f066daf)
+## Where the tree stands (2026-11-24, after run 23; committed 1242888)
 
-- **Run 22 is IN: the gourd's shadow, the panda and the three slivers
-  are built.** Do not rebuild them (item 9 below is closed unless a
-  check of yours shows one broken). `shots.ts` now trucks CRATE 72u
-  from 1,920u up and CONTACT 90u at V32; the figure has a second clock
-  and `setAskHover(row)`; the gourd is out of the shadow map. Print
-  fragment: 1,423 slots by night, 865 by day: your "before" counts.
+- **Run 23 is IN: item 1, the pour, is built and committed** (`tea.ts`:
+  `ARC`, `kettleAt`, `arc`, `water`, `toWall`, `pourInfo`;
+  `info().tea.pour`: wall 24.16 mm, lip 33.4 mm, the same in both
+  themes). Do not rebuild it. Run 22's work (the gourd's shadow, the
+  panda, the slivers) is in too: item 9 is closed. Print fragment:
+  1,423 slots by night, 865 by day: your "before" counts.
+- **You are run 24. That run spent two thirds of its context on ONE
+  item, most of it on reading.** PROGRESS.md is 230 KB: **never read
+  it whole.** Read with offset and limit only: note 10 for the stage
+  (it starts at the heading `### 10. Run 23`, about line 492, 40
+  lines) and run 23's entry with "Run 24 starts here" (the heading
+  `### Run 23`, about line 1653, 40 lines; stop at "Run 23 started
+  here"). Of amendment 12 read only section 1's bullets for the item
+  you are on and its Fallback; of `owner-direction-18.md` nothing
+  more than is quoted below.
+- **This run, in this order:**
+  1. **Items 2, 3 and 4 together** (the lens and its focus, the cup,
+     the tile with `teaTileTL/TR/BR/BL`, `teaTileMin`/`Max` and
+     `teaTile()`), as run 23's "Run 24 starts here" (a) to (c) lays
+     them out.
+  2. `setTeaLines(layer, boxes)` accepted and stored (item 5 uses it),
+     and **the lantern's angle for the stage** (one small addition:
+     the stage's name block waits for it).
+  3. Then items 5, 6, 7, 8 as far as you get; item 1's rest (the
+     dimple, the ring, the jumping beads, a side-on frame of the
+     pour) after item 6.
+- **`/` must show the tea view exactly as built today until the stage
+  switches over.** The stage's four DOM layers stand on `roundCentre`,
+  `roundRadius`, `fieldRadius`, `fieldHex`, `roundHome()` and
+  `setTeaLayer`, and its tile component
+  (`components/notes/tea-tile.tsx`) is bound to nothing yet. So land
+  the new lens, cup and tile BESIDE the old view (this file's own
+  rule: add the new beside the old, move the callers, then remove the
+  old): the new view comes on by ONE opt-in the stage will call, which
+  you name and write into note 10 before building it, and on
+  `/v4-scene` by a query flag for your captures (as `?jade=` was
+  done). Without the opt-in every old answer is unchanged to the
+  pixel: prove it with one frame of the tea view at rest on
+  `/v4-scene` without the flag, before and after, both themes. The old
+  view is removed in a later run, after the stage has switched.
+- **The stage built against these names** (stage run 12, committed
+  f066daf): `teaTileTL/TR/BR/BL`, `teaTile()`, `setTeaLines()`, the
+  lantern's angle, and `tea-box.ts` with the four tea plates for
+  `/about`. Keep those names exactly as note 10 has them, or write the
+  difference into note 10.
 - **Owed from run 22, yours when you run the plates (item 8):** a clean
   18 of 18 `make-plate.cjs` run (its first run failed
   `plate-arrive-dark@2x` on a page error; two re-runs stopped on
   `locator.screenshot: UNKNOWN: unknown error, open ...` errno -4094;
   if it returns, report it, do not loop on it).
-- **The stage is waiting on you and built against these names** (stage
-  run 12, committed): `components/notes/tea-tile.tsx` is a dormant
-  fixture that binds to `teaTileTL/TR/BR/BL`, `teaTile()`,
-  `setTeaLines()`, the lantern's angle (its name block's small lantern
-  runs on its own clock until you give it) and `tea-box.ts` with the
-  four tea plates for `/about`. Keep those names exactly, or write the
-  difference into PROGRESS's note for the stage.
-- **A fail of the stage's to settle in item 6:** its check
-  `tea-frames-at-rest` reported the renderer still drawing at rest in
-  the tea view in all eight size and theme combinations, while run 22
-  measured 0 draws there. Find which is true after your change and
-  report `frames()` 5 s apart.
-- No stage engineer is running beside you now; the stage's files are
-  still not yours.
+- **Run 23 left his dev server not compiling for some seconds:** a
+  save of `tea.ts` used a constant that the NEXT save declared. One
+  save carries a name's declaration and its first use together, or the
+  declaration first.
+- **A stage engineer IS running beside you** (the name block's failing
+  checks; `frames()` at rest on `/` in the tea view as built). It
+  measures the old tea view on `/`: one more reason the old view must
+  not change under it. Its files are not yours; the GPU lock below is
+  shared with it.
 
-The build spec is `docs/redesign-v4/direction-04-amendment-12.md`
-(read its head, the section of the item you are on, "Order" and "Not
-checked"; not the whole file at once). Each section's **Fallback** is
-yours to take without asking, by the script's numbers and never by
-eye; say which rung you stand on. His words
-(`docs/redesign-v4/owner-direction-18.md`: "His words" and "His
-answer") win over the amendment, this brief and you. The contact
-cartridge's flow is his example of the quality he wants. First read
-`docs/redesign-v4/captures/b5-scene/PROGRESS.md` (notes 8 and 9, the
-newest run, where the next run starts) and continue from there.
+The build spec is `docs/redesign-v4/direction-04-amendment-12.md`, read
+as said above. (`docs/redesign-v4/SPEC.md` now folds every amendment:
+its section 12 is the tea view and section 15 the awning. It has not
+been proofread, so for this brief amendment 12 is the text to build
+from; do not read both.) Each section's **Fallback** is yours to take
+without asking, by the script's numbers and never by eye; say which
+rung you stand on. His words, quoted in each item below, win over the
+amendment, this brief and you. The contact cartridge's flow is his
+example of the quality he wants.
 
 Files you own: `components/feed/scene/**`, `components/feed/contract.ts`
 (additions only), `public/v4/plate-*.png`,
@@ -69,16 +102,15 @@ and PROGRESS.md under `docs/redesign-v4/captures/`.
 
 ## Before item 1: the contract's note
 
-Write each contract addition into PROGRESS's note for the stage BEFORE
-building it, exactly as the stage must use it (amendment 12, "Order"):
+**Written by run 23 (note 10): do not write it again.** Mark each
+entry LANDED there the moment it answers, and add the opt-in's name
+(see "Where the tree stands") before you build it. The names:
 `teaTileTL`, `TR`, `BR`, `BL` with `teaTileMin`/`Max`; `teaTile?()`;
-`setTeaLines?(layer, boxes)`; `info().tea.pour`; the lantern's angle
-for the stage; `info().awning`'s `lines` and `sag`; `tea-box.ts`.
-`roundCentre`, `roundRadius`, `fieldRadius` and `fieldHex` go on
-answering, so the tea view as built never breaks on his server while
-you work. If run 22's items (the gourd's shadow, the panda, the three
-slivers) are not finished in PROGRESS.md, they are still open: finish
-the gourd's shadow first, the panda after item 2.
+`setTeaLines?(layer, boxes)`; `info().tea.pour` (LANDED); the
+lantern's angle for the stage; `info().awning`'s `lines` and `sag`;
+`tea-box.ts`. `roundCentre`, `roundRadius`, `fieldRadius` and
+`fieldHex` go on answering, so the tea view as built never breaks on
+his server while you work.
 
 ## Items, in the amendment's order (a cut loses the end)
 
