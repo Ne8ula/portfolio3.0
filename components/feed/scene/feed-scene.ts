@@ -300,14 +300,27 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
   const tv = { grow: 0 }
   // amendment 12 section 1 (run 24): the cup made again, the tile and the dry leaves (tile.ts), built last (no other part's id moves) and drawn only on
   // the opt-in `setTeaTile` (`tea2`); `t2.up`: the tile, 0 lying flat .. 1 standing; `teaLines`: each layer's lines of words in k, as the stage sent them
-  const tile = tea ? buildTeaTile(kit, { cup: tea.cup, cupId: tea.cupId, glaze: tea.cupParts[0].material, floor: tea.cupParts[1].material, ink: tea.glaze }, lantern.centre()) : null
+  const tile = tea ? buildTeaTile(kit, { cup: tea.cup, cupId: tea.cupId, glaze: tea.cupParts[0].material, floor: tea.cupParts[1].material, ink: tea.glaze, tea: tea.teaInk }, lantern.centre()) : null
   let tea2 = false
   const t2 = { up: 0 }
   const teaLines: AnchorBox[][] = [[], [], [], []]
   /** which view the focus pass is laid for: contact's (the gourd and the cartridge) or the tea view's (the cup and the tile) */
   let focusOn: 'gourd' | 'tea' = 'gourd'
   /** the kettle's tip and the tea in the tray's cup (tea.ts `pour`), and on the tile's road what rides on that tea */
-  const fillTea = (tip: number, fill: number) => { tea?.pour(tip, fill); if (tea2) tile?.level(fill) }
+  // (run 26: there the tea is the made-again cup's own, which goes with it when it is picked up; the tray cup's disc is not drawn)
+  const fillTea = (tip: number, fill: number) => { tea?.pour(tip, fill); if (tea2) { tea?.noDisc(); tile?.level(fill) } }
+  // run 26 (amendment 12 section 1, items 5 and 6, the tile's road): the tile's painted pattern at rest where the view stands (the border round the
+  // words in the tea view; the spray everywhere else and over the empty cup), and the cup set down with no tide line and no ring on its tea
+  const dabsRest = (inTea: boolean, layer: number = teaL.layer) => {
+    timeline.drop('tea-dabs')
+    if (!tile) return
+    tile.dabs.aim(layer, teaLines[layer])
+    tile.dabs.rest(inTea && tea2 && layer < 3 ? 2 : 0)
+  }
+  const cupDown = () => { timeline.drop('tea-tide'); timeline.drop('tea-leaves'); if (!tile) return; tile.hold(0); tile.tide(0); tile.ring(1) }
+  /** the two leaves turn on the tea for 3 s after the pour and after each sip (each turn goes on from where the last one left them) */
+  let leafTurns = 0
+  const leafClip = (at: number): Clip => { const from = leafTurns++; return { at, dur: 3000, group: 'fx', key: 'tea-leaves', run: (k) => tile?.spin(from + easeOut(k)) } }
   // amendment 09 §2: the tea in the lens cup: its layer (0 壹 .. 3 肆 the empty cup), the panes of tea left (3 poured; a fraction while the level falls), the
   // tip's slide, the tide line's radius (u), and when the next words may be shown (ms on the page's clock)
   const teaL = { layer: 0 as 0 | 1 | 2 | 3, panes: 3, slide: 0, tide: 0, wordsAt: 0 }
@@ -692,6 +705,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     // (run 24, the tile's road: the tile stands in TEA and lies flat everywhere else; the focus pass is the tea view's while it is there)
     t2.up = shot === 'TEA' && tea2 ? 1 : 0
     tile?.stand(t2.up)
+    cupDown(); dabsRest(t2.up >= 1) // (run 26: the cup on its tray, the pattern where this view has it)
     if (t2.up) teaL.panes = 3 - teaL.layer // (a cut to the tea view finds the cup as full as its layer says, whatever the last return drank)
     if (t2.up || focusOn === 'tea') { focusOn = t2.up ? 'tea' : 'gourd'; focus = t2.up ? 1 : shot === 'CONTACT' ? focus : 0 }
     fillTea(0, 0)
@@ -2467,15 +2481,29 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       // 1,450 and is home by 1,700; from 1,300 the tea is the lifted cup's, as before)
       // (run 24, the tile's road: the tea stays in the tray's cup after the pour, and from 1,300 to 1,700 the tile stands up; the cup is not lifted)
       if (tea2) focusOn = 'tea'
+      if (tea2 && tile) {
+        // run 26 (amendment 12 section 1, item 5): once the tile stands, its spray travels into rows under layer 1's coming lines (1,700 to 2,300); as the
+        // words arrive each dab draws down to nothing and comes up in the border (2,300 to 2,600: not `busy`, the stage shows its words meanwhile); the
+        // two leaves turn on the tea for 3 s from the stream's end
+        cupDown(); dabsRest(false)
+        const [pattern, rows, frame] = [tile.dabs, {}, {}]
+        pattern.aim(0, teaLines[0])
+        clips.push(
+          { at: 1700, dur: 600, group: 'cut', run: (k) => pattern.move(rows, 1, false, 350, k * 600, k >= 1) },
+          { at: 2300, dur: 300, group: 'fx', key: 'tea-dabs', run: (k) => pattern.move(frame, 2, true, 140, k * 300, k >= 1) },
+          leafClip(1300),
+        )
+      }
       clips.push({ at: 0, dur: 1700, group: 'cut', cast: true, run: (k) => { const ms = k * 1700; fillTea(k >= 1 ? 0 : ms < 600 ? ms / 600 : ms < 1300 ? 1 : ms < 1450 ? 1 - (0.25 * (ms - 1300)) / 150 : 0.75 * (1 - (ms - 1450) / 250), ms < 1300 ? Math.min(1, Math.max(0, (ms - 600) / 700)) : tea2 ? 1 : 0) } })
       if (tea2) clips.push({ at: TEA2.up[0], dur: TEA2.up[1], group: 'cut', cast: true, run: (k) => { t2.up = k; tile?.stand(k) } })
       else clips.push({ at: VIEW_MS.teaLiftAt, dur: VIEW_MS.teaLift, group: 'cut', run: (k) => setGrow(k) })
     } else if (was === 'TEA') {
       // (the tea left is drunk in the return's first 300 ms and the cup goes home empty)
       const [g, p] = [tv.grow, teaL.panes]
+      if (tea2) { cupDown(); dabsRest(true) } // (run 26: the layer left stands whole before the pattern goes home)
       Object.assign(teaL, { layer: 0, wordsAt: 0 })
       // (run 24, the tile's road: the tray's cup empties over the same 300 ms and the tile lies down in the first 400)
-      if (tea2) { const u = t2.up; clips.push({ at: 0, dur: 300, group: 'cut', run: (k) => fillTea(0, (p / 3) * (1 - k)) }, { at: 0, dur: TEA2.up[1], group: 'cut', cast: true, run: (k) => { t2.up = u * (1 - k); tile?.stand(t2.up) } }) }
+      if (tea2) { const [u, home] = [t2.up, {}]; clips.push({ at: 0, dur: 400, group: 'cut', run: (k) => tile?.dabs.move(home, 0, false, 150, k * 400, k >= 1) }, { at: 0, dur: 300, group: 'cut', run: (k) => fillTea(0, (p / 3) * (1 - k)) }, { at: 0, dur: TEA2.up[1], group: 'cut', cast: true, run: (k) => { t2.up = u * (1 - k); tile?.stand(t2.up) } }) }
       clips.push({ at: 0, dur: 300, group: 'cut', run: (k) => setTea(p * (1 - k)) })
       clips.push({ at: 0, dur: VIEW_MS.teaHome, group: 'cut', run: (k) => setGrow(g * (1 - k)) })
     }
@@ -2925,11 +2953,15 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       const L = v.set(...lantern.centre()).sub(new THREE.Vector3(...f.at)).normalize()
       const r2 = (n: number) => Math.round(n * 100) / 100
       const up = t2.up >= 1
-      return { up, home: up && shot === 'TEA' && !whip && performance.now() >= teaL.wordsAt, turn: r2((Math.atan2(across, out) * 180) / Math.PI), lean: r2((Math.asin(Math.min(1, Math.max(-1, f.n[1]))) * 180) / Math.PI), light: r2(L.x * f.n[0] + L.y * f.n[1] + L.z * f.n[2]), rung, dabs: 0, phase: 'spray' as const }
+      return { up, home: up && shot === 'TEA' && !whip && performance.now() >= teaL.wordsAt, turn: r2((Math.atan2(across, out) * 180) / Math.PI), lean: r2((Math.asin(Math.min(1, Math.max(-1, f.n[1]))) * 180) / Math.PI), light: r2(L.x * f.n[0] + L.y * f.n[1] + L.z * f.n[2]), rung, dabs: tile.dabs.count, phase: tile.dabs.phase }
     },
     setTeaLines(layer, boxes) {
       if (![0, 1, 2, 3].includes(layer) || !Array.isArray(boxes)) return
-      teaLines[layer] = boxes.filter((b) => b && [b.left, b.top, b.right, b.bottom].every(Number.isFinite)).map((b) => ({ left: b.left, top: b.top, right: b.right, bottom: b.bottom }))
+      const next = boxes.filter((b) => b && [b.left, b.top, b.right, b.bottom].every(Number.isFinite)).map((b) => ({ left: b.left, top: b.top, right: b.right, bottom: b.bottom }))
+      const same = JSON.stringify(next) === JSON.stringify(teaLines[layer])
+      teaLines[layer] = next
+      // run 26: lines that come, or change, while their own layer stands at rest lay its border again, once (the same lines sent again draw nothing)
+      if (!same && tea2 && shot === 'TEA' && layer === teaL.layer && t2.up >= 1 && !timeline.active('cut')) { dabsRest(true); invalidate() }
     },
     lanternAngle: () => (reduced ? 0 : swung),
     setTeaLayer(layer, opts) {
@@ -2939,6 +2971,46 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       teaL.layer = layer
       timeline.drop('tea-tide')
       teaStir = performance.now()
+      if (tea2 && tile) {
+        // run 26 (amendment 12 section 1, items 5 and 6), the tile's road. A sip, 1,100 ms: the pattern leaves the border for the next lines' rows from
+        // 0; the cup is picked up from 100 to 450 (24 mm toward the lens, tipped 14 degrees about its near lip); the level falls one pane from 450 to
+        // 700 and a tide line stays where it stood for 2 s; the cup levels and is set down from 700 to 950 with one ring on the tea, the leaves turning;
+        // the next words from 950, the dabs under them drawing down and coming up in the border. A layer poured back, 600 ms: the kettle nods where it
+        // stands, no lift; the words from 450. The empty cup (the last layer): the spray whole again, no rows and no border.
+        cupDown(); dabsRest(true, from)
+        if (opts?.instant || reduced || Math.abs(layer - from) !== 1) { teaL.wordsAt = 0; setTea(p1); dabsRest(true); invalidate(true); return }
+        const t0 = performance.now()
+        const ease = (x: number) => { const k = Math.min(1, Math.max(0, x)); return k * k * (3 - 2 * k) }
+        const [pattern, cupNow, sip, go, frame] = [tile.dabs, tile, layer > from, {}, {}]
+        const legMs = sip ? 600 : 400
+        teaL.wordsAt = t0 + (sip ? 950 : 450)
+        pattern.aim(layer, teaLines[layer])
+        const list: Clip[] = [{ at: 0, dur: legMs, group: 'cut', run: (k) => pattern.move(go, layer === 3 ? 0 : 1, false, legMs - 250, k * legMs, k >= 1) }]
+        if (layer < 3) list.push({ at: sip ? 950 : 450, dur: 300, group: 'fx', key: 'tea-dabs', run: (k) => pattern.move(frame, 2, true, 140, k * 300, k >= 1) })
+        if (sip) {
+          list.push(
+            { at: 0, dur: 1100, group: 'cut', cast: true, run: (k) => {
+              const ms = k * 1100
+              cupNow.hold(k >= 1 ? 0 : ease((ms - 100) / 350) * (1 - ease((ms - 700) / 250)))
+              setTea(p0 + (p1 - p0) * ease((ms - 450) / 250))
+              if (ms >= 450) cupNow.tide(p0)
+              cupNow.ring(k >= 1 ? 1 : (ms - 700) / 250)
+            } },
+            { at: 2500, dur: 0, group: 'fx', key: 'tea-tide', run: () => cupNow.tide(0) },
+            leafClip(700),
+          )
+        } else {
+          list.push({ at: 0, dur: 600, group: 'cut', cast: true, run: (k) => {
+            setTea(p0 + (p1 - p0) * ease((k * 600) / 450))
+            // (half of tea.ts's 12 degrees: at the whole nod the soft spout crossed the sharp cup's far lip and read as a bite out of it, run26/8-back-300)
+            if (k < 1) tea?.nod(0.5 * Math.sin(Math.PI * k))
+            cupNow.ring(k >= 1 ? 1 : (k * 600 - 250) / 350)
+          } })
+        }
+        timeline.add(t0, list)
+        syncBusy(); schedule()
+        return
+      }
       if (opts?.instant || reduced || Math.abs(layer - from) !== 1) { teaL.wordsAt = 0; setTea(p1); invalidate(); return }
       const now = performance.now()
       const sm = (x: number) => { const k = Math.min(1, Math.max(0, x)); return k * k * (3 - 2 * k) }

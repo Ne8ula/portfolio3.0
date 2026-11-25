@@ -189,6 +189,19 @@ void main() {
 }`
 }
 
+/**
+ * The particle program's fragment (a bristle's mark, tapered at both ends; its tone by depth). Named in run 25 with not one character changed, so that the
+ * tile's dabs (dabs.ts, amendment 12 section 1) are drawn by the figure's own fragment text: one particle fragment in the scene, two vertex stages.
+ */
+export const MARK_HEAD = 'in float vZ; uniform vec3 uHair; uniform vec3 uCore; uniform vec3 uSpat; uniform vec3 uNear; uniform vec3 uFar;'
+export const MARK_BODY = `
+    vec2 fq = abs(vUv - 0.5) * 2.0;
+    if (fq.y > 1.0 - fq.x * fq.x * fq.x) discard;
+    col = vK < 0.0 ? uSpat : mix(uHair, uCore, vK);
+    // run 22, tone by depth: a mark nearer the lens is brighter, a farther one sinks toward the ground
+    col = mix(col, vZ < 0.0 ? uFar : uNear, (vZ < 0.0 ? 0.4 : 0.45) * abs(vZ));
+    mirKeep = true;`
+
 export function buildGourd(kit: Kit) {
   const pal = kit.look!.pal
   const { INK } = kit.ink
@@ -400,13 +413,7 @@ export function buildGourd(kit: Kit) {
   const clocks = { uAt: { value: 0 }, uClock: { value: 0 }, uHover: { value: 0 }, uShake: { value: new THREE.Vector2() }, uLife: { value: 0 }, uRow: { value: 0 } }
   const shards = kit.mesh(geo, LIT, mouth, { id: -kit.newId(), cast: false })
   // (a bristle's mark, not a brick: its two ends taper; `mirKeep`: the figure has a mirror image in the pool, unlike the other marks)
-  const figureMat = kit.mat(LIT, shards.userData.id as number, THREE.DoubleSide, `
-    vec2 fq = abs(vUv - 0.5) * 2.0;
-    if (fq.y > 1.0 - fq.x * fq.x * fq.x) discard;
-    col = vK < 0.0 ? uSpat : mix(uHair, uCore, vK);
-    // run 22, tone by depth: a mark nearer the lens is brighter, a farther one sinks toward the ground
-    col = mix(col, vZ < 0.0 ? uFar : uNear, (vZ < 0.0 ? 0.4 : 0.45) * abs(vZ));
-    mirKeep = true;`, new THREE.Vector4(), 'in float vZ; uniform vec3 uHair; uniform vec3 uCore; uniform vec3 uSpat; uniform vec3 uNear; uniform vec3 uFar;', {
+  const figureMat = kit.mat(LIT, shards.userData.id as number, THREE.DoubleSide, MARK_BODY, new THREE.Vector4(), MARK_HEAD, {
     uHair: { value: new THREE.Vector3(...LIT.col) }, uCore: { value: night ? mixHex(pal.rain, pal.jade, 0.3) : new THREE.Vector3(...LIT.col) }, uSpat: { value: night ? mixHex(pal.bed, pal.jade, 0.7) : new THREE.Vector3(...LIT.col) }, ...clocks,
     // (run 22, tone by depth: the nearest marks go toward `rain` by night and stay `ink` by day; the farthest sink toward the ground they stand before)
     uNear: { value: night ? mixHex(pal.jade, pal.rain, 1) : new THREE.Vector3(...LIT.col) }, uFar: { value: night ? mixHex(pal.bed, pal.jade, 0.4) : mixHex(pal.ink, pal.top, 0.6) },

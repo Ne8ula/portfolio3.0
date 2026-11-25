@@ -366,6 +366,21 @@ export function buildTea(kit: Kit, yawDeg: number, lamp: V3 = [325, 1050, 30]) {
     /** run 24 (amendment 12 section 1): the cup's id and its glaze, for the cup made again and the tile of its set (tile.ts) */
     cupId,
     glaze: CELADON,
+    /** run 25 (amendment 12 section 1, item 6): the tea's own material, for the tea that goes with the cup made again when it is picked up (tile.ts) */
+    teaInk: teaDisc.material,
+    /** run 26: on the tile's road the tea is the made-again cup's own (tile.ts): this disc stays on the tray when that cup is picked up, so it is not drawn there */
+    noDisc() { teaDisc.visible = false; teaDisc.scale.setScalar(1e-4); teaDisc.updateMatrixWorld(true) },
+    /**
+     * Run 25, a layer poured back ("from the kettle's own tilt, no lift"): the kettle tilts where it stands, `k` 0..1 of 12 degrees toward the cup, on the
+     * edge of its foot (the foot's far side lifts; nothing goes under the tray). The handle's stroke goes with it. `pour(0, fill)` stands it home again.
+     */
+    nod(k: number) {
+      const a = 12 * RAD * k
+      pot.position.set(POT.x - 40 * S * (1 - Math.cos(a)), y0 + 40 * S * Math.sin(a), POT.z)
+      pot.rotation.set(0, 0, a)
+      pot.updateMatrixWorld(true)
+      if (bail && bailHome) bailHome.forEach((p, i) => { tipAt.set(p[0] - POT.x, p[1] - y0, p[2] - POT.z).applyMatrix4(pot.matrixWorld); bail[i] = [tipAt.x, tipAt.y, tipAt.z] })
+    },
     /** amendment 07 §2: the ring of tea left on the tray where the cup stood */
     ring,
     /** Show baked phase `k` (0..7): six steps a second while the scene moves, one phase under reduced motion. */

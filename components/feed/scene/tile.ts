@@ -5,6 +5,7 @@
 // No shader text of its own: the cup's body takes the tray cup's own materials; every other part is a plain ink.
 import * as THREE from 'three'
 
+import { buildDabs } from './dabs'
 import { FAM_LIT, rgb } from './inks'
 import type { Ink } from './inks'
 import type { Kit, V3 } from './kit'
@@ -38,7 +39,7 @@ const radiusAt = (wall: number[][], y: number) => {
  * `cup`: the tray cup's box; `glaze`, `floor`: its wall's and its floor's own materials (by day they carry the cup's own light); `lamp`: where the lantern hangs.
  * Everything is hidden until `show(true)`.
  */
-export function buildTeaTile(kit: Kit, set: { cup: { min: V3; max: V3 }; cupId: number; glaze: THREE.Material | THREE.Material[]; floor: THREE.Material | THREE.Material[]; ink: Ink }, lamp: V3) {
+export function buildTeaTile(kit: Kit, set: { cup: { min: V3; max: V3 }; cupId: number; glaze: THREE.Material | THREE.Material[]; floor: THREE.Material | THREE.Material[]; ink: Ink; tea?: THREE.Material | THREE.Material[] }, lamp: V3) {
   const { INK, SHEET, JADE_DEEP } = kit.ink
   const pal = kit.look?.pal
   const dark = kit.look?.theme === 'dark'
@@ -121,11 +122,27 @@ export function buildTeaTile(kit: Kit, set: { cup: { min: V3; max: V3 }; cupId: 
     return m
   })
   // two tea leaves on it (they lie on the cup's floor when it is empty)
-  for (const [x, z, turn, len] of [[9, 7, 0.6, 9], [-12, -4, 2.4, 7.5]]) {
+  const leaves = [[9, 7, 0.6, 9], [-12, -4, 2.4, 7.5]].map(([x, z, turn, len]) => {
     const m = ofCup(dabs([{ at: [0, 0, 0], along: [1, 0, 0], out: [0, 1, 0], len, wide: len * 0.36 }]), kit.mat(flatInk(pal ? mixed(pal.jadeDeep, pal.ink, 0.55) : INK.col), set.cupId, THREE.DoubleSide), surface)
     m.position.set(x, 0.3, z)
     m.rotation.y = turn
-  }
+    return { m, x, z, turn }
+  })
+  // run 25 (item 6): the tea itself, the tray cup's own material (tea.ts's disc is drawn only under the stream): this one goes with the cup when it is picked up
+  const body = ofCup(new THREE.CircleGeometry(R0 - 1.4, 64).rotateX(-Math.PI / 2), set.tea ?? kit.mat(JADE_DEEP, set.cupId), surface)
+  body.position.y = 0.04
+  body.castShadow = false
+  // one ring on the tea as the cup is set down, and under a layer poured back: the meniscus's tone
+  const ripple = ofCup(new THREE.RingGeometry(R0 - 2.6, R0 - 1.6, 64).rotateX(-Math.PI / 2), meniscus.material, surface)
+  ripple.position.y = 0.16
+  ripple.visible = ripple.castShadow = false
+  // the tide lines: where the tea stood before a sip, on the inner wall (1.5u as seen: half a mm up the wall), jadeDeep; one a level
+  const tides = [1, 2, 3].map((p) => {
+    const y = (3 + 8 * p) * 1.55
+    const m = ofCup(lathe([[radiusAt(INNER, y - 0.25) - 0.2, y - 0.25], [radiusAt(INNER, y + 0.25) - 0.2, y + 0.25]]), kit.mat(flatInk(JADE_DEEP.col), set.cupId, THREE.DoubleSide), cup)
+    m.visible = m.castShadow = false
+    return m
+  })
 
   // -- the tile --
   const id = kit.newId()
@@ -173,6 +190,8 @@ export function buildTeaTile(kit: Kit, set: { cup: { min: V3; max: V3 }; cupId: 
   strut.position.set(0, TILE.strut[0], 1)
   leaf.add(strut)
   own(new THREE.BoxGeometry(16, TILE.strut[1], 4).translate(0, -TILE.strut[1] / 2, 2), INK, strut)
+  // its painted pattern (dabs.ts, run 25): the spray at rest, the rows under the coming words, the border; 0.3 mm over the face
+  const pattern = buildDabs(kit, leaf, id, { wide: TILE.wide, tall: TILE.tall, z: TILE.thick + 0.3 })
 
   // -- a small heap of dry leaves on the table by the tile's foot: eleven dabs, jadeDeep and ink (marks: no line of their own) --
   // (beside its right end, between it and the tray: before its foot the frame's foot cut the heap)
@@ -194,7 +213,13 @@ export function buildTeaTile(kit: Kit, set: { cup: { min: V3; max: V3 }; cupId: 
   }
 
   const v = new THREE.Vector3()
-  const st = { up: 0, shown: false }
+  const st = { up: 0, shown: false, fill: 0, hold: 0 }
+  /** run 25 (item 6), the sip: the cup rises `lift` mm toward the lens and tips `tip` degrees to it about its near lip */
+  const SIP = { lift: 24, tip: 14 }
+  const near = new THREE.Vector3(-Math.sin(LENS_YAW * RAD), 0, Math.cos(LENS_YAW * RAD))
+  const tipAxis = new THREE.Vector3(Math.cos(LENS_YAW * RAD), 0, Math.sin(LENS_YAW * RAD))
+  const lipNear = near.clone().multiplyScalar(LIP.at[0] + LIP.r).setY(LIP.at[1])
+  const [q, w] = [new THREE.Quaternion(), new THREE.Vector3()]
   const sm = (x: number) => { const k = Math.min(1, Math.max(0, x)); return k * k * (3 - 2 * k) }
   /** `up` 0 lying flat on the table, its face up .. 1 standing, leaned back on its strut: its far edge lifts over the first 0.8, then one rock of 1.5 degrees */
   const stand = (up: number) => {
@@ -208,15 +233,41 @@ export function buildTeaTile(kit: Kit, set: { cup: { min: V3; max: V3 }; cupId: 
   stand(0)
   /** the tea at `fill` (0 none .. 1 poured, as tea.ts `pour` has it): the meniscus and the dashes ride it; the two leaves lie on the floor of an empty cup */
   const level = (fill: number) => {
+    st.fill = fill
     const y = fill > 0 ? (3 + 24 * fill) * 1.55 : INNER[5][1]
-    surface.position.y = y
-    const s = fill > 0 ? (radiusAt(INNER, y) - 0.15) / R0 : 0.5
+    // (run 25: picked up and tipped, the tea stays level: it runs to the near lip, 0.093 of its radius at 14 degrees, and is 1.04 as wide there; the far wall is bared)
+    const s = (fill > 0 ? (radiusAt(INNER, y) - 0.15) / R0 : 0.5) * (1 + 0.04 * st.hold)
+    surface.quaternion.copy(cup.quaternion).invert()
+    surface.position.set(0, y, 0).add(w.copy(near).multiplyScalar(0.093 * st.hold * s * R0).applyQuaternion(surface.quaternion))
     surface.scale.set(s, 1, s)
-    meniscus.visible = fill > 0
+    body.visible = meniscus.visible = fill > 0
     for (const d of dashes) d.visible = fill > 0.2
-    surface.updateMatrixWorld(true)
+    cup.updateMatrixWorld(true)
   }
   level(0)
+  /** the cup picked up: `k` 0 on its tray .. 1 risen 24 mm toward the lens and tipped 14 degrees to it about its near lip (the lip stays where the lift has it; the foot swings up behind) */
+  const hold = (k: number) => {
+    st.hold = k
+    q.setFromAxisAngle(tipAxis, SIP.tip * RAD * k)
+    cup.quaternion.copy(q)
+    cup.position.set(cx, y0, cz).add(lipNear).sub(w.copy(lipNear).applyQuaternion(q)).add(w.copy(near).multiplyScalar(8 * k).setY(22.63 * k))
+    level(st.fill)
+  }
+  /** the two leaves turn on the tea: `t` turns so far (1.1 rad each, and a drift round a 2 mm circle), the far one the other way */
+  const spin = (t: number) => {
+    leaves.forEach((l, i) => {
+      const d = i ? -1 : 1
+      l.m.rotation.y = l.turn + 1.1 * d * t
+      l.m.position.set(l.x + 2 * (Math.cos(0.9 * d * t + i) - Math.cos(i)), 0.3, l.z + 2 * (Math.sin(0.9 * d * t + i) - Math.sin(i)))
+    })
+    surface.updateMatrixWorld(true)
+  }
+  /** the ring on the tea, `k` of its way out from the middle (outside 0..1: none) */
+  const ring = (k: number) => {
+    ripple.visible = k > 0 && k < 1 && st.fill > 0
+    ripple.scale.setScalar(0.15 + 0.8 * k)
+    surface.updateMatrixWorld(true)
+  }
 
   return {
     /** the tile's part id (the focus pass keeps it sharp) */
@@ -229,6 +280,15 @@ export function buildTeaTile(kit: Kit, set: { cup: { min: V3; max: V3 }; cupId: 
     show(on: boolean) { st.shown = on; for (const p of parts) p.visible = on },
     stand,
     level,
+    /** run 25 (item 6): the cup picked up and tipped (0..1), the leaves' turning, the ring on the tea, the tide line of a level (1 to 3; 0: none) */
+    hold,
+    spin,
+    ring,
+    tide(p: number) { tides.forEach((m, i) => (m.visible = i + 1 === p)) },
+    get held() { return st.hold },
+    sip: SIP,
+    /** the painted pattern: its count, its phase and its legs (dabs.ts) */
+    dabs: pattern,
     /** its face's four corners in the world: top left, top right, bottom right, bottom left (as seen from before it) */
     corners: (): V3[] => [[-1, 1], [1, 1], [1, 0], [-1, 0]].map(([sx, sy]) => leaf.localToWorld(v.set((sx * TILE.wide) / 2, sy * TILE.tall, TILE.thick)).toArray() as V3),
     /** its face's middle, its normal and its right, in the world */
