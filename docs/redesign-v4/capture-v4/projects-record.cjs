@@ -2,10 +2,10 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { section, withPage, load, frame, done, sharp } = require('./lib.cjs');
+const { THEMES, section, withPage, load, frame, done, sharp } = require('./lib.cjs');
 const { enter } = require('./stage.cjs');
 const { tileSheet } = require('./sheets.cjs');
-const ids = ['SEQ-projects-record', 'EX-projects-timeout'];
+const ids = ['SEQ-projects-record', 'SEQ-deal', 'EX-projects-timeout'];
 const edges = ['left', 'top', 'right', 'bottom'];
 function monotonic(boxes, target) {
   let worst = 0;
@@ -114,10 +114,33 @@ async function capture(run, browser) {
       await page.goBack(); await page.waitForURL(url => url.pathname === '/projects');
       await page.locator('.notes-record-row').first().waitFor(); await page.waitForTimeout(150);
       const restored = await page.evaluate(() => scrollY);
-      check(`${label} Back restores list and scroll`, await page.locator('.notes-record-row').count() === 6 && Math.abs(scroll - restored) <= 1, `${scroll}->${restored}px`);
+      check(`${label} Back restores list and scroll`, await page.locator('.notes-record-row').count() === 6 && await page.locator('canvas').count() === 0 && Math.abs(scroll - restored) <= 1, `native route; ${scroll}->${restored}px`);
+      await take('Back-list');
       const sheet = `${prefix}.png`; await tileSheet(path.join(run.out, sheet), tiles, { tw: 640, th: 360, cols: 3 }); files.push(sheet);
     });
-    done(run, 'SEQ-projects-record', files, { how: 'Records 1/4, cold new context and warm compiled context; 0/240/500, consecutive held-clock frames bracketing actual data-ready, +400. Checks and exact sample log retained, including failures.' });
+    done(run, 'SEQ-projects-record', files, { how: 'Records 1/4, cold new context and warm compiled context; 0/240/500, consecutive held-clock frames bracketing actual data-ready, +400 and native Back to the restored list. Checks and exact sample log retained, including failures.' });
+  });
+  await section(run, 'Deal back to the list', ['SEQ-deal'], async () => {
+    const files = [];
+    for (const theme of THEMES) await withPage(run, browser, 'V16', theme, {}, async page => {
+      await enter(run, page, `/?record=${run.slugs[3]}`);
+      await page.clock.install(); await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 100));
+      const take = async name => {
+        const file = `SEQ-deal-${name}-${theme}.png`;
+        await frame(run, page, file, { timed: true, sequence: true }); files.push(file);
+      };
+      await take('before');
+      await page.evaluate(() => { window.__dealLanded = false; addEventListener('needle-drop:scene', e => { if (e.detail.type === 'deal' && e.detail.phase === 'landed') window.__dealLanded = true; }); });
+      await page.locator('[data-bar-band="projects"]').click({ force: true, noWaitAfter: true });
+      await page.clock.runFor(350); await take('half-0350');
+      check(`deal ${theme} midpoint remains in scene`, await page.locator('.needle-canvas').count() === 1 && new URL(page.url()).pathname === '/');
+      await page.clock.runFor(450); await page.clock.resume();
+      await page.waitForURL(url => url.pathname === '/projects');
+      await page.locator('[data-printed-cover][data-painted="true"]').first().waitFor();
+      await take('list');
+      check(`deal ${theme} lands on six-record list`, await page.evaluate(() => window.__dealLanded === true) && await page.locator('.notes-record-row').count() === 6);
+    });
+    done(run, 'SEQ-deal', files, { how: 'SLEEVE before PROJECTS, held-clock deal midpoint +350, then the landed list; three frames per theme, no document-commit substitute for the midpoint.' });
   });
   await section(run, 'Projects 8s timeout', ['EX-projects-timeout'], () => withPage(run, browser, 'V16', 'dark', {}, async page => {
     const watchdog = setTimeout(() => { void page.context().close(); }, 45000);

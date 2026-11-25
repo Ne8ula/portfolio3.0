@@ -1,5 +1,6 @@
 // Real mouse checks; no locator forcing and no synthetic scene pick.
 const fs=require('fs'), path=require('path');
+const { done } = require('./lib.cjs');
 async function capture(run,browser){
   const page=await browser.newPage({viewport:{width:1920,height:1080}}), lines=[];
   const check=(ok,name,detail='')=>{const line=`${ok?'PASS':'FAIL'} ${name} ${detail}`;lines.push(line);console.log(line);};
@@ -45,7 +46,12 @@ async function capture(run,browser){
       await page.locator(`[data-control="${n}"]`).click();
       check(await page.evaluate(expected=>window.__links.at(-1)===expected,links[i]),`contact-outside-link-${n}`);
     }
-  }finally{fs.writeFileSync(path.join(run.out,'navigation-checks.txt'),lines.join('\n')+'\n');await page.close();}
+  }finally{
+    fs.writeFileSync(path.join(run.out,'navigation-checks.txt'),lines.join('\n')+'\n');
+    fs.appendFileSync(path.join(run.out,'checks.txt'),lines.join('\n')+'\n');
+    run.notes.push(...lines); await page.close();
+  }
+  done(run, 'CART-checks', 'navigation-checks.txt', { how: 'Physical crate picks, PROJECTS from five views, five contact exits and four native links; failures retained in checks.txt.' });
   return !lines.some(line=>line.startsWith('FAIL'));
 }
 module.exports={capture};

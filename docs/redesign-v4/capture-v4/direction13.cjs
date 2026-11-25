@@ -52,7 +52,7 @@ async function capture(run, browser) {
     });
     done(run, 'SEQ-tea', files, { how: 'MAIN, held-clock +500, actual ready on layer 1, sip +400, layers 2/3/4; both themes. A missed 2300ms deadline remains FAIL in checks.txt.' });
   });
-  await section(run, 'Tea readiness, three real-clock takes', ['EX-tea-timing'], async () => {
+  if (run.only?.includes('EX-tea-timing')) await section(run, 'Tea readiness, three real-clock takes', ['EX-tea-timing'], async () => {
     const files = [];
     for (const theme of THEMES) await withPage(run, browser, 'V16', theme, {}, async page => {
       await enter(run, page);

@@ -30,7 +30,7 @@ export function ContactCard({ onOpenChange }: { onOpenChange?: (open: boolean) =
     let pressed: HTMLElement | null = null, activating = false
     const inerted = new Map<HTMLElement, boolean>()
     let box: AnchorBox = { left: 0, top: 0, right: 0, bottom: 0 }
-    let faceFrame = 0, followUntil = 0, homeAt = 0
+    let faceFrame = 0, followUntil = 0, flightAt = 0
     const onScene = () => card.dataset.ground === 'scene'
     const faces = [...card.querySelectorAll<HTMLElement>('[data-cart-face]')]
     const textRange = document.createRange()
@@ -52,7 +52,7 @@ export function ContactCard({ onOpenChange }: { onOpenChange?: (open: boolean) =
       card.dataset.rung = String(cartridge.rung)
       for (const face of faces) {
         const name = face.dataset.cartFace!, quad = cartridgeQuad(objects, name), index = Number(face.dataset.control)
-        const width = (name === 'cartLabel' ? 872 : name === 'cartSlider' || name === 'cartEject' ? 48 : index === 4 ? 256 : 136) * c
+        const width = (name === 'cartLabel' ? 872 : name === 'cartSlider' ? 48 : name === 'cartEject' ? 60 : index === 4 ? 256 : 136) * c
         const height = (name === 'cartLabel' ? 246 : name === 'cartSlider' ? 62 : name === 'cartEject' ? 34 : 148) * c
         const projection = quad && cartridgeFace(quad.map(p => ({ x: p.x + origin.left - left, y: p.y + origin.top - top })) as typeof quad, width, height)
         if (!projection) { face.style.visibility = 'hidden'; continue }
@@ -85,7 +85,7 @@ export function ContactCard({ onOpenChange }: { onOpenChange?: (open: boolean) =
         }
         face.style.transform = projection.transform
         face.dataset.words = fits ? 'shown' : 'hidden'
-        const risen = !index || card.dataset.instant === 'true' || performance.now() >= homeAt + 120 + (index - 1) * 45
+        const risen = !index || card.dataset.instant === 'true' || performance.now() >= flightAt + 1820 + (index - 1) * 45
         face.style.visibility = risen && ready ? 'visible' : 'hidden'
         if (name === 'cartEject' && !fits) face.style.visibility = 'hidden'
       }
@@ -113,7 +113,10 @@ export function ContactCard({ onOpenChange }: { onOpenChange?: (open: boolean) =
     const handoff = () => {
       if (!open || ready) return
       ready = true; card.dataset.ready = 'true'; card.inert = false
-      homeAt = performance.now(); follow(320)
+      // The scene's home event is already a frame boundary; do not add another frame or restart the rise clock.
+      cancelAnimationFrame(faceFrame); faceFrame = 0
+      if (onScene()) placeFaces()
+      follow(320)
       card.focus({ preventScroll: true })
     }
     const fly = (instant = false) => {
@@ -122,7 +125,7 @@ export function ContactCard({ onOpenChange }: { onOpenChange?: (open: boolean) =
       if (typeof handle?.cartridge === 'function' && handle.cartridge()) {
         card.dataset.ground = 'scene'; card.dataset.stack = 'false'; card.dataset.ready = 'false'; ready = false
         hideFaces(); frame.setAttribute('data-contact-scene', '')
-        handle.setContact?.(true, { instant }); follow(320)
+        flightAt = performance.now(); handle.setContact?.(true, { instant }); follow(320)
       } else if (handle?.setContact) handle.setContact(true, { card: box, instant })
       else if (instant) handoff()
       else {

@@ -291,6 +291,8 @@ export function NeedleStage() {
       }
     }
     const pop = () => {
+      // Cross-route Back belongs to Next: keep its list and scroll restoration intact.
+      if (location.pathname !== '/') return
       if (new URLSearchParams(location.search).has('contact') || root.current?.hasAttribute('data-contact-open')) return
       const returning = notesIndex
       notesIndex = null; cancelAnimationFrame(handoffFrame); scrollTo(0, 0)

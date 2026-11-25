@@ -20,7 +20,7 @@ describe('explicit cap-only runs leave SPEED to its own run', () => {
         sheets: { selfCheck: noop, t17Id: noop, l4Ids: () => [], writeIndex: noop },
         'interaction-extras': { selfCheck: noop, groups: [], ids: () => [] },
         amendments: { selfCheck: noop, ids: () => [], register: noop },
-        cartridge: { groups: ['CONTACT', 'SEQ-contact', 'SEQ-cart-press', 'CART-checks'] },
+        cartridge: { selfCheck: noop, register: noop, groups: ['CONTACT', 'SEQ-contact', 'SEQ-cart-press', 'CART-checks'] },
         gate: { capture: async () => { order.push('caps') } },
         speed: { capture: async () => {
           order.push('speed')

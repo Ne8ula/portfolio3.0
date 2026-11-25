@@ -41,7 +41,8 @@ const DEPENDS = { E6: ['T17-E6'], L2: ['E3'], L4: ['E3', 'E5', 'E6', 'E9'], L5: 
 function args(argv) {
   const out = { name: null, allowAbsent: false, only: null, base: 'http://localhost:3000' };
   for (const a of argv) {
-    if (a === '--allow-absent') out.allowAbsent = true;
+    if (a === '--list') out.list = true;
+    else if (a === '--allow-absent') out.allowAbsent = true;
     else if (a.startsWith('--only=')) out.only = a.slice(7).split(',').map((s) => s.trim()).filter(Boolean);
     else if (a.startsWith('--base=')) out.base = a.slice(7).replace(/\/$/, '');
     else if (a.startsWith('--') || out.name) throw new Error(`usage: unknown argument ${a}`);
@@ -63,19 +64,10 @@ async function main() {
   facts.selfCheck();
   interactions.selfCheck();
   amendments.selfCheck();
+  cartridge.selfCheck();
   const options = args(process.argv.slice(2));
-  const run = createRun(options.name, options);
-  if (options.only?.some(group => cartridge.groups.includes(group))) {
-    if (!options.only.every(group => cartridge.groups.includes(group))) throw new Error('usage: contact evidence groups run separately from other evidence');
-    const browser = await launch();
-    try {
-      if (options.only.some(group => group !== 'CART-checks') && !await cartridge.capture(run, browser)) process.exitCode = 5;
-      if (options.only.includes('CART-checks') && !await require('./capture-v4/cartridge-navigation.cjs').capture(run, browser)) process.exitCode = 5;
-    }
-    finally { await browser.close(); console.log('CLOSED cartridge browser'); }
-    return;
-  }
-  if (options.only?.includes('SPEED')) {
+  const run = options.list ? { ...options, items: new Map() } : createRun(options.name, options);
+  if (!options.list && options.only?.includes('SPEED')) {
     require('./capture-v4/speed.cjs').noOtherCapture();
     const browser = await launch();
     try { await require('./capture-v4/speed.cjs').capture(run, browser); process.exitCode = run.speed.pass ? 0 : 5; }
@@ -112,6 +104,21 @@ async function main() {
   need(run, ...t17.map(sheets.t17Id));
   need(run, 'L1-input-log', 'L2-lamp', ...THEMES.map((t) => `L2-mask-V16-${t}`), 'L3-facts', ...sheets.l4Ids(), 'L5-ask', 'contact-sheet');
 
+  cartridge.register(run);
+  if (!options.only?.includes('EX-tea-timing')) run.items.delete('EX-tea-timing');
+  if (options.list) {
+    const groups = new Map();
+    for (const id of run.items.keys()) if (wanted(run, id)) {
+      const group = /^(SEQ|EX|CART)-/.test(id) ? id.split('-').slice(0, 2).join('-') : id.split('-')[0];
+      if (!groups.has(group)) groups.set(group, []);
+      groups.get(group).push(id);
+    }
+    for (const [group, ids] of groups) console.log(`GROUP ${group} ${ids.length}\n${ids.map(id => `  ${id}`).join('\n')}`);
+    console.log(`TOTAL ${[...groups.values()].flat().length} manifest entries (sequence entries may contain multiple frames); INDEX.md, manifest.json, checks.txt; no SPEED or real-clock tea readiness measurements`);
+    return;
+  }
+
+  fs.writeFileSync(path.join(run.out, 'checks.txt'), '');
   let browser;
   try {
     browser = await launch();
@@ -125,13 +132,7 @@ async function main() {
         process.exitCode = exit;
         return;
       }
-      console.log('\nSPEED (owner requirement; independent of rubric caps)');
-      try { await require('./capture-v4/speed.cjs').capture(run, browser); }
-      catch (error) {
-        run.speed = { pass: false, lines: [`FAIL SPEED unavailable: ${line(error)}`, 'FAIL SPEED total (independent of rubric caps)'] };
-        fs.writeFileSync(path.join(run.out, 'SPEED.txt'), run.speed.lines.join('\n') + '\n');
-        run.speed.lines.forEach(row => console.log(row));
-      }
+      // Owner direction 16: the round never runs speed/readiness measurements.
       if (!options.only && !run.gate.pass) throw new Error('GATE failed; full capture stopped before evidence');
     }
     await stage.probe(run, browser);
@@ -186,6 +187,8 @@ async function main() {
     await section(run, 'Extras: rain and the awning', [...stage.weatherIds, ...stage.awningIds, 'EX-rain-main-V16-dark', 'EX-awning-1-blueprint-V16-dark', 'EX-awning-2-wireframe-V16-dark', 'EX-awning-3-object-V16-dark'], () => stage.weather(run, browser));
     await section(run, 'Extras: 1024 x 768 MAIN and DECK', ['EX-main-1024x768-dark', 'EX-deck-1024x768-dark'], () => stage.road(run, browser, '1024x768', 'dark', ROAD, { main: 'EX-main-1024x768-dark', c: 'EX-deck-1024x768-dark' }, null));
     await amendments.capture(run, browser);
+    await section(run, 'Cartridge ready and sequences', cartridge.plan().map(([id])=>id), async () => { await cartridge.capture(run, browser); });
+    await section(run, 'CART-checks', ['CART-checks'], () => require('./capture-v4/cartridge-navigation.cjs').capture(run, browser));
     for (const theme of THEMES) await section(run, `Extras: keyboard focus and scroll Side, ${theme}`, interactions.ids().filter(id => id.endsWith(`-${theme}`)), () => interactions.capture(run, browser, theme));
   } catch (e) {
     run.stageWhy = line(e);
@@ -240,7 +243,7 @@ async function main() {
   }
 
   const of = (status) => [...run.items.values()].filter((it) => it.status === status);
-  const exit = run.gate?.pass === false ? 5 : run.software ? 2 : of('missing').length ? 3 : of('absent').length && !run.allowAbsent ? 4 : 0;
+  const exit = run.gate?.pass === false || run.notes.some(note => note.startsWith('FAIL ')) ? 5 : run.software ? 2 : of('missing').length ? 3 : of('absent').length && !run.allowAbsent ? 4 : 0;
   const seconds = Math.round((Date.now() - t0) / 1000);
   const counts = sheets.writeIndex(run, { seconds, exit, argv: process.argv.slice(2).join(' ') });
   gateIndex(run);

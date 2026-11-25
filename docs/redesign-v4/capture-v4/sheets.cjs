@@ -186,7 +186,7 @@ function writeIndex(run, summary) {
     '',
     '| ID | File | State at the frame | How it was reached |',
     '|---|---|---|---|',
-    ...of('captured').map((it) => `| ${it.id} | ${cell([].concat(it.file).join(', '))} | ${cell(state(it))} | ${cell(it.how)} |`),
+    ...of('captured').flatMap(it => [].concat(it.file).map(file => `| ${it.id} | ${cell(file)} | ${cell(state(run.scans[file] || it))} | ${cell(file.replace(/\.png$/, '').replace(/-/g, ' '))}: ${cell(it.how)} |`)),
     '',
     '## Checks over every DOM capture',
     '',

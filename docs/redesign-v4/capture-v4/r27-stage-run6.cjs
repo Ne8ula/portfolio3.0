@@ -50,11 +50,17 @@ async function run() {
             if (target) { event.preventDefault(); window.__visitedKeys.push(target.dataset.control); }
           }, true);
         });
-        for (const key of ['1', '2', '3', '4', '5']) { await page.keyboard.press(key); await page.waitForTimeout(160); }
+        for (const key of ['1', '2', '3', '4', '5']) {
+          await page.keyboard.press(key);
+          await page.waitForFunction(() => !document.querySelector('[data-contact-card] [data-pressed]'));
+          if (key === '4') {
+            await page.getByText('COPIED', { exact: true }).waitFor();
+            await take('CONTACT-copy');
+          }
+        }
         const keys = await page.evaluate(() => ({ links: window.__visitedKeys, copy: window.__copied }));
         assert.deepEqual(keys.links, ['1', '2', '3', '5']);
-        check(`${label} keys 1-5 and COPY (destinations stubbed)`, keys.copy && await page.locator('.copy-tag').innerText() === 'COPIED');
-        await take('CONTACT-copy');
+        check(`${label} keys 1-5 and COPY (destinations stubbed)`, keys.copy);
         await page.locator('[data-eject]').click(); await page.waitForSelector('[data-contact-card][data-ready="false"]', { state: 'attached' });
         check(`${label} eject closes`, !new URL(page.url()).searchParams.has('contact'));
         await page.locator('[data-bar-band="contact"]').click(); await page.waitForSelector('[data-contact-card][data-ready="true"]');
@@ -62,10 +68,15 @@ async function run() {
         check(`${label} Escape closes`, !new URL(page.url()).searchParams.has('contact'));
         await page.locator('[data-bar-band="projects"]').click(); await page.waitForURL(url => url.pathname === '/projects');
         await page.locator('[data-printed-cover][data-painted="true"]').first().waitFor();
-        await page.locator('.notes-record-row').nth(3).click(); await page.waitForSelector('[data-sleeve-insert][data-home="true"]'); await take('SLEEVE');
+        const record = page.locator('.notes-record-row').nth(3);
+        await record.scrollIntoViewIfNeeded(); const scroll = await page.evaluate(() => scrollY);
+        await record.click(); await page.waitForSelector('[data-sleeve-insert][data-home="true"]'); await take('SLEEVE');
+        await page.keyboard.press('3'); await page.waitForTimeout(700); await take('SLEEVE-part3');
+        check(`${label} part change`, new URL(page.url()).searchParams.get('track') === '3');
+        // Parts replace the sleeve entry; native Back still returns directly to the list.
         await page.goBack(); await page.waitForURL(url => url.pathname === '/projects');
-        await page.locator('.notes-record-row').first().waitFor();
-        check(`${label} list to record and Back`, await page.locator('.notes-record-row').count() === 6);
+        await page.locator('.notes-record-row').first().waitFor(); await page.waitForTimeout(150); await take('Back-list');
+        check(`${label} list to record and Back restores scroll`, await page.locator('.notes-record-row').count() === 6 && Math.abs(scroll - await page.evaluate(() => scrollY)) <= 1);
         for (const route of ['/about', '/summary', '/projects/songofmaka']) {
           await load(run, page, route); await page.waitForTimeout(700); await take(route.split('/').at(-1));
           check(`${label} ${route} no horizontal overflow`, await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
@@ -77,6 +88,7 @@ async function run() {
     await browser.close();
     fs.writeFileSync(path.join(run.out, 'checks.txt'), lines.join('\n') + '\n');
     console.log(`renderer: ${run.renderer}`); console.log('CLOSED visitor browser; connected=' + browser.isConnected());
+    process.exitCode = lines.some(line => line.startsWith('FAIL ')) ? 5 : 0;
   }
 }
 run().catch(error => { console.error(error); process.exitCode = 1; });
