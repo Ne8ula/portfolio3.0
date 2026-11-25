@@ -125,9 +125,31 @@ agent). Cap gate a to e passed at 90 views at db27ab5.
   `scene-run22-partial.patch` first); `portfolio-engineer-astra` on
   `briefs/r31-stage-run11-astra.md` (no glyph off its face, the plain
   routes' cartridge from the plates, the tea's focus, the capture's
-  open lines; reads `stage-run11-partial.patch` first). None has
-  reported yet: if this line is the last, look for their processes and
-  their output in `captures/run-d/` before launching anything.
+  open lines; reads `stage-run11-partial.patch` first).
+- **D1 result: both Fable agents died at once; STOPPED for him.** The
+  design lead and the scene engineer each ended in under a second, on
+  their first request, with exactly: `Invalid API key · Fix external
+  API key` (`api_error_status` 401, `terminal_reason` `api_error`,
+  cost 0). Not the workspace error: a new one, of the same kind. Their
+  session logs name `claude-fable-5-2` and no reply. Neither wrote a
+  file: no amendment 12, no scene edit, nothing to save as a patch.
+  Seen, not changed: `ANTHROPIC_API_KEY` is set in his user
+  environment; the gateway listens on `127.0.0.1:18764`; the two
+  gateway models answer (the reviewer on `claude-gpt-6.1-sol`, the
+  stage engineer on `claude-gpt-6-astra`). The orchestrator's reading,
+  not proven: the key the Fable requests carry is refused. No other
+  model was put in Fable's place and no other route tried. **The
+  design and scene lanes wait for his word that the key is fixed;**
+  then relaunch `design12` and `scene22` with `captures/run-d/launch.ps1`.
+- **Stage run 11 was still RUNNING when the orchestrator stopped to
+  tell him** (session `e1115e02-a348-4866-80a8-1a182d1916db`, 31
+  requests on `claude-gpt-6-astra`, no error, no file changed yet). It
+  has not reported and nothing of it is checked or committed. On
+  return: `captures/run-d/stage11.done.txt` and `stage11.out.json`
+  hold its end and its report; then the model from its log, lint, tsc,
+  unit, its frames, orphan browsers, `captures/.gpu-lock` gone, and
+  commit its lane's files only. If it died without a report: patch,
+  restore.
 
 
 ### His directions, newest wins (read each file's "His words" and "His answer")
