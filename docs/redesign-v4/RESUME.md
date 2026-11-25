@@ -540,6 +540,33 @@ believe direction 19 is also good to go as well."). Runs are in
     probe, no round 14.
   - **Next session first:** gate b (stage: amendment 14's "Order",
     then the gate); the scene from the patch; then L3's list.
+- **L5 (Run D's Cline session, 2026-11-25, about 00:40; his direction
+  22: "The fable should be building using Cline"): this session now
+  builds the scene lane itself and is the one orchestrator while the
+  loop is stopped.** Its model is as he configured Cline and cannot
+  be confirmed from a session log: scene commits say so.
+  - **Scene run 26 IN, 3aa6d19** (run 25's patch applied, then
+    wired): the tile's pattern (990 dabs: spray, rows, border) and the
+    real sip (the cup picked up, tide line, ring, leaves turning; the
+    kettle's nod on a pour back), behind the opt-in. `frames()` still
+    at rest after the opening and after a sip in both themes; slots
+    1,423 and 865; the old view 0 bytes changed; lint, tsc clean.
+    **Kept fails:** the cloth, the tea plates and `tea-box.ts`, the
+    cup's three panes, the pour's dimple and beads NOT built; rows
+    seen only as the Fallback's fixed rows; the border and rows print
+    as fine dotted marks, not judged by the builder; other sizes,
+    rain, a theme change, reduced motion with the opt-in not checked.
+    Frames: `captures/b9-scene/run26/sheet-<theme>.png`.
+  - **Running: `stage21`** (`portfolio-engineer-astra`, launched with
+    `loop/launch-agent.ps1`; brief
+    `r36-stage-gate-and-name-block-astra.md`): cap gate b first, then
+    amendment 14's name block, then the tile's words over the
+    pattern. Its result: `captures/loop/stage21.done.txt`,
+    `.report.md`, `.model.txt`. Not yet in.
+  - **Next in the scene (this session): the awning's cloth** (item
+    7), then the tea plates and `tea-box.ts`, the panes, the pour's
+    rest. Then the stage makes the new tea view the default, the one
+    cold probe, the gate, round 14.
 
 
 ### His directions, newest wins (read each file's "His words" and "His answer")
