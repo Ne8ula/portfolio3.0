@@ -71,6 +71,14 @@ replaces "Design system hard rules" below.
   contracts are deleted and CI is trimmed to lint and build in the same
   loop; `npm run lint` and `npm run build` remain the bar. Accessibility is
   a secondary concern for this task.
+- Unattended loop (owner, 2026-11-24, `docs/redesign-v4/owner-direction-19.md`):
+  each orchestrator step is a new session with an empty context, started
+  by `docs/redesign-v4/loop/run-loop.ps1` as `portfolio-orchestrator-loop`,
+  never by a pasted prompt. That session writes documents only and starts
+  every agent as its own process with `loop/launch-agent.ps1`.
+  `docs/redesign-v4/WORKFLOW.md` states one step, the tracks (short,
+  full, content change, bake-off, picture sheet) and the stops. One loop
+  at a time and no other orchestrator beside it; only the owner starts it.
 
 ## One task workflow
 
