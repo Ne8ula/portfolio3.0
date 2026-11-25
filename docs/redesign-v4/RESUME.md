@@ -381,8 +381,18 @@ commits named below are shared with `redesign/v4`):**
     `WATER2` until the reading rules. **Kept:** the column is drawn in
     by a constant, not physics; a pale triangle (the gourd's mirrored
     head) near the foot by night; the rings evenly spaced.
-  - **WATER PROBE 3 LAUNCHED** on `captures/b9-scene/water2/`; its
-    answer goes to `reviews/28e-probe-water-2.md`.
+  - **WATER PROBE 3 DONE (`reviews/28e-probe-water-2.md`;
+    `claude-gpt-6.1-sol` confirmed): direction 17 still NOT met.**
+    Cold: "Stylized water, not convincingly real"; beside his
+    pictures "Somewhat"; against the first build "More realistic
+    overall, but partly through smoothing". Still drawn: target-like
+    rings, scalloped edges under the feet, the lantern's "soft orange
+    zigzag", outline ovals in rain. **Two readings at "Somewhat": the
+    approach changes** (the scene's run 22): the surface from layered
+    noise instead of regular waves; one or two dying rings warped by
+    the surface instead of trains; light as irregular sharper
+    connected patches; then a fourth reading. If that too says
+    "Somewhat", the water goes to round 14 as a kept fail.
   - **Scene run 21 LAUNCHED 2026-11-24, the last before round 14:**
     (A) the cartridge's plates and `cartridge-box.ts` for the plain
     routes; (B) its contact shade seen by night and present from the
