@@ -563,10 +563,29 @@ believe direction 19 is also good to go as well."). Runs are in
     amendment 14's name block, then the tile's words over the
     pattern. Its result: `captures/loop/stage21.done.txt`,
     `.report.md`, `.model.txt`. Not yet in.
-  - **Next in the scene (this session): the awning's cloth** (item
-    7), then the tea plates and `tea-box.ts`, the panes, the pour's
-    rest. Then the stage makes the new tea view the default, the one
-    cold probe, the gate, round 14.
+  - **Next in the scene: the awning's cloth** (item 7), then the tea
+    plates and `tea-box.ts`, the panes, the pour's rest. Then the
+    stage makes the new tea view the default, the one cold probe, the
+    gate, round 14. **NOT begun by this session:** it stopped the
+    scene lane at 3aa6d19 because its conversation had grown very
+    large (a cut mid-edit would leave his dev server broken); a fresh
+    Cline session takes the cloth from
+    `briefs/r35-scene-direction-18-run25.md` item 7 and PROGRESS's
+    "Run 27 starts here".
+  - **The page he names for the cloth was fetched once, as text only
+    (its canvas did not render):** "Text Path Studies — Cloth": a
+    Verlet sheet of letters that answers pointer wind and grabbing,
+    its weave deforming every glyph; Canvas 2D. So its manner is a
+    pinned sheet under wind with the pattern riding the sheet; which
+    way its lines run was NOT seen. What was read of the awning as
+    built: flat quads per bay from `roof.ts` (`buildRoof`), built in
+    `weather.ts` with `kit.quads` and re-laid on the CPU by `wipe()`;
+    its drafting lines are ribbons laid through `RoofPen` each frame
+    it rains (the rain's marks are laid on the CPU every frame
+    already); a line the cloth keeps would be a `Draft` without
+    `out`. Bending the cloth itself needs its faces cut finer or a
+    vertex stage of its own: amendment 12 section 3's Fallback ("the
+    lines alone carry the bend") is the first rung to try.
 
 
 ### His directions, newest wins (read each file's "His words" and "His answer")
