@@ -156,9 +156,57 @@ agent). Cap gate a to e passed at 90 views at db27ab5.
   orchestrator to get there. `design12` and `scene22` relaunched with
   `captures/run-d/launch.ps1`; stage run 11 still running beside them
   (184 requests on `claude-gpt-6-astra`, edits inside its own lane
-  only, none committed). If this line is the last: look in
-  `captures/run-d/` for each run's `.done.txt` and `.out.json` before
-  launching anything.
+  only, none committed).
+- **D3, stage run 11 IN and committed** (`claude-gpt-6-astra` only,
+  281 requests, from its session log). Done: no glyph of the
+  cartridge off its face at V16, V21, V32, 1366, 1536, 2560 in both
+  themes (worst pixel 9.119:1 night, 9.988:1 day; closes that kept
+  fail as measured by the engineer); the plain routes show the scene's
+  plates under the same DOM words; the tea's keyboard focus on its
+  numerals only; key four's mark at 1366; `--list` by file. By the
+  orchestrator after its last edit: lint, tsc clean; unit 177 of 178
+  (one test added; only the owner's approval case fails); the six
+  gate cases pass; **cap gate a to e PASS at 90 views.** **Kept
+  fails:** its frames (`captures/r31-stage-run11/`) were taken BEFORE
+  its last edits to `contact-card.tsx`/`.css` (the pip-only fallback
+  for a press, since the clipped `down` plate showed a seam; a
+  page-blur fix): the final plain-route look is NOT verified; no stack
+  plate under 1,100 px; the 390 px stack obstructs the theme toggle;
+  E3, the rain frame and the figure's groups NOT run fresh (one tool
+  denial, a `node` heredoc; no way round tried).
+- **D3, scene run 22: STOPPED BY A PERMISSION DENIAL; nothing built**
+  (`claude-fable-5-2` only, 110 requests). Every Edit on
+  `components/feed/scene/light.ts`, `feed-scene.ts` and on
+  `captures/b5-scene/PROGRESS.md` was refused ("Claude requested
+  permissions to write to ..., but you haven't granted it yet"), and
+  so were its compound shell lines; it tried no other way. The scene
+  is unchanged; A, B, C stay fails. **The cause, found from its log:**
+  it had run `cd docs/redesign-v4/captures/b9-scene`, and the
+  launcher's allow rules are relative to the working directory, so
+  they no longer matched (two tests from the repository root, with
+  the same rules, were allowed). Not a refusal by him and no setting
+  of his is involved. **What was done about it (an assumption, his to
+  overturn):** the same grants, no bypass flag; the brief now says
+  never `cd` and lists the shell commands allowed (`echo` added to
+  the launcher's list); relaunched as scene run 22, third attempt.
+  **Every brief from now on carries: never `cd`; commands from the
+  root; no heredoc** (the stage engineer's one denial was a `node`
+  heredoc). What the run left for the next one (local):
+  `captures/b9-scene/run22/` (before frames; `link/pairs-dark.json`
+  and `pairs-light.json`: the gourd-shade swap, linked in both themes
+  at 1,423 and 865 slots), `tools/a22.cjs`, `tools/lockrun.cjs`. Its
+  findings: the live green patch is the default patch string in
+  `light.ts`, not `jade.ts`'s `patch` entry (dead text, remove
+  second); the long shadow is the shadow map's (`mesh.castShadow =
+  false` on stand, body, stopper after `kit.mesh`; NOT `cast: false`,
+  which drops the gourd's brush tag); the black stroke is the `name:
+  'gourd'` block in `feed-scene.ts` `boneList`; the panda is flat (0
+  to 3 mm of z) and needs a second clock (`uClock` stands while a row
+  is hovered) and `setAskHover(row)` passing the row.
+- **Design, amendment 12:** still running, slowly (no file yet at
+  21:03; its log moved again at 21:02). If this line is the last:
+  look in `captures/run-d/` for each run's `.done.txt` and `.out.json`
+  before launching anything.
 
 
 ### His directions, newest wins (read each file's "His words" and "His answer")

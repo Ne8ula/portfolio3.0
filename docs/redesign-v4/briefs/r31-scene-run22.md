@@ -21,6 +21,49 @@ Files you own: `components/feed/scene/**`, `components/feed/contract.ts`
 `docs/redesign-v4/spikes/make-plate.cjs`, and your own frames and
 PROGRESS.md under `docs/redesign-v4/captures/`.
 
+## Read this first: why the last attempt wrote nothing (2026-11-24, 20:55)
+
+The attempt before you was refused every write to the scene and built
+nothing. The cause was its own `cd`: your write and shell permissions
+are granted relative to the repository root, and it had changed
+directory into `docs/redesign-v4/captures/b9-scene`. So:
+
+- **Never `cd`. Run every command from the repository root** with
+  paths from the root (`node docs/redesign-v4/captures/b9-scene/tools/…`).
+- Shell lines are allowed only when every part is one of: `npm run
+  lint`, `npm run test:unit`, `npx tsc`, `npx eslint`, `node`,
+  `cmd.exe`, `curl`, `git apply`, `git status`, `git diff`, `mkdir`,
+  `rmdir`, `sleep`, `cp`, `ls`, `cat`, `grep`, `tail`, `head`, `wc`,
+  `sort`, `uniq`, `tasklist`, `echo`. No `powershell`, no `git -C`, no
+  `npm --prefix`, no heredoc: write a script file and run it with
+  `node`. For "is a capture browser alive" use `tasklist`.
+- If a write to a file you own is still refused from the root, stop
+  that step and report the exact text; do not find another way.
+
+What that attempt left for you (all local, yours to use):
+
+- `docs/redesign-v4/captures/b9-scene/run22/A-before/` (the "before"
+  frames of the gourd), `run22/slots-before/`, and `run22/link/`
+  with `pairs-dark.json` and `pairs-light.json`: the exact shader swap
+  for A (the jade patch and its `away` line out, one `sh = max(sh, …)`
+  line in before `if (mt == 1 || mt == 6) sh *= 0.6;`), **already
+  linked in a new profile in both themes at 1,423 slots by night and
+  865 by day.** Tools: `tools/a22.cjs`, `tools/lockrun.cjs`.
+- Its findings, to check and use: the live green patch is the default
+  patch string in `light.ts`, not the `patch` entry in `jade.ts` (that
+  entry is dead text: remove it second); the long shadow to the lower
+  right is the shadow map's (take stand, body and stopper out with
+  `mesh.castShadow = false` after `kit.mesh`; NOT `cast: false`, which
+  drops the gourd's brush tag); the black stroke is the `name:
+  'gourd'` block in `feed-scene.ts` `boneList`. Not yet seen on a
+  frame: the shade's ramp (48 to 80 mm) and strength (0.85).
+- For B: the figure is flat today (0 to 3 mm of z in `figureVert`);
+  keep depth inside the room's ±60 mm so the stage's `figureMin` and
+  `figureMax` do not move; size and tone by depth belong in the
+  figure's own material, not the print fragment; per-particle motion
+  needs a second clock (`uClock` stands while a row is hovered);
+  `setAskHover(row)` passes only on or off today and must pass the row.
+
 ## Items, in this order (a cut loses the end)
 
 **A. The gourd's shadow.** His words:
