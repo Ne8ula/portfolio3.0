@@ -131,7 +131,7 @@ export function buildTeaTile(kit: Kit, set: { cup: { min: V3; max: V3 }; cupId: 
   // run 25 (item 6): the tea itself, the tray cup's own material (tea.ts's disc is drawn only under the stream): this one goes with the cup when it is picked up
   // run 29 (amendment 12 section 1, "the layers at an angle"; the owner: "make the cup more detailed as well"): the tea as three panes stepping down
   // into the cup: the top one a ring out to the meniscus, the second and the third each smaller, `PANE.step` mm lower and a tone deeper (`PANE.ratio`:1,
-  // inside the 1.12 to 1.25 ruled), a riser between them, each one's outer edge kept as a frame line in the meniscus's tone. Geometry and tones only:
+  // inside the 1.12 to 1.25 ruled), a riser between them, one outer step edged in the meniscus's tone. Geometry and tones only:
   // the tea's own ink family, no term. Seen at the close lens's pitch the steps shift toward the far side, as depth down a wall. One pane the fewer a
   // sip: with two left the second closes into a disc; with one the top does.
   const PANE = { r: [0.78 * R0, 0.56 * R0], step: 2, ratio: 1.18, line: 0.45 }
@@ -152,8 +152,8 @@ export function buildTeaTile(kit: Kit, set: { cup: { min: V3; max: V3 }; cupId: 
   const plug1 = pane(flatDisc(PANE.r[1]), paneInk[0], -PANE.step)
   /** the third: its riser and its floor, the deepest tone */
   const pane2 = pane(lathe([[PANE.r[1], -PANE.step], [PANE.r[1], -2 * PANE.step], [0.01, -2 * PANE.step]]), paneInk[1])
-  /** the frame lines: the second's and the third's outer edges (the top one's is the meniscus) */
-  const frames = PANE.r.map((r, i) => pane(flatRing(r - PANE.line, r), kit.mat(flatInk(TEA), set.cupId), 0.06 - i * PANE.step))
+  /** Keep the hand-inked edge on the outer step. The innermost pane is defined by its tone and riser. */
+  const outerFrame = pane(flatRing(PANE.r[0] - PANE.line, PANE.r[0]), kit.mat(flatInk(TEA), set.cupId), 0.06)
   // one ring on the tea as the cup is set down, and under a layer poured back: the meniscus's tone
   const ripple = ofCup(new THREE.RingGeometry(R0 - 2.6, R0 - 1.6, 64).rotateX(-Math.PI / 2), meniscus.material, surface)
   ripple.position.y = 0.16
@@ -272,9 +272,9 @@ export function buildTeaTile(kit: Kit, set: { cup: { min: V3; max: V3 }; cupId: 
     // (run 29: the panes of tea left, as `tea().bands` counts them: a third of the pour each)
     st.panes = fill > 0 ? Math.min(3, Math.ceil(3 * fill - 1e-6)) : 0
     plug0.visible = st.panes === 1
-    pane1.visible = frames[0].visible = st.panes >= 2
+    pane1.visible = outerFrame.visible = st.panes >= 2
     plug1.visible = st.panes === 2
-    pane2.visible = frames[1].visible = st.panes === 3
+    pane2.visible = st.panes === 3
     for (const d of dashes) d.visible = fill > 0.2
     cup.updateMatrixWorld(true)
   }
