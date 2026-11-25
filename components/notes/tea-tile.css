@@ -1,0 +1,18 @@
+.notes .tea-tile { position: absolute; left: 0; top: 0; width: 600px; height: 400px; transform-origin: 0 0; color: var(--nd-ink); font-family: 'autarchist-vf', sans-serif; }
+.notes .tea-tile-layer { position: absolute; inset: 32px 40px 64px; }
+.notes .tea-tile-han { display: block; font: 400 26px / 32px var(--font-nd-xiaowei), serif; }
+.notes .tea-tile h1 { margin: 0; font: 500 64px / 68px 'autarchist-vf', sans-serif; }
+.notes .tea-tile-role { margin: 18px 0 0; font-size: max(20px, var(--tea-body-floor)); line-height: 26px; }
+.notes .tea-tile-paragraph { margin: 20px 0 0; font-size: max(24px, var(--tea-body-floor)); line-height: 34px; }
+.notes .tea-tile-layer[data-tea-layer='2'] .tea-tile-paragraph { font-size: max(22px, var(--tea-body-floor)); line-height: 32px; }
+.notes .tea-tile-layer[data-tea-layer='3'] .tea-tile-paragraph { font-size: max(26px, var(--tea-body-floor)); line-height: 38px; }
+.notes .tea-tile-label { margin: 0; font: 500 max(12px, var(--tea-label-floor)) / 18px var(--font-mono), monospace; letter-spacing: .08em; }
+.notes .tea-tile-capabilities { display: grid; grid-template-columns: repeat(2, 250px); gap: 12px 20px; padding: 0; margin: 14px 0 0; list-style: none; }
+.notes .tea-tile-capabilities li { display: flex; align-items: center; box-sizing: border-box; height: 44px; padding: 0 12px; border: 1.5px solid var(--nd-jadeDeep); font-size: max(20px, var(--tea-body-floor)); line-height: 26px; }
+.notes .tea-tile-foot { position: absolute; left: 40px; right: 40px; bottom: 16px; display: flex; align-items: center; justify-content: space-between; }
+.notes .tea-tile-pages { display: flex; gap: 8px; }
+.notes .tea-tile button { border: 0; border-radius: 0; padding: 0; background: none; color: inherit; cursor: pointer; }
+.notes .tea-tile-pages button { min-width: max(44px, var(--tea-hit)); min-height: max(44px, var(--tea-hit)); font: 400 max(16px, var(--tea-label-floor)) / 1 var(--font-nd-xiaowei), serif; }
+.notes .tea-tile-pages button[aria-current='true'] { color: var(--nd-jadeDeep); }
+.notes .tea-tile-pages button:focus-visible { outline: 1.5px solid var(--nd-jadeDeep); outline-offset: -2px; }
+.notes .tea-tile-return { position: absolute; left: 0; bottom: 12px; }

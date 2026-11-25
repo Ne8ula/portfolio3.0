@@ -143,12 +143,11 @@ async function capture(run, browser) {
   } catch (error) { fail(`NOT CHECKED: ${line(error)}`); }
   finally { clearTimeout(timer); if (page) await page.context().close(); }
   if (counts.chrome !== (run.slugs.length + 9) * 6) fail(`NOT CHECKED: chrome ${counts.chrome}/${(run.slugs.length + 9) * 6} views`);
-  const seconds = ((Date.now() - started) / 1000).toFixed(1);
   const lines = [
     `${failures.some(row => /FAIL GATE plate /.test(row)) || counts.plates !== 18 ? 'FAIL' : 'PASS'} GATE a plate edges: ${counts.plates}/18; maximum ${peaks.edge}/255 (limit 2)`,
     ...[['b', 'one pointer; no extra arm', /pointer|NOT CHECKED|HTTP|Timeout/], ['c', 'chrome within viewport', /bounds|NOT CHECKED|HTTP|Timeout/], ['d', 'straight chrome clips/masks', /edges|NOT CHECKED|HTTP|Timeout/], ['e', 'no MAIN idle cue', /idle cue|NOT CHECKED|HTTP|Timeout/]].map(([id, title, match]) => `${failures.some(row => match.test(row)) ? 'FAIL' : 'PASS'} GATE ${id} ${title}: ${counts.chrome} views`),
     ...failures,
-    `${failures.length ? 'FAIL' : 'PASS'} GATE total: ${seconds}s; renderer ${run.renderer}`,
+    `${failures.length ? 'FAIL' : 'PASS'} GATE total; renderer ${run.renderer}`,
   ];
   run.gate = { pass: !failures.length && counts.plates === 18, lines };
   fs.writeFileSync(path.join(run.out, 'GATE.txt'), lines.join('\n') + '\n');

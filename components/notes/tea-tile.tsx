@@ -1,0 +1,103 @@
+'use client'
+
+import { useEffect, useRef, type CSSProperties } from 'react'
+import type { AnchorBox } from '@/components/feed/contract'
+import { PROFILE } from '@/lib/portfolio/profile'
+import { cartridgeFace, type FaceQuad } from './cartridge-face'
+import { NUMERALS } from './labels'
+import './tea-tile.css'
+
+type Layer = 0 | 1 | 2 | 3
+type TeaTileProps = {
+  corners: FaceQuad
+  layer: Layer
+  home: boolean
+  busy?: boolean
+  onLayer?: (layer: Layer) => void
+  onReturn?: () => void
+  onLines?: (layer: Layer, boxes: AnchorBox[]) => void
+}
+
+/** Dormant until teaTile() answers: no change to the existing cup view. */
+export function TeaTile({ corners, layer, home, busy = false, onLayer, onReturn, onLines }: TeaTileProps) {
+  const host = useRef<HTMLDivElement>(null), wheelUntil = useRef(0)
+  const face = cartridgeFace(corners, 600, 400)
+  const ready = home && !busy && !!face
+  useEffect(() => {
+    if (!onLines) return
+    let cancelled = false
+    void document.fonts.ready.then(() => {
+      const root = host.current
+      if (cancelled || !root) return
+      // Measure in k synchronously, then restore the sole projection before the next paint.
+      const transform = root.style.transform
+      root.style.transform = 'none'
+      try {
+        const origin = root.getBoundingClientRect()
+        root.querySelectorAll<HTMLElement>('[data-tea-layer]').forEach((section, index) => {
+          const boxes: AnchorBox[] = []
+          section.querySelectorAll('[data-fact],.tea-tile-label').forEach(node => {
+            const range = document.createRange(); range.selectNodeContents(node)
+            for (const rect of range.getClientRects()) boxes.push({ left: rect.left - origin.left, top: rect.top - origin.top, right: rect.right - origin.left, bottom: rect.bottom - origin.top })
+          })
+          onLines(index as Layer, boxes)
+        })
+      } finally { root.style.transform = transform }
+    })
+    return () => { cancelled = true }
+  }, [onLines])
+  useEffect(() => {
+    const root = host.current
+    if (!root || !ready) return
+    const turn = (next: number) => {
+      if (document.hidden || document.querySelector('.notes[data-contact-open]')) return
+      if (next > 3) { onReturn?.(); return }
+      const value = Math.max(0, next) as Layer
+      if (value !== layer) onLayer?.(value)
+      root.querySelector<HTMLButtonElement>(`[data-tea-select="${value}"]`)?.focus({ preventScroll: true })
+    }
+    const key = (event: KeyboardEvent) => {
+      const target = event.target instanceof Element ? event.target : null
+      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || target?.closest('a,button,input,textarea,select,[contenteditable]') && !target.closest('[data-tea-select]')) return
+      if (target?.closest('[data-tea-select]') && ['Enter', ' '].includes(event.key)) return
+      const down = ['ArrowDown', 'ArrowRight', 'PageDown', ' ', 'Enter'].includes(event.key)
+      if (!down && !['ArrowUp', 'ArrowLeft', 'PageUp'].includes(event.key)) return
+      event.preventDefault(); turn(layer + (down ? 1 : -1))
+    }
+    const wheel = (event: WheelEvent) => {
+      if (Math.abs(event.deltaY) < 2) return
+      event.preventDefault()
+      if (performance.now() < wheelUntil.current) return
+      wheelUntil.current = performance.now() + 600
+      turn(layer + (event.deltaY > 0 ? 1 : -1))
+    }
+    const click = (event: MouseEvent) => {
+      const target = event.target as Element, select = target.closest<HTMLElement>('[data-tea-select]')
+      if (select) turn(Number(select.dataset.teaSelect))
+      else if (!target.closest('a,button')) turn(layer + 1)
+    }
+    window.addEventListener('keydown', key); root.addEventListener('wheel', wheel, { passive: false }); root.addEventListener('click', click)
+    return () => { window.removeEventListener('keydown', key); root.removeEventListener('wheel', wheel); root.removeEventListener('click', click) }
+  }, [ready, layer, onLayer, onReturn])
+  const style = {
+    transform: face?.transform ?? 'none', visibility: face ? 'visible' : 'hidden',
+    '--tea-body-floor': `${13 / (face?.scale ?? 1)}px`, '--tea-label-floor': `${11 / (face?.scale ?? 1)}px`, '--tea-hit': `${44 / (face?.scale ?? 1)}px`,
+  } as CSSProperties
+  return <div ref={host} className="tea-tile" data-tea-tile data-tea-text data-layer={layer + 1} data-home={ready} style={style} inert={!ready || undefined} role="region" aria-label="About · sip the tea">
+    {([0, 1, 2, 3] as const).map(index => <section key={index} className="tea-tile-layer" data-tea-layer={index + 1} inert={!ready || index !== layer || undefined} style={{ visibility: ready && index === layer ? 'visible' : 'hidden' }}>
+      {index === 0 && <header>
+        <span className="tea-tile-han" lang="zh-Hans" data-fact="profile.chineseName">{PROFILE.chineseName}</span>
+        <h1 data-fact="profile.name">{PROFILE.name}</h1>
+        <p className="tea-tile-role" data-fact="profile.targetRole">{PROFILE.targetRole}</p>
+      </header>}
+      {index === 1 && <><h2 className="tea-tile-label">SKILLS</h2><ul className="tea-tile-capabilities">{PROFILE.capabilities.map((skill, i) => <li key={skill} data-fact={`profile.capabilities.${i}`}>{skill}</li>)}</ul></>}
+      {index === 2 && <h2 className="tea-tile-label">NOW</h2>}
+      {index < 3 && <p className="tea-tile-paragraph" data-fact={`profile.about.${index}`}>{PROFILE.about?.[index]}</p>}
+      {index === 3 && <button type="button" tabIndex={-1} className="tea-tile-label tea-tile-return" onClick={onReturn}>BACK TO THE DESK</button>}
+    </section>)}
+    <footer className="tea-tile-foot" style={{ visibility: ready ? 'visible' : 'hidden' }}>
+      <nav className="tea-tile-pages" aria-label="Tea layers">{([0, 1, 2, 3] as const).map(index => <button type="button" key={index} data-tea-select={index} aria-current={index === layer} aria-label={index === 3 ? 'Empty cup' : `Tea layer ${index + 1}`}>{index === 3 ? '○' : NUMERALS[index]}</button>)}</nav>
+      <span className="tea-tile-label">ARROWS OR SCROLL · SIP</span>
+    </footer>
+  </div>
+}
