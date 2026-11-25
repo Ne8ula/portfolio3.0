@@ -15,6 +15,40 @@ every part is one of: `npm run lint`, `npm run test:unit`, `npx tsc`,
 `npx eslint`, `node`, `cmd.exe`, `curl`, `git apply`, `git status`,
 `git diff`, `mkdir`, `rmdir`, `sleep`, `cp`, `ls`, `cat`, `grep`,
 `tail`, `head`, `wc`, `sort`, `uniq`, `tasklist`, `echo`.
+Run 22 lost two lines to a denial: one used a shell variable
+(`${PIPESTATUS[0]}`, `$?`), one chained `mkdir && cp && node ... >
+file`. Write no `$` variable, no `tee`, no `>` into a file (let your
+`node` script write its own log); keep a line to one or two plain
+commands. A denied line is reported with its exact text and not tried
+another way; go on with what is not blocked.
+
+## Where the tree stands (2026-11-24, after run 22; committed fbeb93d, f066daf)
+
+- **Run 22 is IN: the gourd's shadow, the panda and the three slivers
+  are built.** Do not rebuild them (item 9 below is closed unless a
+  check of yours shows one broken). `shots.ts` now trucks CRATE 72u
+  from 1,920u up and CONTACT 90u at V32; the figure has a second clock
+  and `setAskHover(row)`; the gourd is out of the shadow map. Print
+  fragment: 1,423 slots by night, 865 by day: your "before" counts.
+- **Owed from run 22, yours when you run the plates (item 8):** a clean
+  18 of 18 `make-plate.cjs` run (its first run failed
+  `plate-arrive-dark@2x` on a page error; two re-runs stopped on
+  `locator.screenshot: UNKNOWN: unknown error, open ...` errno -4094;
+  if it returns, report it, do not loop on it).
+- **The stage is waiting on you and built against these names** (stage
+  run 12, committed): `components/notes/tea-tile.tsx` is a dormant
+  fixture that binds to `teaTileTL/TR/BR/BL`, `teaTile()`,
+  `setTeaLines()`, the lantern's angle (its name block's small lantern
+  runs on its own clock until you give it) and `tea-box.ts` with the
+  four tea plates for `/about`. Keep those names exactly, or write the
+  difference into PROGRESS's note for the stage.
+- **A fail of the stage's to settle in item 6:** its check
+  `tea-frames-at-rest` reported the renderer still drawing at rest in
+  the tea view in all eight size and theme combinations, while run 22
+  measured 0 draws there. Find which is true after your change and
+  report `frames()` 5 s apart.
+- No stage engineer is running beside you now; the stage's files are
+  still not yours.
 
 The build spec is `docs/redesign-v4/direction-04-amendment-12.md`
 (read its head, the section of the item you are on, "Order" and "Not

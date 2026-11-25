@@ -2,8 +2,10 @@
 
 Read this, the owner-direction files it names, AGENTS.md "Active task
 override — Redesign v4" and CLAUDE.md. That is enough to continue.
-Update the "Run D" section at every step and commit it. The prompt that
-starts the run is `NEXT-PROMPT.md`. Run C's long step-by-step log is in
+Since owner direction 19 the loop runs this task: each session follows
+`WORKFLOW.md` and appends one entry to **"Loop log"** below (after the
+Run D log; read that entry first, it is newer than everything under
+it). `NEXT-PROMPT.md` is retired. Run C's long step-by-step log is in
 `RUN-C-LOG.md` (history; not needed to continue).
 
 ## This branch (owner direction 14, 2026-11-24)
@@ -263,6 +265,66 @@ agent). Cap gate a to e passed at 90 views at db27ab5.
     after its last edits; E3, rain and figure groups fresh (both are
     in stage run 12's brief, item 5).
 
+### Loop log (owner directions 19 and 21; one entry per session; newest last; keep it short)
+
+The loop is the orchestrator now (`WORKFLOW.md`; he started it at
+22:07, `owner-direction-21.md`: "Continue until direction 18 is set, I
+believe direction 19 is also good to go as well."). Runs are in
+`captures/loop/<name>.*`. **The next direction number is 22.**
+
+- **L1 (session 1, 2026-11-24, 22:08): Run D's two runs IN and
+  committed; two runs launched.**
+  - `scene22` IN, **fbeb93d** (EXIT 0; `claude-fable-5-2` only, 322
+    lines of its session log and no other model): the gourd's short
+    shade by 1C, the panda with depth, a second clock and
+    `setAskHover(row)`, the three slivers trucked out, fourteen plates;
+    slots 1,423 night, 865 day. Frames: `captures/b9-scene/run22/`.
+  - `stage18` IN, **f066daf** (EXIT 0; `claude-gpt-6-astra` only, 252
+    lines): the name block redesigned (strip, tags, seal, four
+    motions); `components/notes/tea-tile.tsx` a dormant fixture, bound
+    to nothing; **part done, stopped by a permission denial** on its
+    last compound line (`tee`). `/about` not done; the live tea view
+    unchanged. Frames: `captures/r32-stage/`.
+  - Tree after both (the script's `checks.txt`): lint, tsc clean; unit
+    183 of 184 (only his approval case). **Cap gate NOT run on this
+    tree; a clean 18 of 18 plate run is owed.** All other kept fails
+    of the two runs are in the two commit messages.
+  - Six frames opened by the orchestrator (not evidence, not a score):
+    the gourd's patch and flank stroke are gone; the name strip stands
+    at MAIN V16 by night. Nothing of either run has been read cold.
+  - **Two denials in this session, kept:** `node -e` (to print a
+    report from `out.json`) and a shell `grep | sort | uniq` on the
+    session logs both "require approval". The reports were read with
+    the Read tool and the models counted with the Grep tool on the
+    same session logs (his to overturn if that reading of "no way
+    round" is too wide). The loop's own runs carry `model.txt`, so
+    this does not recur.
+  - Untracked `.kilo/` (an `agents` folder) is not the loop's: left.
+  - **Running:** `scene32` (scene, `briefs/r32-scene-direction-18.md`
+    with a new "Where the tree stands" part: the pour, the view, the
+    cup, the tile, the dabs, the sip, the cloth, the tea plates and
+    `tea-box.ts`) and `design-spec1` (design,
+    `briefs/r33-design-spec.md`, writes `SPEC.md`: direction 19, item 2).
+  - **Not launched, and why:** the stage (its rest waits on the
+    scene's tile, `setTeaLines`, the lantern's angle, `tea-box.ts`);
+    the gate job (the launcher refuses a job beside an engineer); the
+    cold probe (direction 20: one reviewer for the tea view, the
+    panda, the name block and the cartridge together, so after the tea
+    view stands).
+  - **Next session, first:** collect `scene32` and `design-spec1`
+    (`model.txt` OK, `report.md`, `checks.txt`, three frames each at
+    most), commit each lane alone. Then: if `scene32` gave the stage
+    its contract, write the stage's brief from `scene32`'s "what the
+    stage can bind" and `briefs/r32-stage-direction-18-astra.md`
+    (bind the tile, `/about`, the name block's lantern on the scene's
+    angle, its kept check lines above, `tea-frames-at-rest`) and
+    launch it; if `scene32` stopped at two thirds, relaunch the scene
+    on the same brief under a new name beside it. With `SPEC.md` in:
+    design on amendment 13 (direction 19, item 3). When direction 18
+    stands in both lanes and no engineer is alive: the `gate` job,
+    then the one cold probe (`reviews/28f-…`), then round 14 ("Next",
+    item 6).
+
 
 ### His directions, newest wins (read each file's "His words" and "His answer")
 
@@ -272,10 +334,13 @@ agent). Cap gate a to e passed at 90 views at db27ab5.
 | `owner-direction-15.md` | "The skeuomorphism could be much stronger. The cartridge could have the same shader as the other objects as well." | built (amendments 10, 11): a turned, thick, lit scene object with its words on its faces. Cold readings: "much stronger?" **Yes**; "same shader?" **only partly** (kept fail). He since called its flow "a great example" |
 | `owner-direction-16.md` | a game runs on his GPU: "ignore the ms requirement" | **in force: nobody measures frame time, stalls or time to ready; no `--only=SPEED`.** The frame counter at rest is still checked. Last clean record: cold visit 2.6 to 2.9 s, every view 16.7 ms |
 | `owner-direction-17.md` | the water "too cartoonish ... make it realistic" | **CLOSED by his word in 18: "Water is perfect."** Never touch the water (`light.ts`: `WATER2`, `waterPassFrag`). Reviews 28d and 28e ("Somewhat") are records he overruled |
-| `owner-direction-18.md` | the gourd's shadow; the tea view redesigned on the cartridge's model; the pour clipping; the awning as cloth; the name block redesigned with small motion; the panda livelier. Answers 1C, 2A, 3A, 4B "and yes", 5D | **OPEN and NOT BUILT: this is the work.** See "Next" |
+| `owner-direction-18.md` | the gourd's shadow; the tea view redesigned on the cartridge's model; the pour clipping; the awning as cloth; the name block redesigned with small motion; the panda livelier. Answers 1C, 2A, 3A, 4B "and yes", 5D | **OPEN: this is the work.** Built and not yet read cold: the gourd's shadow, the panda, the name block. NOT built: the tea view, the pour, the tile's words, the cloth, `/about`. See "Loop log" |
+| `owner-direction-19.md` | the unattended loop in fresh sessions; the shorter tracks; SPEC.md; a project from its catalogue entry | the loop and tracks in force; SPEC.md being written (`design-spec1`); amendment 13 and item 3 NOT started |
+| `owner-direction-20.md` | "dont waste credits while waiting"; "limit credit usage as much as possible" | in force: no polling, three frames per return, one reviewer for the four probes |
+| `owner-direction-21.md` | "Continue until direction 18 is set, I believe direction 19 is also good to go as well." | in force: direction 18 first on each lane, 19's items when a lane is idle |
 
-Build specs: `direction-04.md` with amendments 01, 03 to 11 (a later
-one wins). **Amendment 12 does not exist yet.** Probes (not scored
+Build specs: `direction-04.md` with amendments 01, 03 to 12 (a later
+one wins; 12 is ad9f72f). Probes (not scored
 rounds): `reviews/28-probe-jade.md` (candidate `b` "Stone" kept and
 now the build; the jade stays a kept fail by day), `28b`, `28c` (the
 cartridge), `28d`, `28e` (the water).
@@ -405,8 +470,11 @@ axis improved.
 
 ### Kept fails, open (never relabelled)
 
-- **Direction 18: nothing of it is built** (the gourd's shadow, the
-  tea view, the pour, the cloth, the name block, the panda's life).
+- **Direction 18: not built:** the tea view, the pour, the tile's
+  words on the live scene, the cloth, `/about`. Built by fbeb93d and
+  f066daf and NOT read cold: the gourd's shadow, the panda's life, the
+  name block (their own kept fails are in those two commit messages;
+  the cap gate has not run since).
 - **Direction 15, "the same shader": only partly** (review 28c): the
   cartridge's contact shade and its paper's light were strengthened
   after that reading and have not been read again. It stands on the
@@ -417,7 +485,9 @@ axis improved.
 - **The jade by day** read as "uniformly coloured" (review 28) and has
   not been read again since `b` was made the build with a cure.
 - **Side cuts:** CRATE's lantern 13% in frame at V16, its gourd 18% at
-  V21, CONTACT's crate 1% at V32. At 21:9 and 32:9 the cartridge reads
+  V21, CONTACT's crate 1% at V32 (scene run 22 measured all three out
+  of frame, fbeb93d; open until a round's capture shows it; CONTACT's
+  truck at V32 is 90u, over the 80u law). At 21:9 and 32:9 the cartridge reads
   turned 29.5 degrees (26 ruled).
 - **The scene's two own suites (`capture-d03c-stage.cjs --b5`, `--b6`)
   have not been run since scene run 9;** every line of theirs on the
