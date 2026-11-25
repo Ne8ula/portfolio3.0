@@ -393,6 +393,106 @@ believe direction 19 is also good to go as well."). Runs are in
       the `gate` job, then the one cold probe (`reviews/28f-…`: the
       tea view, the panda, the name block, the cartridge), then round
       14 ("Next", item 6).
+- **L3 (session 3, 2026-11-24, about 23:10): `scene33`, `stage19` and
+  `design-a13` IN (all three `model.txt` OK, EXIT 0); two commits;
+  three runs launched.**
+  - `scene33` IN, **eb1961a** (`claude-fable-5-2` only): scene run 24
+    built **items 2, 3 and 4** (the close lens pitched 30 degrees with
+    contact's focus pass, the cup, the tile in the new `tile.ts`)
+    **BESIDE the old view behind one opt-in, `setTeaTile(true)`**
+    (`?tile=1` on `/v4-scene`), plus `setTeaLines` and
+    `lanternAngle()`; the old view unchanged by its own byte
+    comparison; slots 1,423 and 865. Stopped at two thirds. **NOT
+    begun: items 5 (dabs), 6 (sip), 7 (cloth), 8 (tea plates,
+    `tea-box.ts`), item 1's rest; of item 3 the inner panes and the
+    leaves' turning.** Two readings of its own against amendment 12:
+    the tile is 132 by 88 by 11 mm (105 by 70 by 9 ruled) and stands
+    on the table left of the tray, its face in y 598 to 1,014u (300 to
+    800 ruled). Its other kept fails are in the commit message.
+    Frames: `captures/b9-scene/run24/tile/`.
+  - `stage19` IN, **nothing to commit** (`claude-gpt-6-astra` only; it
+    changed no product code; its scripts and frames are local in
+    `captures/r34-stage/`). **The name block's four checks still fail
+    and its ladder is spent** (busy rungs 1 to 4 and strip rungs 1 and
+    2 cured nothing; shipped rung 0): the crate gap 3.1 px at V16 and
+    2.2 px at 1366; least contrast 5.79 and 5.91 by night at those two
+    (`capabilities.3`); background span 1.20 to 1.73 in all eight; the
+    seal 3.64 by night, 5.54 by day in all eight (`warm` cannot reach
+    7:1 on any ground it has). **`tea-frames-at-rest` on `/`:
+    diagnosed, not cured:** zero stage calls; the scene's own `tick()`
+    draws from 4.5 s to 9.5 s after the opening (312 to 354 by night)
+    and is still later (367 and 367). Done: the plain routes'
+    cartridge frames, the rain triples, the figure's groups (run 12
+    had no E11 frames); lint, tsc clean; six gate unit cases pass.
+    Still open from it: no stack plate under 1,100 px; the 390 px
+    stack obstructs the theme toggle.
+  - `design-a13` IN, **fb0ea85**: `direction-04-amendment-13.md`, 698
+    lines (direction 19 item 3): the default cover and inside element,
+    a catalogue of N, an "Order" for both lanes, U1 to U3 settled (the
+    lantern and bamboo sway in MAIN; lines in the cloth stay as weave;
+    the tea view's kettle is the one allowed cut), six choices P1 to
+    P6 for his picture sheet. Nothing rendered. A hazard it names: the
+    scene's cover painter chooses by index. Three errors it found in
+    SPEC.md are in the commit message, not corrected.
+  - Tree (the script's `checks.txt` at 22:57): lint, tsc clean; unit
+    183 of 184 (only his approval case). **Cap gate still NOT run; the
+    18 of 18 plate run still owed.**
+  - Four frames opened by the orchestrator (not evidence): the new tea
+    view stands by night and by day (cup and tile sharp, the room
+    soft, the tile's face blank); in MAIN with the opt-in the tile is
+    a small pale slab by the gourd; the name block's tags sit on the
+    crate's top edge at V16.
+  - **`CLAUDE.md` was modified at 22:41 by no run of the loop** (no
+    orchestrator session was alive; none of the three reports names
+    it): it describes the loop correctly, is 9,047 bytes, and was
+    LEFT unstaged, his or his other session's to commit.
+    `.claude/settings.local.json` (20:31, before the loop) is not the
+    loop's: untouched.
+  - **One denial, kept:** a shell `for` loop over the run files ("A
+    variable in this command can't be checked before it runs"); read
+    with the Read tool instead, as L1 and L2. **No shell loop and no
+    `$` variable in an orchestrator's line either.**
+  - **The stage's flag, an assumption, his to overturn:** the scene's
+    sip and dabs are not built on the new road, so `stage20` binds the
+    tile only under `tile=1` on `/` (`/?about=1&tile=1`); `/` without
+    it stays as built. The new view becomes the default in a later
+    stage run, when the scene's report says the spray, the sip and the
+    return stand.
+  - **Running:** `scene34` (scene;
+    `briefs/r35-scene-direction-18-run25.md`: items 5, 6, item 3's
+    rest, 8, 7, item 1's rest, in that order; the tile's size and
+    place frozen this run); `stage20` (stage;
+    `briefs/r35-stage-tile-bind-astra.md`: the words on the tile by
+    one `matrix3d` under the flag, the inputs on the new road, the
+    name block's lantern on `lanternAngle()`, its checks; no `/about`,
+    no gate, no other change to the name block); `design-a14` (design;
+    `briefs/r35-design-amendment-14.md`, writes
+    `direction-04-amendment-14.md`: rules the name block's four
+    failing checks, block or scene or both, and keeps or strikes the
+    tile's two readings with the stage's column).
+  - **Next session, first:** collect the three (`model.txt` OK,
+    `report.md`, `checks.txt`, three frames each at most); commit each
+    lane alone, fails kept. Then:
+    - Scene: relaunch on a copy of
+      `briefs/r35-scene-direction-18-run25.md` with "Where the tree
+      stands" rewritten from `scene34`'s report (what is left of 5, 6,
+      3, 8, 7), plus amendment 14's scene items for the name block
+      (and the tile, if a reading was struck).
+    - Stage: amendment 14's stage items for the name block; the
+      switch of `/` to the new view if `scene34` says the spray, sip
+      and return stand; `/about` if `tea-box.ts` and the tea plates
+      exist; else what `stage20` left.
+    - Design, idle after amendment 14: nothing of direction 18 is
+      left for it, so nothing is launched there unless a report asks
+      for a ruling.
+    - Amendment 13's "Order" (direction 19 item 3) starts on a lane
+      only when that lane has no direction 18 work (direction 21);
+      its picture sheet (`questions/01-…`) waits for the fixture's
+      frames.
+    - When direction 18 stands in both lanes and no engineer is alive:
+      the `gate` job, then the one cold probe (`reviews/28f-…`: the
+      tea view, the panda, the name block, the cartridge), then round
+      14 ("Next", item 6).
 
 
 ### His directions, newest wins (read each file's "His words" and "His answer")
@@ -403,8 +503,8 @@ believe direction 19 is also good to go as well."). Runs are in
 | `owner-direction-15.md` | "The skeuomorphism could be much stronger. The cartridge could have the same shader as the other objects as well." | built (amendments 10, 11): a turned, thick, lit scene object with its words on its faces. Cold readings: "much stronger?" **Yes**; "same shader?" **only partly** (kept fail). He since called its flow "a great example" |
 | `owner-direction-16.md` | a game runs on his GPU: "ignore the ms requirement" | **in force: nobody measures frame time, stalls or time to ready; no `--only=SPEED`.** The frame counter at rest is still checked. Last clean record: cold visit 2.6 to 2.9 s, every view 16.7 ms |
 | `owner-direction-17.md` | the water "too cartoonish ... make it realistic" | **CLOSED by his word in 18: "Water is perfect."** Never touch the water (`light.ts`: `WATER2`, `waterPassFrag`). Reviews 28d and 28e ("Somewhat") are records he overruled |
-| `owner-direction-18.md` | the gourd's shadow; the tea view redesigned on the cartridge's model; the pour clipping; the awning as cloth; the name block redesigned with small motion; the panda livelier. Answers 1C, 2A, 3A, 4B "and yes", 5D | **OPEN: this is the work.** Built and not yet read cold: the gourd's shadow, the panda, the name block (four of its checks fail), the pour. NOT built: the tea view (lens, cup, tile, dabs, sip), the tile's words, the cloth, `/about`. See "Loop log" |
-| `owner-direction-19.md` | the unattended loop in fresh sessions; the shorter tracks; SPEC.md; a project from its catalogue entry | the loop and tracks in force; SPEC.md written (89ab87d; long, not proofread); amendment 13 being written (`design-a13`); item 3's build NOT started |
+| `owner-direction-18.md` | the gourd's shadow; the tea view redesigned on the cartridge's model; the pour clipping; the awning as cloth; the name block redesigned with small motion; the panda livelier. Answers 1C, 2A, 3A, 4B "and yes", 5D | **OPEN: this is the work.** Built and not yet read cold: the gourd's shadow, the panda, the name block (four of its checks fail; amendment 14 being written for them), the pour, and behind an opt-in the tea view's lens, cup and tile (eb1961a). NOT built: the dabs, the sip on the new road, the tile's words (being bound under a flag), the cloth, the tea plates, `/about`. See "Loop log" |
+| `owner-direction-19.md` | the unattended loop in fresh sessions; the shorter tracks; SPEC.md; a project from its catalogue entry | the loop and tracks in force; SPEC.md written (89ab87d; long, not proofread); amendment 13 written (fb0ea85; nothing rendered); item 3's build NOT started (it waits behind direction 18 on each lane); its picture sheet not yet written |
 | `owner-direction-20.md` | "dont waste credits while waiting"; "limit credit usage as much as possible" | in force: no polling, three frames per return, one reviewer for the four probes |
 | `owner-direction-21.md` | "Continue until direction 18 is set, I believe direction 19 is also good to go as well." | in force: direction 18 first on each lane, 19's items when a lane is idle |
 
@@ -540,9 +640,12 @@ axis improved.
 
 ### Kept fails, open (never relabelled)
 
-- **Direction 18: not built:** the tea view (lens, focus, cup, tile,
-  dabs, sip), the tile's words on the live scene, the cloth, `/about`.
-  Built by fbeb93d, f066daf and 1242888 and NOT read cold: the gourd's
+- **Direction 18: not built:** the tea view's dabs and sip, the tile's
+  words on the live scene, the cloth, the tea plates, `/about`; the
+  new lens, cup and tile (eb1961a) stand only behind the opt-in, with
+  the tile larger and lower than amendment 12 ruled (kept; amendment
+  14 rules on it).
+  Built by fbeb93d, f066daf, 1242888 and eb1961a and NOT read cold: the gourd's
   shadow, the panda's life, the name block, the pour (their own kept
   fails are in those three commit messages; the cap gate has not run
   since). The name block fails four of its own checks
