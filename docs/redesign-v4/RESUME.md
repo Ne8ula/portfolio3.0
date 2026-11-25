@@ -495,6 +495,53 @@ believe direction 19 is also good to go as well."). Runs are in
       14 ("Next", item 6).
 
 
+- **L4 (written by Run D's session, 2026-11-24, about 23:58, after the
+  loop STOPPED at 23:36): the loop did not finish; it ran out of
+  Fable.** `orch-004` failed on its first request (exit 1): "You've
+  hit your Fable limit · resets Nov 27, 9am (America/New_York)".
+  Before it, `scene34` had died at 23:17 with "API Error: Usage
+  credits ran out before the response was finished." **No Fable run
+  (orchestrator, design, scene) can go until the limit resets or he
+  adds credits; no other model was put in Fable's place. Only he
+  starts the loop again.**
+  - `scene34` DIED without a report (`claude-fable-5-2` only). Not
+    committed: saved as
+    `captures/handover-2026-11-24-loop/scene34-partial.patch`
+    (`gourd.ts`, `tea.ts`, `tile.ts`) with its new file as
+    `dabs.ts.txt` (to go back as `components/feed/scene/dabs.ts`), and
+    the files restored. The next scene run reads the patch first.
+    Still NOT built: the dabs, the sip, the tea plates and
+    `tea-box.ts`, **the awning's cloth**, the pour's rest.
+  - `design-a14` IN, **c7d335f**: `direction-04-amendment-14.md` (231
+    lines; rulings for the name block's four fails and the tile as
+    built). A ruling only.
+  - `stage20` IN, **673d6df** (`claude-gpt-6-astra` only): the tea's
+    words on the tile under `/?about=1&tile=1`, its inputs, the name
+    block's lantern on `lanternAngle()`. Lint, tsc clean; unit: only
+    the owner's approval case fails. **Kept fails:** the tea view
+    draws at rest in all eight cases; the selected numeral by night
+    2.40:1; without the flag 8,877 dark and 2,124 light pixels differ
+    (the default view not proven unchanged); its frames
+    (`captures/r35-stage/TEA-final-*`) show `scene34`'s dabs, which
+    are no longer in the tree.
+  - **CAP GATE b FAILS** (run once after these, 90 views): MAIN in
+    all six cases, "count=1; extra=untagged shaft path"; a, c, d, e
+    pass. Not diagnosed; a likely cause, unproven, is the name block's
+    lantern emblem (its straight cord-and-cap path, 10 by 40) meeting
+    the gate's shaft rule. **No scored capture before this passes.**
+  - `CLAUDE.md` is modified in the tree (22:41, by no loop run; 9,047
+    characters, over its 9,000): left unstaged, his or the other
+    conversation's.
+  - **Direction 18 as it stands:** built and committed: the gourd's
+    shade, the panda, the pour's clipping, the name block (four
+    checks failing; amendment 14 rules their cure). Behind an opt-in,
+    not the default: the tea view's lens, cup, tile and words. Not
+    built: the dabs, the sip, the cloth, `/about` on plates. No cold
+    probe, no round 14.
+  - **Next session first:** gate b (stage: amendment 14's "Order",
+    then the gate); the scene from the patch; then L3's list.
+
+
 ### His directions, newest wins (read each file's "His words" and "His answer")
 
 | File | What he asked | State |
