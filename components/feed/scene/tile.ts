@@ -129,13 +129,41 @@ export function buildTeaTile(kit: Kit, set: { cup: { min: V3; max: V3 }; cupId: 
     return { m, x, z, turn }
   })
   // run 25 (item 6): the tea itself, the tray cup's own material (tea.ts's disc is drawn only under the stream): this one goes with the cup when it is picked up
-  const body = ofCup(new THREE.CircleGeometry(R0 - 1.4, 64).rotateX(-Math.PI / 2), set.tea ?? kit.mat(JADE_DEEP, set.cupId), surface)
-  body.position.y = 0.04
-  body.castShadow = false
+  // run 29 (amendment 12 section 1, "the layers at an angle"; the owner: "make the cup more detailed as well"): the tea as three panes stepping down
+  // into the cup: the top one a ring out to the meniscus, the second and the third each smaller, `PANE.step` mm lower and a tone deeper (`PANE.ratio`:1,
+  // inside the 1.12 to 1.25 ruled), a riser between them, each one's outer edge kept as a frame line in the meniscus's tone. Geometry and tones only:
+  // the tea's own ink family, no term. Seen at the close lens's pitch the steps shift toward the far side, as depth down a wall. One pane the fewer a
+  // sip: with two left the second closes into a disc; with one the top does.
+  const PANE = { r: [0.78 * R0, 0.56 * R0], step: 2, ratio: 1.18, line: 0.45 }
+  const lin = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
+  const lum = (c: readonly number[]) => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2])
+  /** `from` carried toward black until it stands `PANE.ratio`:1 under it */
+  const deeper = (from: readonly number[]) => { let k = 1; while (k > 0 && (lum(from) + 0.05) / (lum(from.map((c) => c * k)) + 0.05) < PANE.ratio) k -= 0.004; return from.map((c) => c * k) }
+  const paneInk = [deeper(JADE_DEEP.col), deeper(deeper(JADE_DEEP.col))].map((col) => kit.mat({ ...JADE_DEEP, col: col as unknown as Ink['col'] }, set.cupId, THREE.DoubleSide))
+  const teaInk = set.tea ?? kit.mat(JADE_DEEP, set.cupId)
+  const pane = (geo: THREE.BufferGeometry, material: THREE.Material | THREE.Material[], y = 0) => { const m = ofCup(geo, material, surface); m.position.y = y; m.castShadow = false; return m }
+  const flatRing = (r0: number, r1: number) => new THREE.RingGeometry(r0, r1, 64).rotateX(-Math.PI / 2)
+  const flatDisc = (r: number) => new THREE.CircleGeometry(r, 64).rotateX(-Math.PI / 2)
+  const body = pane(flatRing(PANE.r[0], R0 - 1.4), teaInk, 0.04)
+  /** the top pane closed (one pane left, and while the first third is poured) */
+  const plug0 = pane(flatDisc(PANE.r[0]), teaInk, 0.04)
+  /** the second pane: its riser down from the top one's edge and its ring; closed by `plug1` when it is the last but one */
+  const pane1 = pane(lathe([[PANE.r[0], 0.04], [PANE.r[0], -PANE.step], [PANE.r[1], -PANE.step]]), paneInk[0])
+  const plug1 = pane(flatDisc(PANE.r[1]), paneInk[0], -PANE.step)
+  /** the third: its riser and its floor, the deepest tone */
+  const pane2 = pane(lathe([[PANE.r[1], -PANE.step], [PANE.r[1], -2 * PANE.step], [0.01, -2 * PANE.step]]), paneInk[1])
+  /** the frame lines: the second's and the third's outer edges (the top one's is the meniscus) */
+  const frames = PANE.r.map((r, i) => pane(flatRing(r - PANE.line, r), kit.mat(flatInk(TEA), set.cupId), 0.06 - i * PANE.step))
   // one ring on the tea as the cup is set down, and under a layer poured back: the meniscus's tone
   const ripple = ofCup(new THREE.RingGeometry(R0 - 2.6, R0 - 1.6, 64).rotateX(-Math.PI / 2), meniscus.material, surface)
   ripple.position.y = 0.16
   ripple.visible = ripple.castShadow = false
+  // run 29 (amendment 12 section 1, the pour's rest: "A dimple and a ring every 250 ms where it lands; two or three beads jump 6 mm at most, never over
+  // the lip"): a small dark dimple at the stream's landing point and three beads in the meniscus's tone
+  const dimple = pane(flatDisc(3.2), paneInk[0], 0.2)
+  const jump = [0, 1, 2].map(() => pane(new THREE.OctahedronGeometry(0.9, 1), kit.mat(flatInk(TEA), set.cupId)))
+  dimple.visible = false
+  for (const m of jump) m.visible = false
   // the tide lines: where the tea stood before a sip, on the inner wall (1.5u as seen: half a mm up the wall), jadeDeep; one a level
   const tides = [1, 2, 3].map((p) => {
     const y = (3 + 8 * p) * 1.55
@@ -213,7 +241,7 @@ export function buildTeaTile(kit: Kit, set: { cup: { min: V3; max: V3 }; cupId: 
   }
 
   const v = new THREE.Vector3()
-  const st = { up: 0, shown: false, fill: 0, hold: 0 }
+  const st = { up: 0, shown: false, fill: 0, hold: 0, panes: 0 }
   /** run 25 (item 6), the sip: the cup rises `lift` mm toward the lens and tips `tip` degrees to it about its near lip */
   const SIP = { lift: 24, tip: 14 }
   const near = new THREE.Vector3(-Math.sin(LENS_YAW * RAD), 0, Math.cos(LENS_YAW * RAD))
@@ -241,6 +269,12 @@ export function buildTeaTile(kit: Kit, set: { cup: { min: V3; max: V3 }; cupId: 
     surface.position.set(0, y, 0).add(w.copy(near).multiplyScalar(0.093 * st.hold * s * R0).applyQuaternion(surface.quaternion))
     surface.scale.set(s, 1, s)
     body.visible = meniscus.visible = fill > 0
+    // (run 29: the panes of tea left, as `tea().bands` counts them: a third of the pour each)
+    st.panes = fill > 0 ? Math.min(3, Math.ceil(3 * fill - 1e-6)) : 0
+    plug0.visible = st.panes === 1
+    pane1.visible = frames[0].visible = st.panes >= 2
+    plug1.visible = st.panes === 2
+    pane2.visible = frames[1].visible = st.panes === 3
     for (const d of dashes) d.visible = fill > 0.2
     cup.updateMatrixWorld(true)
   }
@@ -269,7 +303,27 @@ export function buildTeaTile(kit: Kit, set: { cup: { min: V3; max: V3 }; cupId: 
     surface.updateMatrixWorld(true)
   }
 
+  /** A 250 ms impact beat at the stream's landing point. Its tallest bead reaches 6 mm including its surface. */
+  const splash = (k: number, landing?: V3) => {
+    const on = k >= 0 && k < 1 && st.fill > 0
+    const x = on && landing ? landing[0] / surface.scale.x : 0
+    const y = on && landing ? landing[1] : 0
+    const z = on && landing ? landing[2] / surface.scale.z : 0
+    ripple.position.set(x, y + 0.16, z)
+    dimple.visible = on
+    dimple.position.set(x, y + 0.2, z)
+    dimple.scale.setScalar(on ? 1 - 0.4 * k : 1)
+    jump.forEach((m, i) => {
+      m.visible = on
+      const [a, out] = [2.1 * i + 0.6, 2 + 3 * Math.max(0, k)]
+      m.position.set(x + Math.cos(a) * out, y + 0.9 + 4.2 * Math.sin(Math.PI * Math.min(1, Math.max(0, k))) * (0.6 + 0.2 * i), z + Math.sin(a) * out)
+    })
+    surface.updateMatrixWorld(true)
+  }
+
   return {
+    /** run 29: the stream's landing through one beat (the dimple and the jumping beads) */
+    splash,
     /** the tile's part id (the focus pass keeps it sharp) */
     id,
     rung,
@@ -301,5 +355,7 @@ export function buildTeaTile(kit: Kit, set: { cup: { min: V3; max: V3 }; cupId: 
     /** the cup's mouth: its middle and its outer radius, mm */
     mouth: { at: [cx, y0 + LIP.at[1] + LIP.r, cz] as V3, r: LIP.at[0] + LIP.r },
     built: { wide: TILE.wide, tall: TILE.tall, thick: TILE.thick, wall: 2 * LIP.r, footRing: 3, band: band.length, heap: 11 },
+    /** run 29: the panes of tea drawn now (0 the empty cup .. 3 poured), their radii and step, mm, and the tone step between neighbours */
+    get panes() { return { shown: st.panes, r: [R0 - 1.4, ...PANE.r].map((r) => Math.round(r * 10) / 10), step: PANE.step, ratio: PANE.ratio } },
   }
 }

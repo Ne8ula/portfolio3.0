@@ -180,7 +180,10 @@ export function createWeather(o: {
     return { sides, under, posts, wipe, mid: roof.sides.map((side) => side.mid) }
   })()
   /** amendment 12 section 3 (run 27): the roof and its valance as cloth, with its weave (cloth.ts); the panels above are no longer shown */
-  const cloth = o.kit ? buildCloth(o.kit, roof) : null
+  const originalCloth = o.kit ? buildCloth(o.kit, roof) : null
+  let cloth = originalCloth
+  let woven: typeof cloth = null
+  let compact = false
   /** the cloth: how much it moves (0..1: it comes on with the rain and eases to nothing in 2 s when the rain stops; the sag stays), and its clock, s (reduced motion: one held phase) */
   let move = o.reduced ? 1 : 0
   let clothT = 1.9
@@ -357,6 +360,18 @@ void main() {
   const WARM = { far: toward(GLOW, RAIN.far.on), mid: toward(GLOW, RAIN.mid.on), near: toward(GLOW, RAIN.near.on) }
   /** every point of the awning (canopy and poles): its outline on a frame is the hull of them */
   const OUTLINE = [...roof.canopy, ...roof.posts.flat()]
+  const currentShape = () => compact ? cloth?.shape(clothT, move) : null
+  const solid = () => ({ eave: currentShape()?.eave ?? roof.solids.eave, post: roof.solids.post })
+  let dryKey = ''
+  let sweptOutline: V3[] = []
+  let sweptDry: P2[] = []
+  const dryHull = (v: WeatherView) => {
+    const project = (pts: V3[]) => hull(pts.filter(p => depth(v, p) > v.near).map(p => v.proj(p)))
+    if (!compact) return project(OUTLINE)
+    const key = [v.cam, v.fwd, v.right, v.up, v.f, v.near, v.frame.x0, v.frame.x1, v.frame.h].join('|')
+    if (key !== dryKey) { sweptDry = project(sweptOutline); dryKey = key }
+    return sweptDry
+  }
   /** two steps that never fall in step (the R2 sequence): streak i's column of the frame and its depth in the layer, evenly spread */
   const PHI = [0.7548776662, 0.569840291]
   /** how much of each layer falls, 0..1, from the rain's amount `g` (ms): far first, mid after 600 ms, near after 1,200 */
@@ -435,7 +450,7 @@ void main() {
     }
     const now = rainClock
     // run 5: with the awning up nothing of the rain shows inside its outline on the frame (canopy and poles), nor under it
-    const dry = roofed && v.awn === 'object' ? hull(OUTLINE.filter((p) => depth(v, p) > v.near).map((p) => v.proj(p))) : []
+    const dry = roofed && v.awn === 'object' ? dryHull(v) : []
     /** the stretch of a fall through `q` (u up the slant from it) that lies inside the awning's outline let out by `pad` u; null: none */
     const inDry = (q: P2, pad: number): [number, number] | null => {
       if (dry.length < 3) return null
@@ -486,7 +501,7 @@ void main() {
     // drips fall before the lit room (round 11's still: three bright marks under the canopy). Amendment 01 §7's drips stand where a lens sees them off the outline.
     const bare = (p: V3, pad: number) => depth(v, p) > v.near && !inHull(v.proj(p), dry, pad)
     const outer = [v.cam[2] < roof.plan.z[0], v.cam[0] > roof.plan.x[1], v.cam[2] > roof.plan.z[1], v.cam[0] < roof.plan.x[0]]
-    const tips = roofed && v.awn === 'object' ? roof.sides.flatMap((side, s) => side.piping.flatMap((tip, j) => (outer[s] && j % ROOF.cuts === ROOF.cuts / 2 ? [{ tip, id: s * 100 + j }] : []))) : []
+    const tips = roofed && v.awn === 'object' ? roof.sides.flatMap((side, s) => side.piping.flatMap((tip, j) => (outer[s] && j % ROOF.cuts === ROOF.cuts / 2 ? [{ tip, s, a: j / (side.piping.length - 1), id: s * 100 + j }] : []))) : []
     // The ring drops (run 5, amendment 02 §2: 14 to 22 rings alive, no two crossing: "a new ring waits or lands elsewhere"). Each comes down on open water
     // the lens sees (in the frame, off the table, the awning's outline and the lettering), at the first of sixteen places where its ring meets no ring that
     // is alive with it. They are placed in the order they start to fall, from two whole turns back, so a frame's answer does not hang on where the count began.
@@ -605,12 +620,14 @@ void main() {
     }
     // the drips: this drop, and the ones before it whose ring may still stand, or stand in a later ring's way (no ring drop lands within two radii of a point)
     const rings: { a: V3; at: number }[] = []
-    for (const { tip, id } of tips) {
+    for (const { tip: boardTip, s, a, id } of tips) {
       const period = 600 + 1000 * hash(id, 0, 21)
       const u = now / period + hash(id, 0, 22)
-      const fell = Math.sqrt((2 * (tip[1] - FLOOR_Y)) / 9800) * 1000
       for (const back of [0, 1, 2]) {
         const tau = (u - Math.floor(u) + back) * period
+        const releasedAt = o.reduced ? clothT : Math.max(0, clothT - tau / 1000)
+        const tip = compact && cloth ? cloth.hemPoint(s, a, releasedAt, move) : boardTip
+        const fell = Math.sqrt((2 * (tip[1] - FLOOR_Y)) / 9800) * 1000
         if (tau < fell) {
           const y = tip[1] - 4.9e-3 * tau * tau
           if (!bare([tip[0], y + 30, tip[2]], 3)) continue
@@ -698,7 +715,7 @@ void main() {
         },
       }
       if (view.awn === 'plan') roof.drawPlan(pen, at)
-      else if (view.awn === 'object') roof.draw(pen, at)
+      else if (view.awn === 'object') roof.draw(pen, at, compact && !!cloth?.shown)
       if (view.awn === 'object' && !cloth) roof.sides.forEach((side, i) => { if (filled[i] && a.piping > 0) ribbon(view, sub(side.piping, 0, a.piping).map(p => lift([p[0], Math.max(p[1], edge.valY), p[2]], 1)), 3, rgb(o.pal.warm), null) })
       // the moving line the cloth wipes behind: down the roof from the ridge, then down the valance from the eave
       if (object && a.wipe > 0 && a.wipe < 1) pen.line(roof.contour(edge.roofY), 1, 'jade', 6)
@@ -716,6 +733,18 @@ void main() {
   }
 
   return {
+    setWoven(on: boolean) {
+      if (!o.kit || on === compact) return
+      if (on && !woven) {
+        woven = buildCloth(o.kit, roof, true)
+        sweptOutline = [...woven.swept, ...roof.posts.flat()]
+      }
+      cloth?.show(false)
+      compact = on
+      cloth = on ? woven : originalCloth
+      pending = true
+      dryKey = clothKey = ''
+    },
     /** §A5: `auto` runs the cycle; a named state holds (the way there plays, or `instant` cuts). Under reduced motion there is no cycle: every call is a cut, and `auto` is CLEAR. */
     set(state: 'auto' | Hold, instant: boolean) {
       if (dir) cutRoof() // amendment 02 §B2: `W` while the awning moves cuts it to the pose it was heading for
@@ -748,13 +777,13 @@ void main() {
     /** Round 4b: every point the awning reaches, mm: what the fitted pose holds in the frame. */
     bounds: roof.bounds,
     /** Direction 03 §5: the points of its solid parts (the edge's sides, the posts), mm: what may not stand in the top band's lettering. */
-    roofPoints: { eave: roof.solids.eave.flat(), post: roof.solids.post.flat() },
+    get roofPoints() { return { eave: solid().eave.flat(), post: roof.solids.post.flat() } },
     /** Round 5: the canopy's points (valance foot, edge top, ridge) and its posts' ends, mm: its outline on a frame is the hull of them. */
-    outline: OUTLINE,
+    get outline() { return compact ? [...(currentShape()?.canopy ?? roof.canopy), ...roof.posts.flat()] : OUTLINE },
     /** Round 5, for `info().awningShape`: the canopy's points, its planes' points, and its plan's corners on the floor and at the edge, mm. */
     shape: {
-      canopy: roof.canopy,
-      top: roof.top,
+      get canopy() { return currentShape()?.canopy ?? roof.canopy },
+      get top() { return currentShape()?.top ?? roof.top },
       /** what it keeps dry, up to height `y` (an overhead lens stands over or under its edge): its plan's corners on the floor and at `y`, and on the floor carried along the rain's lean */
       dry: (y: number): V3[] => [roof.plan.x[0], roof.plan.x[1]].flatMap((x) => [roof.plan.z[0], roof.plan.z[1]].flatMap((z): V3[] => [[x, FLOOR_Y, z], [x, Math.min(y, ROOF.eave), z]])),
     },
@@ -822,7 +851,7 @@ void main() {
      * it has gone; null otherwise. Its full reach, whatever step of its arrival it stands at.
      */
     get roofSolids() {
-      return tau <= 0 && frozen === null && phase !== 'RAIN COMING' && phase !== 'RAIN' ? null : roof.solids
+      return tau <= 0 && frozen === null && phase !== 'RAIN COMING' && phase !== 'RAIN' ? null : solid()
     },
     /** Capture only: stand the awning at `ms` of its arrival, whatever the weather (null: as the weather has it); `back`: the lens as on the way back. */
     roofAt(ms: number | null, back = false) {
@@ -851,7 +880,7 @@ void main() {
         /** the awning: ms into its arrival, its phase and parts (roof.ts `roofPose`), its plan (mm) */
         roof: { ms: tau, ...roofPose(frozen ?? tau), segments: roof.segments(frozen ?? tau), plan: roof.plan, eave: ROOF.eave, filled, ribs: roof.sides.map((side) => side.ribs), valance: { hem: ROOF.hem, swag: ROOF.swag } },
         /** amendment 12 section 3: the cloth: its weave's lines, its sag at rest (mm), how much it moves now (0..1), its clock (s), its triangles, its line's contrast on the cloth */
-        cloth: cloth ? { lines: CLOTH.lines, rafters: CLOTH.rafters ? 14 : 0, sag: CLOTH.sag, shown: cloth.shown, move, t: clothT, tris: cloth.tris, tones: cloth.tones } : null,
+        cloth: cloth ? { lines: CLOTH.lines, rafters: CLOTH.rafters ? 14 : 0, sag: CLOTH.sag, shown: cloth.shown, move, t: clothT, tris: cloth.tris, draws: cloth.draws, tones: cloth.tones } : null,
         /** s into the state (the clock stands while the scene is busy or the state is held) */
         t: t / 1000,
         hold,
@@ -864,7 +893,8 @@ void main() {
       }
     },
     dispose() {
-      cloth?.dispose()
+      originalCloth?.dispose()
+      woven?.dispose()
       geo.dispose()
       ;(mesh.material as THREE.Material).dispose()
     },

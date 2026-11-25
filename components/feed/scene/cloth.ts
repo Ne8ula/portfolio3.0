@@ -5,6 +5,7 @@
 // six times a frame on the CPU, a glyph in every cell); here the sheet's shape is one function of place and clock in the vertex stage, worked for the
 // cloth and for its lines alike, so a line never leaves the cloth and nothing is written per frame. Still, it already sags (roof.ts clothSag).
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
 import { FAM_DRY, RIM, lumOf } from './inks'
 import type { Ink, Rgb } from './inks'
@@ -57,9 +58,9 @@ void main() {
   vD = -mv.z;
   gl_Position = projectionMatrix * mv;
 }`
-export const LINE_VERT = /* glsl */ `${CLOTH_FN}
+const lineVertex = (combined: boolean) => /* glsl */ `${CLOTH_FN}
 in vec3 aQ;     // the next point along its line, at rest
-in float aSide; // which edge of the line, -1 or 1
+in float aSide; // which edge of the line, -1 or 1${combined ? '\nin float aEdge;\nout float vEdge;' : ''}
 uniform vec4 uLine; // the frame's size of one u (x, y, clip space); the line's width, u; its lift toward the lens, mm
 out float vWy;
 out float vCut;
@@ -75,24 +76,26 @@ void main() {
   vec4 cb = projectionMatrix * (modelViewMatrix * vec4(b, 1.0));
   vec2 d = (cb.xy / cb.w - ca.xy / ca.w) / uLine.xy;
   d = normalize(d + vec2(0.000001, 0.0));
-  ca.xy += vec2(-d.y, d.x) * uLine.xy * 0.5 * uLine.z * aSide * ca.w;
+  ca.xy += vec2(-d.y, d.x) * uLine.xy * 0.5 * uLine.z * ${combined ? 'mix(1.0, 3.0, aEdge) * ' : ''}aSide * ca.w;${combined ? '\n  vEdge = aEdge; if (aH.w < -0.5) vCut = -100000.0;' : ''}
   gl_Position = ca;
 }`
-export const LINE_FRAG = /* glsl */ `
+export const LINE_VERT = lineVertex(false)
+const lineFragment = (combined: boolean) => /* glsl */ `
 precision highp float;
 layout(location = 0) out highp vec4 oND;
 layout(location = 1) out highp vec4 oCol;
 layout(location = 2) out highp vec4 oFlag; // the brush flags' buffer (amendment 07): a mark has none
 uniform float uMir;
-uniform vec3 uTint;
+uniform vec3 uTint;${combined ? '\nuniform vec3 uEdge;\nin float vEdge;' : ''}
 in float vWy;
 in float vCut;
 void main() {
   if (uMir > 0.5 || vWy < vCut) discard;
   oND = vec4(0.0, 0.0, 0.0, ${MARK_ID}.0);
-  oCol = vec4(uTint, 2.0 / 255.0);
+  oCol = vec4(${combined ? 'mix(uTint, uEdge, vEdge)' : 'uTint'}, 2.0 / 255.0);
   oFlag = vec4(0.0);
 }`
+export const LINE_FRAG = lineFragment(false)
 
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k
 const blend = (a: Rgb, b: Rgb, k: number): Rgb => [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)]
@@ -105,7 +108,7 @@ const quiet = (line: Rgb, cloth: Rgb, r: number): Rgb => {
 }
 type Pt = { p: V3; m: V3; h: [number, number, number, number]; n: V3 }
 
-export function buildCloth(kit: Kit, roof: Roof) {
+export function buildCloth(kit: Kit, roof: Roof, compact = false) {
   const plan = roof.plan
   const top = ROOF.eave + ROOF.band
   const at = (x: number, z: number) => (roof.height(x, z) ?? top) - clothSag(plan, x, z)
@@ -115,7 +118,15 @@ export function buildCloth(kit: Kit, roof: Roof) {
     const [xa, xb, za, zb] = [Math.max(plan.x[0], x - 4), Math.min(plan.x[1], x + 4), Math.max(plan.z[0], z - 4), Math.min(plan.z[1], z + 4)]
     const [hx, hz] = [(at(xb, z) - at(xa, z)) / (xb - xa), (at(x, zb) - at(x, za)) / (zb - za)]
     const l = Math.hypot(hx, 1, hz)
-    return { p: [x, at(x, z), z], m: [Math.min(1, clothSag(plan, x, z) / CLOTH.sag.eave), w * w, 0], h: [0, 0, 0, 0], n: [-hx / l, 1 / l, -hz / l] }
+    let weight = Math.min(1, clothSag(plan, x, z) / CLOTH.sag.eave)
+    if (compact) {
+      // A head sits 20 mm inside its corner. Fix the entire cell carrying that
+      // support, including every cloth/line vertex inside it, then ease out.
+      const dx = Math.min(x - plan.x[0], plan.x[1] - x) * 24 / (plan.x[1] - plan.x[0])
+      const dz = Math.min(z - plan.z[0], plan.z[1] - z) * 6 / (plan.z[1] - plan.z[0])
+      weight *= Math.min(1, Math.max(0, Math.max(dx, dz) - 1.000001))
+    }
+    return { p: [x, at(x, z), z], m: [weight, w * w, 0], h: [0, 0, 0, 0], n: [-hx / l, 1 / l, -hz / l] }
   }
   const geoOf = (pts: Pt[], index: number[]) => {
     const g = new THREE.BufferGeometry()
@@ -132,7 +143,7 @@ export function buildCloth(kit: Kit, roof: Roof) {
     return index
   }
   // the roof: one sheet
-  const [nx, nz] = CLOTH.grid
+  const [nx, nz] = compact ? [24, 6] : CLOTH.grid
   const sheet: Pt[] = []
   for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) sheet.push(sheetPt(lerp(plan.x[0], plan.x[1], i / nx), lerp(plan.z[0], plan.z[1], j / nz)))
   // the valance: a strip a side (far, right, near, left), sewn to the sheet's edge, a swag a bay; `v`: how far down from the seam
@@ -146,11 +157,12 @@ export function buildCloth(kit: Kit, roof: Roof) {
     const drop = ROOF.hem + ROOF.swag * Math.abs(Math.sin(Math.PI * a * bays))
     return { p: [e.p[0], e.p[1] - drop * v, e.p[2]], m: [e.m[0], e.m[1], a * bays * 2.4 + s * 1.7], h: [out[s][0], out[s][1], v, 1], n: [out[s][0], 0, out[s][1]] }
   }
-  const along = (s: number) => (s % 2 ? 16 : CLOTH.seg)
+  const along = (s: number) => compact ? (s % 2 ? 8 : 24) : (s % 2 ? 16 : CLOTH.seg)
+  const depth = compact ? 1 : CLOTH.valance
   const strips = [0, 1, 2, 3].map((s) => {
     const pts: Pt[] = []
-    for (let j = 0; j <= CLOTH.valance; j++) for (let i = 0; i <= along(s); i++) pts.push(hang(s, i / along(s), j / CLOTH.valance))
-    return geoOf(pts, grid(along(s), CLOTH.valance))
+    for (let j = 0; j <= depth; j++) for (let i = 0; i <= along(s); i++) pts.push(hang(s, i / along(s), j / depth))
+    return geoOf(pts, grid(along(s), depth))
   })
   const uCloth = { value: new THREE.Vector4(0, 0, -1e5, -1e5) }
   const tone: Ink = { ...kit.ink.TOP_SHADE, fam: FAM_DRY }
@@ -166,22 +178,27 @@ export function buildCloth(kit: Kit, roof: Roof) {
     m.visible = false
     return m
   }
-  const parts = [part(geoOf(sheet, grid(nx, nz))), ...strips.map(part)]
+  const panels = [geoOf(sheet, grid(nx, nz)), ...strips]
+  const parts = compact ? [part(mergeGeometries(panels))] : panels.map(part)
+  if (compact) for (const geometry of panels) geometry.dispose()
   kit.rim.value = was
 
   /** polylines as ribbons a fixed width on the frame, moved with the cloth in the vertex stage: one draw */
-  const ribbons = (lines: Pt[][], tint: Rgb, wide: number) => {
+  const ribbons = (lines: Pt[][], tint: Rgb, wide: number, edgeFrom = lines.length) => {
     const [pos, nxt, side, aM, aH]: number[][] = [[], [], [], [], []]
-    for (const l of lines) for (let k = 0; k + 1 < l.length; k++) {
+    const edgeFlag: number[] = []
+    for (const [i, l] of lines.entries()) for (let k = 0; k + 1 < l.length; k++) {
       const [a, b] = [l[k], l[k + 1]]
       const on: V3 = [2 * b.p[0] - a.p[0], 2 * b.p[1] - a.p[1], 2 * b.p[2] - a.p[2]]
       for (const [q, to, sd] of [[a, b.p, 1], [a, b.p, -1], [b, on, 1], [a, b.p, -1], [b, on, -1], [b, on, 1]] as [Pt, V3, number][]) { pos.push(...q.p); nxt.push(...to); side.push(sd); aM.push(...q.m); aH.push(...q.h) }
+      if (compact) for (let j = 0; j < 6; j++) edgeFlag.push(i >= edgeFrom ? 1 : 0)
     }
     const geo = new THREE.BufferGeometry()
+    if (compact) geo.setAttribute('aEdge', new THREE.Float32BufferAttribute(edgeFlag, 1))
     for (const [name, list, n] of [['position', pos, 3], ['aQ', nxt, 3], ['aSide', side, 1], ['aM', aM, 3], ['aH', aH, 4]] as [string, number[], number][]) geo.setAttribute(name, new THREE.Float32BufferAttribute(list, n))
     const uTint = { value: new THREE.Vector3(...tint) }
     const uLine = { value: new THREE.Vector4(2 / 1776, 2 / 1080, wide, 6) }
-    const material = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, side: THREE.DoubleSide, vertexShader: LINE_VERT, fragmentShader: LINE_FRAG, uniforms: { uCloth, uLine, uTint, uMir: kit.uMir } })
+    const material = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, side: THREE.DoubleSide, vertexShader: lineVertex(compact), fragmentShader: lineFragment(compact), uniforms: { uCloth, uLine, uTint, uMir: kit.uMir, uEdge: { value: new THREE.Vector3(...kit.ink.WARM.col) } } })
     const mesh = new THREE.Mesh(geo, material)
     mesh.frustumCulled = false
     mesh.layers.set(2) // drawn in the aux pass, in no shadow pass
@@ -193,25 +210,77 @@ export function buildCloth(kit: Kit, roof: Roof) {
   }
   // the weave: 22 lines the roof's whole length, evenly from the back edge to the eave, and 3 along the hem, each 1u
   const lines: Pt[][] = []
-  for (let i = 0; i < CLOTH.lines.roof; i++) lines.push(Array.from({ length: CLOTH.seg + 1 }, (_, k) => sheetPt(lerp(plan.x[0], plan.x[1], k / CLOTH.seg), lerp(plan.z[0], plan.z[1], (i + 0.5) / CLOTH.lines.roof))))
+  const segments = compact ? 18 : CLOTH.seg
+  for (let i = 0; i < CLOTH.lines.roof; i++) lines.push(Array.from({ length: segments + 1 }, (_, k) => sheetPt(lerp(plan.x[0], plan.x[1], k / segments), lerp(plan.z[0], plan.z[1], (i + 0.5) / CLOTH.lines.roof))))
   for (let i = 0; i < CLOTH.lines.valance; i++) for (let s = 0; s < 4; s++) lines.push(Array.from({ length: along(s) + 1 }, (_, k) => hang(s, k / along(s), 0.3 + 0.25 * i)))
   // amendment 13, U2: the seven rafters a slope (the far one and the near one) were drafted in the cloth: they stay as the weave's cross lines
   const half = (plan.z[1] - plan.z[0]) / 2
   if (CLOTH.rafters) for (const zEdge of [plan.z[0], plan.z[1]]) for (let j = 1; j <= 7; j++) {
     const a = ((plan.x[1] - plan.x[0]) * j) / 8
     const reach = Math.min(half, a, plan.x[1] - plan.x[0] - a) * (zEdge === plan.z[0] ? 1 : -1)
-    lines.push(Array.from({ length: 13 }, (_, k) => sheetPt(plan.x[0] + a, zEdge + (reach * k) / 12)))
+    const cross = compact ? 6 : 12
+    lines.push(Array.from({ length: cross + 1 }, (_, k) => {
+      const p = sheetPt(plan.x[0] + a, zEdge + (reach * k) / cross)
+      if (compact) p.h[3] = -1 // a completed drafting line remains visible across the fill's moving cut
+      return p
+    }))
   }
   const jade = kit.ink.JADE.col
-  const rest = quiet(kit.look?.theme === 'light' ? kit.ink.INK.col : kit.ink.ROW.col, tone.col, 1.4)
-  const weave = ribbons(lines, rest, 1)
+  const light = kit.look?.theme === 'light'
+  const swatch = quiet(light ? kit.ink.INK.col : kit.ink.ROW.col, tone.col, 1.4)
+  // The cloth is lit after its swatch is chosen. Match the printed stroke core
+  // to that ground in each theme (run29/cloth-opt/weave.txt).
+  const rest = compact ? blend([0, 0, 0], swatch, light ? 0.97 : 0.89) : swatch
   // the red edge on the hem stands: 3u, drawn on along the hem as the valance drops (it rides the hem, so it is the cloth's and not the rain's buffer's)
-  const edge = ribbons([0, 1, 2, 3].map((s) => Array.from({ length: along(s) + 1 }, (_, k) => hang(s, k / along(s), 1))), kit.ink.WARM.col, 3)
-  const all = [...parts, weave.mesh, edge.mesh]
+  const hem = [0, 1, 2, 3].map((s) => Array.from({ length: along(s) + 1 }, (_, k) => hang(s, k / along(s), 1)))
+  // Sew the 3u piping just inside the free edge. The hem itself remains the
+  // boundary used by the dry hull and falling drops.
+  const piping = compact ? hem.map((line, s) => line.map((_, i) => hang(s, i / along(s), 0.975))) : hem
+  const hemVerts = hem.reduce((sum, line) => sum + (line.length - 1) * 6, 0)
+  const weave = ribbons(compact ? [...lines, ...piping] : lines, rest, 1, lines.length)
+  const edge = compact ? null : ribbons(hem, kit.ink.WARM.col, 3)
+  const strokes = edge ? [weave, edge] : [weave]
+  const all = [...parts, ...strokes.map(s => s.mesh)]
+  const sewn = hem.map((line, s) => [...line, ...line.map((_, i) => hang(s, i / along(s), 0)).reverse()])
+  const movedPoint = (q: Pt, t: number, move: number): V3 => {
+    const pulse = (age: number) => {
+      const smooth = (v: number) => { const a = Math.min(1, Math.max(0, v)); return a * a * (3 - 2 * a) }
+      return smooth(age / 0.4) * (1 - smooth((age - 0.7) / 0.5))
+    }
+    const [x, y, z] = q.p
+    const gain = move * (1 + 0.8 * Math.max(pulse(t % 16), pulse(t % 16 - 7)))
+    const lift = gain * q.m[0] * (12.5 * Math.sin(6.2832 * (x / 2400 - t / 5.5)) + 4 * q.m[1] * Math.sin(6.2832 * (x - 400 * t) / 300 + z * 0.004))
+    const sway = gain * 14 * q.h[2] * Math.sin(6.2832 * t / 1.3 + q.m[2])
+    return [x + q.h[0] * sway, y + lift, z + q.h[1] * sway]
+  }
+  let shapeClock = NaN
+  let shapeMove = NaN
+  let shape = { eave: [] as V3[][], top: [] as V3[], canopy: [] as V3[] }
 
   return {
     /** triangles: the cloth's, the lines' */
-    tris: { cloth: parts.reduce((n, m) => n + (m.geometry.index?.count ?? 0) / 3, 0), lines: (weave.verts + edge.verts) / 3 },
+    tris: { cloth: parts.reduce((n, m) => n + (m.geometry.index?.count ?? 0) / 3, 0), lines: strokes.reduce((n, s) => n + s.verts / 3, 0) },
+    draws: { cloth: parts.length, lines: strokes.length },
+    // Exact vertex positions on demand for layout and captures. Exclusion during rain
+    // uses a conservative swept hull prepared once, without reading back the GPU mesh.
+    shape(t: number, move: number) {
+      if (t !== shapeClock || move !== shapeMove) {
+        const eave = sewn.map(line => line.map(q => movedPoint(q, t, move)))
+        const top = sheet.map(q => movedPoint(q, t, move))
+        shape = { eave, top, canopy: [...eave.flat(), ...top] }
+        shapeClock = t; shapeMove = move
+      }
+      return shape
+    },
+    swept: compact ? [...sewn.flat(), ...sheet].flatMap(({ p, m, h }): V3[] => [-1, 1].flatMap(swing => [-1, 1].map((rise): V3 => [
+      p[0] + swing * 25.2 * h[0] * h[2], p[1] + rise * 1.8 * m[0] * (12.5 + 4 * m[1]), p[2] + swing * 25.2 * h[1] * h[2],
+    ]))) : [],
+    hemPoint(s: number, fraction: number, t: number, move: number): V3 {
+      const index = Math.max(0, Math.min(along(s), fraction * along(s)))
+      const a = movedPoint(hem[s][Math.floor(index)], t, move)
+      const b = movedPoint(hem[s][Math.ceil(index)], t, move)
+      return [lerp(a[0], b[0], index % 1), lerp(a[1], b[1], index % 1), lerp(a[2], b[2], index % 1)]
+    },
     /** the weave's quiet tone and the cloth's (0..1 sRGB): `info().awning` reports their contrast */
     tones: { line: rest, cloth: tone.col },
     get shown() { return weave.mesh.visible },
@@ -221,11 +290,13 @@ export function buildCloth(kit: Kit, roof: Roof) {
     set(t: number, k: number, roofCut: number, valCut: number, settle: number, piping: number) {
       uCloth.value.set(t, k, roofCut, valCut)
       weave.uTint.value.set(...blend(jade, rest, Math.min(1, Math.max(0, settle))))
-      edge.geo.setDrawRange(0, Math.round((edge.verts / 6) * Math.min(1, Math.max(0, piping))) * 6)
+      const shownHem = Math.round((hemVerts / 6) * Math.min(1, Math.max(0, piping))) * 6
+      if (edge) edge.geo.setDrawRange(0, shownHem)
+      else weave.geo.setDrawRange(0, weave.verts - hemVerts + shownHem)
     },
     /** the frame, in u: a line is 1u wide on it */
-    frame(wide: number, tall: number) { for (const r of [weave, edge]) { r.uLine.value.x = 2 / wide; r.uLine.value.y = 2 / tall } },
-    dispose() { for (const m of parts) { m.geometry.dispose(); (m.material as THREE.Material).dispose() } for (const r of [weave, edge]) { r.geo.dispose(); r.material.dispose() } },
+    frame(wide: number, tall: number) { for (const r of strokes) { r.uLine.value.x = 2 / wide; r.uLine.value.y = 2 / tall } },
+    dispose() { for (const m of parts) { m.geometry.dispose(); (m.material as THREE.Material).dispose() } for (const r of strokes) { r.geo.dispose(); r.material.dispose() } },
   }
 }
 export type Cloth = ReturnType<typeof buildCloth>

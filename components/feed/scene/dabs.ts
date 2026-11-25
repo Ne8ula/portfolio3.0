@@ -129,6 +129,41 @@ const bandLong = (inset: number) => 2 * (DABS.face[0] + DABS.face[1] - 4 * inset
 /** amendment 12 section 1's Fallback, "the boxes late": rows of fixed length in the layer's own block: three, five and three (the empty cup has none) */
 const FIXED: AnchorBox[][] = [[3, 196], [5, 150], [3, 150], [0, 0]].map(([n, top]) => Array.from({ length: n }, (_, i) => ({ left: 40, top: top + 34 * i, right: i === n - 1 ? 420 : 560, bottom: top + 34 * i + 24 })))
 
+/**
+ * Run 29 (PROGRESS note 10): with words shown no dab rests inside a sent line's box grown by this much, k. The stage's check grows the words' boxes by
+ * 8c, which on the face as built is 8.5 to 8.7k (at V16 and at 1366 by 768, r36-stage's own measurements): 9k here. `rule`: the least clear height
+ * between the name and the next line for the one rule to be drawn there (twice the margin and the rule's own 3.4k).
+ */
+export const DAB_CLEAR = { k: 9, rule: 21.4 }
+/** a dab's width as a share of its length (the same number its instance carries) */
+const dabShare = (i: number) => 0.42 + 0.1 * hash(i * 2.3)
+/** does a dab `len` k long, seated at `s`, reach into any of the boxes grown by the margin (its middle and its four corners, in k) */
+const reaches = (s: Seat, len: number, share: number, boxes: AnchorBox[]) => {
+  const [c, n, h, w, m] = [Math.cos(s.a), Math.sin(s.a), len / 2, (len * share) / 2, DAB_CLEAR.k]
+  const pts = [[0, 0], [1, 1], [1, -1], [-1, 1], [-1, -1]].map(([u, v]) => [s.x + u * h * c - v * w * n, s.y + u * h * n + v * w * c])
+  return boxes.some((b) => {
+    if (pts.some(([x, y]) => x > b.left - m && x < b.right + m && y > b.top - m && y < b.bottom + m)) return true
+    // as the stage measures it (r36-stage/tile.cjs): the line's box as it stands on the frame, upright round its four corners, grown 8c
+    const q = [[b.left, b.top], [b.right, b.top], [b.right, b.bottom], [b.left, b.bottom]].map(([x, y]) => onFrame(x, y))
+    const [x0, x1, y0, y1] = [Math.min(...q.map((p) => p[0])) - SEEN.grow, Math.max(...q.map((p) => p[0])) + SEEN.grow, Math.min(...q.map((p) => p[1])) - SEEN.grow, Math.max(...q.map((p) => p[1])) + SEEN.grow]
+    return pts.some(([x, y]) => { const p = onFrame(x, y); return p[0] > x0 && p[0] < x1 && p[1] > y0 && p[1] < y1 })
+  })
+}
+/**
+ * The face as it stands on the frame in the tea view at rest, u (PROGRESS note 10's corners, run 24, the same at V16 and at 1366 by 768; a wider
+ * frame only moves them along x): top left, top right, bottom right, bottom left. `grow`: the stage's 8c in u (c is never more than u) and half a
+ * pixel. If the tile's pose or the close lens changes, these four change with it.
+ */
+const SEEN = { quad: [[420.2, 598.5], [985.0, 636.0], [965.6, 1014.0], [412.5, 966.2]], grow: 8.5 }
+/** a place on the face, k, to the frame, u: the one projective map of the face's rectangle onto `SEEN.quad` */
+const onFrame = (() => {
+  const [[ax, ay], [bx, by], [cx, cy], [dx, dy]] = SEEN.quad
+  const [dx1, dx2, sx, dy1, dy2, sy] = [bx - cx, dx - cx, ax - bx + cx - dx, by - cy, dy - cy, ay - by + cy - dy]
+  const det = dx1 * dy2 - dx2 * dy1
+  const [g, h] = [(sx * dy2 - dx2 * sy) / det, (dx1 * sy - sx * dy1) / det]
+  return (x: number, y: number): [number, number] => { const [u, v] = [x / DABS.face[0], y / DABS.face[1]]; const z = g * u + h * v + 1; return [((bx - ax + g * bx) * u + (dx - ax + h * dx) * v + ax) / z, ((by - ay + g * by) * u + (dy - ay + h * dy) * v + ay) / z] }
+})()
+
 /** `parent`: the tile's own space (x right, y up its face, z out of it); `id`: the tile's part id (the dabs are its marks: no line, sharp with it); `face`: its size, mm, and how far out of the slab the dabs lie */
 export function buildDabs(kit: Kit, parent: THREE.Object3D, id: number, face: { wide: number; tall: number; z: number }) {
   const mm = face.wide / DABS.face[0]
@@ -182,6 +217,8 @@ export function buildDabs(kit: Kit, parent: THREE.Object3D, id: number, face: { 
   let aim: { layer: number; lines: AnchorBox[] } = { layer: 0, lines: [] }
   let fixed = true
   let ruled = false
+  /** run 29: how many of the border's dabs were moved off a slot that reached into a line's grown box, the last time the border was laid */
+  let cleared = 0
   const sorted = (lines: AnchorBox[]) => lines.filter((b) => b.right - b.left > 4 && b.bottom - b.top > 2).sort((a, b) => a.top - b.top || a.left - b.left)
   /** the rows of the layer aimed at: a bar of dabs for each line of its words, as long as the line; the dabs shared by the lines' lengths */
   const layRows = () => {
@@ -210,11 +247,28 @@ export function buildDabs(kit: Kit, parent: THREE.Object3D, id: number, face: { 
       let k = -1
       own.forEach((b, i) => { if (b.bottom - b.top >= 0.8 * tall) k = i })
       const next = own[k + 1]
-      if (next && next.top - own[k].bottom >= 18) rule = { x: own[k].left, y: (own[k].bottom + next.top) / 2 }
+      // (run 29: the rule only where it clears both lines' boxes grown by the margin: 21.4k or more between them; 18 before, and its dabs stood inside both)
+      if (next && next.top - own[k].bottom >= DAB_CLEAR.rule) rule = { x: own[k].left, y: (own[k].bottom + next.top) / 2 }
     }
-    ruled = !!rule
     const n = Math.ceil(N / DABS.every)
-    for (let i = 0; i < N; i++) put(aF, i, rule && i % DABS.every === 0 ? { x: rule.x + ((i / DABS.every + 0.5) / n) * DABS.rule, y: rule.y + 0.6 * (hash(i * 1.9) - 0.5), a: 0.16 * (hash(i * 8.3) - 0.5) } : border[i], 0)
+    // (run 29: and only where the rule's own two ends clear every line as the stage measures it, upright on the frame: else no rule, the border whole)
+    const at = rule
+    if (at && [0.5, n - 0.5].some((j) => reaches({ x: at.x + (j / n) * DABS.rule, y: at.y, a: 0 }, 5, 0.52, aim.lines))) rule = null
+    ruled = !!rule
+    // run 29: a dab whose slot reaches into a sent line's box grown by the margin rests on the nearest slot that does not (two dabs on one slot; it is
+    // found once, here, when the border is laid: nothing a frame)
+    const boxes = aim.lines.filter((b) => b.right > b.left && b.bottom > b.top)
+    cleared = 0
+    for (let i = 0; i < N; i++) {
+      if (rule && i % DABS.every === 0) { put(aF, i, { x: rule.x + ((i / DABS.every + 0.5) / n) * DABS.rule, y: rule.y + 0.6 * (hash(i * 1.9) - 0.5), a: 0.16 * (hash(i * 8.3) - 0.5) }, 0); continue }
+      let seat = border[i]
+      if (boxes.length && reaches(seat, seats[i].len, dabShare(i), boxes)) {
+        let [best, far] = [-1, Infinity]
+        for (let j = 0; j < N; j++) { const d = Math.hypot(border[j].x - seat.x, border[j].y - seat.y); if (d < far && !reaches(border[j], seats[i].len, dabShare(i), boxes)) { far = d; best = j } }
+        if (best >= 0) { seat = border[best]; cleared++ }
+      }
+      put(aF, i, seat, 0)
+    }
     aF.needsUpdate = true
   }
   const settle = (to: DabPhase) => { leg = null; kind = to; clocks.uLeg.value.set(to, to, 0, 0); clocks.uT.value = 1e6 }
@@ -229,8 +283,23 @@ export function buildDabs(kit: Kit, parent: THREE.Object3D, id: number, face: { 
     /** the rows last laid were the Fallback's fixed rows (no lines had come for the layer); the rule under the name stands */
     get fixed() { return fixed },
     get ruled() { return ruled },
+    get cleared() { return cleared },
     /** the layer the next legs go to (0 to 3), and its lines of words in k */
     aim(layer: number, lines: AnchorBox[]) { aim = { layer, lines } },
+    /**
+     * Run 29 (note 10: a later `setTeaLines` for a layer replaces the first): the aimed layer's lines came again, changed. What stands or is on its way
+     * from them is laid again from the latest, once: the rows (a leg to them in flight goes on to the new seats), the border and its rule. Before the
+     * rows' leg has begun nothing is laid: that leg lays from these. Answers whether anything drawn changed (one frame is owed).
+     */
+    relay(layer: number, lines: AnchorBox[]) {
+      if (layer !== aim.layer) return false
+      aim = { layer, lines }
+      const to = leg ? leg.to : kind
+      if (to === 0) return false
+      if (to === 1 || leg) layRows()
+      if (to === 2) layFrame()
+      return true
+    },
     /** at rest in a phase, at once (a cut, reduced motion) */
     rest(to: DabPhase) { if (to === 1) layRows(); if (to === 2) layFrame(); settle(to) },
     /**

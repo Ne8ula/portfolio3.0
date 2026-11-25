@@ -441,4 +441,15 @@ assert.equal(verdict(false),'FAIL');assert.equal(Object.keys(tokens('dark')).len
 module.exports={renderPlates,renderCartridge,renderTea,toneCheck,wallColumns,tokens}
 // node make-plate.cjs: the eighteen (the fourteen, then the cartridge's four), as before; `--only=cartridge`: those four alone;
 // `--only=tea` (run 28): the tea's four and tea-box.ts alone (they are not among the eighteen: the gate's count stands)
-if(require.main===module)(async()=>{const only=(process.argv.find(a=>a.startsWith('--only='))||'').slice(7),browser=await chromium.launch({channel:'chromium',headless:true,args:GPU});try{if(only==='tea')await renderTea(browser);else{if(only!=='cartridge')await renderPlates(browser,path.resolve(__dirname,'../captures/r8-scene/plates'));await renderCartridge(browser)}}finally{await browser.close()}})().catch(error=>{console.error(error);process.exitCode=1})
+if (require.main === module) (async () => {
+  const only = process.argv.find(a => a.startsWith('--only='))?.slice(7)
+  const evidence = process.argv.find(a => a.startsWith('--evidence='))?.slice(11)
+  const browser = await chromium.launch({channel:'chromium',headless:true,args:GPU})
+  try {
+    if (only === 'tea') await renderTea(browser, evidence ? path.resolve(evidence) : undefined)
+    else {
+      if (only !== 'cartridge') await renderPlates(browser, path.resolve(__dirname,'../captures/r8-scene/plates'))
+      await renderCartridge(browser)
+    }
+  } finally { await browser.close() }
+})().catch(error=>{console.error(error);process.exitCode=1})

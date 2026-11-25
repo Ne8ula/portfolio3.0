@@ -115,7 +115,7 @@ export const sub = (pts: V3[], k0: number, k1: number): V3[] => {
   return out
 }
 /** One line of the drawing: drawn on from `at[0]` to `at[1]` ms; `out`: a construction line, taken back from that ms on in 200; `n`: the straight segments it counts as. */
-type Draft = { pts: V3[]; at: [number, number]; dash?: boolean; out?: number; n: number }
+type Draft = { pts: V3[]; at: [number, number]; dash?: boolean; out?: number; rafter?: boolean; n: number }
 
 export type RoofPen = {
   /** a line `u` wide; `lift`: mm toward the lens */
@@ -221,7 +221,7 @@ export function buildRoof(plan: Rect, floorY: number) {
   drafts.push({ pts: [...round.map((f) => lo[f]), lo[3]], at: [800, 1200], n: 4 }, { pts: ridge, at: [1150, 1310], n: 1 })
   hips.forEach((h) => drafts.push({ pts: h, at: [1290, 1450], n: 1 }))
   // 4. the roof: seven rafters across the far slope and the near one, 50 ms apart; then the valance's scallops, front then sides, over a dashed chord
-  for (let j = 0; j < 7; j++) for (const sd of [0, 2]) drafts.push({ pts: sides[sd].rafters[sd ? j : 6 - j], at: [1200 + 50 * j, 1360 + 50 * j], out: 0, n: 1 })
+  for (let j = 0; j < 7; j++) for (const sd of [0, 2]) drafts.push({ pts: sides[sd].rafters[sd ? j : 6 - j], at: [1200 + 50 * j, 1360 + 50 * j], out: 0, rafter: true, n: 1 })
   ;[2, 1, 3].forEach((sd, i) => {
     drafts.push({ pts: [lo[sd], lo[(sd + 1) % 4]].map((q): V3 => [q[0], q[1] - ROOF.hem, q[2]]), at: [1560 + 30 * i, 1720 + 30 * i], dash: true, out: 0, n: 1 })
     drafts.push({ pts: sides[sd].piping, at: [1600 + 30 * i, 1760 + 30 * i], n: 1 })
@@ -273,9 +273,10 @@ export function buildRoof(plan: Rect, floorY: number) {
     /** how many straight segments the drawing holds `tau` ms in (the amendment asks 44 or more at its fullest, and none lost before 2,000 ms) */
     segments: (tau: number) => drafts.reduce((sum, d) => sum + (share(tau, d.at) > (d.out === undefined ? (tau >= ROOF_SEQ.own ? 1 : 0) : share(tau, [d.out, d.out + 200])) ? d.n : 0), 0),
     /** The drawing `tau` ms in: every line from where it has been taken back to, to where its pen has come. */
-    draw(pen: RoofPen, tau: number) {
+    draw(pen: RoofPen, tau: number, clothOwnsRafters = false) {
       if (tau <= 0 || tau >= ROOF_SEQ.end) return
       for (const d of drafts) {
+        if (d.rafter && clothOwnsRafters) continue
         const pts = sub(d.pts, d.out === undefined ? (tau >= ROOF_SEQ.own ? 1 : 0) : share(tau, [d.out, d.out + 200]), share(tau, d.at))
         if (pts.length < 2) continue
         if (d.dash) pen.dash(pts, 'jade')
