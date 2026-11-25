@@ -618,6 +618,23 @@ commits named below are shared with `redesign/v4`):**
   the FIRST item of the scene's next run** (after run 17, the turned
   cartridge), then a cold probe beside his pictures, then the plates.
   **No scored round before it is built.**
+- **C2e. OWNER DIRECTION 18 (2026-11-24, in session;
+  `owner-direction-18.md`, e5596da):** "Water is perfect." **Direction
+  17 is CLOSED by his word; the water is not rebuilt again; the change
+  of approach planned after review 28e is CANCELLED** (reviews 28d and
+  28e stand as records, overruled by him). New: the gourd's shadow
+  under the lantern; the tea view redesigned on the cartridge's model
+  ("the camera zooms into the teacup with the similar blur effect as
+  the cartridge ... make the cup more detailed"); the pour must not
+  clip through the cup; the awning as cloth; the name block redesigned
+  with details and small motion. `portfolio-design` LAUNCHED on
+  `briefs/r31-design-amendment-12.md` (tea view, name block, cloth).
+  The gourd's shadow and the pour go straight to the scene. He then
+  said "Ask any clarifying questions if needed": five were put to him
+  (the gourd's shadow, where the tea's words go, the cup lifted or in
+  place, the awning's cloth, what is off in the name block); the
+  design lead rules on the defaults meanwhile and his answers correct
+  them. **No scored round before these are built.**
 - **C3. PROBE DONE, WINNER NOT YET THE BUILD (see C2 below: `b`). The jade bake-off** (amendment 08 section 1): brief
   the scene engineer to fill candidates a (Film), b (Stone), c (Frost)
   and run `--b7 --only=jade`; copy the four sets to
