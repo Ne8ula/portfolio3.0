@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { TeaTile } from '@/components/notes/tea-tile'
+import { TeaTile, teaLayoutScale } from '@/components/notes/tea-tile'
 import { cartridgeFace, type FaceQuad } from '@/components/notes/cartridge-face'
 import { PROFILE } from '@/lib/portfolio/profile'
 
@@ -56,10 +56,11 @@ describe('direction 18 scene-bound tea tile', () => {
       expect((m[0] * x + m[4] * y + m[12]) / z).toBeCloseTo(fixed[i].x, 6)
       expect((m[1] * x + m[5] * y + m[13]) / z).toBeCloseTo(fixed[i].y, 6)
     })
-    for (const [name, floor] of [['body-floor', 13], ['label-floor', 11], ['hit', 44]] as const) {
-      const local = Number(html.match(new RegExp(`--tea-${name}:([\\d.]+)px`))![1])
-      expect(local * face.scale).toBeCloseTo(floor, 6)
+    for (const floor of [13, 11, 44]) {
+      const local = floor / teaLayoutScale(width, height)
+      expect(local * face.scale).toBeGreaterThanOrEqual(floor)
     }
+    expect(html).not.toContain('--tea-hit:')
     expect(html.match(/matrix3d\(/g)).toHaveLength(1)
   })
   it('does not show or focus words before the scene supplies the corners', () => {

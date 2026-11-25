@@ -63,9 +63,12 @@ export function NeedleStage() {
   const command = useRef<(name: Command, n?: number) => void>(() => {})
   const send = (name: Command, n?: number) => command.current(name, n)
   const teaLineBoxes = useRef<Partial<Record<0 | 1 | 2 | 3, AnchorBox[]>>>({})
+  const teaLinesReady = useRef<(() => void) | null>(null)
   const teaLines = useCallback((layer: 0 | 1 | 2 | 3, boxes: AnchorBox[]) => {
+    if (JSON.stringify(teaLineBoxes.current[layer]) === JSON.stringify(boxes)) return
     teaLineBoxes.current[layer] = boxes
     sceneRef.current?.setTeaLines?.(layer, boxes)
+    if (Object.keys(teaLineBoxes.current).length === 4) teaLinesReady.current?.()
   }, [])
 
   useEffect(() => {
@@ -526,6 +529,7 @@ export function NeedleStage() {
         probe.getExtension('WEBGL_lose_context')?.loseContext()
         void Promise.all([import('../scene/feed-scene'), import('../scene/covers')]).then(async ([{ createFeedScene }, { prepareCovers }]) => {
           await Promise.all([document.fonts.ready, prepareCovers()])
+          if (tileOn && Object.keys(teaLineBoxes.current).length !== 4) await new Promise<void>(resolve => { teaLinesReady.current = resolve })
           if (disposed || !target) return
           const printed = document.createElement('canvas')
           scene = createFeedScene(target, { printed, look: { name: 'ink', theme: document.documentElement.dataset.theme === 'light' ? 'light' : 'dark', hanFont: getComputedStyle(target).getPropertyValue('--font-nd-xiaowei').trim() }, reducedMotion: rm, onEvent })

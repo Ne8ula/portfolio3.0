@@ -25,24 +25,29 @@
 .needle-tea-hit { position: absolute; z-index: 2; display: none; border: 0; background: none; cursor: pointer; min-width: 44px; min-height: 44px; }
 .needle-tea-hit span { position: absolute; bottom: calc(100% + 12 * var(--c)); left: 50%; transform: translateX(-50%); background: var(--nd-bed); color: var(--nd-letter); padding: calc(4 * var(--c)) calc(8 * var(--c)); visibility: hidden; }
 .needle-tea-hit:is(:hover, :focus) span { visibility: visible; }
-.about-sheet { position: relative; min-height: 100vh; overflow: hidden; padding: calc(var(--band-height) + 40 * var(--c)) 0 calc(64 * var(--c)) calc(66 * var(--c)); }
-.about-panes { position: relative; width: calc(560 * var(--c)); display: grid; gap: calc(24 * var(--c)); }
-.about-pane { padding: calc(32 * var(--c)); border: var(--c) solid var(--nd-glass); background: var(--nd-topShade); color: var(--nd-letter); text-align: center; }
-.about-pane[data-tea-layer='2'] { background: var(--nd-bed); }
-.about-pane[data-tea-layer='3'] { background: var(--nd-ink); }
-:root[data-theme='light'] .about-pane { background: var(--nd-sheet); color: var(--nd-ink); border-color: var(--nd-rule); }
-:root[data-theme='light'] .about-pane[data-tea-layer='2'] { background: var(--nd-glass); }
-:root[data-theme='light'] .about-pane[data-tea-layer='3'] { background: var(--nd-top); }
-.about-plate { position: absolute; top: -1px; right: -1px; width: calc(960 * var(--u) + 1px); height: calc(1080 * var(--u) + 1px); overflow: hidden; pointer-events: none; background: var(--notes-ground); }
-.about-plate img { position: absolute; top: 0; left: 0; width: calc(960 * var(--u)); max-width: none; height: calc(1080 * var(--u)); }
-.about-plate [data-about-theme='light'], :root[data-theme='light'] .about-plate [data-about-theme='dark'] { display: none; }
-:root[data-theme='light'] .about-plate [data-about-theme='light'] { display: block; }
+.about-sheet { --about-scale: calc(var(--c) / 1px); position: relative; min-height: 100vh; padding: calc(var(--band-height) + 40 * var(--c)) calc(66 * var(--c)) calc(64 * var(--c)); }
+.about-tea-row { display: flex; align-items: flex-start; gap: calc(24 * var(--c)); margin-bottom: calc(48 * var(--c)); }
+.about-tea-tile, .about-tea-cup { position: relative; flex: none; width: calc(var(--plate-width) * var(--c)); height: calc(var(--plate-height) * var(--c)); }
+.about-tea-cup { margin-top: calc(32 * var(--c)); }
+.about-sheet img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.about-sheet [data-about-theme='light'], :root[data-theme='light'] .about-sheet [data-about-theme='dark'] { display: none; }
+:root[data-theme='light'] .about-sheet [data-about-theme='light'] { display: block; }
+.about-tile-face { position: absolute; left: 0; top: 0; width: 600px; height: 400px; box-sizing: border-box; padding: 40px 48px; transform-origin: 0 0; color: var(--nd-ink); }
+.about-tile-face .tea-head { text-align: left; }
+.about-tile-face .tea-head > .notes-han { font-size: 26px; line-height: 32px; }
+.about-tile-face .tea-head h1 { font-size: 64px; line-height: 68px; }
+.about-tile-face .tea-head i { display: none; }
+.about-tile-face .tea-head p { margin: 16px 0 0; font-size: 20px; line-height: 26px; }
+.about-tile-face .tea-label { font-size: 13px; line-height: 18px; }
+.about-tile-face .tea-paragraph { margin: 20px 0 0; font-size: 24px; line-height: 34px; }
+.about-tile-face[data-tea-layer='2'] .tea-paragraph { font-size: 22px; line-height: 32px; }
+.about-tile-face[data-tea-layer='3'] .tea-paragraph { font-size: 26px; line-height: 38px; }
+.about-tile-face .tea-capabilities { gap: 12px; margin: 14px 0 0; }
+.about-tile-face .tea-capabilities li { min-height: 44px; border: 1.5px solid var(--nd-jadeDeep); font-size: 20px; }
+.about-tile-number { position: absolute; left: 48px; bottom: 32px; font: 400 20px / 24px var(--font-nd-xiaowei), serif; }
 .notes-document-frame:has(.about-sheet) .notes-phone-plate { display: none; }
 @media (max-width: 767px) {
-  .about-sheet { --c: 1px; padding: 24px 20px 64px; overflow: visible; }
-  .about-plate { display: none; }
-  .about-panes { width: 100%; }
-  .about-pane { padding: 24px; }
-  .about-pane .tea-capabilities { grid-template-columns: 1fr; }
-  .about-pane .tea-head h1 { font-size: 56px; }
+  .about-sheet { --c: min(1px, calc((100vw - 40px) / 664)); padding: 24px 20px 64px; }
+  .about-tea-row { display: block; }
+  .about-tea-cup { margin-left: auto; }
 }

@@ -1,25 +1,12 @@
 'use client'
 
 import { useLayoutEffect, useRef } from 'react'
-import { PROFILE } from '@/lib/portfolio/profile'
-import { NotesFrame } from './chrome'
+import { TeaLayer } from './tea-layer'
 import { NUMERALS } from './labels'
 import { writeWords } from './write-words'
 import './about-sheet.css'
 
-function TeaLayer({ index }: { index: number }) {
-  const paragraph = PROFILE.about?.[index]
-  return <>
-    {index === 0 && <header className="tea-head">
-      <span className="notes-han" lang="zh-Hans" data-fact="profile.chineseName">{PROFILE.chineseName}</span>
-      <h1 data-fact="profile.name">{PROFILE.name}</h1><i aria-hidden="true" />
-      <p data-fact="profile.targetRole">{PROFILE.targetRole}</p>
-    </header>}
-    {index > 0 && <h2 className="tea-label">{index === 1 ? 'SKILLS' : 'NOW'}</h2>}
-    {index === 1 && <ul className="tea-capabilities">{PROFILE.capabilities.map((title, i) => <li key={title} data-fact={`profile.capabilities.${i}`}>{title}</li>)}</ul>}
-    {paragraph && <p className="tea-paragraph" data-fact={`profile.about.${index}`}>{paragraph}</p>}
-  </>
-}
+export { AboutSheet } from './about-plates'
 
 type TeaProps = { home?: boolean; instant?: boolean; onLayer?: (layer: number, instant: boolean) => void; onReturn?: () => void }
 
@@ -90,13 +77,4 @@ export function AboutText({ home = true, instant = true, onLayer, onReturn }: Te
     </section>)}
     <nav className="tea-pages" aria-label="Tea layers">{[0, 1, 2, 3].map(index => <button type="button" key={index} data-tea-select={index} aria-label={index === 3 ? 'Empty cup' : `Tea layer ${index + 1}`} aria-current={index === 0}>{index === 3 ? '○' : NUMERALS[index]}</button>)}</nav>
   </div>
-}
-
-export function AboutSheet({ noWebGL = false }: { noWebGL?: boolean }) {
-  return <NotesFrame current="ABOUT" noWebGL={noWebGL}>
-    <main className="about-sheet" data-about-sheet>
-      <div className="about-plate" aria-hidden="true">{(['dark', 'light'] as const).map(theme => <img key={theme} data-about-theme={theme} src={`/v4/plate-about-${theme}.png`} width="960" height="1080" alt="" />)}</div>
-      <div className="about-panes">{[0, 1, 2].map(index => <section className="about-pane" key={index} data-tea-layer={index + 1}><TeaLayer index={index} /></section>)}</div>
-    </main>
-  </NotesFrame>
 }

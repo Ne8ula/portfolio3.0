@@ -39,7 +39,12 @@ describe('direction 13 tea layers', () => {
   it('renders three plain panes, without the retired round, fit ladder or page controls', () => {
     const html = renderToStaticMarkup(createElement(AboutPage))
     expect(facts(html)).toMatchSnapshot()
-    expect(html.match(/class="about-pane"/g)).toHaveLength(3)
-    expect(html).not.toMatch(/about-round|data-fit|data-tea-select|about-continuation|<canvas/)
+    expect(html.match(/class="about-tile-face"/g)).toHaveLength(3)
+    expect(html.match(/matrix3d\(/g)).toHaveLength(3)
+    expect(html.match(/class="about-tea-cup"/g)).toHaveLength(1)
+    const main = html.match(/<main[\s\S]*?<\/main>/)![0]
+    expect(main.match(/data-fact="profile.name"/g)).toHaveLength(1)
+    expect(main.match(/<h1/g)).toHaveLength(1)
+    expect(html).not.toMatch(/about-pane|about-round|data-fit|data-tea-select|about-continuation|<canvas/)
   })
 })

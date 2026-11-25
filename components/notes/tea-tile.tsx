@@ -7,6 +7,9 @@ import { cartridgeFace, type FaceQuad } from './cartridge-face'
 import { NUMERALS } from './labels'
 import './tea-tile.css'
 
+// shortcut: 0.85u bounds the fixed TEA pose's least scale; recheck if that lens changes.
+export const teaLayoutScale = (width: number, height: number) => .85 * Math.min(height / 1080, width / 1500)
+
 type Layer = 0 | 1 | 2 | 3
 type TeaTileProps = {
   corners: FaceQuad | null
@@ -21,15 +24,22 @@ type TeaTileProps = {
 /** The same printed face at every layer; the scene alone decides when it stands. */
 export function TeaTile({ corners, layer, home, busy = false, onLayer, onReturn, onLines }: TeaTileProps) {
   const host = useRef<HTMLDivElement>(null), wheelUntil = useRef(0), focusAfter = useRef<Layer | null>(null)
-  const face = corners && cartridgeFace(corners, 600, 400), scale = face?.scale
+  const face = corners && cartridgeFace(corners, 600, 400)
   const ready = home && !busy && !!face
   useEffect(() => {
-    if (!onLines) return
     let cancelled = false
-    void document.fonts.ready.then(() => {
+    const sent: Partial<Record<Layer, string>> = {}
+    const measure = async () => {
       const root = host.current
       if (cancelled || !root) return
-      // Measure in k synchronously, then restore the sole projection before the next paint.
+      const scale = teaLayoutScale(innerWidth, innerHeight)
+      root.style.setProperty('--tea-body-floor', `${13 / scale}px`)
+      root.style.setProperty('--tea-label-floor', `${11 / scale}px`)
+      root.style.setProperty('--tea-hit', `${44 / scale}px`)
+      // Hidden numerals don't request their unicode font subset until explicitly loaded.
+      await Promise.all([...root.querySelectorAll('[data-fact],.tea-tile-label,button')].map(node => document.fonts.load(getComputedStyle(node).font, node.textContent ?? '')))
+      if (cancelled) return
+      // Measure the final layout before opening; moving anchors only change its projection.
       const transform = root.style.transform
       root.style.transform = 'none'
       try {
@@ -45,12 +55,14 @@ export function TeaTile({ corners, layer, home, busy = false, onLayer, onReturn,
             const range = document.createRange(); range.selectNodeContents(node)
             for (const rect of range.getClientRects()) boxes.push({ left: rect.left - origin.left, top: rect.top - origin.top, right: rect.right - origin.left, bottom: rect.bottom - origin.top })
           })
-          onLines(index as Layer, boxes)
+          const key = JSON.stringify(boxes), layer = index as Layer
+          if (sent[layer] !== key) { sent[layer] = key; onLines?.(layer, boxes) }
         })
       } finally { root.style.transform = transform }
-    })
-    return () => { cancelled = true }
-  }, [onLines, scale])
+    }
+    void document.fonts.ready.then(() => { if (!cancelled) { measure(); addEventListener('resize', measure) } })
+    return () => { cancelled = true; removeEventListener('resize', measure) }
+  }, [onLines])
   useEffect(() => {
     const root = host.current
     if (!root || !ready) return
@@ -94,7 +106,6 @@ export function TeaTile({ corners, layer, home, busy = false, onLayer, onReturn,
   }, [ready, layer, onLayer, onReturn])
   const style = {
     transform: face?.transform ?? 'none', visibility: face ? 'visible' : 'hidden',
-    '--tea-body-floor': `${13 / (face?.scale ?? 1)}px`, '--tea-label-floor': `${11 / (face?.scale ?? 1)}px`, '--tea-hit': `${44 / (face?.scale ?? 1)}px`,
   } as CSSProperties
   return <div ref={host} className="tea-tile" data-tea-tile data-tea-text data-layer={layer + 1} data-home={ready} style={style} inert={!ready || undefined} role="region" aria-label="About · sip the tea">
     {([0, 1, 2, 3] as const).map(index => <section key={index} className="tea-tile-layer" data-tea-layer={index + 1} inert={!ready || index !== layer || undefined} style={{ visibility: ready && index === layer ? 'visible' : 'hidden' }}>
