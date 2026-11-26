@@ -660,6 +660,37 @@ One early 32:9 night reading on `7e9909d` measured 6.20:1 on the bare scene with
 
 Opening and all three sips held identical frame counts at 4, 4.5, 9 and 9.5 seconds in sixteen size/theme/input cases. The final cup change passed the eight repeated 1366 cases. Lint and TypeScript passed on the final candidate. Units recorded 192 passes and the existing protected profile-approval hash failure. The production build belongs to the later scored round. Nothing was pushed, published or deployed. [Final cup evidence](captures/am15-scene/cold-fix/REPORT.md)
 
+### Rain awning continuation, November 25
+
+Work resumed from handoff `6158dfe` and product `f4b4129`. The design ruling was checkpointed before the scene edits in `f8120fa`. On the RTX 5080 the held image showed thread six in 17/55, 0/83 and 0/63 projected columns of segment 11 at V16, V21 and V32 respectively, in both themes. Removing the cloth in the diagnostic recovered the missing span. At V16 the original middle chord lay about 9–10 mm behind its own visible sheet along the camera ray. The ribbon had only a 6 mm depth lift. At 2,350 ms the first implementation also retained 62.5% drafting jade across the fabric. [Ruling](am15-awning-ruling.md) · [Physical baseline](captures/am15-awning/before/summary.json)
+
+Local trial `3569998` attached the ribbon vertices to the moving sheet. At V16 night it recovered all projected columns across segments 5–15 and measured 1.486:1 there at rest and on arrival. Segments 2 and 16 still measured 1.196:1 edge-inclusive. [Trial measurements](captures/am15-awning/trial1-V16-dark.json)
+
+Checkpoint `5aabf57` printed the 22 roof threads on the actual cloth triangles and took the total to 1,096. It restored thread six through the fold at all three widths. The wider phase sweep caught a 1.087:1 core on the night reveal at 2,100 ms. At V21 night the ninth thread also measured 1.707:1 edge-inclusive at rest. Black/white control renders traced 1,719 of the 1,722 high pixels to neighbouring rim shading that changed even when the thread tint changed from black to white. [Surface candidate](captures/am15-awning/after/summary.json)
+
+Product checkpoint `9f9e421` preserved the surface ID, depth and normal under the weave and let each yarn clear the moving rim before drawing it. The first cold reader preferred its restrained roof and flagged crowded strands and green construction lines. The full-scene thread toggle identified the neighbouring crowded rows. At 2,115 ms the original jade pen was also still visible at 749/749 tested positions on the covered ridge. Checkpoint `f28db5d` clips that ridge and its four hips where the cloth has formed, in either direction. It preserves the free construction ahead of the cloth. [Cold reading and location audit](reviews/28g-awning.md) · [Construction trace](captures/am15-awning-engineering/draft-trace.json)
+
+The two tip treatments ruled on in `a4c8ac9` were tested outside product. Both estimated coverage from neighbouring shader invocations. At triangle boundaries those estimates could disagree with the four taps that actually reached the final pixel. The first treatment introduced pixels up to 1.622:1 at night and 1.705:1 by day. The conservative treatment still reached 1.597:1 at 32:9 night. The product retains antialiasing, the two existing draws and the original 1.25–1.5:1 target. [Trial data and RGB controls](captures/am15-awning-engineering/TIP-PROOF.md)
+
+Role models came from the actual Codex turn records. Orchestration and the design ruling used GPT-6.2 Astra (session `01a2151a-ecab-7f42-af36-d7e530918ad2`), scene engineering used GPT-6.2 Astra (`01a2151c-5ea4-7463-93ec-84fb213cea12`), and capture engineering used GPT-6.2 Astra (`01a2151c-0274-7fd2-af11-a9fe30d5fb2d`). The independent review records name each reader and its actual model.
+
+**Final product `f28db5d`, RTX 5080 / D3D11.** Each row covers the held pose and the matched 2,350 ms build and reverse. The two fold columns give the edge-inclusive 75th percentile of changed pixels and the median among fully covered pixels, respectively. The last column counts below-band segment observations during 17 sampled coordinates in each direction.
+
+| View | Theme | Thread six edge p75 | Thread six core median | All 25 held edge p75s | Below-band segment observations |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 1920 × 1080 | Night | 1.486 | 1.486 | 1.329–1.486 | 6 |
+| 1920 × 1080 | Day | 1.480 | 1.480 | 1.338–1.480 | 3 |
+| 3440 × 1440 | Night | 1.486 | 1.486 | 1.330–1.486 | 4 |
+| 3440 × 1440 | Day | 1.480 | 1.480 | 1.480 | 0 |
+| 3840 × 1080 | Night | 1.486 | 1.486 | 1.330–1.486 | 2 |
+| 3840 × 1080 | Day | 1.480 | 1.480 | 1.480 | 1 |
+
+All 25 held core medians were 1.330–1.486 at night and 1.480 by day. At the held bend, segment 11 contributed 55/55, 83/83 and 63/63 projected columns in the three views. Of 2,446 visible thread-six segment observations across the full six-case sweep including hold, 16 fell below the edge target during partial formation or removal. Their minima were 1.088 night and 1.216 day. Fifteen of the 16 had no full core. At V32 night, 2,120 ms arrival, segment 4 had 30 changed pixels, six core pixels at 1.486 and an edge p75 of 1.196. The tea view remains opt-in. [Final measurements and native captures](captures/am15-awning/final/REPORT.md)
+
+All six held captures repeated identically under reduced motion. The checks counted 22 roof and three hem threads, zero support movement weight, zero changed pixels outside the permitted boundary, and 1,096 triangles across two draws. The visitor’s MAIN showed cloth in rain and hid it in clear weather. Lint, TypeScript and the local production build passed. Units recorded 192 passes and the existing owner-only profile approval hash failure. The product diff from `f4b4129` covers only `cloth.ts`, `roof.ts` and `weather.ts`. The water, sip, cup plates, tile registration, spacing and opt-in switch match the starting candidate. The owner’s existing dirty and untracked files were preserved. All checkpoints are local.
+
+On visitor MAIN with ordinary motion, all 24 observations covered the entire segment 11 interval. They include the actual build near 2,301 ms, two different cloth clocks in rain, and actual clearing/retraction near 2,397 ms, in each aspect and theme. Thread six again measured 1.486/1.486 night and 1.480/1.480 day (edge p75/core median). Of the 56 sampled pixels in the below-target intervals, the full-scene toggle found 46 visibly below 1.25, eight in band and two hidden by other ink. The remaining engineering blocker is the displayed coverage of newly exposed yarn at triangle boundaries. The next treatment must preserve the original sample definitions and check the surrounding ink for excess contrast. The final GPT-6.1 Sol reader recommended the candidate and confirmed thread presence in all six fold crops. Its separate reader-facing concern is distinguishing adjacent rows in the dense part of the fold. The browser reported no page exceptions. External font and analytics requests were blocked in this local capture. [Visible tip pixels](captures/am15-awning/final/frontier-pixels.json) · [Ordinary visitor MAIN](captures/am15-awning/final/MAIN-wind-V32-dark.json) · [Final review and supplement](reviews/28g-awning.md)
+
 ### His directions, newest wins (read each file's "His words" and "His answer")
 
 | File | What he asked | State |
