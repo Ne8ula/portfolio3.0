@@ -14,7 +14,7 @@ async function crateState(page) {
     const top=Math.min(...info.sleeves.flatMap(r=>[r.left.y,r.right.y,r.backLeft.y,r.backRight.y]))
     return {renderer:info.renderer,slug:document.querySelector('.needle-column h1')?.textContent,
       front:info.state.highlight,barBottom:band?.bottom??null,clearance:band?(top-band.bottom)/unit:null,
-      sleeves:info.sleeves.map(s=>({slot:s.slot,packed:s.packed,x:s.left.x,y:s.left.y,cap:s.capTop.y,base:s.capBase.y})),
+      sleeves:info.sleeves.map(s=>({slot:s.slot,packed:s.packed,visible:s.visible,x:s.left.x,y:s.left.y,cap:s.capTop.y,base:s.capBase.y})),
       fan:info.fan, count:info.sleeves.length}
   })
 }
@@ -86,6 +86,8 @@ async function runFlows({visit,runCase,fixtureSlug,SOFTWARE}) {
     const id='crate-'+count+'-'+size
     await runCase(id,{count,size,position},picture=>visit({count,size,position,params:{visitor:'1'}},async(page,records)=>{
       await settled(page,'MAIN')
+      const desk=await crateState(page)
+      assert.equal(desk.sleeves.filter(s=>s.visible).length,count,'every record is present in the tray')
       if(size==='V16' && [7,12].includes(count)) await picture('main-'+count,page)
       if(size==='V16' && count<9) {
         await page.keyboard.press('9')
@@ -99,13 +101,16 @@ async function runFlows({visit,runCase,fixtureSlug,SOFTWARE}) {
       const start=await crateState(page)
       assert.ok(start.renderer && !SOFTWARE.test(start.renderer),start.renderer)
       assert.equal(start.count,count)
-      assert.equal(start.sleeves.filter(s=>s.packed).length,Math.max(0,count-6))
+      assert.deepEqual(start.sleeves.map(s=>s.visible),records.map((_,i)=>i<6))
       await picture(id,page)
       const steps=[]
       for(let i=1;i<=count;i++) {
         const expected=i%count
         await advance(page,i===1?'wheel':'ArrowRight',expected)
-        steps.push(await page.evaluate(()=>history.state.nd.state.raised))
+        const state=await crateState(page)
+        assert.deepEqual(state.sleeves.map(s=>s.visible),records.map((_,i)=>(i-expected+count)%count<6))
+        if(count===12 && i===1 && size==='V16') await picture('crate-12-next',page)
+        steps.push(state.front)
       }
       const end=await crateState(page)
       assert.equal(end.front,start.front)
@@ -144,14 +149,16 @@ async function runFlows({visit,runCase,fixtureSlug,SOFTWARE}) {
       // visitor's settled page only after turnInsertBody removes every layer.
       await insert.locator('.insert-turning, .insert-leaf, .insert-leaf-base, .insert-leaf-shadow').first().waitFor({state:'detached'})
       const visibleWork=await work.evaluate(panel=>{
-        const caption=panel.querySelector('[data-own="default"] figcaption')
+        const caption=panel.querySelector('[data-fact$=".contributions.0"]')
         const rows=[...panel.querySelectorAll('[data-fact*=".contributions."]')]
         const frame=panel.getBoundingClientRect(),text=caption.getBoundingClientRect()
-        return {contributions:rows.map(row=>row.textContent),firstFullyVisible:text.top>=frame.top-1 && text.bottom<=frame.bottom+1,
+        const second=rows[1].getBoundingClientRect()
+        return {textGap:second.top-text.bottom,contributions:rows.map(row=>row.textContent),firstFullyVisible:text.top>=frame.top-1 && text.bottom<=frame.bottom+1,
           selected:panel.closest('article').querySelector('[role="tab"][aria-selected="true"]').getAttribute('aria-controls'),panel:panel.id}
       })
       assert.deepEqual(visibleWork.contributions,records[6].contributions)
       assert.ok(visibleWork.firstFullyVisible && visibleWork.selected===visibleWork.panel)
+      assert.ok(visibleWork.textGap>=-1 && visibleWork.textGap<=24,'Work text gap '+visibleWork.textGap)
       await picture(id+'-3',page)
       await picture(id+'-3-detail',insert)
       await page.locator('[data-bar-band="desk"]').first().click()
@@ -203,11 +210,12 @@ async function runFlows({visit,runCase,fixtureSlug,SOFTWARE}) {
       await picture(id+'-landing',page,{fullPage:true})
       assert.equal(listing.route,'/v4-scene')
       assert.deepEqual(listing.boxes.map(b=>b.slug),records.map(r=>r.slug))
-      if(listing.boxes.every(b=>b.inside)){
-        assert.equal(listing.landed?.errors.length,count,'missing landed scene measurements')
+      const destinations=count<=9?listing.boxes.slice(0,6):listing.boxes
+      if(destinations.every(b=>b.inside)){
+        assert.equal(listing.landed?.errors.length,destinations.length,'missing landed scene measurements')
         assert.ok(listing.landed.errors.every(v=>v<=1),JSON.stringify(listing.landed.errors))
-        assert.equal(listing.landed.targets.length,count)
-        listing.boxes.forEach((entry,i)=>assert.ok(entry.box.every((v,k)=>Math.abs(v-listing.landed.targets[i][k])<=1),'visible box differs from deal target '+entry.slug))
+        assert.ok(listing.landed.targets.length>=destinations.length)
+        destinations.forEach((entry,i)=>assert.ok(entry.box.every((v,k)=>Math.abs(v-listing.landed.targets[i][k])<=1),'visible box differs from deal target '+entry.slug))
       } else assert.equal(listing.landed,null,'offscreen deal')
       const back=page.locator('.notes-record-row').last()
       await back.click()

@@ -43,7 +43,10 @@ function valid(row) {
     const six=JSON.parse(fs.readFileSync(path.join(source,'six.json')))
     if(six.checkout!==checkout || !six.complete || !intact(source,Object.values(six.images).map(r=>({file:r.path,sha256:r.sha256}))))return false
   }
-  if(row.directory && !intact(path.join(evidence,row.directory),row.result.geometry.filter(r=>r.file))) return false
+  if(row.directory) {
+    const frames=[...row.result.geometry.filter(r=>r.file),...row.result.timing.flatMap(t=>t.sequence ?? [])]
+    if(!intact(path.join(evidence,row.directory),frames)) return false
+  }
   return intact(out,row.images)
 }
 async function main() {
@@ -132,59 +135,46 @@ async function main() {
         return compareDefault({dom,scene,size:px,cover,theme})
       }))
     }
-    for(const [slug,choice,px] of [
-      ...[...slugs,fixtureSlug].flatMap(slug=>[96,256].map(px=>[slug,'a',px])),
-      ...['a','p1b','p1c','p2b'].flatMap(choice=>[256,512].map(px=>[fixtureSlug,choice,px])),
-    ]) {
-      const id=['row',slug,choice,px].join('-')
-      await runCase(id,{slug,choice,px},picture=>visit({params:{cover:slug,choice,size:px}},async page=>{
+    for(const slug of [...slugs,fixtureSlug]) for(const px of (slug===fixtureSlug?[96,256,512]:[96,256])) {
+      const id=['row',slug,px].join('-')
+      await runCase(id,{slug,px},picture=>visit({params:{cover:slug,size:px}},async page=>{
         await picture(id,await canvas(page,'dom',px))
       }))
     }
-    for(const [count,size,choice] of [
-      ...[7,8,9,12].map(n=>[n,'V16','a']),[7,'compact','a'],[9,'compact','a'],
-      ...[7,9].flatMap(n=>['V16','compact'].map(sz=>[n,sz,'p6b'])),[12,'V16','p5b'],
-    ]) {
-      const id='projects-'+[count,size,choice].join('-')
-      await runCase(id,{count,size,choice},picture=>visit({count,size,params:{sheet:'projects',choice}},async(page,records)=>{
+    for(const count of [7,8,9,12]) for(const size of ['V16','compact']) {
+      const id='projects-'+count+'-'+size
+      await runCase(id,{count,size},picture=>visit({count,size,params:{sheet:'projects'}},async(page,records)=>{
         await page.waitForFunction(n=>document.querySelectorAll('.notes-record-row [data-painted="true"]').length===n,count)
         await page.evaluate(()=>document.fonts.ready)
-        if(choice==='p5b') await page.locator('.notes-record-row .notes-tab').evaluateAll(nodes=>{
-          const alternatives=['拾','拾壹','拾贰']
-          nodes.slice(9).forEach((node,i)=>{
-            node.textContent=alternatives[i]
-            node.className=nodes[8].className
-            node.removeAttribute('style')
-            node.removeAttribute('data-figures')
-            // This picture-only alternative sets the two-character numerals across one tab.
-            if(alternatives[i].length>1) node.style.width='calc(1.75 * var(--tab-side))'
-            node.style.whiteSpace='nowrap'
-            const text=document.createRange()
-            text.selectNodeContents(node)
-            const glyph=text.getBoundingClientRect(),tab=node.getBoundingClientRect()
-            if(glyph.left<tab.left-1 || glyph.right>tab.right+1 || glyph.bottom>tab.bottom+1)
-              throw Error('Clipped alternative numeral '+alternatives[i])
-          })
-        })
         const view=await page.evaluate(()=>({
           rows:[...document.querySelectorAll('.notes-record-row')].map(n=>{
-            const r=n.getBoundingClientRect()
+            const r=n.getBoundingClientRect(),tab=n.querySelector('.notes-tab'),t=tab.getBoundingClientRect()
+            const range=document.createRange()
+            range.selectNodeContents(tab)
+            const g=range.getBoundingClientRect()
             return {slug:n.querySelector('[data-cover]').dataset.cover,top:r.top,bottom:r.bottom,
-              right:r.right,left:r.left,tab:n.querySelector('.notes-tab').textContent}
-          }),quiet:document.querySelectorAll('.notes-unpressed > div').length,height:innerHeight
+              right:r.right,left:r.left,tab:tab.textContent,glyphsFit:g.left>=t.left-1 && g.right<=t.right+1 && g.bottom<=t.bottom+1}
+          }),quiet:document.querySelectorAll('.notes-unpressed > div').length,height:innerHeight,width:innerWidth
         }))
         await picture(id,page,{fullPage:true})
         assert.deepEqual(view.rows.map(r=>r.slug),records.map(r=>r.slug))
         assert.equal(view.quiet,Math.max(0,9-count))
-        const lines=new Set(view.rows.map(r=>Math.round(r.top)))
-        assert.equal(lines.size,count>9||choice==='p6b'?2:1,JSON.stringify(view))
-        if(lines.size===1) assert.ok(view.rows.every(r=>r.bottom<=view.height+1),'a column falls below the fold')
+        const firstTop=Math.round(view.rows[0].top)
+        assert.equal(view.rows.filter(r=>Math.round(r.top)===firstTop).length,6)
+        assert.equal(new Set(view.rows.map(r=>Math.round(r.top))).size,2)
+        assert.ok(view.rows.every(r=>r.left>=0 && r.right<=view.width+1),'overflowing listing')
+        if(count===12) {
+          for(const [i,han] of ['拾','拾壹','拾贰'].entries()){
+            const {tab,glyphsFit}=view.rows[9+i]
+            assert.ok(tab.includes(han) && tab.includes(String(i+10)) && glyphsFit,'clipped or incomplete dual tab '+tab)
+          }
+        }
         return view
       }))
     }
-    for(const [slug,choice] of [[fixtureSlug,'a'],[fixtureSlug,'p3b'],[fixtureSlug,'p3c'],['shanghainoir','a'],['procgendungeon','a']]) {
-      const id='insert-'+slug+'-'+choice
-      await runCase(id,{slug,choice},picture=>visit({cover:'image',params:{sheet:'insert',record:slug,part:3,choice}},async page=>{
+    for(const slug of [fixtureSlug,'shanghainoir','procgendungeon']) {
+      const id='insert-'+slug
+      await runCase(id,{slug},picture=>visit({cover:'image',params:{sheet:'insert',record:slug,part:3}},async page=>{
         await page.locator('[data-fact^="projects.'+slug+'.contributions"]').first().waitFor({state:'visible'})
         await page.evaluate(()=>document.fonts.ready)
         await picture(id,page)

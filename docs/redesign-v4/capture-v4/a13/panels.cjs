@@ -1,5 +1,4 @@
 const path=require('node:path')
-const assert=require('node:assert/strict')
 
 async function writePanels({out,picture,slugs,fixtureSlug,sharp}){
   const file=name=>path.join(out,name+'.png')
@@ -19,11 +18,11 @@ async function writePanels({out,picture,slugs,fixtureSlug,sharp}){
     const layers=images.map((input,i)=>{const r={input,left:0,top};top+=dims[i].height+8;return r})
     return board(Math.max(...dims.map(x=>x.width)),top-8).composite(layers).png().toBuffer()
   }
-  async function row(choice,px){
-    return strip([...slugs,fixtureSlug].map(s=>file(['row',s,s===fixtureSlug?choice:'a',px].join('-'))),{w:px,h:px})
+  async function row(px){
+    return strip([...slugs,fixtureSlug].map(s=>file(['row',s,px].join('-'))),{w:px,h:px})
   }
-  await picture('seven-256',await row('a',256))
-  await picture('seven-96',await row('a',96))
+  await picture('seven-256',await row(256))
+  await picture('seven-96',await row(96))
   const run=JSON.parse(require('node:fs').readFileSync(path.join(out,'matrix.json')))
   const comparison=run.cases['six-regression'].result
   if(comparison) {
@@ -49,46 +48,29 @@ async function writePanels({out,picture,slugs,fixtureSlug,sharp}){
       await picture('review-covers-'+painter+'-'+theme,await stack(bands))
     }
   }
-  const alternatives=async(key,choices,render)=>{
-    const rows=[]
-    for(const [letter,option] of choices) rows.push(await render(letter,option))
-    await picture('P'+key,await stack(rows))
+  const prior=path.resolve(out,'../verified-42cb577')
+  const old=name=>path.join(prior,name+'.png')
+  const current=run.cases
+  const previous=JSON.parse(require('node:fs').readFileSync(path.join(prior,'matrix.json'))).cases
+  const tabs=async (source,rows)=>{
+    const crops=await Promise.all(rows.slice(8).map(r=>sharp(source).extract({
+      left:Math.floor(r.left)-2,top:Math.floor(r.top)-2,width:Math.ceil(r.right-r.left)+4,height:104,
+    }).png().toBuffer()))
+    return strip(crops,{w:200,h:110})
   }
-  await alternatives(1,[['A','a'],['B','p1b'],['C','p1c']],async(letter,choice)=>{
-    const seven=await row(choice,256)
-    const solo=file('row-'+fixtureSlug+'-'+choice+'-512')
-    const width=1828+24+512
-    return board(width,558).composite([{input:title(letter,width,34),left:0,top:0},{input:seven,left:0,top:166},{input:solo,left:1852,top:38}]).png().toBuffer()
-  })
-  await alternatives(2,[['A','a'],['B','p2b']],async(letter,choice)=>
-    stack([title(letter,1828,34),await row(choice,256)]))
-  const insertCrop=async name=>{
-    const input=file(name)
-    const {width,height}=await sharp(input).metadata()
-    // The V16 sheet centers its 770 x 768 insert. Keep a little paper margin.
-    return sharp(input).extract({left:(width-810)/2,top:(height-808)/2,width:810,height:808}).png().toBuffer()
-  }
-  await alternatives(3,[['A','a'],['B','p3b'],['C','p3c']],async(letter,choice)=>
-    strip(await Promise.all(['insert-'+fixtureSlug+'-'+choice,'insert-shanghainoir-a'].map(insertCrop)),{w:810,h:808,caption:letter+'     Fixture / Shanghai Noir'}))
-  await alternatives(4,[['A','a'],['B','b'],['C','c']],async(letter,fan)=>
-    strip([file('fan-8-'+fan),file('fan-12-'+fan)],{w:880,h:495,caption:letter+'     8 records / 12 records'}))
-  const tabStrip=async id=>{
-    const {rows}=JSON.parse(require('node:fs').readFileSync(path.join(out,'matrix.json'))).cases[id].result
-    const image=file(id),size=await sharp(image).metadata()
-    const pieces=await Promise.all(rows.slice(8).map(async r=>{
-      const left=Math.max(0,Math.floor(r.left-14)),top=Math.max(0,Math.floor(r.top-8))
-      return sharp(image).extract({left,top,width:Math.min(Math.ceil(r.right-r.left+18),size.width-left),height:Math.min(175,size.height-top)}).png().toBuffer()
-    }))
-    return strip(pieces,{w:300,h:205})
-  }
-  await alternatives(5,[['A','a'],['B','p5b']],async(letter,choice)=>
-    stack([title(letter+'     Records 9 through 12',1218,34),await tabStrip('projects-12-V16-'+choice)]))
-  await alternatives(6,[['A','a'],['B','p6b']],async(letter,choice)=>stack(await Promise.all(['V16','compact'].map(size=>
-    strip([file('projects-7-'+size+'-'+choice),file('projects-9-'+size+'-'+choice)],{w:900,h:590,caption:letter+'     7 records / 9 records     '+(size==='V16'?'1920 x 1080':'1366 x 768')})))))
-  // Ensure a rendered alternative really changes the image.
-  for(const [a,b] of [['row-'+fixtureSlug+'-a-512','row-'+fixtureSlug+'-p1b-512'],['fan-12-a','fan-12-c'],['projects-9-V16-a','projects-9-V16-p6b']]){
-    const [left,right]=await Promise.all([a,b].map(name=>sharp(file(name)).raw().toBuffer()))
-    assert.ok(!left.equals(right),'identical alternatives '+a+' and '+b)
-  }
+  const pair=async (before,after,w,h,caption)=>strip([before,after],{w,h,caption})
+  const tabBefore=await tabs(old('projects-12-V16-a'),previous['projects-12-V16-a'].result.rows)
+  const tabAfter=await tabs(file('projects-12-V16'),current['projects-12-V16'].result.rows)
+  const motion=current['fan-geometry-and-timing']
+  const sequence=motion.result.timing.find(t=>t.n===12).sequence
+  const motionFrames=sequence.map(frame=>path.resolve(out,'..',motion.directory,frame.file))
+  const bands=[
+    await pair(old('seven-256'),file('seven-256'),820,132,'P1 A / P2 B   |   original / selected'),
+    await pair(old('sleeve-generated-3-detail'),file('sleeve-generated-3-detail'),820,520,'P3 A   |   original / tighter Work text'),
+    await strip(motionFrames,{w:545,h:307,caption:'P4 C   |   first sleeve / crossing behind / next sleeve in front'}),
+    await pair(tabBefore,tabAfter,820,115,'P5 B   |   original / Han and Arabic tabs'),
+    await pair(old('projects-9-compact-a'),file('projects-9-compact'),820,590,'P6 B   |   nine at 1366 x 768, original / rows of six'),
+  ]
+  await picture('owner-selections',await stack(bands))
 }
 module.exports={writePanels}
