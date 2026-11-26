@@ -693,7 +693,7 @@ On visitor MAIN with ordinary motion, all 24 observations covered the entire seg
 
 ### Rain awning four-sample trace, November 25
 
-**Owner decision pending.** Continue from product `f28db5d` on `redesign/v5-jazz-bar`. Handoff `1b895cb` was the live HEAD on entry. Local ruling `e8850ee` requests an awning-specific change in the existing shared print compositor with no additional draw. Product files still match `f28db5d`, including the drafting handoff, water, slow sip, cup plates, tile spacing and opt-in tea view. The three previously modified files and three previously untracked paths were preserved. [Design ruling](am15-awning-ruling.md) · [Four actual taps, MRT values and native on/off crops](captures/am15-awning-resolve/TRACE.md)
+**Original trace, before approval.** Handoff `1b895cb` was the live HEAD on entry. Local ruling `e8850ee` requested an awning-specific change in the existing shared print compositor with no additional draw. At this checkpoint the product files matched `f28db5d`, including the drafting handoff, water, slow sip, cup plates, tile spacing and opt-in tea view. The three previously modified files and three previously untracked paths were preserved. The owner subsequently approved the scoped correction. [Latest product and measurements](#approved-four-sample-awning-correction-november-25) · [Design ruling](am15-awning-ruling.md) · [Four actual taps, MRT values and native on/off crops](captures/am15-awning-resolve/TRACE.md)
 
 The complete-scene thread-six toggle reproduced all 34 named pixel observations on the RTX 5080/D3D11. Normal, depth, ID and flags were identical on all 136 taps. The four individually shaded taps reconstructed the displayed RGB within half a code value. At (1588,219), three taps already belonged to a flat mark and only one to the emerging yarn. In this pixel the contrast was 1.117886 against the actual background. The shared print resolve has the final four winners and their colours. The cloth shader runs before this information is available.
 
@@ -715,6 +715,68 @@ All 18 matched fold neighbourhoods reproduced their native on/off and difference
 Lint and standalone TypeScript passed. The production build generated 18/18 pages using the branch's build setting `NEXT_PUBLIC_SITE_URL=https://www.alexxiong.me` in the build process. The bare command compiled, then failed page-data collection on the default HTTP origin. Units returned 192 passes and the existing protected profile approval hash failure at `tests/unit/content-approval.test.ts:363`. No approval record was edited.
 
 Verified GPT turn records for this continuation were orchestration/design GPT-6.2 Astra `01a21593-1fa3-7603-a8fa-8832989f4c89`, capture engineering GPT-6.2 Astra `01a21593-8dd6-7f11-bf8b-147f296e0298`, scene engineering GPT-6.2 Astra `01a21593-9f40-7e23-ac63-2e1071d6136a` and independent review GPT-6.1 Sol `01a21599-6e5f-7682-82a8-dcec9f1261b6`.
+
+### Approved four-sample awning correction, November 25
+
+**Local product checkpoint `e5fc288`** on `redesign/v5-jazz-bar`, starting from handoff `b3037fd`, design ruling `e8850ee` and product `f28db5d`. The two original awning draws remain. The compact roof identifies each yarn's row and its proximity to the moving cut in existing material bytes. The shared print compositor reads the four depth winners, recovers the background under the affected row, and uses the scene without roof ink for an independent upper bound. At a rim crossing, the same yarn swatch can lighten one sample and darken another. Only the partial yarn taps that reinforce the pixel's original direction can receive extra ink. The solve accounts for the final canvas's eight-bit colour conversion.
+
+| Pose and zero-based segment | Visible pixels | Edge-inclusive p75, original → final | Full-coverage pixels | Core median, original → final | Visible below band in segment |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 32:9 night, 2,120 ms arrival, 4 | 30 | 1.195882 → 1.326317 | 6 | 1.486002 → 1.486002 | 0 |
+| 16:9 night, 2,115 ms retraction, 1 | 1 | 1.087657 → 1.274443 | 0 | — | 0 |
+| 16:9 night, 2,115 ms retraction, 15 | 1 | 1.195882 → 1.326317 | 0 | — | 0 |
+| 16:9 day, 2,090 ms retraction, 15 | 2 | 1.216333 → 1.304946 | 0 | — | 0 |
+
+The RTX 5080/D3D11 runs kept the three-code visibility floor, zero-based physical intervals, p75 index `floor(.75 × n)` and isolated black/white core threshold of 230 in every channel. The complete-scene thread-six toggle retained all other roof rows, rafters, marks and overlays. Across the named frames, all 1,396, 1,050 and 1,097 visible thread-six pixels retained their footprint and finished in band. Every one of the 2,466, 2,028 and 1,909 treatment-changed pixels had one to three winning roof taps. Zero four-tap cores changed and zero changed pixels crossed 1.5. The peak against the scene without roof ink was 1.442400, 1.358561 and 1.316299 respectively. [Primary report](captures/am15-awning-compositor/REPORT.md) · [Original frames and per-theme shader sources](captures/am15-awning-compositor/before/) · [Final frames, toggles, pixels and MRT records](captures/am15-awning-compositor/bounded-codes/)
+
+At **(1588,219)**, the same three mark samples won with thread six present or removed. The one yarn sample kept its footprint, depth, normal and RGB swatch. Displayed RGB went from (42,59,50) to (50,68,58) over the actual background (36,51,43), raising contrast from 1.117886 to **1.277967**. At **(1633,225)** the thread-six toggle left the displayed pixel identical. Other roof yarn gave (40,57,48) against (16,27,23), or **1.442400** from 1.329296 originally. Over plain cloth, the one-, two-, three- and four-tap night colours were (33,48,40), (35,51,43), (36,51,43) and (42,59,50). The day equivalents were (138,162,146), (136,159,144), (134,157,142) and (126,149,134). Three- and four-tap colours matched the original byte for byte. [Reference and neighbour samples](captures/am15-awning-compositor/bounded-codes/V32-dark-taps.json)
+
+The fresh reviewer saw a connected tip, surrounding weave and rim crossing in the native product photos and 8× enlargements, with no new fringe, loose pixel or visible blocking regression. It found no substantial visual preference and could not judge shimmer from stills. [32:9 tip and neighbour](captures/am15-awning-compositor/bounded-codes/review-V32.png) · [16:9 tips in both themes](captures/am15-awning-compositor/bounded-codes/review-V16.png) · [32:9 rim crossing](captures/am15-awning-compositor/bounded-codes/review-rim.png) · [Independent visual review](captures/am15-awning-compositor/bounded-codes/cold-review.md)
+
+#### Complete-scene sweep on `e5fc288`
+
+Each of six views supplied a held pose and 17 coordinates in each direction. Across 210 frames, 408,730 pixel observations changed relative to the original product. None newly exceeded 1.5 against the roof-off reference. Switching only thread six on and off gave 358,400 visible observations and identified 625 isolated observations occluded in the complete scene. All 2,444 complete-scene visible segment p75s passed. Every below-band pixel was recorded individually, including those in passing segments. Repeated appearances of the same screen coordinate at different poses count separately.
+
+| View | Treatment-changed observations | Visible thread-six observations | Below 1.25, all unchanged | Of those, four moving-edge yarn taps | Eligible partials below 1.25 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 16:9 night | 56,715 | 38,330 | 12,849 | 4 | 0 |
+| 16:9 day | 52,492 | 48,790 | 14,915 | 0 | 0 |
+| 21:9 night | 89,529 | 75,275 | 20,459 | 28 | 0 |
+| 21:9 day | 83,160 | 94,383 | 23,891 | 0 | 0 |
+| 32:9 night | 66,850 | 44,735 | 15,131 | 16 | 0 |
+| 32:9 day | 59,984 | 56,887 | 17,560 | 0 | 0 |
+
+**Acceptance remains open for the absolute per-pixel band.** Of the 104,805 visible observations below 1.25, 104,757 had no eligible moving-edge thread-six tap. The remaining 48 all had four real thread-six winners at night. For example, at 16:9, 2,150 ms retraction, segment 2, pixel (867,261) retains the full swatch (42,59,50) over the actual no-yarn colour (33,54,44), or 1.086811. Raising it to 1.25 would require changing the specified full swatch there. At held 16:9 night, segment 16, (1657,206) remains (29,43,37) over (16,27,23), or 1.195882, on an ordinary antialiased side of the yarn. Of the unchanged weak observations, 7,582 were held and 15,128 occurred at 2,350 ms. The tea view remains opt-in. Each view's compressed pixel file records coordinates, segment, on/off RGB, contrast, coverage and the winning tip/row masks. [Six-view evidence and pixel files](captures/am15-awning-compositor-sweep/candidate-d68b9d6c6cde/)
+
+The established isolated surface measurement had 2,446 visible segment observations. All passed. Every segment's footprint, core count and core median matched the original at the same pose. At held and both 2,350 ms poses, the thread-six edge-inclusive p75 and the separate core median were each 1.486002 at night and 1.480491 by day. All 18 complete frames had zero treatment differences. Counts below apply to both themes.
+
+| Aspect | Held edge pixels / cores | Arrival at 2,350 ms, edge pixels / cores | Retraction at 2,350 ms, edge pixels / cores | Segment 11 columns, held / arrival / retraction |
+| --- | ---: | ---: | ---: | --- |
+| 16:9 | 2,035 / 923 | 2,035 / 922 | 2,041 / 928 | 55/55 · 55/55 · 54/54 |
+| 21:9 | 3,889 / 2,194 | 3,889 / 2,194 | 3,886 / 2,195 | 83/83 · 83/83 · 83/83 |
+| 32:9 | 2,376 / 1,083 | 2,376 / 1,083 | 2,364 / 1,089 | 63/63 · 63/63 · 63/63 |
+
+The six reduced-motion holds repeated identically. The awning retained 22 roof lines, three hem lines, zero support movement weight, and 1,096 triangles (416 cloth, 680 lines) in two draws. Containment found zero pixels outside the established tolerance. Across the four 16:9 drafting strips, all 23,497 changed pixels in the 24 panels fell within the measured yarn treatment. [Fixed sweeps, physical counts and geometry](captures/am15-awning-compositor-sweep/candidate-d68b9d6c6cde/summary.json) · [Complete bend crops](captures/am15-awning-compositor-sweep/candidate-d68b9d6c6cde/neighborhood/) · [Drafting strip comparison](captures/am15-awning-compositor-sweep/candidate-d68b9d6c6cde/drafting-comparison.json)
+
+Ordinary-motion visitor MAIN reached build, two distinct rain wind poses, retraction and CLEAR in both themes at all three sizes. All 24 rain samples covered every projected bend column and the cloth hid in all six clear visits. Actual build samples ranged from 2,301.0 to 2,311.7 ms and retraction from 2,397.4 to 2,397.9 ms. Across the 30 finished canvases, 18,237 before/after pixel observations differed and zero newly exceeded 1.5. The largest contrast among them was 1.480491. No page exceptions occurred. External font and analytics requests were blocked during capture.
+
+For the ordinary-motion comparison the harness matched MAIN's assembled shader variant and held the water clock only during each synchronous native/original/roof-off/repeat read. The naturally reached visitor poses and subsequent animation ticks stayed live. A first comparison allowed the water clock to advance on redraw and was discarded. Even with the clock held, 54 frame-pixel locations below the awning differed by at most one RGB code in repeat or footprint controls. Sixteen original/candidate differences persisted across the single repeat. These controls limit whole-canvas byte attribution for MAIN. All 210 fixed-pose repeat controls were exact. [Six-view report, counts, motion data and photos](captures/am15-awning-compositor-sweep/candidate-d68b9d6c6cde/REPORT.md) · [Coordinates of all 48 protected moving-edge observations](captures/am15-awning-compositor-sweep/candidate-d68b9d6c6cde/active-outliers.json) · [Counts by pose and passing segment](captures/am15-awning-compositor-sweep/candidate-d68b9d6c6cde/passing-segment-counts.json)
+
+**Earlier local checkpoints.** `600915c` fixed the three over-limit neighbours where tip and interior samples of one yarn shared a pixel. Its first complete sweep found eight changed pixels still below band where the yarn crossed the brighter rim. `2b35217` fixed those eight and separated the displayed one- and two-tap levels. A second complete sweep found 78 eligible partial pixels at 1.245045 or 1.245479. At 16:9 night, 2,150 ms retraction, (867,260) had an estimated green code of 70 and a displayed code of 69. At 16:9 day, 2,090 ms arrival, (1495,224) displayed a background one code lower in all three channels than the shader's rounding predicted. The final checkpoint brackets the native conversion and emits an exact RGB8 triplet only for corrected partial tips. Its retests of the eight rim pixels measured 1.302915–1.358561. [Eight original rim traces](captures/am15-awning-compositor/outliers-600915c/) · [Rounding traces](captures/am15-awning-compositor/rounding-2b35217/) · [Final rim measurements](captures/am15-awning-compositor/bounded-codes/rim-pixels.json)
+
+The Codex turn records identify the following models and sessions.
+
+| Role | Model | Session |
+| --- | --- | --- |
+| Orchestration | GPT-6.2 Astra | `01a215c7-ebd2-7983-b879-dc477d144ddb` |
+| Scene engineering | GPT-6.2 Astra | `01a215c8-ec29-7633-9b00-9d33fba56331` |
+| Primary captures and four-sample diagnostics | GPT-6.2 Astra | `01a215c9-2b4a-7960-8323-550a2c4cfb80` |
+| Six-view sweep and visitor MAIN | GPT-6.2 Astra | `01a215ca-1b94-7c70-967e-601d96c138c0` |
+| Independent visual review of `600915c` | GPT-6.1 Sol, read-only, approvals disabled | `01a215d3-16a2-7113-aa23-c77f20c3d26f` |
+| Independent visual review of `2b35217` | GPT-6.1 Sol, read-only, approvals disabled | `01a215de-8a4d-78b3-aaf0-da703ff32785` |
+| Independent visual review of `e5fc288` | GPT-6.1 Sol, read-only, approvals disabled | `01a215e6-8d46-7200-8476-d14f54e7b3c1` |
+
+Lint and standalone TypeScript passed at `e5fc288`. The configured local production build with `NEXT_PUBLIC_SITE_URL=https://www.alexxiong.me` generated 18/18 pages. Units returned 192 passes and one failure at `tests/unit/content-approval.test.ts:363`, the stale owner approval hash for the profile. The approval record is untouched. Only `cloth.ts` and `light.ts` differ from the starting product. The accepted water shader source, slow sip, cup plates, verified tile spacing and tea opt-in are intact. Existing dirty and untracked files were preserved.
 
 ### His directions, newest wins (read each file's "His words" and "His answer")
 
