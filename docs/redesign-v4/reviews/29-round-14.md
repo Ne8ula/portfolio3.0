@@ -24,6 +24,8 @@ Compared with Round 13, interaction improved from 8 to 9 and UI flow fell from 1
 
 The visitor reviewer checked the actual optional layer-one photograph against the unflagged route and withdrew the mistaken opt-in finding. Its three scores and hard-cap decisions stand. [Route attribution addendum](../captures/d18-round/review-road/route-addendum.md)
 
+**Subsequent H6 baseline audit.** The table records what the assigned reviewers scored. H6 also names the L3 diff against `main`. Both this round and Round 15 retain Alex’s earlier Chinese name and authorized Draft B, so the diff contains changed public strings despite byte-identical fact files against the supplied starting product. Applying that trigger literally caps axis 5 at **3** and gives **6, 8, 9, 9, 3, 6, 6**. The competing reading exempts the two owner-directed changes. The original diff, the owner directions and both readings are recorded pending an explicit scoring ruling. The owner-only unit hash is separate. [L3](../captures/round-14/L3-facts.diff) · [Interpretation and provenance](30-round-15.md)
+
 ## Product and hardware
 
 The [Direction 18 record](28l-direction-18-motion.md) contains the blind ASK readings, moving comparisons, arrival and return captures, native cartridge checks and focused reruns. The formal run used the same local product and serialized the cap gate, build and hardware capture. The six implemented A13 choices and their six canonical projects are present. Tea remains opt-in. Direction 23 accepts the 210-pose awning evidence. [Protected source hashes](../captures/d18-round/protected.json) · [Canonical static pages and sitemap](../captures/d18-round/static-projects.json)

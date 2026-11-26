@@ -256,3 +256,9 @@ the light theme tuned now; shader headroom first.
 ## Round 14 — 2026-11-26
 
 Frozen product `18c5e7e`. Raw **8, 8, 9, 9, 9, 7, 8**. After caps **6, 8, 9, 9, 9, 6, 6**. H2 applies to the SKILLS label under the first chip on the recruiter's name plate, visible in the V21 original. All 18 exterior seams passed. Every other hard cap passed. Interaction improved from 8 to 9, resetting the no-improvement count to zero. Two separately verified read-only GPT-6.1 Sol processes scored the frozen local evidence. [Full review, audit and reruns](reviews/29-round-14.md)
+
+Round 14's later L3 audit retains the reviewers' original scores above. The literal H6 ceiling would give axis 5 a 3. See the clarification in the Round 14 record.
+
+## Round 15 — 2026-11-26
+
+Frozen product `d0b3e27`. Raw **8, 10, 9, 9, 9, 8, 9**. Capped **8, 10, 9, 9, 3, 8, 9**. H2 cleared. The formal road review applies the literal H6 comparison to `main`, which still contains the two owner-authorized historical profile changes. The separate equality checks against the supplied canonical records pass. Two formal GPT-6.1 Sol sessions scored the actual evidence. The first provisional road response exceeded the image budget and its scores were excluded. Improvement resets the no-improvement count to zero. [Scores, findings and exact evidence](reviews/30-round-15.md)
