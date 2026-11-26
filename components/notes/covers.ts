@@ -18,7 +18,7 @@ export const COVER_COMPOSITIONS = [
   'nyuwelcome: skyline band; level; middle row mass; catalogue title above and below',
   'shanghainoir: alley cut on a diagonal; diagonal; upper-left mass; catalogue title at lower right',
   'procgendungeon: eight viewport cells; level; middle two rows mass; catalogue title below',
-  'default: title above the picture field, with a quarter record on paper when there is no image',
+  'default: sheet lettering on ink paper above the picture field, with a quarter record when there is no image',
 ] as const
 export const hasOwnCover = (slug: string) => COVER_COMPOSITIONS.slice(0, -1).some(line => line.startsWith(slug + ':'))
 const images = new Map<string, HTMLImageElement>()

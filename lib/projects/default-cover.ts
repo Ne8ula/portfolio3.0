@@ -47,16 +47,18 @@ export function paintDefaultCover(ctx: CanvasRenderingContext2D, project: Projec
   ctx.canvas.style.fontVariationSettings = 'normal'
   ctx.save()
   ctx.clearRect(0, 0, px, px)
-  ctx.fillStyle = tones.sheet
+  ctx.fillStyle = tones.ink
   if (gatefold) ctx.fillRect(0, start, px, height)
   else ctx.fillRect(0, 0, px, px)
   if (!gatefold && !pictureOnly && options.lettering !== false) {
-    ctx.fillStyle = tones.ink
+    ctx.fillStyle = tones.sheet
     printTitle(ctx, project, px, layout)
   }
   ctx.save()
   ctx.beginPath(); ctx.rect(0, start, px, height); ctx.clip()
-  const colors = [tones.ink, tones.mid, tones.sheet].map(tone => [1,3,5].map(i => parseInt(tone.slice(i, i + 2), 16)))
+  // The photograph retains its luminance order when the sleeve ground reverses.
+  const inks = image ? [tones.ink, tones.mid, tones.sheet] : [tones.sheet, tones.mid, tones.ink]
+  const colors = inks.map(tone => [1,3,5].map(i => parseInt(tone.slice(i, i + 2), 16)))
   if (image) {
     const scale = Math.max(px / image.width, height / image.height)
     ctx.drawImage(image, (px - image.width * scale) / 2, start + (height - image.height * scale) / 2, image.width * scale, image.height * scale)
@@ -85,16 +87,16 @@ export function paintDefaultCover(ctx: CanvasRenderingContext2D, project: Projec
     const circle = (radius: number, tone: string) => {
       ctx.fillStyle = tone; ctx.beginPath(); ctx.arc(px, start + height, radius * px, 0, Math.PI * 2); ctx.fill()
     }
-    circle(layout.radius, tones.ink)
-    if (px >= 160) for (const [inner,outer] of layout.grooves) { circle(outer, tones.mid); circle(inner, tones.ink) }
+    circle(layout.radius, tones.sheet)
+    if (px >= 160) for (const [inner,outer] of layout.grooves) { circle(outer, tones.mid); circle(inner, tones.sheet) }
     circle(layout.label, tones.mid)
     // Curves cover fractional pixels. Keep every pixel centre left of the
     // record's mathematical edge on paper before resolving its press inks.
-    ctx.fillStyle = tones.sheet
+    ctx.fillStyle = tones.ink
     ctx.fillRect(0, start, Math.ceil((1 - layout.radius) * px - .5), height)
   }
   ctx.restore()
-  // Type is ink on paper. Only the picture uses the painter's middle tone.
+  // The title is sheet lettering on ink paper. Only the picture uses the middle tone.
   const titleColors = [colors[0]!, colors[2]!]
   const fieldOffset = start * px * 4
   const result = ctx.getImageData(0, 0, px, px)

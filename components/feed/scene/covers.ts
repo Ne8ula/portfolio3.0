@@ -26,7 +26,7 @@ function ownGround(slug: string) {
 }
 
 export const hasOwnCover = (slug: string) => ownGround(slug) !== undefined
-export const coverGround = (slug: string) => ownGround(slug) ?? 'sheet'
+export const coverGround = (slug: string) => ownGround(slug) ?? 'ink'
 
 export function prepareCovers(catalogue: readonly Project[] = PROJECTS): Promise<void> {
   const ready = preparations.get(catalogue)
@@ -110,7 +110,7 @@ export function paintCover(ctx: CanvasRenderingContext2D, slug: string, px: numb
     // A bare spine, with its jade registration dot. The crate prints each tab's number.
     ctx.save()
     const edge = Math.round(size * .14)
-    ctx.fillStyle = C.ink
+    ctx.fillStyle = C.sheet
     ctx.fillRect(0, edge - 2, size, 2)
     ctx.fillStyle = C.jade
     const cx = size * .925, cy = size * .07, r = size * .04

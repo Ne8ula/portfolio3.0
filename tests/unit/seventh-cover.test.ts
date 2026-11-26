@@ -26,6 +26,26 @@ describe('amendment 13 cover painters', () => {
   })
 
   for (const painter of ['dom','scene'] as const) {
+    it(painter + ' prints the quarter record and title in sheet on an ink ground', () => {
+      const catalogue = makeCatalogue(7)
+      const {ctx,calls} = recordingCanvas()
+      if (painter === 'scene') scene.paintCover(ctx,fixtureSlug,px,'poster',{catalogue,palette:{ink:palette.ink,sheet:palette.sheet}})
+      else dom.paintCover(ctx,fixtureSlug,px,'dark',palette,false,false,catalogue)
+      let color: unknown, ground: unknown, vinyl: unknown
+      const titleColors = []
+      for (const [,op,...args] of calls) {
+        if (op === 'fillStyle') color = args[0]
+        if (op === 'fillRect' && args.join(',') === [0,0,px,px].join(',')) ground = color
+        if (op === 'fillText') titleColors.push(color)
+        if (op === 'arc' && args[2] === .44 * px) vinyl = color
+      }
+      expect(ground).toBe(palette.ink)
+      expect(vinyl).toBe(palette.sheet)
+      expect(titleColors.length).toBeGreaterThan(0)
+      expect(new Set(titleColors)).toEqual(new Set([palette.sheet]))
+      expect(scene.coverGround(fixtureSlug)).toBe('ink')
+    })
+
     it(painter + ' retains the six original canvas call logs across insertions', async () => {
       recordingCanvas()
       for (const position of ['first','middle','last'] as const) {

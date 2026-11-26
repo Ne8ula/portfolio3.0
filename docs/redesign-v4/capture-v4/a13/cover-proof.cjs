@@ -39,18 +39,21 @@ async function inspect(png,painter,size,cover,theme,failures) {
   check(jadeRows.every((y,i)=>y===start+i),'jade divider is discontinuous')
   const title=bounds(), field=bounds()
   const counts={ink:0,mid:0,sheet:0,jade:0}, fieldCounts={ink:0,mid:0,sheet:0,jade:0}
-  let offPalette=0, transparent=0, leftFieldMarks=0, headMarks=0
+  let offPalette=0, transparent=0, leftFieldMarks=0, headMarks=0, strayTitleInks=0
   const firstFieldRow=start+thickness
   for(let y=0;y<size;y++) for(let x=0;x<size;x++) {
     const tone=allowed.get(at(x,y))
     if(data[(y*size+x)*4+3]!==255) transparent++
     if(!tone) {offPalette++; continue}
     counts[tone]++
-    if(y<bodyTop && tone!=='sheet') headMarks++
-    if(y>=bodyTop && y<start && tone!=='sheet') include(title,x,y)
+    if(y<bodyTop && tone!=='ink') headMarks++
+    if(y>=bodyTop && y<start && tone!=='ink') {
+      include(title,x,y)
+      if(tone!=='sheet') strayTitleInks++
+    }
     if(y>=firstFieldRow){
       fieldCounts[tone]++
-      if(tone!=='sheet') {
+      if(tone!=='ink') {
         include(field,x,y)
         if((x+.5)/size<.56) leftFieldMarks++
       }
@@ -59,6 +62,7 @@ async function inspect(png,painter,size,cover,theme,failures) {
   check(transparent===0,transparent+' translucent pixels on the full cover')
   check(offPalette===0,offPalette+' pixels outside the four inks')
   check(painter==='dom'?headMarks===0:headMarks>0,'shared spine treatment differs from its painter contract')
+  check(strayTitleInks===0,'title must print in sheet on the ink ground')
   check(title.right>=0,'title is missing above the divider')
   const inset=size<160?.06:.035
   check(title.left>=Math.floor(size*(inset-.01)) && title.right<=Math.ceil(size*(1-inset+.01)),'title escapes its horizontal measure')
@@ -67,7 +71,7 @@ async function inspect(png,painter,size,cover,theme,failures) {
   const radialSamples={}
   if(cover==='generated') {
     check(leftFieldMarks===0,leftFieldMarks+' marked pixels left of the generated record')
-    for(const [radius,expected] of [[.12,'mid'],[.23,'ink'],[.295,size<160?'ink':'mid'],[.33,'ink'],[.375,size<160?'ink':'mid'],[.41,'ink'],[.48,'sheet']]){
+    for(const [radius,expected] of [[.12,'mid'],[.23,'sheet'],[.295,size<160?'sheet':'mid'],[.33,'sheet'],[.375,size<160?'sheet':'mid'],[.41,'sheet'],[.48,'ink']]){
       const actual=allowed.get(at(Math.floor((1-radius)*size),size-1))
       radialSamples[radius]=actual
       check(actual===expected,'record at radius '+radius+' printed '+actual+'; expected '+expected)
@@ -77,7 +81,7 @@ async function inspect(png,painter,size,cover,theme,failures) {
     check(fieldCounts.ink>0 && fieldCounts.sheet>0,'picture fails to resolve both extremes of its palette')
   }
   const fieldArea=size*(size-firstFieldRow)
-  return {paletteCounts:counts,offPalette,transparent,title,field,fieldCounts,leftFieldMarks,headMarks,jadeRows,radialSamples,
+  return {paletteCounts:counts,offPalette,transparent,title,field,fieldCounts,leftFieldMarks,headMarks,strayTitleInks,jadeRows,radialSamples,
     largestFieldToneShare:Math.max(...Object.values(fieldCounts))/fieldArea}
 }
 

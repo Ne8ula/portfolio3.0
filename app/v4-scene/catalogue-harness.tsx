@@ -37,7 +37,9 @@ function PainterPair({ project, catalogue, size, theme, choice }: {project: Proj
       const palette = dom.coverPalette(), tokens = theme === 'dark' ? INK_DARK : INK_LIGHT
       const scenePalette = {sheet: tokens.sheet, ink: tokens.ink, top: tokens.top, shade: tokens.topShade, jade: tokens.jade}
       const alternate = !dom.hasOwnCover(project.slug)
-      if (alternate && choice === 'p2b') {
+      // The lettered panel previews retain their original light-ground comparison.
+      // The visitor default and P2B use the owner's ink-ground pressing.
+      if (alternate && ['a','p1b','p1c','p2a'].includes(choice)) {
         ;[palette.sheet,palette.ink] = [palette.ink,palette.sheet]
         ;[scenePalette.sheet,scenePalette.ink] = [scenePalette.ink,scenePalette.sheet]
       }
@@ -47,12 +49,12 @@ function PainterPair({ project, catalogue, size, theme, choice }: {project: Proj
         else scene.paintCover(ctx,project.slug,size,'poster',{catalogue,palette:scenePalette})
         if (alternate && choice === 'p1b') {
           const y = Math.round(.56 * size) + (size < 160 ? 3 : 2)
-          ctx.fillStyle = palette.sheet; ctx.fillRect(0, y, size, size - y)
+          ctx.fillStyle = palette.ink; ctx.fillRect(0, y, size, size - y)
         } else if (alternate && choice === 'p1c') {
-          ctx.fillStyle = palette.sheet; ctx.fillRect(0,0,size,size)
+          ctx.fillStyle = palette.ink; ctx.fillRect(0,0,size,size)
           const lines = String(project.visual?.artTitle ?? project.title.toUpperCase()).split(/\n|\s+(?=\S+$)/)
           const height = size * .75 / lines.length
-          ctx.fillStyle = palette.ink; ctx.textBaseline = 'top'; ctx.textAlign = 'left'
+          ctx.fillStyle = palette.sheet; ctx.textBaseline = 'top'; ctx.textAlign = 'left'
           ctx.font = `900 ${height}px ${getComputedStyle(document.documentElement).getPropertyValue('--font-sans')}`
           ctx.fontStretch = 'ultra-condensed'
           lines.forEach((line,i) => ctx.fillText(line, size * .035, size * .19 + i * height, size * .93))
