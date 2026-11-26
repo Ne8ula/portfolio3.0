@@ -50,8 +50,8 @@ const BLOTS = [
   { at: [0.02, -0.47], size: [0.14, 0.08], dir: -20, taper: 0.3, k: 1, lay: [1380, 1500] },
 ]
 const STROKES = [
-  { p: [[1.0, 0.35], [1.45, 0.45], [1.75, -0.5], [1.5, -1.3]], wide: 0.3, tracks: 14, thin: 0.2, lay: [650, 1150], up: false },
-  { p: [[0.9, 0.1], [0.95, -0.35], [0.5, -0.75], [0.1, -1.1]], wide: 0.45, tracks: 20, thin: 0.2, lay: [350, 800], up: false },
+  { p: [[-0.53, 0.61], [0.18, -0.13], [1.96, 0.72], [1.5, -1.3]], wide: 0.22, tracks: 14, thin: 0.2, lay: [650, 1150], up: false },
+  { p: [[0.1, -1.1], [0.71, -0.76], [0.75, -0.25], [0.07, 0.07]], wide: 0.45, tracks: 20, thin: 0.2, lay: [350, 800], up: false },
   { p: [[0.5, -1.5], [0.8, -1.25], [1.15, -1.35], [1.4, -1.7]], wide: 0.22, tracks: 12, thin: 0.2, lay: [1000, 1300], up: false },
   { p: [[0.1, -1.1], [0.25, -1.8], [-0.85, -2.0], [-0.65, -2.7]], wide: 0.25, tracks: 12, thin: 0.35, lay: [0, 500], up: true },
 ]
@@ -83,6 +83,11 @@ out float vD;
 out vec2 vUv;
 out float vK;
 out float vWy;
+out vec3 vHeadPoint;
+flat out vec3 vEarCentre;
+flat out vec3 vArmCentre;
+flat out vec3 vHeadEye;
+flat out int vMark;
 out float vZ; // run 22: its depth, -1 the farthest to 1 the nearest
 const float H = ${H.toFixed(2)};
 const vec2 HC = ${v2(HC)};
@@ -111,8 +116,8 @@ void main() {
   float dry = m == 10 ? 1.0 : 1.0 - max(aB.w, 0.0);
   float z = 0.0;
   if (m < 6) { vec2 hq = (p - HC) / (0.7 * H); z = 36.0 * sqrt(max(0.0, 1.0 - dot(hq, hq))) - 14.0 + (m < 2 ? -18.0 : m == 4 ? 8.0 : 0.0); }
-  else if (m == 6) z = -26.0 + 14.0 * sin(3.1416 * s);
-  else if (m == 7) z = 28.0 - 10.0 * s;
+  else if (m == 6) z = -48.0 + 14.0 * sin(3.1416 * s);
+  else if (m == 7) z = 36.0 + 16.0 * s;
   else if (m == 8) z = 6.0 + 12.0 * sin(3.1416 * s);
   else if (m == 9) z = 18.0 * (1.0 - s) - 16.0 * sin(3.1416 * s);
   z = (z + (aC.z - 0.5) * (m == 10 ? 70.0 : mix(14.0, 26.0, dry)) + 4.0 * (1.0 - dry)) * calm;
@@ -136,7 +141,14 @@ void main() {
     // a stroke's path sways 0.04 H on its own period (7 to 13 s), held where it is tied (the tail at both ends)
     float sw = 0.04 * H * sin(6.2832 * uClock / (7.0 + 2.0 * i) + 2.4 * i) * (m == 9 ? sin(3.1416 * s) : s);
     p += vec2(-sin(ang), cos(ang)) * sw;
-    if (m == 6) p.x -= 0.05 * H * uHover * (1.0 - s) * (1.0 - s);
+    if (m == 6) {
+      p.x -= 0.05 * H * uHover * (1.0 - s) * (1.0 - s);
+      // The arch rolls behind the right ear. Its two sides remain visible on the crown
+      // while its middle passes behind the solid ear at the bottom of its excursion.
+      float crown = smoothstep(0.0, 0.17, s) * (1.0 - smoothstep(0.42, 0.69, s));
+      p.x += 0.46 * H * (1.0 - smoothstep(0.0, 0.45, s));
+      p.y += H * crown * (0.17 + 0.26 * sin(6.2832 * uLife / 6.4));
+    }
     // every 7.5 s one stroke (back, arm, haunch, tail) is laid again in 1,200 ms: a wave runs its length, a particle lifts 0.05 H ahead of it and settles behind, a hair's breadth from where it lay
     float ci = (uClock / 7.5 - 0.53 - i) / 4.0; // (the back first, 4 s into the hold)
     float pr = min(fract(ci) * 25.0, 1.0);
@@ -159,11 +171,12 @@ void main() {
   float br = sin(6.2832 * uLife / 5.2 - 1.6 * p.y / H) * calm;
   p += (p - HC - vec2(0.6, -0.9) * H) * 0.02 * br * smoothstep(0.0, 0.8 * H, p.y);
   wl.x *= 1.07 + 0.07 * br; // (never thinner than it was laid: the wet land keeps its cover)
-  // and at rest the whole figure turns a little about its upright (5 degrees each way, 11 s), held at the gourd's mouth: near and far marks slide past each other
-  float turn = 0.09 * sin(6.2832 * uLife / 11.0) * smoothstep(0.0, 1.2 * H, p.y) * calm;
+  // and at rest the whole figure turns a little about its upright (22 degrees each way, 11 s), held at the gourd's mouth: near and far marks slide past each other
+  float turn = (m < 6 ? 0.09 : 0.38) * sin(6.2832 * uLife / 11.0) * smoothstep(0.0, 1.2 * H, p.y) * calm;
   float tx = p.x - HC.x - 0.45 * H;
-  p.x -= z * turn;
-  z = clamp(z + tx * turn, -58.0, 58.0); // (the room is 60 mm deep each way: gourd.ts figure)
+  p.x += tx * (cos(turn) - 1.0) - z * sin(turn);
+  z = clamp(z * cos(turn) + tx * sin(turn), -58.0, 58.0); // (the room is 60 mm deep each way: gourd.ts figure)
+  if (m == 6) z = min(z, -45.0 * calm); // the back stays behind both ears throughout the turn
   if (uShake.x > 1.5) {
     // the unavailable row: the strokes break into spatter and are laid again, the head last
     float o = sin(3.1416 * clamp(uShake.y * 1.3 - (m < 6 ? 0.3 : 0.0), 0.0, 1.0));
@@ -179,6 +192,29 @@ void main() {
   wl *= 1.0 + (vZ > 0.0 ? 0.3 : 0.12) * vZ; // (a far one shrinks less than a near one grows: a blot behind the face keeps its cover)
   vec2 ax = vec2(cos(ang), sin(ang));
   vec4 at = vec4(p + (ax * position.x * wl.y + vec2(-ax.y, ax.x) * position.y * wl.x) * 2.0 * size, z + 0.4 * aC.y, 1.0);
+  // Transform the camera ray into the head's ellipsoid. The ground between its six
+  // blots masks only the back stroke, so the head can occlude ink without a filled face.
+  vec3 centre = vec3(HC - vec2(0.10 * H * uHover, 0.0), -8.0);
+  vec3 radii = vec3(0.54 * H, 0.51 * H, 31.0);
+  vec3 eye = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz;
+  // Positions of the solid cores of the upper-right ear and the dry arm tip.
+  // Carry them in the head's scaled coordinate space for ray/brush intersections.
+  vec2 earOffset = MC[0] - HC;
+  float earZ = 36.0 * sqrt(max(0.0, 1.0 - dot(earOffset, earOffset) / (0.49 * H * H))) - 32.0;
+  float headAngle = 0.0349 * sin(1.0472 * uClock) + 0.1047 * uHover;
+  vec2 earLever = earOffset + vec2(0.0, 0.5 * H);
+  vec2 ear = HC + mat2(cos(headAngle), sin(headAngle), -sin(headAngle), cos(headAngle)) * earLever
+    - vec2(0.1 * H * uHover, 0.5 * H);
+  float headYaw = 0.09 * sin(6.2832 * uLife / 11.0);
+  ear.x -= earZ * (sin(headYaw) + sin(0.22 * uHover));
+  vEarCentre = (vec3(ear, earZ) - centre) / radii;
+  vec2 arm = HC + vec2(0.18, 0.01) * H;
+  float armYaw = 0.38 * sin(6.2832 * uLife / 11.0);
+  arm.x += (arm.x - HC.x - 0.45 * H) * (cos(armYaw) - 1.0) - 51.0 * sin(armYaw);
+  vArmCentre = (vec3(arm, 51.0) - centre) / radii;
+  vHeadPoint = (at.xyz - centre) / radii;
+  vHeadEye = (eye - centre) / radii;
+  vMark = m;
   vWy = (modelMatrix * at).y;
   vN = normalMatrix * vec3(0.0, 0.0, 1.0);
   vUv = position.xy + 0.5;
@@ -413,7 +449,38 @@ export function buildGourd(kit: Kit) {
   const clocks = { uAt: { value: 0 }, uClock: { value: 0 }, uHover: { value: 0 }, uShake: { value: new THREE.Vector2() }, uLife: { value: 0 }, uRow: { value: 0 } }
   const shards = kit.mesh(geo, LIT, mouth, { id: -kit.newId(), cast: false })
   // (a bristle's mark, not a brick: its two ends taper; `mirKeep`: the figure has a mirror image in the pool, unlike the other marks)
-  const figureMat = kit.mat(LIT, shards.userData.id as number, THREE.DoubleSide, MARK_BODY, new THREE.Vector4(), MARK_HEAD, {
+  const figureHead = MARK_HEAD + /* glsl */ `
+    in vec3 vHeadPoint;
+    flat in vec3 vHeadEye;
+    flat in vec3 vEarCentre;
+    flat in vec3 vArmCentre;
+    flat in int vMark;
+    uniform float uAt;
+    // The blank edge belongs to the whole brush footprint, including the small gaps
+    // between its bristles. A farther mark must end there even inside one of those gaps.
+    bool brushCoversRay(vec3 centre, vec2 axis, vec2 radius) {
+      vec3 ray = vHeadEye - vHeadPoint;
+      float t = (centre.z - vHeadPoint.z) / ray.z;
+      if (t < 0.0 || t > 1.0) return false;
+      vec2 q = (vHeadPoint.xy + t * ray.xy - centre.xy) * vec2(0.54, 0.51);
+      vec2 brush = vec2(dot(q, axis), dot(q, vec2(-axis.y, axis.x))) / radius;
+      return dot(brush, brush) < 1.0;
+    }`
+  const figureBody = MARK_BODY + /* glsl */ `
+    if (vMark == 6 && uAt >= 2000.0 &&
+        brushCoversRay(vEarCentre, vec2(0.766, -0.643), vec2(0.26, 0.20))) discard;
+    if (vMark == 2 &&
+        brushCoversRay(vArmCentre, vec2(0.80, -0.60), vec2(0.175, 0.077))) discard;
+    if (vMark == 6 && uAt >= 1500.0) {
+      vec3 ray = vHeadEye - vHeadPoint;
+      float t = clamp(-dot(vHeadPoint, ray) / dot(ray, ray), 0.0, 1.0);
+      vec3 closest = vHeadPoint + t * ray;
+      if (dot(closest, closest) < smoothstep(1500.0, 1800.0, uAt)) discard;
+    }
+    // The dry tips of the foreground arm cross the diluted right eye patch.
+    float wash = vMark == 6 ? 0.88 : vMark == 2 ? 0.88 : smoothstep(0.12, 0.85, -vZ) * 0.64;
+    col = mix(col, uFar, wash);`
+  const figureMat = kit.mat(LIT, shards.userData.id as number, THREE.DoubleSide, figureBody, new THREE.Vector4(), figureHead, {
     uHair: { value: new THREE.Vector3(...LIT.col) }, uCore: { value: night ? mixHex(pal.rain, pal.jade, 0.3) : new THREE.Vector3(...LIT.col) }, uSpat: { value: night ? mixHex(pal.bed, pal.jade, 0.7) : new THREE.Vector3(...LIT.col) }, ...clocks,
     // (run 22, tone by depth: the nearest marks go toward `rain` by night and stay `ink` by day; the farthest sink toward the ground they stand before)
     uNear: { value: night ? mixHex(pal.jade, pal.rain, 1) : new THREE.Vector3(...LIT.col) }, uFar: { value: night ? mixHex(pal.bed, pal.jade, 0.4) : mixHex(pal.ink, pal.top, 0.6) },
