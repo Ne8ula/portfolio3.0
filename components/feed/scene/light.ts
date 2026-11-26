@@ -4,6 +4,7 @@
 // The lantern is a point light that moves; the disc and the figure are small lights without shadow; the screen (the
 // back wall and the bamboo's leaf shadow on it; amendment 01 §4: the two free panes are gone) is computed from the ray, lit from behind. No three.js here.
 import { BAMBOO_GLSL, CROWN_AT } from './bamboo'
+import { ROOF_INK_WEIGHT, ROOF_TIP_WEIGHT } from './cloth'
 import { PLATTER, RECORD } from './deck'
 import { SLEDS, TABLE } from './desk'
 import { glsl } from './inks'
@@ -545,6 +546,13 @@ bool gMir = false;
 bool gWet = false; // a mark's mirror image (it goes with the water at a plate's edge, as a mirrored thing does)
 vec3 gRay = vec3(0.0);
 float gK = 0.0;
+const float ROOF_INK = ${5 + 8 * ROOF_INK_WEIGHT}.0;
+const float ROOF_TIP = ${5 + 8 * ROOF_TIP_WEIGHT}.0;
+float roofTaps = 0.0;
+int tipRows = 0;
+vec3 tipDelta = vec3(0.0);
+vec4 roofSample;
+float roofGainLimit = 4.0;
 vec3 sampleIn(vec2 uv, out float isLine) {
   vec4 nd = textureLod(tND, uv, 0.0);
   vec4 cc = textureLod(tCol, uv, 0.0);
@@ -659,6 +667,13 @@ vec3 sampleIn(vec2 uv, out float isLine) {
     if (lvl > 0.0) { float t = (uL.y - 118.0 - P.y) / 44.0; return mix(t < 0.2 ? mix(WARM, GLOW, 0.7 * lvl) : mix(WARM, deep, 0.6 * smoothstep(0.2, 1.0, t)), deep, 0.5 * (1.0 - lvl)); }
   }
   }
+  // A nearer mark, contour or reflection has already taken its ordinary
+  // return. For a visible tip, shade the very same sheet sample without
+  // its yarn. The other three depth winners keep their actual colours.
+  float code = floor(cc.a * 255.0 + 0.5);
+  bool roofTip = code == ROOF_TIP;
+  bool roofInk = roofTip || code == ROOF_INK;
+  if (roofInk) { tok = SHADE; fam = 4.0; }
   vec3 c = lit(isStone ? SHADE : tok, isStone ? underDisc(P) : P, isStone ? vec3(0.0, 1.0, 0.0) : N, isStone ? 0.0 : sh, isStone ? 3.0 : fam, isStone ? 1.0 : matter);
   if (isStone) return stone(tok, P, N, N0, sh, gMmU, c);
   // (the mirror is tone only: its line is not drawn; the water under it is read by sampleAt)
@@ -684,6 +699,21 @@ vec3 sampleIn(vec2 uv, out float isLine) {
     int sk = kindOf(s, famOf(textureLod(tCol, up, 0.0)));
     if (sk == 0 || (sk == 1 && (s.z < 0.0 || s.z > nd.z + 0.03))) c = mix(c, GLASS, 0.55 * uLk.w);
   }
+  if (roofInk) {
+    vec3 delta = cc.rgb - c;
+    roofSample = vec4(delta, floor(fl.a * 255.0 + 0.5));
+    roofTaps += 1.0;
+    if (!roofTip) return cc.rgb;
+    tipRows |= 1 << int(roofSample.a);
+    tipDelta += delta;
+    // Each adjusted yarn tap stays inside the display gamut. This also
+    // preserves the exact black/white response used to measure coverage.
+    for (int k = 0; k < 3; ++k) {
+      if (delta[k] > 0.00001) roofGainLimit = min(roofGainLimit, (1.0 - c[k]) / delta[k]);
+      if (delta[k] < -0.00001) roofGainLimit = min(roofGainLimit, -c[k] / delta[k]);
+    }
+    return cc.rgb;
+  }
   return c;
 }
 vec3 sampleAt(vec2 uv, float bam, out float isLine) {
@@ -705,6 +735,32 @@ vec3 sampleAt(vec2 uv, float bam, out float isLine) {
   return mix(g, c, gK);
 }
 
+float roofLuminance(vec3 rgb) {
+  vec3 s = floor(clamp(rgb, 0.0, 1.0) * 255.0 + 0.5) / 255.0;
+  vec3 linear = mix(s / 12.92, pow((s + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), s));
+  return dot(linear, vec3(0.2126, 0.7152, 0.0722)) + 0.05;
+}
+float roofRatio(float a, float b) { return max(a, b) / min(a, b); }
+vec3 resolveRoofTip(vec3 ink, vec3 yarn, vec3 bareRow, vec3 bareRoof) {
+  float background = roofLuminance(bareRow);
+  float roof = roofLuminance(bareRoof);
+  float printed = roofLuminance(ink);
+  float original = roofRatio(printed, background);
+  if (original >= 1.25) return ink;
+  // Retain the coverage ordering and leave headroom for 8-bit rounding.
+  float target = 1.26 + 0.04 * roofTaps / float(SS * SS);
+  float lo = 1.0, hi = max(1.0, roofGainLimit);
+  for (int i = 0; i < 8; ++i) {
+    float gain = 0.5 * (lo + hi);
+    float value = roofLuminance(ink + (gain - 1.0) * yarn);
+    if (roofRatio(value, background) < target && roofRatio(value, roof) < 1.48) lo = gain;
+    else hi = gain;
+  }
+  vec3 corrected = ink + (hi - 1.0) * yarn;
+  float value = roofLuminance(corrected);
+  return roofRatio(value, background) > original && roofRatio(value, roof) <= 1.49 ? corrected : ink;
+}
+
 void main() {
   vec2 p = gl_FragCoord.xy;
   // run 8: the bamboo is laid once a pixel by its own pass (bamPassFrag, above) into a target the size of the frame, and read here: the grown bamboo was a
@@ -712,20 +768,51 @@ void main() {
   vec4 bm = textureLod(tBam, (p + vec2(uBamX, 0.0)) / uRes, 0.0);
   float bam = bm.r;
   vec3 sum = vec3(0.0);
+  vec4 roofSamples[SS * SS];
   float line = 0.0;
   for (int i = 0; i < SS * SS; i++) {
     float l;
+    roofSample = vec4(0.0);
     sum += sampleAt((p - 0.5 + (vec2(float(i % SS), float(i / SS)) + 0.5) / float(SS)) / uRes, bam, l);
+    roofSamples[i] = roofSample;
     line += l;
   }
   vec3 c = sum / float(SS * SS);
+  vec3 yarn = tipDelta / float(SS * SS);
+  vec3 rowDelta = vec3(0.0), allRoofDelta = vec3(0.0);
+  bool partialTip = tipRows != 0 && roofTaps < float(SS * SS);
+  if (partialTip) {
+    // Interior and tip samples of the same row disappear together when
+    // that yarn is removed. Other rows matter only to the upper bound.
+    for (int i = 0; i < SS * SS; ++i) {
+      vec4 tap = roofSamples[i];
+      if ((tipRows & (1 << int(tap.a))) != 0) rowDelta += tap.rgb;
+      allRoofDelta += tap.rgb;
+    }
+    rowDelta /= float(SS * SS);
+    allRoofDelta /= float(SS * SS);
+  }
   // the lantern's halo: soft, 1.2 of its height at most
   if (uDark > 0.5 && uHalo.w > 0.0) {
     float r = length((p - uHalo.xy) / (2.4 * uHalo.w));
     // amendment 01 §8: where the awning's cloth (the dry family) is nearer the lens than the lantern, no halo shows on it
     vec4 hN = textureLod(tND, p / uRes, 0.0);
-    float open = (abs(float(famOf(textureLod(tCol, p / uRes, 0.0))) - 4.0) < 0.5 && hN.z > 0.0 && hN.z < uHaloD) || (hN.z > 0.0 && hN.z < uRig) ? 0.0 : 1.0;
-    c = mix(c, GLOW, open * 0.34 * uLk.x * uLk.x * pow(1.0 - smoothstep(0.3, 1.0, r), 2.0) * (1.0 - line / float(SS * SS)));
+    vec4 hC = textureLod(tCol, p / uRes, 0.0);
+    float open = (abs(famOf(hC) - 4.0) < 0.5 && hN.z > 0.0 && hN.z < uHaloD) || (hN.z > 0.0 && hN.z < uRig) ? 0.0 : 1.0;
+    float halo = open * 0.34 * uLk.x * uLk.x * pow(1.0 - smoothstep(0.3, 1.0, r), 2.0) * (1.0 - line / float(SS * SS));
+    // The bare sheet blocks the halo here. Include the difference when
+    // measuring the background, while applying gain to the yarn alone.
+    float centerCode = floor(hC.a * 255.0 + 0.5);
+    bool closes = (centerCode == ROOF_TIP || centerCode == ROOF_INK) && hN.z > 0.0 && hN.z < uHaloD;
+    bool closesRow = false;
+    if (partialTip && closes) {
+      int row = int(textureLod(tFlag, p / uRes, 0.0).a * 255.0 + 0.5);
+      closesRow = (tipRows & (1 << row)) != 0;
+    }
+    rowDelta = closesRow ? rowDelta + halo * (GLOW - c) : rowDelta * (1.0 - halo);
+    allRoofDelta = closes ? allRoofDelta + halo * (GLOW - c) : allRoofDelta * (1.0 - halo);
+    yarn *= 1.0 - halo;
+    c = mix(c, GLOW, halo);
   }
   // amendment 01 §9: the figure's halo: 0.9 H round its head, 0.3 H at its waist, none on the tail
   // (amendment 07 §3: a bloom behind it, never over its pieces: jade 30% toward rain; about the face level to 0.75 H and falling on a
@@ -742,11 +829,21 @@ void main() {
     float fw = rw < 0.6 ? 1.0 : rw < 1.4 ? 0.5 + 0.5 * cos(3.14159 * (rw - 0.6) / 0.8) : 0.0;
     c = mix(c, HALO, open * 0.5 * uFigHead.w * fh * fh);
     c = mix(c, HALO, open * 0.34 * uFigHead.w * fw * fw);
+    float throughHalo = (1.0 - open * 0.5 * uFigHead.w * fh * fh) * (1.0 - open * 0.34 * uFigHead.w * fw * fw);
+    yarn *= throughHalo;
+    rowDelta *= throughHalo;
+    allRoofDelta *= throughHalo;
   }
   // the brushed strokes: ink, over everything, answering to no light
   float ln = textureLod(tLine, p / uRes, 0.0).r;
   float zr = textureLod(tND, p / uRes, 0.0).z;
-  if (ln > 0.0 && !(zr > 0.0 && zr < uRig)) c = mix(c, INK, ln);
+  if (ln > 0.0 && !(zr > 0.0 && zr < uRig)) {
+    c = mix(c, INK, ln);
+    yarn *= 1.0 - ln;
+    rowDelta *= 1.0 - ln;
+    allRoofDelta *= 1.0 - ln;
+  }
+  if (partialTip && any(notEqual(yarn, vec3(0.0)))) c = resolveRoofTip(c, yarn, c - rowDelta, c - allRoofDelta);
   gl_FragColor = vec4(c, 1.0);
 }
 `

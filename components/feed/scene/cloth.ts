@@ -64,8 +64,13 @@ void main() {
   vCut += vWy - aDraft;` : ''}
 }`
 export const CLOTH_VERT = clothVertex(false)
+// Family 5 prints its token flat. Its two otherwise unused weight bits
+// identify roof ink in the print resolve without changing the depth or ID.
+export const ROOF_INK_WEIGHT = 2
+export const ROOF_TIP_WEIGHT = 3
 const ROOF_HEAD = /* glsl */ `
 in vec3 vClip;
+uniform vec4 uCloth;
 uniform vec2 uFrame;
 uniform float uRimReach;
 uniform vec3 uThreadTint;
@@ -99,6 +104,13 @@ const ROOF_INK = /* glsl */ `
       // samples can still find the fold when computing its contour and rim.
       col = uThreadTint;
       fam = 5.0;
+      if (uCloth.z > -1e4) {
+        // One yarn pitch behind the wipe. Both weights carry the row in
+        // the unused travel byte so its interior taps can be counted too.
+        wt = clearance - finish <= ${(2 * ROOF.rise / CLOTH.lines.roof).toFixed(6)}
+          ? ${ROOF_TIP_WEIGHT}.0 : ${ROOF_INK_WEIGHT}.0;
+        tv = (thread + 1.0) / 255.0;
+      }
     }
   }`
 const lineVertex = (combined: boolean) => /* glsl */ `${CLOTH_FN}
