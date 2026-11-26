@@ -15,3 +15,7 @@ The fully covered thread-six pixels have median contrast of 1.486 at night and 1
 ## Acceptance
 
 Compare the same physical bend in MAIN rain at 1920 × 1080, 3440 × 1440 and 3840 × 1080, in both themes. Record the original edge-inclusive p75 and full-coverage median separately, with segment readings, pixel counts and paired crops so a pooled pass cannot conceal a break. Check both directions at 2,350 ms and across the cloth handoff. The target remains 1.25–1.5:1 wherever the thread is visible on the cloth. Account for any missing span using the actual surface visibility. Check the 22 roof lines, three hem lines, fixed supports, dry state, held reduced-motion pose, containment and 2,000-triangle ceiling. The tea view stays opt-in pending acceptance.
+
+### Tip treatment after checkpoint `9f9e421`
+
+The restored yarn reaches across the bend, including the held 21:9 section that previously disappeared. At the moving front a newly exposed section can still contribute a single quarter- or half-covered pixel. At 16:9 these measured 1.088–1.196 at night and 1.216 by day, with zero core pixels. Test coverage compensation in the ink at the advancing yarn ends. Keep the full-coverage swatch, width, centerline, reveal and resolved antialiasing. Apply any compensation from projected coverage in both directions, with the same treatment across sizes. Compare the rendered result against the unthreaded cloth, including the tip samples and the surrounding finish. Keep the new treatment only if its tips meet the band and the visual reading supports it.
