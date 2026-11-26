@@ -19,13 +19,13 @@ export function projectRows(project: Project, fields: readonly (keyof Project)[]
     return value.map((item, i) => typeof item === 'string' ? { fact: `${fact}.${i}`, text: item } : { fact: `${fact}.${i}.label`, text: item.label, href: item.href })
   })
 }
-export const trackRows = (record: number, band: number) => projectRows(PROJECTS[record], FIELDS[band])
-export function answerRows(id: number, record: number | null): FactRow[] {
+export const trackRows = (record: number, band: number, catalogue: readonly Project[] = PROJECTS) => projectRows(catalogue[record]!, FIELDS[band])
+export function answerRows(id: number, record: number | null, catalogue: readonly Project[] = PROJECTS): FactRow[] {
   const profile = (field: 'summary' | 'targetRole' | 'email') => PROFILE[field] ? [{ fact: `profile.${field}`, text: PROFILE[field]! }] : []
   if (id === 1) return profile('summary')
   if (id === 2) return [...profile('targetRole'), ...PROFILE.capabilities.map((text, i) => ({ fact: `profile.capabilities.${i}`, text }))]
   if (id === 3 || id === 4) return PROFILE.about?.[id - 2] ? [{ fact: `profile.about.${id - 2}`, text: PROFILE.about[id - 2] }] : []
   if (id === 5) return [...PROFILE.links.map((link, i) => ({ fact: `profile.links.${i}.label`, text: link.label, href: link.href })), ...profile('email')]
   if (record === null) return []
-  return projectRows(PROJECTS[record], id === 6 ? ['tagline', 'summary'] : id === 7 ? ['role', 'contributions'] : id === 8 ? ['outcomes'] : [])
+  return projectRows(catalogue[record]!, id === 6 ? ['tagline', 'summary'] : id === 7 ? ['role', 'contributions'] : id === 8 ? ['outcomes'] : [])
 }

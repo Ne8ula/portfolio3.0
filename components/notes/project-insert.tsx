@@ -1,6 +1,7 @@
 import { PROJECTS, type Project } from '@/lib/projects/catalog'
 import { Credit, Seal } from './chrome'
-import { NUMERALS } from './labels'
+import { NUMERALS, numeralAt } from './labels'
+import { hasOwnCover } from './covers'
 import { RecordCover } from './record-cover'
 import { RecordNeighbours } from './project-navigation'
 import { Player, Side } from './player'
@@ -15,18 +16,19 @@ function FactRows({ project, field, from = 0 }: { project: Project; field: 'cont
   return values.length ? <ul className="liner-rows">{values.map((value, i) => <li key={value} data-fact={`projects.${project.slug}.${field}.${i + from}`}>{value}</li>)}</ul> : null
 }
 function ProjectLinks({ project }: { project: Project }) {
+  if (!project.links?.length && !hasOwnCover(project.slug)) return null
   return <div className="insert-links">{project.links.map((link, i) => <a key={link.href} href={link.href}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" /><circle cx="12" cy="12" r="2" /></svg><span data-fact={`projects.${project.slug}.links.${i}.label`}>{link.label}</span></a>)}</div>
 }
 
 /** Each project's existing composed element, now beside its work. */
-function RecordElement({ project }: { project: Project }) {
+function RecordElement({ project, catalogue }: { project: Project; catalogue: readonly Project[] }) {
   const fact = (field: string) => `projects.${project.slug}.${field}`
   switch (project.slug) {
     case 'songofmaka': return <figure className="liner-gatefold" id="element" data-own="songofmaka" data-gatefold-figure={project.slug}>
-      <RecordCover slug={project.slug} gatefold printed />
+      <RecordCover catalogue={catalogue} slug={project.slug} gatefold printed />
       <p className="liner-gatefold-string" data-display data-long={project.outcomes[0].length > 68 ? '' : undefined} data-fact={fact('outcomes.0')}>{project.outcomes[0]}</p>
     </figure>
-    case 'chuyuhong': return <div className="liner-own-context" data-own={project.slug} id="element"><Player size={200} margin={32} han="贰">
+    case 'chuyuhong': return <div className="liner-own-context" data-own={project.slug} id="element"><Player size={200} margin={32} han={numeralAt(catalogue.findIndex(item => item.slug === project.slug))}>
       <p className="liner-own-display" data-display data-control-text="legend" data-fact={fact('constraints.0')}>{project.constraints?.[0]}</p>
       <p data-control-text="legend" data-fact={fact('team')}>{project.team}</p>
     </Player></div>
@@ -49,7 +51,15 @@ function RecordElement({ project }: { project: Project }) {
       <figcaption className="liner-own-display" data-display data-fact={fact('outcomes.0')}>{project.outcomes[0]}</figcaption>
     </figure>
     case 'procgendungeon': return <ContributionBands slug={project.slug} rows={project.contributions} />
-    default: return null
+    default: {
+      const first = project.contributions[0]
+      if (!first) return null
+      const place = catalogue.findIndex(item => item.slug === project.slug)
+      return <figure className="player-loose liner-own-default" data-own="default" id="element" data-long={first.length > 68 || undefined}>
+        <svg viewBox="0 0 200 200" aria-hidden="true"><Side size={200} han={numeralAt(place)} hanSize={34} /></svg>
+        <figcaption className="liner-own-display" data-display data-long={first.length > 68 || undefined} data-fact={fact('contributions.0')}>{first}</figcaption>
+      </figure>
+    }
   }
 }
 
@@ -63,14 +73,14 @@ export function InsertHead({ project }: { project: Project }) {
   </header>
 }
 
-export function InsertPart({ project, part, frontispiece = false }: { project: Project; part: number; frontispiece?: boolean }) {
+export function InsertPart({ project, part, frontispiece = false, catalogue = PROJECTS }: { project: Project; part: number; frontispiece?: boolean; catalogue?: readonly Project[] }) {
   const fact = (field: string) => `projects.${project.slug}.${field}`
-  const content = [project.tagline || project.summary, project.problem || project.constraints?.length || project.team, true, project.outcomes.some(Boolean), project.tools.some(Boolean) || project.skills.some(Boolean) || project.links.length]
+  const content = [project.tagline || project.summary, project.problem || project.constraints?.length || project.team, true, project.outcomes.some(Boolean), project.tools.some(Boolean) || project.skills.some(Boolean) || project.links?.length]
   if (!content[part]) return <MaterialState kind="empty">NOTHING PRESSED YET</MaterialState>
   switch (part) {
-    case 0: return <><div className={frontispiece ? 'insert-frontispiece' : undefined} data-cover-size={frontispiece && ['chuyuhong', 'nyuwelcome', 'shanghainoir', 'procgendungeon'].includes(project.slug) ? '176' : undefined}>{frontispiece && <RecordCover slug={project.slug} number={PROJECTS.findIndex(item => item.slug === project.slug) + 1} />}<p className="insert-tagline" data-fact={fact('tagline')}>{project.tagline}</p></div><p data-fact={fact('summary')}>{project.summary}</p></>
+    case 0: return <><div className={frontispiece ? 'insert-frontispiece' : undefined} data-cover-size={frontispiece && !['songofmaka', 'tencentgames'].includes(project.slug) ? '176' : undefined}>{frontispiece && <RecordCover catalogue={catalogue} slug={project.slug} number={catalogue.findIndex(item => item.slug === project.slug) + 1} />}<p className="insert-tagline" data-fact={fact('tagline')}>{project.tagline}</p></div><p data-fact={fact('summary')}>{project.summary}</p></>
     case 1: return <><p data-fact={fact('problem')}>{project.problem}</p>{!['chuyuhong', 'tencentgames'].includes(project.slug) && <><FactRows project={project} field="constraints" />{project.team && <p data-fact={fact('team')}>{project.team}</p>}</>}</>
-    case 2: return <><RecordElement project={project} /><FactRows project={project} field="contributions" from={project.slug === 'tencentgames' ? 3 : project.slug === 'procgendungeon' ? project.contributions.length : 0} /></>
+    case 2: return <><RecordElement project={project} catalogue={catalogue} /><FactRows project={project} field="contributions" from={project.slug === 'tencentgames' ? 3 : project.slug === 'procgendungeon' ? project.contributions.length : hasOwnCover(project.slug) ? 0 : 1} /></>
     case 3: return <FactRows project={project} field="outcomes" />
     case 4: return <><FactRows project={project} field="tools" /><FactRows project={project} field="skills" /><ProjectLinks project={project} /></>
     default: return null
@@ -78,14 +88,14 @@ export function InsertPart({ project, part, frontispiece = false }: { project: P
 }
 
 /** The whole pressing is readable in server HTML; the sleeve uses these same head and parts. */
-export function ProjectInsert({ project }: { project: Project }) {
+export function ProjectInsert({ project, catalogue = PROJECTS }: { project: Project; catalogue?: readonly Project[] }) {
   return <article className="project-insert" data-insert={project.slug}>
     <InsertHead project={project} />
     <nav className="insert-index" aria-label="Project parts">{INSERT_BANDS.map((title, i) => <a key={title} href={`#track-${i + 1}`}><InsertEmblem part={i} /><span className="notes-han" lang="zh-Hans">{NUMERALS[i]}</span><span className="insert-band-name">{title}</span></a>)}</nav>
-    <PrintedParts>{INSERT_BANDS.map((title, i) => <section className="insert-part" id={`track-${i + 1}`} key={title} data-track={i} data-section-han={NUMERALS[i]}>
+    <PrintedParts whole={!hasOwnCover(project.slug)}>{INSERT_BANDS.map((title, i) => <section className="insert-part" id={`track-${i + 1}`} key={title} data-track={i} data-section-han={NUMERALS[i]}>
       <h2 className="insert-part-title"><InsertEmblem part={i} /><span className="notes-han" lang="zh-Hans">{NUMERALS[i]}</span><span>{title}</span></h2>
-      <div className="insert-copy"><InsertPart project={project} part={i} /></div>
+      <div className="insert-copy"><InsertPart catalogue={catalogue} project={project} part={i} /></div>
     </section>)}</PrintedParts>
-    <footer className="insert-foot"><RecordNeighbours slug={project.slug} insert /></footer>
+    <footer className="insert-foot"><RecordNeighbours catalogue={catalogue} slug={project.slug} insert /></footer>
   </article>
 }

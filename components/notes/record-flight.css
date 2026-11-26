@@ -7,11 +7,7 @@ html[data-record-flight] [data-flight-chosen] .notes-cover,
 html[data-record-flight] .notes-unpressed { visibility: hidden; }
 html[data-record-flight] .notes-listing > .player-head,
 html[data-record-flight] .notes-record-row:not([data-flight-chosen]) .notes-cover { animation: record-drop 120ms ease-in forwards; }
-html[data-record-flight] .notes-record-row:nth-child(2) .notes-cover { animation-delay: 30ms; }
-html[data-record-flight] .notes-record-row:nth-child(3) .notes-cover { animation-delay: 60ms; }
-html[data-record-flight] .notes-record-row:nth-child(4) .notes-cover { animation-delay: 90ms; }
-html[data-record-flight] .notes-record-row:nth-child(5) .notes-cover { animation-delay: 120ms; }
-html[data-record-flight] .notes-record-row:nth-child(6) .notes-cover { animation-delay: 120ms; }
+html[data-record-flight] .notes-record-row .notes-cover { animation-delay: var(--drop-delay); }
 html[data-record-flight] .needle-loading,
 html[data-record-flight] .needle-stage > .needle-plate { visibility: hidden; }
 html[data-record-flight] .needle-chrome { z-index: 21; }

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { clearPosition } from '@/components/feed/stage/header-layout'
 import { PROFILE } from '@/lib/portfolio/profile'
-import { PROJECTS } from '@/lib/projects/catalog'
+import { PROJECTS, type Project } from '@/lib/projects/catalog'
 import { SITE_NAV } from '@/lib/site/navigation'
 import { Mist } from './mist'
 import { ContactCard } from './contact-card'
@@ -16,7 +16,7 @@ import { canPlayRecords } from './project-route'
 import { NameBlock } from './name-block'
 import './notes.css'
 
-import { NUMERALS } from './labels'
+import { NUMERALS, numeralAt } from './labels'
 export { NUMERALS } from './labels'
 export type Place = 'DESK' | 'CRATE' | 'DECK' | 'TRACK' | 'NOTES' | 'PROJECTS' | 'ABOUT' | 'SUMMARY' | 'ASK' | 'CONTACT'
 
@@ -60,7 +60,7 @@ export function Seal() { return <span className="notes-seal notes-han" lang="zh-
 export function Destinations({ current = 'PROJECTS', askHref }: { current?: Place; askHref?: string }) {
   return <nav className="notes-sides" data-device="destinations" data-subject="1" aria-label="Main navigation">{SITE_NAV.map((item, i) => <LooseSide key={item.label} size={64} caption={item.label.toUpperCase()} han={['唱片', '', '联系', '问'][i]} hanSize={[24, 24, 24, 33][i]} href={item.kind === 'contact' ? '#contact' : item.label === 'Ask' && askHref ? askHref : item.href} current={current === item.label.toUpperCase()} />)}</nav>
 }
-export function TopLine({ current, record, noWebGL = false, onRecord, documentPage = false, backHref, backLabel, weather }: { current: Place; record?: string; noWebGL?: boolean; onRecord?: (slug: string) => void; documentPage?: boolean; backHref?: string; backLabel?: string; mainRest?: boolean; weather?: BarWeather }) {
+export function TopLine({ current, record, noWebGL = false, onRecord, documentPage = false, backHref, backLabel, weather, catalogue = PROJECTS }: { catalogue?: readonly Project[]; current: Place; record?: string; noWebGL?: boolean; onRecord?: (slug: string) => void; documentPage?: boolean; backHref?: string; backLabel?: string; mainRest?: boolean; weather?: BarWeather }) {
   const band = useRef<HTMLElement>(null)
   const [contact, setContact] = useState(false)
   useEffect(() => {
@@ -92,9 +92,10 @@ export function TopLine({ current, record, noWebGL = false, onRecord, documentPa
   }, [])
   const index = ['DECK', 'TRACK', 'NOTES'].includes(current) ? <nav className="notes-record-index" data-device="records-index" aria-label="Records">
       <span className="notes-index-label notes-mono" data-device="records-index">RECORDS</span>
-      {NUMERALS.map((numeral, i) => {
-        const project = PROJECTS[i], active = project && (hovered ?? record) === project.slug
-        const content = <><span className="notes-han" lang="zh-Hans" data-device="records-index" data-part="numeral">{numeral}</span><span className="notes-index-tag notes-mono" data-device="records-index" data-fact={project ? `projects.${project.slug}.title` : undefined}>{project?.title ?? 'NOT YET PRESSED'}</span></>
+      {Array.from({ length: Math.max(NUMERALS.length, catalogue.length) }, (_, i) => {
+        const numeral = numeralAt(i)
+        const project = catalogue[i], active = project && (hovered ?? record) === project.slug
+        const content = <><span className="notes-han" lang="zh-Hans" data-device="records-index" data-part="numeral" data-figures={i >= NUMERALS.length || undefined}>{numeral}</span><span className="notes-index-tag notes-mono" data-device="records-index" data-fact={project ? `projects.${project.slug}.title` : undefined}>{project?.title ?? 'NOT YET PRESSED'}</span></>
         return project ? <a key={numeral} data-device="records-index" data-current={active} href={phone || noWebGL || !webGL ? `/projects/${project.slug}` : `/?record=${project.slug}`} aria-label={project.title} onPointerEnter={() => setHovered(project.slug)} onPointerLeave={() => setHovered(undefined)} onFocus={() => setHovered(project.slug)} onBlur={() => setHovered(undefined)} onClick={onRecord ? event => { event.preventDefault(); onRecord(project.slug) } : undefined}>{content}</a>
           : <button type="button" key={numeral} data-device="records-index" aria-label={`${numeral} · NOT YET PRESSED`} aria-disabled="true">{content}</button>
       })}
@@ -226,7 +227,7 @@ export function LegacyContactCard() {
 export function ScrollThumb() { return null }
 
 /** askSheet={false}: mounted over the stage, which has its own Ask (and its own h1). */
-export function NotesFrame({ children, current, plate = false, noWebGL = false, backHref, backLabel, askSheet = true }: { children: ReactNode; current: Place; plate?: boolean; noWebGL?: boolean; backHref?: string; backLabel?: string; askSheet?: boolean }) {
+export function NotesFrame({ children, current, plate = false, noWebGL = false, backHref, backLabel, askSheet = true, catalogue = PROJECTS }: { catalogue?: readonly Project[]; children: ReactNode; current: Place; plate?: boolean; noWebGL?: boolean; backHref?: string; backLabel?: string; askSheet?: boolean }) {
   const [ask, setAsk] = useState(false), [phone, setPhone] = useState(false), [webGL, setWebGL] = useState(false)
   useEffect(() => setWebGL(canPlayRecords()), [])
   useEffect(() => {
@@ -267,15 +268,15 @@ export function NotesFrame({ children, current, plate = false, noWebGL = false, 
       if (link.getAttribute('href')?.startsWith('#')) return
       const url = new URL(link.href, location.href)
       if (url.origin !== location.origin) return
-      const project = PROJECTS.find(p => url.pathname === `/projects/${p.slug}` || url.pathname === '/' && url.searchParams.get('record') === p.slug && !url.searchParams.has('ask'))
+      const project = catalogue.find(p => url.pathname === `/projects/${p.slug}` || url.pathname === '/' && url.searchParams.get('record') === p.slug && !url.searchParams.has('ask'))
       if (project) link.href = live ? `/?record=${project.slug}` : `/projects/${project.slug}`
     })
-  }, [ask, noWebGL, current])
+  }, [ask, noWebGL, current, catalogue])
   return <div ref={frame} className="notes notes-document-frame" data-device="liner-notes" data-ask-open={ask ? '' : undefined}>
     <div className="notes-page" data-device="liner-notes">
-      {plate ? <DeskPlate /> : <div className="notes-phone-plate"><DeskPlate /></div>}<TopLine current={ask ? 'ASK' : current} noWebGL={noWebGL} documentPage backHref={returnHref} backLabel={returnLabel} />
+      {plate ? <DeskPlate /> : <div className="notes-phone-plate"><DeskPlate /></div>}<TopLine catalogue={catalogue} current={ask ? 'ASK' : current} noWebGL={noWebGL} documentPage backHref={returnHref} backLabel={returnLabel} />
       <div inert={ask || undefined} className="notes-document-content">{children}</div>
-      {askSheet && <AskSheet slug={backHref?.split('record=')[1]} open={ask} />}
+      {askSheet && <AskSheet catalogue={catalogue} slug={backHref?.split('record=')[1]} open={ask} />}
     </div>
     <Mist ask={ask} onClose={() => location.assign('/')} /><ContactCard />
   </div>

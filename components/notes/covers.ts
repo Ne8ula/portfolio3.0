@@ -1,4 +1,13 @@
-import { PROJECTS } from '@/lib/projects/catalog'
+import { PROJECTS, type Project } from '@/lib/projects/catalog'
+import { paintDefaultCover } from '@/lib/projects/default-cover'
+export const DEFAULT_COVER = {
+  field: .56, inset: .035, smallInset: .06, width: .93, fit: 1.16,
+  radius: .44, label: .17, grooves: [[.365, .385], [.285, .305]],
+  rungs: [
+    { height: .30, tops: [.21] }, { height: .17, tops: [.19, .355] },
+    { height: .115, tops: [.19, .305, .42] }, { height: .085, tops: [.19, .275, .36, .445] },
+  ],
+} as const
 
 export type CoverTheme = 'dark' | 'light'
 export type CoverPalette = Record<'ink' | 'sheet' | 'row' | 'topShade', string> & { jade?: string }
@@ -9,20 +18,26 @@ export const COVER_COMPOSITIONS = [
   'nyuwelcome: skyline band; level; middle row mass; catalogue title above and below',
   'shanghainoir: alley cut on a diagonal; diagonal; upper-left mass; catalogue title at lower right',
   'procgendungeon: eight viewport cells; level; middle two rows mass; catalogue title below',
+  'default: title above the picture field, with a quarter record on paper when there is no image',
 ] as const
+export const hasOwnCover = (slug: string) => COVER_COMPOSITIONS.slice(0, -1).some(line => line.startsWith(slug + ':'))
 const images = new Map<string, HTMLImageElement>()
-let preparation: Promise<void> | undefined
+const preparations = new WeakMap<readonly Project[], Promise<void>>()
 
-export function prepareCovers(): Promise<void> {
-  return preparation ??= Promise.all([document.fonts.ready, ...PROJECTS.map(project => {
+export function prepareCovers(catalogue: readonly Project[] = PROJECTS): Promise<void> {
+  const cached = preparations.get(catalogue)
+  if (cached) return cached
+  const preparation = Promise.all([document.fonts.ready, ...catalogue.map(project => {
     const cover = project.cover
     return cover.kind !== 'image' ? Promise.resolve() : new Promise<void>((resolve, reject) => {
       const image = new Image()
-      image.onload = () => { images.set(project.slug, image); resolve() }
-      image.onerror = () => reject(new Error(`Cover artwork failed: ${project.slug}`))
+      image.onload = () => { images.set(cover.src, image); resolve() }
+      image.onerror = () => hasOwnCover(project.slug) ? reject(new Error(`Cover artwork failed: ${project.slug}`)) : resolve()
       image.src = cover.src
     })
-  })]).then(() => undefined).catch(error => { preparation = undefined; throw error })
+  })]).then(() => undefined).catch(error => { preparations.delete(catalogue); throw error })
+  preparations.set(catalogue, preparation)
+  return preparation
 }
 export function coverPalette(): CoverPalette {
   const style = getComputedStyle(document.documentElement)
@@ -72,13 +87,19 @@ export const GATEFOLD_MOTIFS = [
   'nyuwelcome: the skyline band, full width, level, where the cover holds it',
   'shanghainoir: the alley cut on the diagonal, the upper-left half, its jade edge on the cut',
   'procgendungeon: the eight viewport cells, four by two, full width, centred',
+  'default: the field alone, centred across the gatefold',
 ] as const
 
 /** Synchronous after prepareCovers. px is the exact destination backing-store size.
  *  gatefold: the artwork alone in the cover's motif, transparent outside the cut. */
-export function paintCover(ctx: CanvasRenderingContext2D, slug: string, px: number, theme: CoverTheme, palette: CoverPalette = coverPalette(), gatefold = false, pictureOnly = false): void {
-  const project = PROJECTS.find(item => item.slug === slug)
+export function paintCover(ctx: CanvasRenderingContext2D, slug: string, px: number, theme: CoverTheme, palette: CoverPalette = coverPalette(), gatefold = false, pictureOnly = false, catalogue: readonly Project[] = PROJECTS): void {
+  const project = catalogue.find(item => item.slug === slug)
   if (!project || !Number.isInteger(px) || px < 3 || px > 4096) throw new Error('Invalid cover request')
+  const image = project.cover.kind === 'image' ? images.get(project.cover.src) : undefined
+  if (!hasOwnCover(slug)) {
+    paintDefaultCover(ctx, project, px, { ...palette, mid: theme === 'dark' ? palette.row : palette.topShade, jade: palette.jade ?? palette.row }, { image, gatefold, pictureOnly }, DEFAULT_COVER)
+    return
+  }
   const source = document.createElement('canvas'); source.width = source.height = px
   const raw = source.getContext('2d', { willReadFrequently: true })
   if (!raw) throw new Error('Cover canvas is unavailable')
@@ -86,7 +107,7 @@ export function paintCover(ctx: CanvasRenderingContext2D, slug: string, px: numb
   raw.fillStyle = slug === 'nyuwelcome' ? '#808080' : dark ? '#000000' : '#ffffff'
   raw.fillRect(0, 0, px, px)
   source.style.fontVariationSettings = 'normal'
-  const image = images.get(slug), g = gatefold
+  const g = gatefold
   let cut: (() => void) | undefined
   const picture = (clip: () => void, frame: readonly number[] = [0, 0, 1, 1], crop?: readonly number[]) => {
     if (!image) throw new Error(`Cover is not prepared: ${slug}`)
@@ -186,8 +207,10 @@ export function paintCover(ctx: CanvasRenderingContext2D, slug: string, px: numb
 
 /** Inside-strip source, after prepareCovers: the original picture and ground, no lettering or tab.
  * False means typography-only (Tencent): use amendment 07’s numeral-and-dot fallback. */
-export function paintCoverPicture(ctx: CanvasRenderingContext2D, slug: string, px: number, theme: CoverTheme, palette: CoverPalette = coverPalette()): boolean {
-  if (slug === 'tencentgames') return false
-  paintCover(ctx, slug, px, theme, palette, false, true)
+export function paintCoverPicture(ctx: CanvasRenderingContext2D, slug: string, px: number, theme: CoverTheme, palette: CoverPalette = coverPalette(), catalogue: readonly Project[] = PROJECTS): boolean {
+  const cover = catalogue.find(project => project.slug === slug)?.cover
+  if (!cover) throw new Error('Invalid cover request')
+  if (slug === 'tencentgames' || (!hasOwnCover(slug) && (cover.kind !== 'image' || !images.has(cover.src)))) return false
+  paintCover(ctx, slug, px, theme, palette, false, true, catalogue)
   return true
 }

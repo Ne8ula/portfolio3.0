@@ -1,0 +1,7 @@
+.catalogue-painters { display: flex; align-items: start; width: max-content; }
+.catalogue-painters canvas { display: block; max-width: none; }
+.catalogue-insert { min-height: 100vh; display: grid; place-items: center; }
+.catalogue-insert .sleeve-insert { position: relative; width: calc(770 * var(--c)); height: calc(768 * var(--c)); }
+@media (min-width: 768px) {
+  [data-choice='p6b'] .notes-listing .notes-sleeves { --record-columns: 6 !important; --record-gap-total: 144 !important; }
+}

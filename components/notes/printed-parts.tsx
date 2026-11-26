@@ -5,13 +5,14 @@ import { snapshotBody, turnInsertBody } from './insert-turn'
 import { fitInsertCopy } from './insert-scroll'
 
 /** Server HTML stays the whole pressing; script gives its index the sleeve's leaf. */
-export function PrintedParts({ children }: { children: ReactNode }) {
+export function PrintedParts({ children, whole = false }: { children: ReactNode; whole?: boolean }) {
   const root = useRef<HTMLDivElement>(null)
   const [part, setPart] = useState<number | null>(null)
   const current = useRef<number | null>(null)
   const pending = useRef<{ body: HTMLElement; part: number } | null>(null)
   const land = useRef<(() => void) | undefined>(undefined)
   useEffect(() => {
+    if (whole) return
     const host = root.current!, nav = host.parentElement!.querySelector<HTMLElement>('.insert-index')!
     const select = (next: number) => {
       if (next === current.current) return
@@ -28,7 +29,7 @@ export function PrintedParts({ children }: { children: ReactNode }) {
     }
     hash(); nav.addEventListener('click', click); window.addEventListener('hashchange', hash)
     return () => { nav.removeEventListener('click', click); window.removeEventListener('hashchange', hash); land.current?.() }
-  }, [])
+  }, [whole])
   useLayoutEffect(() => {
     if (part === null || !root.current) return
     const panel = root.current.querySelector<HTMLElement>(`[data-track="${part}"] .insert-copy`)!

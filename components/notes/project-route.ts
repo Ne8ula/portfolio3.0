@@ -1,3 +1,5 @@
+export const siteHref = (href: string) => href
+
 /** Match the stage's desktop/WebGL gate without importing its renderer. */
 export function canPlayRecords() {
   if (typeof window === 'undefined' || innerWidth < 768) return false

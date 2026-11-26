@@ -3,12 +3,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useRouter } from 'next/navigation'
-import { PROJECTS } from '@/lib/projects/catalog'
+import { PROJECTS, type Project } from '@/lib/projects/catalog'
 import type { AnchorBox, FeedScene } from '@/components/feed/contract'
 import { coverBoxAt, discBoxAt } from '@/components/feed/scene/cover-box'
 import { paintCover, prepareCovers } from './covers'
 import { Side } from './player'
-import { NUMERALS } from './labels'
+import { numeralAt } from './labels'
+import { siteHref } from './project-route'
 import { coverFaceMatrix } from './cover-face'
 import './record-flight.css'
 
@@ -22,7 +23,7 @@ export function takeRecordFlight(scene: FeedScene, index: number, done: () => vo
 export const failRecordFlight = () => flight?.fail()
 
 /** Lives beside the route, so the painted cover is never exchanged for a screenshot. */
-export function RecordFlight() {
+export function RecordFlight({ catalogue = PROJECTS, mapHref = siteHref, scoped = false }: { catalogue?: readonly Project[]; mapHref?: (href: string) => string; scoped?: boolean } = {}) {
   const router = useRouter(), [index, setIndex] = useState<number | null>(null)
   const cover = useRef<HTMLCanvasElement>(null), disc = useRef<SVGSVGElement>(null)
   useEffect(() => {
@@ -37,18 +38,20 @@ export function RecordFlight() {
     }
     const prefetch = (event: Event) => {
       if (warm || !(event.target instanceof Element) || !event.target.closest('.notes-sleeves')) return
-      warm = true; router.prefetch('/')
+      if (Boolean(event.target.closest('[data-local-flight]')) !== scoped) return
+      warm = true; router.prefetch(mapHref('/'))
       void import('@/components/feed/scene/feed-scene').catch(() => {})
-      void prepareCovers().catch(() => {})
+      void prepareCovers(catalogue).catch(() => {})
     }
     const click = (event: MouseEvent) => {
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || !(event.target instanceof Element)) return
       const link = event.target.closest<HTMLAnchorElement>('.notes-sleeves .notes-record-row')
-      const selected = PROJECTS.findIndex(project => link?.getAttribute('href') === `/projects/${project.slug}`)
+      if (Boolean(link?.closest('[data-local-flight]')) !== scoped) return
+      const selected = catalogue.findIndex(project => link?.getAttribute('href') === `/projects/${project.slug}`)
       const art = link?.querySelector('[data-cover-art]')
       if (!link || !art || selected < 0 || flight) return
       event.preventDefault()
-      const project = PROJECTS[selected], notes = `/projects/${project.slug}`
+      const project = catalogue[selected]!, notes = mapHref(`/projects/${project.slug}`)
       if (matchMedia('(prefers-reduced-motion: reduce)').matches || innerWidth < 768) { router.push(notes); return }
       const from = art.getBoundingClientRect(), began = performance.now()
       let target = coverBoxAt(innerWidth, innerHeight), source: AnchorBox = from, at = began, duration = 500
@@ -66,9 +69,9 @@ export function RecordFlight() {
       document.documentElement.dataset.recordFlight = 'travelling'
       flushSync(() => setIndex(selected))
       if (cover.current) place(cover.current, from)
-      void prepareCovers().catch(fail)
+      void prepareCovers(catalogue).catch(fail)
       // Request before the 300ms deadline; the route still has to commit beneath the flight.
-      routeTimer = setTimeout(() => { routed = true; document.documentElement.dataset.recordFlight = 'loading'; router.push(`/?record=${project.slug}`, { scroll: false }) }, 180)
+      routeTimer = setTimeout(() => { routed = true; document.documentElement.dataset.recordFlight = 'loading'; router.push(mapHref(`/?record=${project.slug}`), { scroll: false }) }, 180)
       deadline = setTimeout(fail, 8000)
       const step = () => {
         frame = 0
@@ -83,7 +86,7 @@ export function RecordFlight() {
         }
         if (fallback && !finished) {
           const destination = document.querySelector('.liner-head [data-cover-art], .notes-project [data-cover-art], .notes-document [data-cover-art]')
-          if (destination && location.pathname === notes) { target = destination.getBoundingClientRect(); at = now; duration = 500; finished = true }
+          if (destination && location.pathname + location.search === notes) { target = destination.getBoundingClientRect(); at = now; duration = 500; finished = true }
         }
         const k = fallback && !finished ? 0 : Math.min(1, (now - at) / duration), t = k * k * (3 - 2 * k)
         const box = Object.fromEntries((['left', 'top', 'right', 'bottom'] as const).map(key => [key, source[key] + (target[key] - source[key]) * t])) as AnchorBox
@@ -92,7 +95,7 @@ export function RecordFlight() {
         if (painted !== px) {
           cover.current.width = cover.current.height = px
           const ctx = cover.current.getContext('2d')
-          if (ctx) paintCover(ctx, project.slug, px, document.documentElement.dataset.theme === 'light' ? 'light' : 'dark')
+          if (ctx) paintCover(ctx, project.slug, px, document.documentElement.dataset.theme === 'light' ? 'light' : 'dark', undefined, false, false, catalogue)
           painted = px
         }
         cover.current.style.visibility = 'visible'
@@ -137,9 +140,9 @@ export function RecordFlight() {
     document.addEventListener('visibilitychange', visibility)
     window.addEventListener('popstate', back)
     return () => { clean(); document.removeEventListener('click', click); document.removeEventListener('pointerover', prefetch); document.removeEventListener('visibilitychange', visibility); window.removeEventListener('popstate', back) }
-  }, [router])
+  }, [router, catalogue, mapHref, scoped])
   return index === null ? null : <div className="notes record-flight" data-record-flight aria-hidden="true">
-    <svg ref={disc} viewBox="0 0 200 200" data-flight-disc style={{ visibility: 'hidden' }}><Side size={200} han={NUMERALS[index]} hanSize={34} present /></svg>
+    <svg ref={disc} viewBox="0 0 200 200" data-flight-disc style={{ visibility: 'hidden' }}><Side size={200} han={numeralAt(index)} hanSize={34} present /></svg>
     <canvas ref={cover} data-flight-cover style={{ visibility: 'hidden' }} />
   </div>
 }

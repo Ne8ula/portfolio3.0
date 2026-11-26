@@ -12,5 +12,5 @@ export const NOTES_LABELS = [
   'IMPROVISED ANSWERS ARE NOT CUT YET · THE PRESSED TRACKS STILL PLAY',
 ] as const
 
-export const NUMERALS = ['壹', '贰', '叁', '肆', '伍', '陆', '柒', '捌', '玖'] as const
+export { NUMERALS, numeralAt } from '@/lib/projects/record-number'
 export const TRACKS = ['SUMMARY', 'CONTEXT', 'CONTRIBUTIONS', 'OUTCOMES', 'TOOLS & LINKS'] as const

@@ -37,7 +37,7 @@ export function Side({ size, han = '', hanSize = 22, labelFact, word = '', press
     {(bands ? Array.from({ length: bands - 1 }, (_, i) => .96 - .32 * (i + 1) / bands) : [.94, .86, .80, .68]).map(r => <circle className="player-groove" key={r} cx={c} cy={c} r={c * r} fill="none" strokeWidth={bands ? 2 : 1.5} />)}
     <circle cx={c} cy={c} r={c * .62} fill="none" stroke={ink('ink')} strokeWidth={size * .02} />
     <circle data-label-circle className="player-label" cx={c} cy={c} r={c * .56} />
-    {(han || word) && <text data-control-text="label" data-fact={labelFact} className={word ? 'player-mono player-label-text' : 'player-han player-label-text'} lang={han ? 'zh-Hans' : undefined} x={c} y={c} fontSize={word ? 13 : hanSize} dominantBaseline="central" textAnchor="middle">{han || word}</text>}
+    {(han || word) && <text data-control-text="label" data-fact={labelFact} className={word || /^\d+$/.test(han) ? 'player-mono player-label-text' : 'player-han player-label-text'} lang={han ? 'zh-Hans' : undefined} x={c} y={c} fontSize={word ? 13 : /^\d+$/.test(han) ? hanSize * .8 : hanSize} dominantBaseline="central" textAnchor="middle">{han || word}</text>}
   </g>
 }
 

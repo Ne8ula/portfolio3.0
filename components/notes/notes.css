@@ -33,6 +33,11 @@ html[data-theme='light'] .notes { --notes-quiet: var(--nd-rule); --notes-jade-gl
 .notes-index-label { position: absolute; left: 0; top: calc(2 * var(--chrome-u, var(--c))); line-height: 1; }
 .notes-record-index > :is(a, button) { position: static; display: grid; place-items: center; min-width: max(44px, calc(44 * var(--c))); height: max(44px, calc(44 * var(--c))); font-size: max(14px, calc(26 * var(--c))); }
 .notes-record-index > button { color: var(--notes-quiet); cursor: default; }
+.notes [data-figures] { font-family: var(--font-mono), monospace; font-weight: 500; }
+.notes .notes-han[data-figures] { scale: .8; }
+@media (max-width: 1500px) {
+  .notes-record-index:has(> a:nth-of-type(10)) > a { min-width: calc(32 * var(--c)); }
+}
 .notes-record-index > [data-current='true'] > .notes-han { color: var(--notes-jade-glyph); }
 .notes-index-tag { display: none; position: absolute; top: calc(2 * var(--chrome-u, var(--c))); right: 0; max-width: calc(100% - 80px); color: var(--notes-text); white-space: nowrap; pointer-events: none; line-height: 1; }
 .notes-record-index > :is(a, button):is(:hover, :focus) .notes-index-tag { display: block; }
@@ -68,7 +73,7 @@ html[data-theme='dark'] .notes [data-plate-theme='light'], html[data-theme='ligh
 /* The numeral at the record's end: words 290u wide, right-aligned to it; never clipped. */
 .notes-band[data-numeral='end'] .notes-band-name { flex-direction: row-reverse; justify-content: flex-start; }
 .notes-band[data-numeral='end'] .notes-band-word { width: calc(290 * var(--c)); text-align: right; }
-.notes-record-row { --cover-side: min(calc(256 * var(--c)), calc((var(--notes-column) - 144 * var(--c)) / 6)); --tab-side: clamp(28px, calc(.19 * var(--cover-side)), calc(56 * var(--c))); display: block; min-width: 44px; min-height: 44px; }
+.notes-record-row { --cover-side: min(calc(256 * var(--c)), calc((var(--notes-column) - var(--record-gap-total) * var(--c)) / var(--record-columns))); --tab-side: clamp(28px, calc(.19 * var(--cover-side)), calc(56 * var(--c))); display: block; min-width: 44px; min-height: 44px; }
 .notes-record-row:is(:hover, :focus-visible) { transform: translateY(calc(-12 * var(--c))); }
 .notes-record-row:is(:hover, :focus-visible) .notes-tab { background: var(--nd-jade); }
 .notes-cover { display: block; width: var(--cover-side); }
@@ -128,7 +133,7 @@ html[data-theme='light'] .notes-tab { border: calc(1.5 * var(--c)) solid var(--n
 .notes-renderer-failure .player-not-yet { display: none; }
 .notes-capabilities { position: relative; width: calc(800 * var(--c)); margin-top: calc(96 * var(--c)); }
 .notes-records { position: relative; width: 100%; }
-.notes-sleeves { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: calc(28.8 * var(--c)); margin-top: calc(24 * var(--c)); align-items: start; }
+.notes-sleeves { display: grid; grid-template-columns: repeat(var(--record-columns), minmax(0, 1fr)); gap: calc(28.8 * var(--c)); margin-top: calc(24 * var(--c)); align-items: start; }
 .notes-summary-links { position: relative; width: calc(800 * var(--c)); margin-top: calc(96 * var(--c)); }
 .notes-contact .player { color: var(--nd-letter); }
 .notes-contact-close { margin-top: calc(32 * var(--c)); }

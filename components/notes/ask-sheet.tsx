@@ -1,14 +1,14 @@
 'use client'
 
 import { useId, useRef, useState } from 'react'
-import { PROJECTS } from '@/lib/projects/catalog'
+import { PROJECTS, type Project } from '@/lib/projects/catalog'
 import { pressedQuestions } from './ask-data'
 import { NUMERALS } from './labels'
 import { MaterialState } from './material-state'
 import './ask.css'
 
-export function AskRows({ slug, active, onSelect, onHover }: { slug?: string; active?: number; onSelect?: (index: number) => void; onHover?: (index: number | null) => void }) {
-  const questions = pressedQuestions(PROJECTS.find(item => item.slug === slug))
+export function AskRows({ slug, active, onSelect, onHover, catalogue = PROJECTS }: { catalogue?: readonly Project[]; slug?: string; active?: number; onSelect?: (index: number) => void; onHover?: (index: number | null) => void }) {
+  const questions = pressedQuestions(catalogue.find(item => item.slug === slug))
   const [local, setLocal] = useState(-1), id = useId()
   const selected = active ?? local
   const choose = (index: number) => { if (onSelect) onSelect(index); else setLocal(selected === index ? -1 : index) }
@@ -40,6 +40,6 @@ export function AskRows({ slug, active, onSelect, onHover }: { slug?: string; ac
   </div>
 }
 
-export function AskSheet({ slug, open = false }: { slug?: string; open?: boolean }) {
-  return <section id="ask" className="notes-ask" hidden={!open} aria-labelledby="notes-ask-title"><h1 id="notes-ask-title" className="notes-visually-hidden">ASK</h1><AskRows slug={slug} /><a className="notes-control notes-mono" href="/">BACK TO THE DESK</a></section>
+export function AskSheet({ slug, open = false, catalogue }: { catalogue?: readonly Project[]; slug?: string; open?: boolean }) {
+  return <section id="ask" className="notes-ask" hidden={!open} aria-labelledby="notes-ask-title"><h1 id="notes-ask-title" className="notes-visually-hidden">ASK</h1><AskRows catalogue={catalogue} slug={slug} /><a className="notes-control notes-mono" href="/">BACK TO THE DESK</a></section>
 }

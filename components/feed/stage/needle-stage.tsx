@@ -3,19 +3,19 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { ProjectSheet } from '@/components/notes/project-sheet'
-import { BandRow, ContactCard, Control, Credit, DeskPlate, HeaderB, LooseSide, NUMERALS, RecordCover, Seal, Side, SummarySheet, TopLine, setTheme } from '@/components/notes'
+import { BandRow, ContactCard, Control, Credit, DeskPlate, HeaderB, LooseSide, RecordCover, Seal, Side, SummarySheet, TopLine, setTheme } from '@/components/notes'
 import { AboutSheet, AboutText } from '@/components/notes/about-sheet'
 import { TeaTile } from '@/components/notes/tea-tile'
 import { cartridgeQuad, type FaceQuad } from '@/components/notes/cartridge-face'
 import { AskRows } from '@/components/notes/ask-sheet'
 import { Mist } from '@/components/notes/mist'
-import { PROJECTS } from '@/lib/projects/catalog'
+import { PROJECTS, type Project } from '@/lib/projects/catalog'
 import type { AnchorBox, FeedScene, SceneEvent } from '../contract'
 import { spikeFonts } from './fonts'
 import { fitTitleRules } from '@/components/notes/title-rule'
 import { letteringLines } from './header-layout'
 import { TRACK_NAMES, weatherHan } from './labels'
-import { MAIN, needleHref, parentNeedle, readNeedle, returnLabel, type NeedleState } from './needle-state'
+import { recordDigit, MAIN, needleHref, parentNeedle, readNeedle, returnLabel, type NeedleState } from './needle-state'
 import { trackRows, type FactRow } from './needle-content'
 import { SleeveInsert } from './sleeve-insert'
 import { hasRecordFlight, takeRecordFlight, failRecordFlight } from '@/components/notes/record-flight'
@@ -26,7 +26,8 @@ type Command = 'crate' | 'choose' | 'raise' | 'band' | 'drop' | 'back' | 'ask' |
 type HistoryEntry = { state: NeedleState; from?: string; askFrom?: string }
 type SceneHandle = FeedScene & { setAskHover?: (row: number | null) => void; info(): Record<string, unknown>; turn?: () => { count: number; phase: number; angle: number } }
 declare global { interface Window { __nd?: { scene: SceneHandle; handoff?: { target: AnchorBox; actual: AnchorBox | null; error: number | null } } } }
-const fact = (record: number, field: string) => `projects.${PROJECTS[record].slug}.${field}`
+import { numeralAt } from '@/lib/projects/record-number'
+import { siteHref } from '@/components/notes/project-route'
 const isTrack = (s: NeedleState) => /^T[1-5]$/.test(s.shot)
 import { LANDING, landingParts, sleeveHandoff, type Landing } from './notes-landing'
 
@@ -34,7 +35,8 @@ function Fact({ row }: { row: FactRow }) {
   return row.href ? <Control href={row.href}><span data-fact={row.fact}>{row.text}</span></Control> : <p data-fact={row.fact}>{row.text}</p>
 }
 
-export function NeedleStage() {
+export function NeedleStage({ catalogue = PROJECTS, mapHref = siteHref }: { catalogue?: readonly Project[]; mapHref?: (href: string) => string } = {}) {
+  const fact = (record: number, field: string) => `projects.${catalogue[record]!.slug}.${field}`
   const [hydrated, setHydrated] = useState(false)
   useEffect(() => setHydrated(true), [])
   const [state, setState] = useState<NeedleState>(MAIN)
@@ -106,14 +108,14 @@ export function NeedleStage() {
     setReduced(rm)
     let weatherValue = { state: 'CLEAR', held: false }
     let last = 0, marked: number | null = null
-    try { const stored = sessionStorage.getItem('nd-last-record'); if (stored !== null && PROJECTS[Number(stored)]) marked = last = Number(stored) } catch { /* Storage is optional. */ }
+    try { const stored = sessionStorage.getItem('nd-last-record'); if (stored !== null && catalogue[Number(stored)]) marked = last = Number(stored) } catch { /* Storage is optional. */ }
     const entry = () => history.state?.nd as HistoryEntry | undefined
-    const initial = readNeedle(location.search, entry()?.state, last)
+    const initial = readNeedle(location.search, entry()?.state, last, catalogue)
     const tileOn = new URLSearchParams(location.search).get('tile') === '1'
     setTileEnabled(tileOn)
     let tileKey = ''
     const save = (s: NeedleState, extra: Partial<HistoryEntry> = {}, push = false) => {
-      const url = new URL(needleHref(s), location.origin)
+      const url = new URL(mapHref(needleHref(s, catalogue)), location.origin)
       if (tileOn) url.searchParams.set('tile', '1')
       if (new URLSearchParams(location.search).get('contact') === '1') url.searchParams.set('contact', '1')
       url.hash = location.hash
@@ -121,7 +123,7 @@ export function NeedleStage() {
     }
     const publish = (s: NeedleState) => {
       if (s.shot !== stateRef.current.shot) setHover('')
-      stateRef.current = s; setState(s); setBack(parentNeedle(s.shot === 'ASK' ? { ...s, question: null } : s, entry()?.askFrom))
+      stateRef.current = s; setState(s); setBack(parentNeedle(s.shot === 'ASK' ? { ...s, question: null } : s, entry()?.askFrom, catalogue))
     }
     publish(initial); save(initial)
     const apply = (s: NeedleState, instant = rm) => {
@@ -156,7 +158,7 @@ export function NeedleStage() {
       applying = false
       setBusy(!rm && !!scene.busy?.())
     }
-    const rows = (s: NeedleState) => s.record !== null && isTrack(s) ? trackRows(s.record, s.band) : []
+    const rows = (s: NeedleState) => s.record !== null && isTrack(s) ? trackRows(s.record, s.band, catalogue) : []
     const skip = () => {
       if (!scene || root.current?.hasAttribute('data-contact-open')) return false
       if (!started) { started = true; clearTimeout(readyTimer); setReady(true) }
@@ -185,7 +187,7 @@ export function NeedleStage() {
         marked = next.record
         try { sessionStorage.setItem('nd-last-record', String(next.record)) } catch { /* Storage is optional. */ }
       }
-      save(next, { from: !push && before.shot === 'SLEEVE' ? entry()?.from : needleHref(before), ...(next.shot === 'ASK' && before.shot !== 'ASK' ? { askFrom: needleHref(before) } : {}) }, push)
+      save(next, { from: !push && before.shot === 'SLEEVE' ? entry()?.from : needleHref(before, catalogue), ...(next.shot === 'ASK' && before.shot !== 'ASK' ? { askFrom: needleHref(before, catalogue) } : {}) }, push)
       publish(next); apply(next)
     }
     const openNotes = (index: number, push = true) => {
@@ -203,7 +205,7 @@ export function NeedleStage() {
         if (scene?.busy?.()) { handoffFrame = requestAnimationFrame(finish); return }
         const actual = scene?.anchors().cover ?? null
         if (window.__nd) window.__nd.handoff = { target, actual, error: actual ? Math.max(...(['left', 'top', 'right', 'bottom'] as const).map(k => Math.abs(actual[k] - target[k]))) : null }
-        if (push) history.pushState({ ...history.state, nd: { state: stateRef.current, from: needleHref(stateRef.current) } }, '',           '/projects/' + PROJECTS[index].slug)
+        if (push) history.pushState({ ...history.state, nd: { state: stateRef.current, from: needleHref(stateRef.current, catalogue) } }, '',           mapHref('/projects/' + catalogue[index].slug))
         // The DOM owns the sleeve now; remove the scene's larger backing, not the held deck.
         scene?.turnSleeve?.(null, { instant: true })
         land(LANDING.steps, () => { setNotesPhase('open'); setBusy(false); scrollTo(0, 0) })
@@ -215,9 +217,9 @@ export function NeedleStage() {
       const s = stateRef.current
       if (s.shot === 'MAIN') return
       if (s.shot === 'SLEEVE') { dealToProjects(); return }
-      if (s.shot === 'ASK') { go(parentNeedle({ ...s, question: null }, entry()?.askFrom)); return }
-      const target = parentNeedle(s, entry()?.askFrom)
-      if (entry()?.from === needleHref(target)) history.back()
+      if (s.shot === 'ASK') { go(parentNeedle({ ...s, question: null }, entry()?.askFrom, catalogue)); return }
+      const target = parentNeedle(s, entry()?.askFrom, catalogue)
+      if (entry()?.from === needleHref(target, catalogue)) history.back()
       else go(target)
     }
     command.current = (name, n = 0) => {
@@ -227,12 +229,12 @@ export function NeedleStage() {
       if (name === 'about') go({ ...MAIN, shot: 'TEA', raised: s.record ?? s.raised })
       if (name === 'crate') go({ ...s, shot: 'CRATE', record: null, question: null, bar: 0 })
       if (name === 'choose') {
-        if (!PROJECTS[n]) { scene?.shake?.(n); setHover('NOT YET PRESSED'); return }
+        if (!catalogue[n]) { scene?.shake?.(n); setHover('NOT YET PRESSED'); return }
         go({ ...s, shot: 'SLEEVE', record: n, raised: n, band: 0, bar: 0, question: null }, s.shot !== 'SLEEVE')
       }
       if (name === 'raise') {
         // Publish the title and cue before the scene paints the highlighted sleeve.
-        const next = { ...s, raised: (n + PROJECTS.length) % PROJECTS.length }; flushSync(() => publish(next)); save(next); scene?.setHighlight(next.raised)
+        const next = { ...s, raised: (n + catalogue.length) % catalogue.length }; flushSync(() => publish(next)); save(next); scene?.setHighlight(next.raised)
       }
       if ((name === 'band' || name === 'drop') && s.shot === 'SLEEVE') {
         const next = { ...s, band: (n + 5) % 5 }; setInsertInstant(rm); publish(next); save(next); scene?.setBand?.(next.band)
@@ -310,11 +312,11 @@ export function NeedleStage() {
     }
     const pop = () => {
       // Cross-route Back belongs to Next: keep its list and scroll restoration intact.
-      if (location.pathname !== '/') return
+      if (location.pathname !== new URL(mapHref('/'), location.origin).pathname) return
       if (new URLSearchParams(location.search).has('contact') || root.current?.hasAttribute('data-contact-open')) return
       const returning = notesIndex
       notesIndex = null; cancelAnimationFrame(handoffFrame); scrollTo(0, 0)
-      const next = readNeedle(location.search, entry()?.state, stateRef.current.raised)
+      const next = readNeedle(location.search, entry()?.state, stateRef.current.raised, catalogue)
       publish(next); apply(next)
       shutting = returning !== null
       land(0, () => {
@@ -359,16 +361,18 @@ export function NeedleStage() {
       if (k === 'c') { root.current?.querySelector<HTMLAnchorElement>('a[href="#contact"]')?.click(); return }
       if (k === 'q') { command.current('ask'); return }
       if (k === 'w') { command.current('weather'); return }
-      if (/^[7-9]$/.test(k)) { scene?.shake?.(Number(k) - 1); setHover('NOT YET PRESSED'); return }
-      if (s.shot === 'MAIN') { if (/^[1-6]$/.test(k)) command.current('choose', Number(k) - 1); else if (k === 'enter' || k === ' ') command.current('crate') }
+      const digit = recordDigit(k, catalogue.length)
+      if (digit && (s.shot === 'MAIN' || s.shot === 'CRATE')) {
+        command.current('choose', digit.index); return
+      }
+      if (s.shot === 'MAIN') { if (k === 'enter' || k === ' ') command.current('crate') }
       else if (s.shot === 'CRATE') {
-        if (/^[1-6]$/.test(k)) command.current('choose', Number(k) - 1)
-        else if (k === 'enter' || k === ' ') command.current('choose', s.raised)
+        if (k === 'enter' || k === ' ') command.current('choose', s.raised)
         else if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) command.current('raise', s.raised + (k === 'arrowdown' || k === 'arrowright' ? 1 : -1))
       } else if (s.shot === 'SLEEVE') {
         if (/^[1-5]$/.test(k)) command.current('band', Number(k) - 1)
         else if (k === 'arrowup' || k === 'arrowdown') command.current('band', s.band + (k === 'arrowdown' ? 1 : -1))
-        else if (k === 'arrowleft' || k === 'arrowright') command.current('choose', (s.record! + (k === 'arrowright' ? 1 : PROJECTS.length - 1)) % PROJECTS.length)
+        else if (k === 'arrowleft' || k === 'arrowright') command.current('choose', (s.record! + (k === 'arrowright' ? 1 : catalogue.length - 1)) % catalogue.length)
       } else if (isTrack(s)) {
         if (k === 'arrowleft' || k === 'arrowright') command.current('drop', (s.band + (k === 'arrowright' ? 1 : 4)) % 5)
         else if (k === 'arrowup' || k === 'arrowdown') command.current('bar', k === 'arrowdown' ? 1 : -1)
@@ -528,11 +532,11 @@ export function NeedleStage() {
       else {
         probe.getExtension('WEBGL_lose_context')?.loseContext()
         void Promise.all([import('../scene/feed-scene'), import('../scene/covers')]).then(async ([{ createFeedScene }, { prepareCovers }]) => {
-          await Promise.all([document.fonts.ready, prepareCovers()])
+          await Promise.all([document.fonts.ready, prepareCovers(catalogue)])
           if (tileOn && Object.keys(teaLineBoxes.current).length !== 4) await new Promise<void>(resolve => { teaLinesReady.current = resolve })
           if (disposed || !target) return
           const printed = document.createElement('canvas')
-          scene = createFeedScene(target, { printed, look: { name: 'ink', theme: document.documentElement.dataset.theme === 'light' ? 'light' : 'dark', hanFont: getComputedStyle(target).getPropertyValue('--font-nd-xiaowei').trim() }, reducedMotion: rm, onEvent })
+          scene = createFeedScene(target, { catalogue, printed, look: { name: 'ink', theme: document.documentElement.dataset.theme === 'light' ? 'light' : 'dark', hanFont: getComputedStyle(target).getPropertyValue('--font-nd-xiaowei').trim() }, reducedMotion: rm, onEvent })
           sceneRef.current = scene; window.__nd = { scene }
           if (tileOn) {
             scene.setTeaTile?.(true)
@@ -552,7 +556,7 @@ export function NeedleStage() {
       layoutObserver.disconnect(); document.removeEventListener('visibilitychange', visibility); window.removeEventListener('scroll', wakeLayout, true)
       motion.removeEventListener('change', preference); target?.removeEventListener('webglcontextlost', lost)
     }
-  }, [hydrated])
+  }, [hydrated, catalogue, mapHref])
 
   // The name's rule and every stage title's are as long as their line's ink, seal included (amendment 04 §1).
   useEffect(() => {
@@ -560,19 +564,19 @@ export function NeedleStage() {
     fit(); void document.fonts.ready.then(fit); addEventListener('resize', fit)
     return () => removeEventListener('resize', fit)
   }, [state.shot, state.record, state.raised, state.band, state.question, mode])
-  const project = state.record === null ? null : PROJECTS[state.record]
-  const selected = PROJECTS[state.raised]
-  const rows = state.record !== null && isTrack(state) ? trackRows(state.record, state.band) : []
+  const project = state.record === null ? null : catalogue[state.record]
+  const selected = catalogue[state.raised]
+  const rows = state.record !== null && isTrack(state) ? trackRows(state.record, state.band, catalogue) : []
   const row = rows[Math.min(state.bar, rows.length - 1)]
   const fallback = mode === 'phone' || mode === 'failed'
   const showingNotes = notes !== null && notesPhase === 'open'
   const parts = landing && landingParts(landing, innerWidth, innerHeight, root.current?.querySelector('.notes-topline')?.getBoundingClientRect().bottom ?? 128)
-  const ask = <><h1 id="ask-stage-title" className="notes-visually-hidden">ASK</h1><AskRows slug={project?.slug} active={state.question === null ? -1 : state.question === 0 ? state.record === null ? 5 : 3 : state.question - (state.record === null ? 1 : 6)} onSelect={index => send('question', index)} onHover={index => sceneRef.current?.setAskHover?.(index)} /><button type="button" className="notes-control notes-mono" onClick={() => send('back')}>{returnLabel(back)}</button></>
-  if (fallback && state.shot !== 'ASK') return <div className={spikeFonts}>{state.shot === 'TEA' ? <AboutSheet noWebGL /> : project ? <ProjectSheet project={project} /> : <SummarySheet rendererFailure={mode === 'failed'} />}</div>
+  const ask = <><h1 id="ask-stage-title" className="notes-visually-hidden">ASK</h1><AskRows catalogue={catalogue} slug={project?.slug} active={state.question === null ? -1 : state.question === 0 ? state.record === null ? 5 : 3 : state.question - (state.record === null ? 1 : 6)} onSelect={index => send('question', index)} onHover={index => sceneRef.current?.setAskHover?.(index)} /><button type="button" className="notes-control notes-mono" onClick={() => send('back')}>{returnLabel(back)}</button></>
+  if (fallback && state.shot !== 'ASK') return <div className={spikeFonts}>{state.shot === 'TEA' ? <AboutSheet noWebGL /> : project ? <ProjectSheet catalogue={catalogue} project={project} /> : <SummarySheet catalogue={catalogue} rendererFailure={mode === 'failed'} />}</div>
   return <div ref={root} className={`notes needle-stage ${spikeFonts}`} data-initial={!hydrated ? '' : undefined} data-nd-stage data-shot={contact ? 'CONTACT' : notes !== null && notesPhase === 'open' ? 'NOTES' : state.shot} data-notes={notes !== null ? notesPhase : undefined} data-busy={busy || notes !== null && notesPhase !== 'open'} data-weather={weather.state} data-ready={ready || fallback} data-reduced={reduced} data-fallback={fallback} data-ask-phase={askPhase} data-answer-writing={answerWriting}>
     <div className="notes-page needle-page" onClickCapture={event => {
       const placeholder = (event.target as Element).closest<HTMLButtonElement>('.notes-record-index button')
-      if (placeholder) send('choose', 6 + [...placeholder.parentElement!.querySelectorAll('button')].indexOf(placeholder))
+      if (placeholder) send('choose', catalogue.length + [...placeholder.parentElement!.querySelectorAll('button')].indexOf(placeholder))
       const link = (event.target as Element).closest<HTMLAnchorElement>('a')
       if (link?.closest('[data-contact-close]')) return
       if (link?.closest('.notes-way-back')) { event.preventDefault(); send('back'); return }
@@ -580,17 +584,17 @@ export function NeedleStage() {
       if (link?.getAttribute('href') === '/?about=1') { event.preventDefault(); send('about') }
       if (state.shot === 'TEA' && link?.getAttribute('href') === '/') { event.preventDefault(); send('back') }
       if (link?.getAttribute('href') === '/?view=crate') { event.preventDefault(); send('crate') }
-      const record = PROJECTS.findIndex(p => link?.getAttribute('href') === `/projects/${p.slug}`)
+      const record = catalogue.findIndex(p => link?.getAttribute('href') === `/projects/${p.slug}`)
       if (record >= 0) { event.preventDefault(); send('choose', record) }
     }}>
-      {!fallback && <ListReturn />}
+      {!fallback && <ListReturn catalogue={catalogue} mapHref={mapHref} />}
       {!fallback && <canvas ref={canvas} className="needle-canvas" aria-label="Record player on a tea table" />}
       {!ready && !fallback && <div className="needle-arrive-plate" aria-hidden="true" data-device="arrive-plate">{(['dark', 'light'] as const).map(theme => <img key={theme} data-arrive-theme={theme} src={`/v4/plate-arrive-${theme}.png`} srcSet={`/v4/plate-arrive-${theme}.png 3840w, /v4/plate-arrive-${theme}@2x.png 7680w`} sizes="calc(3840 * min(100vh / 1080, 100vw / 1500))" width="3840" height="1080" alt="" fetchPriority="high" />)}</div>}
       {fallback && <DeskPlate />}
       {!fallback && (state.shot === 'MAIN' || state.shot === 'ASK') && <button type="button" className="needle-gourd-hit" data-gourd-hit aria-label={state.shot === 'ASK' ? 'Close ASK' : 'ASK'} onClick={() => send(state.shot === 'ASK' ? 'back' : 'ask')} onPointerEnter={() => { sceneRef.current?.setHover('gourd'); setHover('ASK') }} onPointerLeave={() => { sceneRef.current?.setHover(null); setHover('') }} onFocus={() => { sceneRef.current?.setHover('gourd'); setHover('ASK') }} onBlur={() => { sceneRef.current?.setHover(null); setHover('') }} />}
       {!fallback && state.shot !== 'ASK' && <button type="button" className="needle-slot-hit" data-slot-hit data-contact-open-trigger aria-label="CONTACT" onPointerEnter={() => { sceneRef.current?.setHover('slot'); setHover('CONTACT') }} onPointerLeave={() => { sceneRef.current?.setHover(null); setHover('') }} onFocus={() => { sceneRef.current?.setHover('slot'); setHover('CONTACT') }} onBlur={() => { sceneRef.current?.setHover(null); setHover('') }}><span className="notes-mono">CONTACT</span></button>}
       {!fallback && state.shot === 'MAIN' && <button type="button" className="needle-tea-hit" data-tea-hit aria-label="ABOUT" onClick={() => send('about')} onPointerEnter={() => { sceneRef.current?.setHover('tea'); setHover('ABOUT') }} onPointerLeave={() => { sceneRef.current?.setHover(null); setHover('') }} onFocus={() => { sceneRef.current?.setHover('tea'); setHover('ABOUT') }} onBlur={() => { sceneRef.current?.setHover(null); setHover('') }}><span className="notes-mono">ABOUT</span></button>}
-      {notes === null && <div className="needle-chrome" data-chrome><TopLine current={state.shot === 'MAIN' ? 'DESK' : isTrack(state) ? 'TRACK' : state.shot === 'CRATE' ? 'CRATE' : state.shot === 'ASK' ? 'ASK' : state.shot === 'TEA' ? 'ABOUT' : 'DECK'} record={PROJECTS[state.record ?? state.raised]?.slug} noWebGL={fallback} onRecord={fallback ? undefined : slug => send('choose', PROJECTS.findIndex(p => p.slug === slug))} backHref={state.shot === 'SLEEVE' ? '/projects' : needleHref(back)} backLabel={state.shot === 'SLEEVE' ? 'BACK TO THE RECORDS' : state.shot === 'TEA' ? 'ARROWS OR SCROLL · SIP' : returnLabel(back)} weather={fallback ? undefined : { han: weatherHan(weather.state), held: weather.held, title: `${weather.state} · ${reduced ? 'W STEPS' : weather.held ? 'W RELEASES' : 'W HOLDS'}`, onClick: () => send('weather') }} /></div>}
+      {notes === null && <div className="needle-chrome" data-chrome><TopLine catalogue={catalogue} current={state.shot === 'MAIN' ? 'DESK' : isTrack(state) ? 'TRACK' : state.shot === 'CRATE' ? 'CRATE' : state.shot === 'ASK' ? 'ASK' : state.shot === 'TEA' ? 'ABOUT' : 'DECK'} record={catalogue[state.record ?? state.raised]?.slug} noWebGL={fallback} onRecord={fallback ? undefined : slug => send('choose', catalogue.findIndex(p => p.slug === slug))} backHref={state.shot === 'SLEEVE' ? '/projects' : needleHref(back, catalogue)} backLabel={state.shot === 'SLEEVE' ? 'BACK TO THE RECORDS' : state.shot === 'TEA' ? 'ARROWS OR SCROLL · SIP' : returnLabel(back)} weather={fallback ? undefined : { han: weatherHan(weather.state), held: weather.held, title: `${weather.state} · ${reduced ? 'W STEPS' : weather.held ? 'W RELEASES' : 'W HOLDS'}`, onClick: () => send('weather') }} /></div>}
       {state.shot === 'MAIN' && <div className="needle-name" data-layout-group><HeaderB main />{hover && hover !== 'ABOUT' && <span className="needle-hover notes-mono">{hover}</span>}</div>}
       {state.shot !== 'MAIN' && state.shot !== 'TEA' && !showingNotes && <main className="needle-column" role={state.shot === 'ASK' ? 'dialog' : undefined} aria-modal={state.shot === 'ASK' ? true : undefined} aria-labelledby={state.shot === 'ASK' ? 'ask-stage-title' : undefined} data-layout-group data-record={project?.slug}>
         {state.shot === 'CRATE' && <><h1 className="needle-title" data-device="record-title">{selected ? <span data-fact={fact(state.raised, 'title')}>{selected.title}</span> : 'NOT YET PRESSED'}</h1><i className="player-title-rule" aria-hidden="true" />{selected && <button className="needle-crate-cue notes-mono" onClick={() => send('choose', state.raised)}>ENTER PLAY · ARROWS NEXT</button>}</>}
@@ -612,20 +616,20 @@ export function NeedleStage() {
         if (instant && scene.busy?.()) scene.setShot?.('TEA', { instant: true })
         scene.setTeaLayer(layer, { instant })
       }} onReturn={() => send('back')} /></main>}
-      {state.shot === 'SLEEVE' && project && <><SleeveInsert key={project.slug} project={project} part={state.band} home={insertHome} reduced={reduced || insertInstant} onPart={n => send('band', n)} /><button type="button" className="needle-crate-hit" data-crate-hit aria-label="All records · BACK TO THE CRATE" onClick={() => send('crate')} onPointerEnter={() => sceneRef.current?.setHover('crate')} onPointerLeave={() => sceneRef.current?.setHover(null)} onFocus={() => sceneRef.current?.setHover('crate')} onBlur={() => sceneRef.current?.setHover(null)}><span className="notes-mono">CRATE · ALL RECORDS</span></button></>}
+      {state.shot === 'SLEEVE' && project && <><SleeveInsert catalogue={catalogue} key={project.slug} project={project} part={state.band} home={insertHome} reduced={reduced || insertInstant} onPart={n => send('band', n)} /><button type="button" className="needle-crate-hit" data-crate-hit aria-label="All records · BACK TO THE CRATE" onClick={() => send('crate')} onPointerEnter={() => sceneRef.current?.setHover('crate')} onPointerLeave={() => sceneRef.current?.setHover(null)} onFocus={() => sceneRef.current?.setHover('crate')} onBlur={() => sceneRef.current?.setHover(null)}><span className="notes-mono">CRATE · ALL RECORDS</span></button></>}
       {!ready && !fallback && <div className="needle-loading" data-device="lead-in"><svg viewBox="0 0 400 180" aria-hidden="true"><ellipse cx="200" cy="90" rx="190" ry="76" /><ellipse cx="200" cy="90" rx="52" ry="22" /></svg><span className="notes-mono">{leadReady ? 'READY' : 'LEAD-IN'}</span></div>}
     </div>
     {notes === null && <Mist ask={state.shot === 'ASK' && (askMist || fallback)} onClose={() => send('back')} />}
     {mode !== 'loading' && notes === null && <ContactCard onOpenChange={setContact} />}
     {notes !== null && landing && parts && <div className="needle-landing" aria-hidden="true" data-step={landing.k}>
       <svg className="needle-landing-sheet" width="100%" height="100%"><path d={`M${parts.sheet.left} ${parts.sheet.top}H${parts.sheet.right}V${(parts.sheet.top + parts.sheet.bottom) / 2 - parts.thumb}a${parts.thumb} ${parts.thumb} 0 0 0 0 ${2 * parts.thumb}V${parts.sheet.bottom}H${parts.sheet.left}Z`} /></svg>
-      <svg className="needle-landing-record" viewBox="0 0 200 200" style={{ left: parts.disc.left, top: parts.disc.top, width: parts.disc.size, height: parts.disc.size }}><Side size={200} han={NUMERALS[notes]} hanSize={34} present /></svg>
-      <div className="needle-landing-cover" style={{ left: parts.cover.left, top: parts.cover.top, width: parts.cover.right - parts.cover.left }}><RecordCover slug={PROJECTS[notes].slug} number={notes + 1} /></div>
+      <svg className="needle-landing-record" viewBox="0 0 200 200" style={{ left: parts.disc.left, top: parts.disc.top, width: parts.disc.size, height: parts.disc.size }}><Side size={200} han={numeralAt(notes)} hanSize={34} present /></svg>
+      <div className="needle-landing-cover" style={{ left: parts.cover.left, top: parts.cover.top, width: parts.cover.right - parts.cover.left }}><RecordCover catalogue={catalogue} slug={catalogue[notes].slug} number={notes + 1} /></div>
     </div>}
     {notes !== null && <div className="needle-liner" data-phase={notesPhase} data-text={parts?.text} onClickCapture={event => {
       if ((event.target as Element).closest('[data-contact-close]')) return
       if ((event.target as Element).closest('.notes-way-back a,a.notes-way-back')) { event.preventDefault(); event.stopPropagation(); send('back') }
-    }}><ProjectSheet project={PROJECTS[notes]} askSheet={false} backHref={needleHref(state)} backLabel={returnLabel(state)} />
+    }}><ProjectSheet catalogue={catalogue} project={catalogue[notes]} askSheet={false} backHref={needleHref(state, catalogue)} backLabel={returnLabel(state)} />
     </div>}
   </div>
 }

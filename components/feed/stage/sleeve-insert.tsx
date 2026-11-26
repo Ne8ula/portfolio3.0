@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { Project } from '@/lib/projects/catalog'
 import { InsertHead, InsertPart } from '@/components/notes/project-insert'
 import { INSERT_BANDS, InsertEmblem } from '@/components/notes/insert-emblems'
@@ -13,7 +13,7 @@ import './sleeve-insert.css'
 
 export { sleeveThumb } from '@/components/notes/insert-scroll'
 
-export function SleeveInsert({ project, part, home, reduced, onPart }: { project: Project; part: number; home: boolean; reduced: boolean; onPart: (part: number) => void }) {
+export function SleeveInsert({ project, part, home, reduced, onPart, catalogue, work }: { project: Project; part: number; home: boolean; reduced: boolean; onPart: (part: number) => void; catalogue?: readonly Project[]; work?: ReactNode }) {
   const box = useRef<HTMLElement>(null)
   const [shown, setShown] = useState(part)
   const [mounted, setMounted] = useState(false)
@@ -54,8 +54,8 @@ export function SleeveInsert({ project, part, home, reduced, onPart }: { project
     <div className="insert-index" role="tablist" aria-label="Project parts" aria-orientation="vertical">{INSERT_BANDS.map((title, i) => <button key={title} type="button" role="tab" id={`insert-tab-${i}`} aria-controls={`insert-part-${i}`} aria-selected={shown === i} tabIndex={shown === i ? 0 : -1} onClick={() => onPart(i)}>
       <InsertEmblem part={i} /><span className="notes-han" lang="zh-Hans">{NUMERALS[i]}</span><span className="insert-band-name">{title}</span>
     </button>)}</div>
-    <div className="sleeve-parts">{INSERT_BANDS.map((title, i) => <section key={title} id={`insert-part-${i}`} role="tabpanel" aria-labelledby={`insert-tab-${i}`} hidden={shown !== i} tabIndex={0} className="insert-copy" data-track={i}>{(!mounted || shown === i) && <InsertPart project={project} part={i} frontispiece />}</section>)}</div>
-    <footer className="insert-foot"><RecordNeighbours slug={project.slug} insert first /><span className="notes-mono" data-device="bar-counter">BAR {shown + 1}/5</span></footer>
+    <div className="sleeve-parts">{INSERT_BANDS.map((title, i) => <section key={title} id={`insert-part-${i}`} role="tabpanel" aria-labelledby={`insert-tab-${i}`} hidden={shown !== i} tabIndex={0} className="insert-copy" data-track={i}>{(!mounted || shown === i) && (i === 2 && work !== undefined ? work : <InsertPart catalogue={catalogue} project={project} part={i} frontispiece />)}</section>)}</div>
+    <footer className="insert-foot"><RecordNeighbours catalogue={catalogue} slug={project.slug} insert first /><span className="notes-mono" data-device="bar-counter">BAR {shown + 1}/5</span></footer>
     <i className="sleeve-leader-stub" aria-hidden="true" />
   </article>
 }

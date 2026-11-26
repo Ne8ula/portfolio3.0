@@ -5,7 +5,8 @@
 import type { Metadata } from 'next'
 import { Noto_Serif_SC } from 'next/font/google'
 
-import { SceneHarness } from '@/components/feed/scene/scene-harness'
+import { Suspense } from 'react'
+import { CatalogueHarness } from './catalogue-harness'
 
 export const metadata: Metadata = {
   title: 'v4 scene harness',
@@ -17,5 +18,5 @@ export const metadata: Metadata = {
 const han = Noto_Serif_SC({ weight: '900', preload: false, display: 'swap', variable: '--font-han' })
 
 export default function V4ScenePage() {
-  return <SceneHarness className={han.variable} />
+  return <Suspense><CatalogueHarness className={han.variable} /></Suspense>
 }
