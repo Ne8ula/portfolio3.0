@@ -41,6 +41,9 @@ html[data-theme='dark'] .record-bar-day .record-bar-pane-word { background: var(
 @media (min-width: 768px) and (max-width: 1599px) {
   .record-bar-row { gap: calc(32 * var(--bc)); }
   .notes .record-bar .record-bar-place { width: calc(216 * var(--bc)); }
+  /* The 11px type floor outgrows the scaled place column on short desks. */
+  .notes[data-shot='TEA']:has(.tea-text) .record-bar .record-bar-place { width: max-content; min-width: calc(216 * var(--bc)); }
+  .notes[data-shot='TEA']:has(.tea-text) .record-bar-return { margin-top: clamp(0px, calc(40 * var(--bc) - 28px), calc(12 * var(--bc))); }
   .record-bar-index { position: absolute; left: 0; top: 64px; }
   .notes:has(.record-bar-index) { --band-height: calc(240 * var(--c)); }
 }

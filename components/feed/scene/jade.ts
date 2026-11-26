@@ -97,23 +97,27 @@ export const JADE_CANDIDATES: Record<JadeSwitch, JadeCandidate> = {
   // B, Stone: scattering. Its colour is light held inside it; the skin is matte; nothing is seen through it.
   b: {
     line: false,
-    head: /* glsl */ `// the top's tone at a place: one cosine across it, the glow where it thins (most on the arc away from the lantern), the stone's own figure turning with it
-vec3 bTop(vec2 q, float r, float tw) {
-  vec3 c = BTONE * (0.86 + 0.14 * tw * r / uDisc.w);
-  // (run 19, review 28: by day the token is as dark as the body and the face read as one flat green: there the thin zone pales toward the milk)
-  c = mix(c, mix(mix(JADE, MILK, 0.50), JADE, uDark), smoothstep(0.62 * uDisc.w, 0.62 * uDisc.w + 60.0, r) * mix(0.95, 0.4, 0.5 + 0.5 * tw));
-  float lobe = cos(2.0 * (atan(q.y, q.x) + uSpin)) * smoothstep(1.3 * LABEL_R, 1.3 * LABEL_R + 20.0, r) * (1.0 - smoothstep(0.5 * uDisc.w, 0.75 * uDisc.w, r));
-  // (and by day the two lobes are deeper, so they are seen as by night)
-  c = mix(mix(c, DEEP, mix(0.30, 0.1, uDark) * max(-lobe, 0.0)), MILK, mix(0.10, 0.02, uDark) * max(lobe, 0.0));
-  float thin = smoothstep(0.52, 0.98, r / uDisc.w);
-  float transmitted = thin * (0.35 + 0.65 * smoothstep(-0.4, 0.9, -tw));
-  return mix(c, MILK, transmitted * mix(0.34, 0.22, uDark));
+    head: /* glsl */ `// Dense stone at the well opens into a broader scattering shoulder on the far arc.
+vec3 bTop(vec2 q, float r, float ru, float tw, vec3 pl, float lvl) {
+  float arc = smoothstep(-0.55, 0.95, -tw);
+  float shoulder = smoothstep(mix(0.77, 0.48, arc), 0.99, r / uDisc.w);
+  float well = smoothstep(1.27 * LABEL_R, 1.52 * LABEL_R, r);
+  vec3 core = mix(mix(DEEP, BTONE, 0.50), BTONE, well) * lvl;
+  float figure = cos(2.0 * (atan(q.y, q.x) + uSpin));
+  core *= 1.0 + 0.06 * figure * well * (1.0 - shoulder);
+  float path = mix(3.4, mix(1.55, 0.45, arc), shoulder);
+  float scatter = exp(-path);
+  vec3 litStone = mix(JADE, MILK, mix(0.58, 0.82, arc)) * lvl;
+  vec3 stoneColor = mix(core, litStone, scatter);
+  // Only the overhang admits light from the plinth beyond the mat.
+  float overhang = smoothstep(MAT_R - 1.0, MAT_R + 1.0, ru);
+  return mix(stoneColor, pl * mix(vec3(1.0), JADE, 0.28), 0.34 * scatter * overhang);
 }
 `,
     stone: /* glsl */ `${OPEN}
   if (top) {
     // the rim's side is the top's outermost tone: no line or step parts them
-    vec3 c = bTop(q, min(r, uDisc.w), tw) * lvl;
+    vec3 c = bTop(q, min(r, uDisc.w), ru, tw, pl, lvl);
     if (N.y < 0.9) return c;
     // the gaps are incised; the well round the label
     c *= (1.0 - 0.15 * gap) * (1.0 - 0.1 * (1.0 - smoothstep(1.3 * LABEL_R - 2.0, 1.3 * LABEL_R + 2.0, r)));
@@ -125,8 +129,13 @@ vec3 bTop(vec2 q, float r, float tw) {
   float w = clamp((nl + 0.5) / 1.5, 0.0, 1.0);
   vec3 c = mix(deep * 0.6, BTONE * (0.85 + 0.15 * w), smoothstep(0.1, 0.6, w));
   c = mix(c, deep * 0.8, smoothstep(0.8, 1.0, f) * smoothstep(0.0, 0.4, -nl));
-  float throughLimb = uLk.z * smoothstep(0.60, 0.96, f) * (1.0 - smoothstep(-0.35, 0.55, nl));
-  c = mix(c, MILK, throughLimb * mix(0.22, 0.14, uDark));
+  if (uLk.z > 0.5) {
+    // Approximate the view chord at this latitude of the lathed body.
+    float radius = length(P.xz - uSpecB.xz);
+    float chord = 2.0 * radius * sqrt(max(0.0, 1.0 - f * f));
+    float scatter = exp(-chord / 36.0) * (1.0 - smoothstep(-0.65, 0.6, nl));
+    c = mix(c, mix(JADE, MILK, 0.78), 0.64 * scatter);
+  }
   // neck, waist and stalk are thin: the token all round
   c = mix(c, JADE, 0.8 * (1.0 - smoothstep(14.0, 34.0, length(P.xz - uSpecB.xz))));
   // (run 19, review 28: the one darker vein across the lower bulb read as "an unexplained seam": removed)
