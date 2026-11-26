@@ -151,7 +151,20 @@ async function main() {
         await page.evaluate(()=>document.fonts.ready)
         if(choice==='p5b') await page.locator('.notes-record-row .notes-tab').evaluateAll(nodes=>{
           const alternatives=['拾','拾壹','拾贰']
-          nodes.slice(9).forEach((node,i)=>{node.textContent=alternatives[i];node.className=nodes[8].className;node.removeAttribute('style');node.removeAttribute('data-figures')})
+          nodes.slice(9).forEach((node,i)=>{
+            node.textContent=alternatives[i]
+            node.className=nodes[8].className
+            node.removeAttribute('style')
+            node.removeAttribute('data-figures')
+            // This picture-only alternative sets the two-character numerals across one tab.
+            if(alternatives[i].length>1) node.style.width='calc(1.75 * var(--tab-side))'
+            node.style.whiteSpace='nowrap'
+            const text=document.createRange()
+            text.selectNodeContents(node)
+            const glyph=text.getBoundingClientRect(),tab=node.getBoundingClientRect()
+            if(glyph.left<tab.left-1 || glyph.right>tab.right+1 || glyph.bottom>tab.bottom+1)
+              throw Error('Clipped alternative numeral '+alternatives[i])
+          })
         })
         const view=await page.evaluate(()=>({
           rows:[...document.querySelectorAll('.notes-record-row')].map(n=>{

@@ -57,13 +57,19 @@ async function writePanels({out,picture,slugs,fixtureSlug,sharp}){
   await alternatives(1,[['A','a'],['B','p1b'],['C','p1c']],async(letter,choice)=>{
     const seven=await row(choice,256)
     const solo=file('row-'+fixtureSlug+'-'+choice+'-512')
-    const cols=await sharp(seven).resize({width:1280}).png().toBuffer()
-    return board(1812,558).composite([{input:title(letter,1812,34),left:0,top:0},{input:cols,left:0,top:185},{input:solo,left:1300,top:38}]).png().toBuffer()
+    const width=1828+24+512
+    return board(width,558).composite([{input:title(letter,width,34),left:0,top:0},{input:seven,left:0,top:166},{input:solo,left:1852,top:38}]).png().toBuffer()
   })
   await alternatives(2,[['A','a'],['B','p2b']],async(letter,choice)=>
     stack([title(letter,1828,34),await row(choice,256)]))
+  const insertCrop=async name=>{
+    const input=file(name)
+    const {width,height}=await sharp(input).metadata()
+    // The V16 sheet centers its 770 x 768 insert. Keep a little paper margin.
+    return sharp(input).extract({left:(width-810)/2,top:(height-808)/2,width:810,height:808}).png().toBuffer()
+  }
   await alternatives(3,[['A','a'],['B','p3b'],['C','p3c']],async(letter,choice)=>
-    strip([file('insert-'+fixtureSlug+'-'+choice),file('insert-shanghainoir-a')],{w:880,h:495,caption:letter+'     Fixture / Shanghai Noir'}))
+    strip(await Promise.all(['insert-'+fixtureSlug+'-'+choice,'insert-shanghainoir-a'].map(insertCrop)),{w:810,h:808,caption:letter+'     Fixture / Shanghai Noir'}))
   await alternatives(4,[['A','a'],['B','b'],['C','c']],async(letter,fan)=>
     strip([file('fan-8-'+fan),file('fan-12-'+fan)],{w:880,h:495,caption:letter+'     8 records / 12 records'}))
   const tabStrip=async id=>{

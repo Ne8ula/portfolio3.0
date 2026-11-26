@@ -137,12 +137,27 @@ async function runFlows({visit,runCase,fixtureSlug,SOFTWARE}) {
       await picture(id+'-1',page)
       await page.keyboard.press('3')
       await page.waitForFunction(()=>history.state?.nd?.state?.band===2)
-      await page.locator('[data-own="default"]:visible').first().waitFor()
+      const insert=page.locator('[data-sleeve-insert][data-home="true"]')
+      const work=insert.locator('[role="tabpanel"][data-track="2"]:not([hidden])')
+      await work.locator('[data-own="default"] figcaption').waitFor()
+      // The incoming panel mounts underneath the outgoing leaves. Record the
+      // visitor's settled page only after turnInsertBody removes every layer.
+      await insert.locator('.insert-turning, .insert-leaf, .insert-leaf-base, .insert-leaf-shadow').first().waitFor({state:'detached'})
+      const visibleWork=await work.evaluate(panel=>{
+        const caption=panel.querySelector('[data-own="default"] figcaption')
+        const rows=[...panel.querySelectorAll('[data-fact*=".contributions."]')]
+        const frame=panel.getBoundingClientRect(),text=caption.getBoundingClientRect()
+        return {contributions:rows.map(row=>row.textContent),firstFullyVisible:text.top>=frame.top-1 && text.bottom<=frame.bottom+1,
+          selected:panel.closest('article').querySelector('[role="tab"][aria-selected="true"]').getAttribute('aria-controls'),panel:panel.id}
+      })
+      assert.deepEqual(visibleWork.contributions,records[6].contributions)
+      assert.ok(visibleWork.firstFullyVisible && visibleWork.selected===visibleWork.panel)
       await picture(id+'-3',page)
+      await picture(id+'-3-detail',insert)
       await page.locator('[data-bar-band="desk"]').first().click()
       await settled(page,'MAIN')
       assert.equal(new URL(page.url()).pathname,'/v4-scene')
-      return {inputs:['click crate','ArrowLeft','Enter','3','desk'],played}
+      return {inputs:['click crate','ArrowLeft','Enter','3','desk'],played,visibleWork}
     }))
   }
   for(const count of [7,8,9,12]) {
