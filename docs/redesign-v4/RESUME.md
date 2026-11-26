@@ -1,8 +1,28 @@
 # Redesign v4 — resume file for a new orchestrator session
 
-## Amendment 13 · Seventh-project handoff, November 26
+## Amendment 13 · Owner-selected design, November 26
 
-**Owner decision.** Answer P1–P6 together on the [picture sheet](questions/01-a13-seventh-project.md). The local candidate uses A in all six places. Adding a project at any position gives it that position in the index and crate. Its cover uses the supplied image or prints a quarter record, its sleeve opens on the deck, and its standalone page uses the same entry. The fixture lives under `tests/unit/fixtures`. The actual production listing, JSON and sitemap each contain six projects. Tea is opt-in through `?tile=1`. The owner's 210-pose awning acceptance stands. [Production proof](captures/a13/production-42cb577fa5af/public.json) · [Awning decision](owner-direction-23.md)
+**Implemented at `e226678` on `redesign/v5-jazz-bar`.** Alex selected P1 A, P2 B, P3 A with tighter text, P4 C with the old front moving to the back, P5 B with Arabic numbers too, and P6 B. The [selected designs and rotation frames](questions/a13/selected-choices.png) show the result. The [original picture sheet](questions/01-a13-seventh-project.md) defines the alternatives.
+
+| Choice | Visitor result |
+| --- | --- |
+| P1 A, P2 B | A new record prints light lettering on an ink ground. A cover without an image carries the quarter record beneath the jade line. |
+| P3 A | The first contribution and remaining text share a column next to the numbered disc. The two fixture lines are 8.55 px apart at 1920 × 1080. |
+| P4 C | Six sleeves are visible in the open crate. In the twelve-record trace the previous front is visible mid-crossing at 256 ms and reaches the last slot at 528 ms. Previous reverses the order. |
+| P5 B | The tabs show both forms from record ten onward, starting with 拾 10, 拾壹 11 and 拾贰 12. |
+| P6 B | Seven to nine records fill a row of six and continue onto a scrollable second row. The desk deals the six visible first-row covers. At twelve the listing opens directly when the full set extends below the viewport. |
+
+The RTX 5080 passed all 66 matrix cases. All 59 existing-six comparisons passed. The 48 cover renders and three DOM stills were pixel-identical. Only the Song of Maka and ProcGen Dungeon scene stills varied, by at most 1/255 in a channel. All 36 protected hashes matched the baseline. [Matrix](captures/a13/choices-e226678/matrix.json) · [Before and after](captures/a13/choices-e226678-six/vs-295a96e-baseline.json) · [Motion trace](captures/a13/choices-e226678-scene/scene.json) · [Work at native size](captures/a13/choices-e226678/sleeve-generated-3-detail.png)
+
+Lint, standalone TypeScript, the fixture boundary, the 90-view gate and the configured local production build passed. All 18 plate edges measured 0/255. Build `_uL3AIJ_AE0GV6tTkqveL` served exactly the six canonical records, and all six public project pages opened. The unit suite passed 236/237. The existing owner-only profile approval hash failed at `tests/unit/content-approval.test.ts:363`. Tea stays opt-in and the accepted awning retains its 210-pose evidence. [Check results](captures/a13/checks-e226678/summary.json) · [Gate](captures/a13-gate-e226678-online/GATE.txt) · [Production](captures/a13/production-e226678301d3/public.json) · [Six production pages](captures/a13/checks-e226678/production-records.json)
+
+The fresh read-only GPT-6.1 Sol reviewer passed all six choices after inspecting the photographs, recorded visitor inputs, initial server output and pixel hashes. The earlier smoke run encountered denied font and analytics requests in the sandbox. The network-enabled rerun passed all ten checks with zero console errors. [Independent review](reviews/28k-a13-owner-choices.md) · [Actual role models](captures/a13/choices-e226678-review/models.json) · [Six-record and tea smoke](captures/a13/smoke-e226678301d3-Nwwon9/revision.json)
+
+Local checkpoints are `8233227` for the cover, `9546201` for Work, numbering and listing, `3d7c56d` for the visual checks, and `e226678` for rotation and first-row dealing. Use the PowerShell rerun block below from the repository root. The matrix saves `owner-selections.png` in its revision-specific capture directory.
+
+## Amendment 13 · Initial seventh-project candidate, November 26
+
+**Initial comparison.** The first local candidate used A in all six places on the [picture sheet](questions/01-a13-seventh-project.md). Adding a project at any position gives it that position in the index and crate. Its cover uses the supplied image or prints a quarter record, its sleeve opens on the deck, and its standalone page uses the same entry. The fixture lives under `tests/unit/fixtures`. The actual production listing, JSON and sitemap each contain six projects. Tea is opt-in through `?tile=1`. The owner's 210-pose awning acceptance stands. [Production proof](captures/a13/production-42cb577fa5af/public.json) · [Awning decision](owner-direction-23.md)
 
 **Tested product.** `42cb577fa5af7340177c2572ca7c3c2d3149703f`, on `redesign/v5-jazz-bar`. The owner authorized direct Codex coordination for A13 after the owner loop stopped. Three bounded GPT-6.2 Astra sessions covered the fixture, scene and stage. Separate GPT-6.1 Sol processes read the captures with read-only filesystems and approvals set to never. Their actual session and turn identifiers are in the [model record](captures/a13/review-42cb577-settled/models.json).
 
