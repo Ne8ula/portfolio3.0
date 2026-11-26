@@ -550,9 +550,13 @@ const float ROOF_INK = ${5 + 8 * ROOF_INK_WEIGHT}.0;
 const float ROOF_TIP = ${5 + 8 * ROOF_TIP_WEIGHT}.0;
 float roofTaps = 0.0;
 int tipRows = 0;
-vec3 tipDelta = vec3(0.0);
+vec3 brighterTips = vec3(0.0), darkerTips = vec3(0.0);
 vec4 roofSample;
-float roofGainLimit = 4.0;
+float roofLuminance(vec3 rgb) {
+  vec3 s = floor(clamp(rgb, 0.0, 1.0) * 255.0 + 0.5) / 255.0;
+  vec3 linear = mix(s / 12.92, pow((s + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), s));
+  return dot(linear, vec3(0.2126, 0.7152, 0.0722)) + 0.05;
+}
 vec3 sampleIn(vec2 uv, out float isLine) {
   vec4 nd = textureLod(tND, uv, 0.0);
   vec4 cc = textureLod(tCol, uv, 0.0);
@@ -705,12 +709,18 @@ vec3 sampleIn(vec2 uv, out float isLine) {
     roofTaps += 1.0;
     if (!roofTip) return cc.rgb;
     tipRows |= 1 << int(roofSample.a);
-    tipDelta += delta;
-    // Each adjusted yarn tap stays inside the display gamut. This also
-    // preserves the exact black/white response used to measure coverage.
+    // The same swatch can lighten plain cloth and darken its glass rim.
+    // Keep their available ink ranges separate. An opposing tap retains
+    // its swatch, and no tap can be pushed beyond its first gamut limit.
+    float used = 0.0;
     for (int k = 0; k < 3; ++k) {
-      if (delta[k] > 0.00001) roofGainLimit = min(roofGainLimit, (1.0 - c[k]) / delta[k]);
-      if (delta[k] < -0.00001) roofGainLimit = min(roofGainLimit, -c[k] / delta[k]);
+      if (delta[k] > 0.0) used = max(used, delta[k] / (1.0 - c[k]));
+      if (delta[k] < 0.0) used = max(used, -delta[k] / c[k]);
+    }
+    if (used > 0.0) {
+      vec3 room = delta * max(1.0 / used - 1.0, 0.0);
+      if (roofLuminance(cc.rgb) > roofLuminance(c)) brighterTips += room;
+      else darkerTips += room;
     }
     return cc.rgb;
   }
@@ -735,28 +745,26 @@ vec3 sampleAt(vec2 uv, float bam, out float isLine) {
   return mix(g, c, gK);
 }
 
-float roofLuminance(vec3 rgb) {
-  vec3 s = floor(clamp(rgb, 0.0, 1.0) * 255.0 + 0.5) / 255.0;
-  vec3 linear = mix(s / 12.92, pow((s + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), s));
-  return dot(linear, vec3(0.2126, 0.7152, 0.0722)) + 0.05;
-}
 float roofRatio(float a, float b) { return max(a, b) / min(a, b); }
-vec3 resolveRoofTip(vec3 ink, vec3 yarn, vec3 bareRow, vec3 bareRoof) {
+vec3 resolveRoofTip(vec3 ink, vec3 bareRow, vec3 bareRoof, float rowTaps, float transmission) {
   float background = roofLuminance(bareRow);
   float roof = roofLuminance(bareRoof);
   float printed = roofLuminance(ink);
   float original = roofRatio(printed, background);
-  if (original >= 1.25) return ink;
+  if (original >= 1.25 || printed == background) return ink;
+  vec3 room = transmission * (printed > background ? brighterTips : darkerTips);
+  if (all(equal(room, vec3(0.0)))) return ink;
   // Retain the coverage ordering and leave headroom for 8-bit rounding.
-  float target = 1.26 + 0.04 * roofTaps / float(SS * SS);
-  float lo = 1.0, hi = max(1.0, roofGainLimit);
-  for (int i = 0; i < 8; ++i) {
-    float gain = 0.5 * (lo + hi);
-    float value = roofLuminance(ink + (gain - 1.0) * yarn);
-    if (roofRatio(value, background) < target && roofRatio(value, roof) < 1.48) lo = gain;
-    else hi = gain;
+  float target = 1.26 + 0.04 * (rowTaps - 1.0);
+  float lo = 0.0, hi = 1.0;
+  for (int i = 0; i < 10; ++i) {
+    float share = 0.5 * (lo + hi);
+    float value = roofLuminance(ink + share * room);
+    if (roofRatio(value, background) < target && roofRatio(value, roof) < 1.48) lo = share;
+    else hi = share;
   }
-  vec3 corrected = ink + (hi - 1.0) * yarn;
+  vec3 corrected = ink + hi * room;
+  if (roofRatio(roofLuminance(corrected), roof) > 1.49) corrected = ink + lo * room;
   float value = roofLuminance(corrected);
   return roofRatio(value, background) > original && roofRatio(value, roof) <= 1.49 ? corrected : ink;
 }
@@ -778,7 +786,7 @@ void main() {
     line += l;
   }
   vec3 c = sum / float(SS * SS);
-  vec3 yarn = tipDelta / float(SS * SS);
+  float transmission = 1.0 / float(SS * SS), rowTaps = 0.0;
   vec3 rowDelta = vec3(0.0), allRoofDelta = vec3(0.0);
   bool partialTip = tipRows != 0 && roofTaps < float(SS * SS);
   if (partialTip) {
@@ -786,7 +794,7 @@ void main() {
     // that yarn is removed. Other rows matter only to the upper bound.
     for (int i = 0; i < SS * SS; ++i) {
       vec4 tap = roofSamples[i];
-      if ((tipRows & (1 << int(tap.a))) != 0) rowDelta += tap.rgb;
+      if ((tipRows & (1 << int(tap.a))) != 0) { rowDelta += tap.rgb; rowTaps += 1.0; }
       allRoofDelta += tap.rgb;
     }
     rowDelta /= float(SS * SS);
@@ -811,7 +819,7 @@ void main() {
     }
     rowDelta = closesRow ? rowDelta + halo * (GLOW - c) : rowDelta * (1.0 - halo);
     allRoofDelta = closes ? allRoofDelta + halo * (GLOW - c) : allRoofDelta * (1.0 - halo);
-    yarn *= 1.0 - halo;
+    transmission *= 1.0 - halo;
     c = mix(c, GLOW, halo);
   }
   // amendment 01 §9: the figure's halo: 0.9 H round its head, 0.3 H at its waist, none on the tail
@@ -830,7 +838,7 @@ void main() {
     c = mix(c, HALO, open * 0.5 * uFigHead.w * fh * fh);
     c = mix(c, HALO, open * 0.34 * uFigHead.w * fw * fw);
     float throughHalo = (1.0 - open * 0.5 * uFigHead.w * fh * fh) * (1.0 - open * 0.34 * uFigHead.w * fw * fw);
-    yarn *= throughHalo;
+    transmission *= throughHalo;
     rowDelta *= throughHalo;
     allRoofDelta *= throughHalo;
   }
@@ -839,11 +847,11 @@ void main() {
   float zr = textureLod(tND, p / uRes, 0.0).z;
   if (ln > 0.0 && !(zr > 0.0 && zr < uRig)) {
     c = mix(c, INK, ln);
-    yarn *= 1.0 - ln;
+    transmission *= 1.0 - ln;
     rowDelta *= 1.0 - ln;
     allRoofDelta *= 1.0 - ln;
   }
-  if (partialTip && any(notEqual(yarn, vec3(0.0)))) c = resolveRoofTip(c, yarn, c - rowDelta, c - allRoofDelta);
+  if (partialTip && transmission > 0.0) c = resolveRoofTip(c, c - rowDelta, c - allRoofDelta, rowTaps, transmission);
   gl_FragColor = vec4(c, 1.0);
 }
 `
