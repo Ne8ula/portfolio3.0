@@ -68,7 +68,11 @@ export function ContactCard({ onOpenChange }: { onOpenChange?: (open: boolean) =
         Object.assign(face.style, { width: `${width}px`, height: `${height}px`, transform: 'none' })
         face.dataset.scale = String(projection.scale)
         face.style.setProperty('--hit-pad', `${Math.max(0, (44 / projection.scale - Math.min(width, height)) / 2)}px`)
-        face.style.setProperty('--word-pad', `${Math.max(12 * c, 7 / projection.scale)}px`)
+        const wordPad = Math.max(12 * c, 7 / projection.scale)
+        // When pressed, the adjacent raised key occludes the left edge in this camera.
+        const leftPad = onScene() && index > 1 ? Math.max(32 * c, wordPad) : wordPad
+        face.style.setProperty('--word-pad', `${wordPad}px`)
+        face.style.setProperty('--word-left-pad', `${leftPad}px`)
         let fits = true
         const words = name === 'cartEject' ? [face] : name === 'cartSlider' ? [] : [...face.querySelectorAll<HTMLElement>('span')]
         for (const word of words) {
@@ -77,7 +81,7 @@ export function ContactCard({ onOpenChange }: { onOpenChange?: (open: boolean) =
           const floor = (name === 'cartLabel' || !small && !word.hasAttribute('data-address') ? 13 : 11) / projection.scale
           let size = Math.max(base * c, floor)
           word.style.fontSize = `${size}px`; delete word.dataset.wrap
-          const available = name === 'cartLabel' ? width - 240 * c : name === 'cartEject' ? width - 2 * c : width - 2 * Math.max(12 * c, 7 / projection.scale)
+          const available = name === 'cartLabel' ? width - 240 * c : name === 'cartEject' ? width - 2 * c : width - leftPad - wordPad
           textRange.selectNodeContents(word)
           const measure = () => textRange.getBoundingClientRect().width
           const measured = measure()

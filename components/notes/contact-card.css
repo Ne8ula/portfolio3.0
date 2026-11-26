@@ -87,11 +87,17 @@ html[data-theme='light'] .cartridge-key:is(:active, [data-pressed='true']) > .no
 .contact-cartridge:is([data-ground='scene'], [data-ground='plate']) .cartridge-name > svg:not(.cartridge-name-rule) { right: calc(40 * var(--cc)); top: calc(40 * var(--cc)); }
 .contact-cartridge:is([data-ground='scene'], [data-ground='plate']) .cartridge-name > .cartridge-name-rule { display: block; position: static; width: calc(240 * var(--cc)); height: calc(4 * var(--cc)); margin-top: calc(14 * var(--cc)); stroke: var(--nd-jadeDeep); stroke-width: 4; }
 .notes .contact-cartridge:is([data-ground='scene'], [data-ground='plate']) .cartridge-key > :is(.notes-han, svg) { color: inherit; }
-.contact-cartridge:is([data-ground='scene'], [data-ground='plate']) .cartridge-key > :is([data-fact], [data-word]) { left: var(--word-pad); width: calc(100% - 2 * var(--word-pad)); }
+.contact-cartridge:is([data-ground='scene'], [data-ground='plate']) .cartridge-key > :is([data-fact], [data-word]) { left: var(--word-left-pad); width: calc(100% - var(--word-left-pad) - var(--word-pad)); }
+.contact-cartridge[data-ground='scene'] .cartridge-key:not([data-control='1']) > .notes-han { left: calc(32 * var(--cc)); }
 .contact-cartridge [data-address] > wbr { display: none; }
 .contact-cartridge:is([data-ground='scene'], [data-ground='plate']) [data-wrap='true'] { white-space: normal; }
 .contact-cartridge:is([data-ground='scene'], [data-ground='plate']) [data-address][data-wrap='true'] > wbr { display: inline; }
 .notes .contact-cartridge:is([data-ground='scene'], [data-ground='plate']) .cartridge-eject-word { display: flex; align-items: center; justify-content: center; color: var(--cart-eject, var(--nd-sheet)); font-family: 'autarchist-vf', sans-serif; white-space: nowrap; pointer-events: none; }
+@media (max-height: 850px) {
+  .contact-cartridge[data-ground='scene'] .cartridge-key > .notes-han { top: calc(15 * var(--cc)); left: calc(15 * var(--cc)); }
+  .contact-cartridge[data-ground='scene'] .cartridge-key .copy-tag { right: calc(14 * var(--cc)); top: calc(18 * var(--cc)); }
+  .notes .contact-cartridge[data-ground='scene'] :is([data-word], .cartridge-eject-word) { font-family: var(--font-sans), 'Arial Narrow', sans-serif; font-variation-settings: 'wdth' 62; font-stretch: 62%; }
+}
 .contact-cartridge:is([data-ground='scene'], [data-ground='plate']) [data-words='hidden'] > * { visibility: hidden; }
 .notes .contact-cartridge:is([data-ground='scene'], [data-ground='plate']) :is([data-control], [data-eject]):focus-visible { outline: 2px solid var(--nd-rain); outline-offset: calc(4 * var(--cc)); }
 @media (prefers-reduced-motion: reduce) {

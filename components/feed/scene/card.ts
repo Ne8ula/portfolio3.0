@@ -73,8 +73,9 @@ export const cartBodies = (day: boolean) => {
     paper: `if (uMir > 0.5) discard;
   {
     ${G}
-    float wall = max(max(1.0 - (vUv.y - ${CART.label[1].toFixed(1)}) / 10.0, 1.0 - (${CART.label[2].toFixed(1)} - vUv.x) / 10.0), 0.0);
-    col = mix(col, ${day ? 'C_TOP_SHADE' : 'C_ROW'}, uP.x * (1.0 - g) + uP.y * vK + uP.z * wall);
+    float rimDistance = min(vUv.y - ${CART.label[1].toFixed(1)}, ${CART.label[2].toFixed(1)} - vUv.x);
+    float wall = 1.0 - smoothstep(0.0, ${CART.labelSunk.toFixed(1)}, rimDistance);
+    col = mix(col, ${day ? 'C_TOP_SHADE' : 'C_ROW'}, uP.x * (1.0 - g) + uP.y * smoothstep(0.18, 0.86, vK) + uP.z * wall);
   }`,
   }
 }
@@ -259,17 +260,20 @@ export function buildCard(kit: Kit, camera: THREE.PerspectiveCamera, slot: { at:
     const mat = (ink: Ink, body = RIG, p = new THREE.Vector4()) => kit.mat(ink, id, THREE.FrontSide, body, p)
     const day = kit.look?.theme === 'light'
     const bodies = cartBodies(day)
-    /** the paper's grade: 1.28:1 at most across one face (1.30 is the limit under a text rect: amendment 11 section 4); on each face its shares sum to less than one at any place */
-    const tR = shareAt(day, 1.28)
+    /** Amendment 11 allows the light to travel across the sheet: 1.30 under a word and 1.80 across a face. */
+    const tR = shareAt(day, 1.38)
     // (amendment 11 section 3: by night `ink` shows no light at all: the shell, the bed and the track take the table body's satin lacquer, `topShade` with its one sheen (kit.ts MATTER `base`); by day the headshell's moulding as built)
     kit.brush.tag = { name: day ? 'arm' : 'base', group: 0, line: false, protect: true }
     const shell = mat(day ? kit.ink.INK : kit.ink.TOP_SHADE, bodies.shell, new THREE.Vector4(day ? 0.6 : 0, 0.6, 0, 0))
     kit.brush.tag = { name: 'arm', group: 0, line: false, protect: true }
     // (the keys' skirts: `sheet` by night, where the shade takes them to a mid grey under the legends; by day `topShade`: day's `sheet` skirts stood 1.16:1 from their legends, 1.25 asked)
-    const mats = [shell, null, mat(day ? kit.ink.TOP_SHADE : kit.ink.SHEET)] as (THREE.ShaderMaterial | null)[]
+    // The skirt and chamfer carry a wider tonal range than the paper above them.
+    // vK follows the turn of their normals toward the upper-right light.
+    const keyReturn = RIG + `col = mix(col, C_INK, 0.36 * (1.0 - smoothstep(-0.50, 0.78, vK)));`
+    const mats = [shell, null, mat(day ? kit.ink.TOP_SHADE : kit.ink.SHEET, keyReturn)] as (THREE.ShaderMaterial | null)[]
     kit.brush.tag = { name: 'cartridge', group: 0, line: false, protect: true }
-    mats[M.paper] = mat(kit.ink.SHEET, bodies.paper, new THREE.Vector4(0, 0.8 * tR, 0.45 * tR, 0))
-    mats.push(mat({ fam: FAM_LIT, weight: 0, col: rgb(pal?.warm ?? '#BE2A1F') }), mat({ fam: FAM_JADE, weight: 0, col: rgb(pal?.jade ?? '#0E9F6E') }), mat(kit.ink.SHEET, bodies.paper, new THREE.Vector4(0.8 * tR, 0.78 * tR, 0, 0)), mat({ fam: FAM_LIT, weight: 0, col: rgb(pal?.rain ?? '#C3F1DD') }))
+    mats[M.paper] = mat(kit.ink.SHEET, bodies.paper, new THREE.Vector4(0.24 * tR, 0.50 * tR, 0.26 * tR, 0))
+    mats.push(mat({ fam: FAM_LIT, weight: 0, col: rgb(pal?.warm ?? '#BE2A1F') }), mat({ fam: FAM_JADE, weight: 0, col: rgb(pal?.jade ?? '#0E9F6E') }), mat(kit.ink.SHEET, bodies.paper, new THREE.Vector4(0.30 * tR, 0.70 * tR, 0, 0)), mat({ fam: FAM_LIT, weight: 0, col: rgb(pal?.rain ?? '#C3F1DD') }))
     kit.brush.tag = was.tag
     Object.assign(kit.brush, { round: was.round, warp: was.warp, stroke: was.stroke })
     kit.rim.value = was.rim
