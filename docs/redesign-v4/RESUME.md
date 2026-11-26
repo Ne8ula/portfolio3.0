@@ -1,8 +1,51 @@
 # Redesign v4 — resume file for a new orchestrator session
 
-**Current handoff, November 26.** The two tea corrections are local at `cbb1726`. The tested checkpoint `e8de923` also updates the existing wording assertion. Tea is still opt-in. [Corrected product and default recommendation](#tea-default-decision-on-e8de923) · [Owner's awning decision](owner-direction-23.md)
+## Amendment 13 · Seventh-project handoff, November 26
 
-**Next task prepared for the owner.** The amendment 13 brief covers the seventh-project fixture, preservation of the six existing designs, and the six visual choices. Its public-route check passed against the existing local dev server at handoff `8f85c51`. The fixture build and its production proof belong to the next run. [Execution brief](briefs/a13-seventh-project.md) · [Repeatable public-route check](capture-v4/catalogue-public.cjs)
+**Owner decision.** Answer P1–P6 together on the [picture sheet](questions/01-a13-seventh-project.md). The local candidate uses A in all six places. Adding a project at any position gives it that position in the index and crate. Its cover uses the supplied image or prints a quarter record, its sleeve opens on the deck, and its standalone page uses the same entry. The fixture lives under `tests/unit/fixtures`. The actual production listing, JSON and sitemap each contain six projects. Tea is opt-in through `?tile=1`. The owner's 210-pose awning acceptance stands. [Production proof](captures/a13/production-42cb577fa5af/public.json) · [Awning decision](owner-direction-23.md)
+
+**Tested product.** `42cb577fa5af7340177c2572ca7c3c2d3149703f`, on `redesign/v5-jazz-bar`. The owner authorized direct Codex coordination for A13 after the owner loop stopped. Three bounded GPT-6.2 Astra sessions covered the fixture, scene and stage. Separate GPT-6.1 Sol processes read the captures with read-only filesystems and approvals set to never. Their actual session and turn identifiers are in the [model record](captures/a13/review-42cb577-settled/models.json).
+
+| Local checkpoint | What it records |
+| --- | --- |
+| `295a96e` → `d1c88d6` | Six-project before captures, repeat and public-route check |
+| `9433a86` | Tests-first fixture, both cover types, catalogue positions and six original painter call logs |
+| `525c5b8` | Slug-based covers, sleeve, listing, plain page and navigation |
+| `bdb189b` | Repeatable fixture, screenshot and production checks |
+| `fd57249` | Catalogue-sized crate, deck, packed fan and geometry proof |
+| `cd98607` → `42cb577` | Corrections from pixel comparisons and visitor traces |
+| `f8fb44f` | Settled Work capture, legible option panels and original-six smoke runner |
+
+The pre-edit fixture exposed three insert failures and failed the original visitor and painter expectations across all 24 count, position and cover combinations. At 16:9 the rear edge of the twelve-record crate initially cleared the bar by 16.15 design units. The correction provides 34.34 against the required 24. The last proof run used the product at `42cb577` and the capture scripts checkpointed at `f8fb44f`. Its 105 matrix PNG hashes verified after the final reader returned. Raw before/after PNGs, reports and the original smoke module are retained in the local captures directory. The six owner panels are also tracked with the question sheet. [Initial insert failures](captures/a13/d1c88d6-red/insert-failures.txt) · [Original fixture results](captures/a13/d1c88d6-red/baseline-negative.json)
+
+**Before and after.** All 48 bespoke cover comparisons matched pixel for pixel, as did the six-project listing and both plain pages. Among the eight WebGL stills, three sleeves were identical. The largest difference in the final repeat was 24 pixels, on the ProcGen Dungeon sleeve. Every channel difference was at most 1/255 against the 2/255 limit. All 36 protected file hashes matched, including 30 plates, three snapshots, the two fact files and the approval record. [Before captures](captures/a13/295a96e-baseline/six.json) · [After captures](captures/a13/verified-42cb577-six/six.json) · [All 59 pairs and differences](captures/a13/verified-42cb577-six/vs-295a96e-baseline.json) · [File hashes](captures/a13/checks-42cb577/protected.json)
+
+**Visitor proof.** All 77 cases passed. The visitor reached the fixture from the crate with both cover types, opened sleeve parts one and three, and returned to the desk. The first, middle and last records opened at 7, 8, 9 and 12. The wheel and arrows completed the ring and recovered its starting pose. At 7, 8 and 9 the deal landed within one pixel of every visible cover. At 12 the second row was below the viewport, so the visitor went straight to the listing and could scroll to the last record. At 1366 × 768 the lowest column ended at 663 px for seven records and 696 px for nine. Across the four tested sizes, the longest sampled turn for 6, 7, 9 and 12 was 528 ms. [Matrix and input traces](captures/a13/verified-42cb577/matrix.json) · [Geometry and timings](captures/a13/verified-42cb577-scene/scene.json) · [Original six and tea smoke](captures/a13/checks-42cb577/smoke.txt)
+
+**Independent review.** The first two readers confirmed the cover, front record and original-six comparisons. The second reader caught the outgoing sleeve page in both visitor Work photographs. The repaired proof waits until the turning leaves clear the page. A third fresh reader confirmed both finished interiors and closed the finding. The separate site-wide Round 14 remains on the existing direction-18 track. [Review record](reviews/28j-a13-seventh-project.md) · [Settled Work detail](captures/a13/verified-42cb577/sleeve-generated-3-detail.png)
+
+**Checks.** Lint, standalone TypeScript, both fixture-boundary tests and the ten original smoke checks passed. The full unit suite passed 232/233. The existing failure is the owner-only stale profile hash at `tests/unit/content-approval.test.ts:363`. The 90-view hardware gate passed with all 18 plate seams at 0/255. Its first run recorded six About-font failures when the network sandbox denied the Adobe stylesheet. The host-network rerun loaded the intended font. The configured production build generated 18/18 pages and served the public-route check from build `i67e7A8eGMBw7kJRpfNW1` on loopback. [Static checks](captures/a13/checks-42cb577/summary.json) · [Gate](captures/a13-gate-42cb577-online/GATE.txt) · [Offline gate](captures/a13-gate-42cb577/GATE.txt) · [Build log](captures/a13/production-42cb577fa5af/build.log)
+
+**Rerun in PowerShell from the repository root.** Use the local dev server at `http://localhost:3000` for the matrix, smoke and gate. If it is stopped, start it in a second terminal with `npm run dev -- --port 3000`. Run GPU commands in sequence. A fresh label preserves this handoff's evidence. Reusing a label resumes verified cases for the same revision, harness and image hashes. The production command sets the site URL and checks its own temporary server.
+
+```powershell
+$rev = git rev-parse --short HEAD
+node docs/redesign-v4/capture-v4/catalogue-public.cjs http://localhost:3000
+node docs/redesign-v4/capture-v4/a13/matrix.cjs "rerun-$rev"
+node docs/redesign-v4/capture-v4/a13/smoke.cjs
+node docs/redesign-v4/capture-v4.cjs "a13-gate-rerun-$rev" --only=GATE
+npm run lint
+npx --no-install tsc --noEmit --incremental false
+npm run test:unit
+npx --no-install vitest run tests/unit/seventh-boundary.test.ts
+node docs/redesign-v4/capture-v4/a13/production.cjs
+```
+
+### Earlier tea handoff and A13 baseline
+
+The two tea corrections are local at `cbb1726`. The tested checkpoint `e8de923` also updates the existing wording assertion. [Corrected product and default recommendation](#tea-default-decision-on-e8de923)
+
+The amendment 13 brief was prepared at handoff `8f85c51`. Its public-route check passed against the existing local dev server. [Execution brief](briefs/a13-seventh-project.md) · [Repeatable public-route check](capture-v4/catalogue-public.cjs)
 
 ### Amendment 13 baseline on 295a96e, November 26
 
@@ -20,7 +63,7 @@ node docs/redesign-v4/capture-v4/a13/capture-six.cjs a13-rerun
 node docs/redesign-v4/capture-v4/a13/compare-six.cjs 295a96e-baseline a13-rerun
 ```
 
-The owner loop had ended at `orch-004` after the Fable limit. Its STOP file was present, its LOCK was absent, and the process inventory showed no running loop or registered scene/stage job. The launcher requires Fable for the scene lane. The current request calls for GPT engineering and retains the owner-started loop rule. Direct GPT coordination outside that stopped loop was put to the owner for this amendment. Baseline collection used GPT-6.2 Astra, verified in Codex turn `01a218b5-c91c-7c90-9be4-e2c5d7ddaa35`. The engineering lanes, fixture, candidate gate, production proof, fresh review and P1–P6 picture sheet remain pending.
+The owner loop had ended at `orch-004` after the Fable limit. Its STOP file was present, its LOCK was absent, and the process inventory showed no running loop or registered scene/stage job. Baseline collection used GPT-6.2 Astra, verified in Codex turn `01a218b5-c91c-7c90-9be4-e2c5d7ddaa35`.
 
 Read this, the owner-direction files it names, AGENTS.md "Active task
 override — Redesign v4" and CLAUDE.md. That is enough to continue.
