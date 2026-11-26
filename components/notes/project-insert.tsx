@@ -57,7 +57,10 @@ function RecordElement({ project, catalogue }: { project: Project; catalogue: re
       const place = catalogue.findIndex(item => item.slug === project.slug)
       return <figure className="player-loose liner-own-default" data-own="default" id="element" data-long={first.length > 68 || undefined}>
         <svg viewBox="0 0 200 200" aria-hidden="true"><Side size={200} han={numeralAt(place)} hanSize={34} /></svg>
-        <figcaption className="liner-own-display" data-display data-long={first.length > 68 || undefined} data-fact={fact('contributions.0')}>{first}</figcaption>
+        <figcaption>
+          <p className="liner-own-display" data-display data-long={first.length > 68 || undefined} data-fact={fact('contributions.0')}>{first}</p>
+          <FactRows project={project} field="contributions" from={1} />
+        </figcaption>
       </figure>
     }
   }
@@ -80,7 +83,7 @@ export function InsertPart({ project, part, frontispiece = false, catalogue = PR
   switch (part) {
     case 0: return <><div className={frontispiece ? 'insert-frontispiece' : undefined} data-cover-size={frontispiece && !['songofmaka', 'tencentgames'].includes(project.slug) ? '176' : undefined}>{frontispiece && <RecordCover catalogue={catalogue} slug={project.slug} number={catalogue.findIndex(item => item.slug === project.slug) + 1} />}<p className="insert-tagline" data-fact={fact('tagline')}>{project.tagline}</p></div><p data-fact={fact('summary')}>{project.summary}</p></>
     case 1: return <><p data-fact={fact('problem')}>{project.problem}</p>{!['chuyuhong', 'tencentgames'].includes(project.slug) && <><FactRows project={project} field="constraints" />{project.team && <p data-fact={fact('team')}>{project.team}</p>}</>}</>
-    case 2: return <><RecordElement project={project} catalogue={catalogue} /><FactRows project={project} field="contributions" from={project.slug === 'tencentgames' ? 3 : project.slug === 'procgendungeon' ? project.contributions.length : hasOwnCover(project.slug) ? 0 : 1} /></>
+    case 2: return <><RecordElement project={project} catalogue={catalogue} />{hasOwnCover(project.slug) && <FactRows project={project} field="contributions" from={project.slug === 'tencentgames' ? 3 : project.slug === 'procgendungeon' ? project.contributions.length : 0} />}</>
     case 3: return <FactRows project={project} field="outcomes" />
     case 4: return <><FactRows project={project} field="tools" /><FactRows project={project} field="skills" /><ProjectLinks project={project} /></>
     default: return null

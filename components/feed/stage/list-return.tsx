@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import type { SceneEvent } from '../contract'
 import { PROJECTS, type Project } from '@/lib/projects/catalog'
 import { siteHref } from '@/components/notes/project-route'
+import { listLayout } from '@/components/notes/list-layout'
 import { ProjectsListing } from '@/components/notes/projects-listing'
 
 export const dealToProjects = () => window.dispatchEvent(new Event('needle-drop:list'))
@@ -27,10 +28,13 @@ export function ListReturn({ catalogue = PROJECTS, mapHref = siteHref }: { catal
         const rect = cover.getBoundingClientRect()
         return { left: rect.left - canvas.left, top: rect.top - canvas.top, right: rect.right - canvas.left, bottom: rect.bottom - canvas.top }
       })
-      const visible = boxes.length === catalogue.length && boxes.every(b => b.left >= 0 && b.top >= 0 && b.right <= canvas.width && b.bottom <= canvas.height && b.right > b.left && b.bottom > b.top)
+      const { columns, firstRowOnly } = listLayout(catalogue.length)
+      const targets = firstRowOnly ? boxes.slice(0, columns) : boxes
+      const firstRowFits = !firstRowOnly || targets.every(b => Math.abs(b.top - targets[0]!.top) < 1)
+      const visible = boxes.length === catalogue.length && firstRowFits && targets.every(b => b.left >= 0 && b.top >= 0 && b.right <= canvas.width && b.bottom <= canvas.height && b.right > b.left && b.bottom > b.top)
       if (!visible) { route(); return }
       pending = true
-      if (!scene.dealToList(boxes)) { pending = false; route() }
+      if (!scene.dealToList(targets, firstRowOnly ? { firstRow: true } : undefined)) { pending = false; route() }
     }
     const landed = (event: Event) => {
       const detail = (event as CustomEvent<SceneEvent>).detail

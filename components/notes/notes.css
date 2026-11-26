@@ -33,8 +33,8 @@ html[data-theme='light'] .notes { --notes-quiet: var(--nd-rule); --notes-jade-gl
 .notes-index-label { position: absolute; left: 0; top: calc(2 * var(--chrome-u, var(--c))); line-height: 1; }
 .notes-record-index > :is(a, button) { position: static; display: grid; place-items: center; min-width: max(44px, calc(44 * var(--c))); height: max(44px, calc(44 * var(--c))); font-size: max(14px, calc(26 * var(--c))); }
 .notes-record-index > button { color: var(--notes-quiet); cursor: default; }
-.notes [data-figures] { font-family: var(--font-mono), monospace; font-weight: 500; }
-.notes .notes-han[data-figures] { scale: .8; }
+.notes-record-number { display: inline-grid; justify-items: center; align-content: center; gap: .07em; font-size: .68em; line-height: 1; white-space: nowrap; }
+.notes-record-figures { font: 500 .74em/1 var(--font-mono), monospace; }
 @media (max-width: 1500px) {
   .notes-record-index:has(> a:nth-of-type(10)) > a { min-width: calc(32 * var(--c)); }
 }

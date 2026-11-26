@@ -45,11 +45,13 @@ html[data-theme='light'] .project-insert { --insert-sheet: var(--nd-sheet); --in
 .project-insert .liner-own-pair .player-loose-picture { width: 100%; height: auto; }
 .project-insert .liner-own-context .player { --nd-top: var(--insert-sheet); padding: calc(232 * var(--c)) calc(32 * var(--c)) calc(32 * var(--c)); }
 .project-insert .liner-own-noir { width: min(100%, calc(520 * var(--c))); }
-.project-insert .liner-own-default { display: grid; grid-template-columns: minmax(0, calc(200 * var(--c))) minmax(0, 1fr); width: 100%; gap: calc(24 * var(--c)); align-items: start; }
+.project-insert .liner-own-default { display: grid; grid-template-columns: min(25%, calc(144 * var(--c))) minmax(0, 1fr); width: 100%; margin: 0; gap: clamp(10px, calc(16 * var(--c)), 20px); align-items: start; }
 .liner-own-default > svg { width: 100%; height: auto; }
+.notes .project-insert .liner-own-default .liner-own-display { margin: 0; font-size: max(20px, calc(25 * var(--c))); line-height: 1.2; }
+.project-insert .liner-own-default .liner-rows { margin: .45em 0 0; gap: .45em; line-height: 1.4; }
 .project-insert .liner-own-default[data-long] { grid-template-columns: minmax(0, 1fr); }
-.liner-own-default[data-long] > svg { width: min(100%, calc(200 * var(--c))); }
-.notes .liner-own-default .liner-own-display[data-long] { font-size: calc(19 * var(--c)); line-height: calc(30 * var(--c)); }
+.liner-own-default[data-long] > svg { width: min(25%, calc(144 * var(--c))); }
+.notes .project-insert .liner-own-default .liner-own-display[data-long] { font-size: max(18px, calc(19 * var(--c))); line-height: 1.5; }
 .project-insert .liner-bands .notes-band { --band-cap: max(18px, calc(22 * var(--c))); }
 .project-insert .liner-public-rows { margin-top: calc(24 * var(--c)); gap: calc(24 * var(--c)); }
 .notes .project-insert .liner-sealed-display > .notes-mono { position: absolute; left: 2.752%; top: 7.5%; width: 31.193%; margin: 0; font: 500 max(11px, calc(13 * var(--c))) / 1.4 var(--font-mono), monospace; }

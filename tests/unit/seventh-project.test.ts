@@ -6,6 +6,8 @@ import { ProjectSheet } from '@/components/notes/project-sheet'
 import { ProjectsListing } from '@/components/notes/projects-listing'
 import { TopLine } from '@/components/notes/chrome'
 import { NUMERALS } from '@/components/notes/labels'
+import { listLayout } from '@/components/notes/list-layout'
+import { numeralAt, recordNumberParts } from '@/lib/projects/record-number'
 import { PROJECTS } from '@/lib/projects/catalog'
 import { fixtureSlug, makeCatalogue, makeFixture } from './fixtures/seventh-project'
 
@@ -15,7 +17,34 @@ describe('amendment 13, an uncustomized pressing', () => {
     const html = renderToStaticMarkup(createElement(InsertPart, {project, part: 2}))
     expect(html).toContain('data-own="default"')
     expect(html.match(new RegExp('data-fact="projects.' + fixtureSlug + '.contributions.0"', 'g'))).toHaveLength(1)
-    expect(html).toContain(project.contributions[1]!)
+    const caption = html.match(/<figcaption>([\s\S]+?)<\/figcaption>/)?.[1] ?? ''
+    expect(caption).toContain(project.contributions[0]!)
+    expect(caption).toContain(project.contributions[1]!)
+    expect(caption).toContain('class="liner-rows"')
+  })
+
+  it('pairs the tenth and later Han labels with their catalogue numbers', () => {
+    expect([8,9,10,11,19,20].map(numeralAt)).toEqual(['玖','拾 10','拾壹 11','拾贰 12','贰拾 20','贰拾壹 21'])
+    const catalogue = makeCatalogue(12)
+    const listing = renderToStaticMarkup(createElement(ProjectsListing,{catalogue}))
+    const bar = renderToStaticMarkup(createElement(TopLine,{current:'DECK',catalogue}))
+    for (const text of [listing, bar]) {
+      expect(text.match(/class="notes-record-number"/g)).toHaveLength(3)
+      for (const i of [9,10,11]) {
+        const { han, figures } = recordNumberParts(i)
+        expect(text).toContain('<span>'+han+'</span><span class="notes-record-figures">'+figures+'</span>')
+      }
+    }
+  })
+
+  it('deals just the first six covers for a seven-, eight- or nine-record list', () => {
+    for (const count of [6,7,8,9,12]) {
+      const { columns, firstRowOnly } = listLayout(count)
+      expect(columns).toBe(6)
+      expect(firstRowOnly).toBe([7,8,9].includes(count))
+      const listing = renderToStaticMarkup(createElement(ProjectsListing,{catalogue:makeCatalogue(count)}))
+      expect(listing).toContain('--record-columns:6')
+    }
   })
 
   it('omits the link block when no links exist', () => {
@@ -92,7 +121,9 @@ describe('amendment 13, an uncustomized pressing', () => {
         const html = renderToStaticMarkup(createElement(ProjectSheet,{project,catalogue}))
         expect(html).toContain('data-own="default"')
         expect(html).toContain('data-artwork')
-        expect(html).toContain('>'+(NUMERALS[at] ?? String(at+1))+'<')
+        const number = recordNumberParts(at)
+        expect(html).toContain('>'+number.han+'<')
+        if (number.figures) expect(html).toContain('>'+number.figures+'<')
         const links = [...html.matchAll(/<a\b[^>]*data-neighbour="[-\d]+"[^>]*>/g)].map(m=>m[0].match(/href="([^"]+)"/)?.[1])
         expect(links).toEqual([-1,1].map(delta=>'/projects/'+catalogue[(at+delta+count)%count]!.slug))
         for (const original of PROJECTS) {

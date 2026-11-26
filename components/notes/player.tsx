@@ -29,6 +29,7 @@ export function ArmDrawing({ length, small = false, clearance = false }: { lengt
 
 export function Side({ size, han = '', hanSize = 22, labelFact, word = '', pressing, bands = 0, band = -1, onPlinth = false, present = false }: { size: number; han?: string; hanSize?: number; labelFact?: string; word?: string; pressing?: 'dark' | 'light'; bands?: number; band?: number; onPlinth?: boolean; present?: boolean }) {
   const c = size / 2
+  const [characters, figures] = han.split(' ')
   return <g data-form="side" data-device="label-side" data-pressing={pressing} data-present={present} data-on-plinth={onPlinth}>
     {onPlinth && <circle cx={c} cy={c} r={c * 1.06} fill={ink('ink')} />}
     <circle className="player-vinyl" cx={c} cy={c} r={c - .75} />
@@ -37,7 +38,7 @@ export function Side({ size, han = '', hanSize = 22, labelFact, word = '', press
     {(bands ? Array.from({ length: bands - 1 }, (_, i) => .96 - .32 * (i + 1) / bands) : [.94, .86, .80, .68]).map(r => <circle className="player-groove" key={r} cx={c} cy={c} r={c * r} fill="none" strokeWidth={bands ? 2 : 1.5} />)}
     <circle cx={c} cy={c} r={c * .62} fill="none" stroke={ink('ink')} strokeWidth={size * .02} />
     <circle data-label-circle className="player-label" cx={c} cy={c} r={c * .56} />
-    {(han || word) && <text data-control-text="label" data-fact={labelFact} className={word || /^\d+$/.test(han) ? 'player-mono player-label-text' : 'player-han player-label-text'} lang={han ? 'zh-Hans' : undefined} x={c} y={c} fontSize={word ? 13 : /^\d+$/.test(han) ? hanSize * .8 : hanSize} dominantBaseline="central" textAnchor="middle">{han || word}</text>}
+    {(han || word) && <text data-control-text="label" data-fact={labelFact} className={word || /^\d+$/.test(han) ? 'player-mono player-label-text' : 'player-han player-label-text'} lang={han ? 'zh-Hans' : undefined} x={c} y={c} fontSize={word ? 13 : /^\d+$/.test(han) ? hanSize * .8 : hanSize} dominantBaseline="central" textAnchor="middle">{figures ? <><tspan x={c} y={c - hanSize * .29} fontSize={Math.min(hanSize * .82, size * .47 / characters!.length)}>{characters}</tspan><tspan x={c} y={c + hanSize * .43} fontSize={hanSize * .46} fontFamily="var(--font-mono), monospace">{figures}</tspan></> : han || word}</text>}
   </g>
 }
 

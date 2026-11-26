@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { PROJECTS, type Project } from '@/lib/projects/catalog'
 import { numeralAt, TRACKS } from './labels'
+import { RecordNumeral } from './record-numeral'
 import { ListPlayer, LooseSide } from './player'
 import { projectHref } from './project-route'
 
@@ -32,6 +33,6 @@ export function RecordNeighbours({ slug, first = false, insert = false, catalogu
     }
     addEventListener('keydown', key); return () => removeEventListener('keydown', key)
   }, [index, first, catalogue])
-  if (insert) return <nav className="insert-neighbours" aria-label="Previous and next record">{indices.map((n, i) => <a key={i} data-neighbour={i === 0 ? -1 : 1} href={`/projects/${catalogue[n]!.slug}`}><span data-figures={n >= 9 || undefined} className="notes-han" lang="zh-Hans">{numeralAt(n)}</span><span data-fact={`projects.${catalogue[n]!.slug}.title`}>{catalogue[n]!.title}</span></a>)}</nav>
+  if (insert) return <nav className="insert-neighbours" aria-label="Previous and next record">{indices.map((n, i) => <a key={i} data-neighbour={i === 0 ? -1 : 1} href={`/projects/${catalogue[n]!.slug}`}><span data-figures={n >= 9 || undefined} className="notes-han" lang="zh-Hans"><RecordNumeral index={n} /></span><span data-fact={`projects.${catalogue[n]!.slug}.title`}>{catalogue[n]!.title}</span></a>)}</nav>
   return <nav className={`liner-neighbours ${first ? 'liner-neighbours-first' : ''}`} aria-label="Previous and next record">{indices.map((n, i) => <div key={i} data-neighbour={i === 0 ? -1 : 1}><LooseSide size={first ? 64 : 96} han={numeralAt(n)} hanSize={34} caption={catalogue[n]!.title} captionFact={`projects.${catalogue[n]!.slug}.title`} href={`/projects/${catalogue[n]!.slug}`} /></div>)}</nav>
 }

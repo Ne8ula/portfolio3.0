@@ -4,6 +4,10 @@
 .notes-paper-pressing { position: absolute; inset: 0; width: 100%; height: 100%; font-family: var(--font-sans), sans-serif; font-stretch: ultra-condensed; font-weight: 900; }
 .notes-cover-art:has([data-painted]) .notes-paper-pressing { visibility: hidden; }
 .notes-paper-pressing image { filter: grayscale(1); }
+.notes-paper-pressing { --pressing-mid: var(--nd-row); }
+html[data-theme='light'] .notes-paper-pressing { --pressing-mid: var(--nd-topShade); }
+.notes .notes-tab[data-default-pressing] { background: var(--nd-ink); color: var(--nd-sheet); outline: var(--c) solid var(--nd-row); outline-offset: calc(-1 * var(--c)); }
+.notes .notes-record-row:is(:hover, :focus-visible) .notes-tab[data-default-pressing] { background: var(--nd-jade); color: var(--nd-ink); }
 .notes-cover-art > [data-printed-cover] { position: relative; display: block; height: auto; aspect-ratio: 1; visibility: hidden; }
 .notes-cover-art > [data-printed-cover][data-painted] { visibility: visible; }
 html[data-theme='light'] .notes-cover-art > img { border-color: var(--nd-ink); }

@@ -17,6 +17,7 @@ import { NameBlock } from './name-block'
 import './notes.css'
 
 import { NUMERALS, numeralAt } from './labels'
+import { RecordNumeral } from './record-numeral'
 export { NUMERALS } from './labels'
 export type Place = 'DESK' | 'CRATE' | 'DECK' | 'TRACK' | 'NOTES' | 'PROJECTS' | 'ABOUT' | 'SUMMARY' | 'ASK' | 'CONTACT'
 
@@ -95,7 +96,7 @@ export function TopLine({ current, record, noWebGL = false, onRecord, documentPa
       {Array.from({ length: Math.max(NUMERALS.length, catalogue.length) }, (_, i) => {
         const numeral = numeralAt(i)
         const project = catalogue[i], active = project && (hovered ?? record) === project.slug
-        const content = <><span className="notes-han" lang="zh-Hans" data-device="records-index" data-part="numeral" data-figures={i >= NUMERALS.length || undefined}>{numeral}</span><span className="notes-index-tag notes-mono" data-device="records-index" data-fact={project ? `projects.${project.slug}.title` : undefined}>{project?.title ?? 'NOT YET PRESSED'}</span></>
+        const content = <><span className="notes-han" lang="zh-Hans" data-device="records-index" data-part="numeral" data-figures={i >= NUMERALS.length || undefined}><RecordNumeral index={i} /></span><span className="notes-index-tag notes-mono" data-device="records-index" data-fact={project ? `projects.${project.slug}.title` : undefined}>{project?.title ?? 'NOT YET PRESSED'}</span></>
         return project ? <a key={numeral} data-device="records-index" data-current={active} href={phone || noWebGL || !webGL ? `/projects/${project.slug}` : `/?record=${project.slug}`} aria-label={project.title} onPointerEnter={() => setHovered(project.slug)} onPointerLeave={() => setHovered(undefined)} onFocus={() => setHovered(project.slug)} onBlur={() => setHovered(undefined)} onClick={onRecord ? event => { event.preventDefault(); onRecord(project.slug) } : undefined}>{content}</a>
           : <button type="button" key={numeral} data-device="records-index" aria-label={`${numeral} · NOT YET PRESSED`} aria-disabled="true">{content}</button>
       })}
