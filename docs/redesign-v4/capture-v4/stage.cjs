@@ -230,14 +230,65 @@ async function road(run, browser, size, theme, slug, ids, log) {
     if (ids.c) await shot(run, page, ids.c, 'Two inputs: crate, then record; sleeve at rest on part 1');
     if (log) log.push('', `**Inputs from MAIN to project content: ${inputs}**`, `No further input: cover opens and insert rests; ${brief(await scan(page))}`);
     if (!ids.d) return;
-    await step('part-2', 'ArrowDown', true, () => page.keyboard.press('ArrowDown'), expectShot('SLEEVE'));
-    await step('return-1', 'Escape (sleeve to CRATE)', true, () => page.keyboard.press('Escape'), expectShot('CRATE'));
-    await step('return-2', 'Escape (CRATE to MAIN)', true, () => page.keyboard.press('Escape'), expectShot('MAIN'));
-    await enter(run, page, `/?record=${slug}&track=3`);
-    await shot(run, page, ids.d, 'Separate E5d observation: same record, part 3 at scrollTop 0; L1 above remains the prescribed one-Down walk');
-    await key(page, 'Escape', 'CRATE'); await key(page, 'Escape', 'MAIN');
-    if (ids.back) await shot(run, page, ids.back, 'Two Escapes from E5d part 3 restore MAIN with the last record in front');
-    if (ids.back === 'E10-back-main-V16-dark') await labelCrop(run, page, ids.back, 'E10-label-V16-dark');
+    const row = page.locator(`.notes-record-row[href="/projects/${slug}"]`);
+    const listReady = async () => {
+      await page.waitForURL(url => url.pathname === '/projects' && !url.search);
+      await row.waitFor({ state: 'visible' });
+      const links = await page.locator('main .notes-record-row').evaluateAll(nodes => nodes.map(node => node.getAttribute('href')));
+      if (JSON.stringify(links) !== JSON.stringify(run.slugs.map(s => '/projects/' + s))) throw new Error('project listing differs from canonical catalogue');
+    };
+    const sleeveReady = async part => {
+      await page.waitForURL(url => url.pathname === '/' && url.searchParams.get('record') === slug && Number(url.searchParams.get('track') || 1) === part);
+      const panel = page.locator(`[data-insert="${slug}"][data-home="true"] [role="tabpanel"][data-track="${part - 1}"]:not([hidden])`);
+      await panel.waitFor({ state: 'visible' });
+      if (!await panel.evaluate(node => node.scrollTop === 0 && node.innerText.trim().length > 0)) throw new Error('empty or scrolled sleeve part ' + part);
+    };
+    const deskReady = async () => {
+      await page.waitForURL(url => url.pathname === '/' && !url.search);
+      await page.locator('[data-nd-stage][data-ready="true"][data-busy="false"][data-shot="MAIN"]').waitFor();
+    };
+    const projects = d => (d.url === '/projects' && !d.stage) || 'expected project listing, got ' + brief(d);
+    const desk = () => page.locator('[data-bar-band="desk"]').click({ noWaitAfter: true });
+    const film = async (name, input, act, wait, expect) => {
+      const id = moment => `SEQ-${name}-${moment}-V16-dark`;
+      await shot(run, page, id('start'), 'Before ' + input);
+      let time;
+      await step(name, input, true, async () => { time = Date.now(); await act(); }, expect, async () => {
+        await sleep(Math.max(0, time + 350 - Date.now()));
+        await shot(run, page, id('half'), `Observed ${Date.now() - time} ms after ${input}, requested 350 ms`, { timed: true });
+        await wait();
+      });
+      await shot(run, page, id('end'), 'Settled destination after ' + input);
+    };
+    await step('part-2', 'ArrowDown', true, () => page.keyboard.press('ArrowDown'), expectShot('SLEEVE'), () => sleeveReady(2));
+    await film('sleeve-to-projects', 'Escape from sleeve to project listing', () => page.keyboard.press('Escape'), listReady, projects);
+    await film('projects-to-desk', 'Click DESK on project listing', desk, deskReady, expectShot('MAIN'));
+    await step('list-open', 'Click PROJECTS', true, () => page.locator('[data-bar-band="projects"]').click(), projects, listReady);
+    await step('list-to-sleeve', 'Click the canonical row for ' + slug, true, () => row.click(), expectShot('SLEEVE'), () => sleeveReady(1));
+    await step('part-3', 'Key 3 for the third part of ' + slug, true, () => page.keyboard.press('3'), expectShot('SLEEVE'), () => sleeveReady(3));
+    const third = await page.evaluate(() => {
+      const state = window.__nd.scene.info();
+      return { record: state.sleeve.record, part: state.part, arc: state.sleeve.arc, home: state.sleeve.insertHome };
+    });
+    if (third.record !== n || third.part !== 2 || Math.abs(third.arc) > .01 || !third.home) throw new Error('E5d scene not on the third stop: ' + JSON.stringify(third));
+    if (log) log.push('', 'E5d settled at the third stop: ' + JSON.stringify(third));
+    await shot(run, page, ids.d, 'Same canonical record opened from the project listing, third part visible and settled at scrollTop 0');
+    await step('sleeve-to-desk', 'Click DESK from part 3', true, desk, expectShot('MAIN'), deskReady);
+    const printed = await page.evaluate(() => {
+      const info = window.__nd.scene.info();
+      return { saved: sessionStorage.getItem('nd-last-record'), front: info.crateFront, discs: info.sleeve.discs };
+    });
+    if (printed.saved !== String(n) || printed.front !== n || printed.discs !== 1) throw new Error('wrong restored pressing: ' + JSON.stringify(printed));
+    if (log) log.push('', 'Restored pressing ' + slug + ': ' + JSON.stringify(printed) + '. Inspect the printed platter label in the same-frame E10 crop.');
+    if (ids.back) await shot(run, page, ids.back, 'DESK from E5d part 3, same pressing at the front of the crate and one visible disc on the platter');
+    if (ids.back === 'E10-back-main-V16-dark' && wanted(run, 'E10-label-V16-dark')) {
+      await labelCrop(run, page, ids.back, 'E10-label-V16-dark');
+      const source = run.items.get(ids.back), crop = run.items.get('E10-label-V16-dark');
+      if (!crop.clip) throw new Error('E10 same-frame label crop missing');
+      const file = 'E10-platter-label-native-V16-dark.png';
+      await sharp(path.join(run.out, source.file)).extract(crop.clip).png().toFile(path.join(run.out, file));
+      run.extras.push({file, of: ids.back, source: source.file, clip: crop.clip, scale: 1, what: 'native 100% printed-label crop'});
+    }
   });
 }
 
@@ -436,6 +487,10 @@ async function sequences(run, browser) {
     for (const [row, ms, input, want, extra = []] of SEQUENCES) {
       const id = f => `SEQ-${row}-${f}-V16-dark`;
       const ids = ['start', 'half', ...extra.map(([label]) => label), 'end'].map(id);
+      if (row === 'back-deck-crate') {
+        for (const i of ids) absent(run, i, 'Historical Escape-to-CRATE transition superseded by amendment 09 section 8. See SEQ-sleeve-to-projects and SEQ-projects-to-desk.');
+        continue;
+      }
       if (retiredSequences.has(row)) { for (const i of ids) absent(run, i, 'the view was retired by owner direction 09'); continue; }
       try {
         await enter(run, page, routes[row] || '/');

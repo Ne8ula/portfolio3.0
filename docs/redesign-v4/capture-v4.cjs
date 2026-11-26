@@ -48,12 +48,21 @@ function args(argv) {
     else if (a.startsWith('--') || out.name) throw new Error(`usage: unknown argument ${a}`);
     else out.name = a;
   }
-  if (out.only && (!out.only.length || out.only.some((t) => !cartridge.groups.includes(t) && !interactions.groups.includes(t) && !amendments.ids().includes(t) && t !== 'EX-rain-main' && !/^(E([1-9]|1[0-3])|E5[a-d]|L[1-5]|T17|SEQ|EX|GATE|SPEED)$/.test(t)))) throw new Error('usage: --only expects SPEED, GATE, evidence groups E1..E13, E5a..E5d, L1..L5, T17, SEQ, EX or a named EX-focus/EX-scroll group');
+  if (out.only && (!out.only.length || out.only.some((t) => !cartridge.groups.includes(t) && !interactions.groups.includes(t) && !amendments.ids().includes(t) && t !== 'ROAD-REPLAY' && t !== 'E8-SETTLED' && t !== 'EX-rain-main' && !/^(E([1-9]|1[0-3])|E5[a-d]|L[1-5]|T17|SEQ|EX|GATE|SPEED)$/.test(t)))) throw new Error('usage: --only expects SPEED, GATE, evidence groups E1..E13, E5a..E5d, L1..L5, T17, SEQ, EX or a named EX-focus/EX-scroll group');
   if (out.only?.includes('SPEED') && out.only.length !== 1) throw new Error('usage: SPEED must run alone');
   let base;
   try { base = new URL(out.base); } catch { throw new Error('usage: --base must be an HTTP(S) origin'); }
   if (!/^https?:$/.test(base.protocol) || base.username || base.password || base.pathname !== '/' || base.search || base.hash) throw new Error('usage: --base must be an HTTP(S) origin without credentials, path, query or hash');
   out.base = base.origin;
+  if (out.only?.includes('ROAD-REPLAY')) {
+    if (out.only.length !== 1) throw new Error('ROAD-REPLAY is a standalone capture');
+    out.only = ['L1', 'E5d-notes', 'E10', 'T17-E5d-notes', 'T17-E10-back-main', 'SEQ-sleeve-to-projects', 'SEQ-projects-to-desk'];
+  }
+  if (out.only?.includes('E8-SETTLED')) {
+    if (out.only.length !== 1) throw new Error('E8-SETTLED is a standalone capture');
+    const frames = WIDE.flatMap(size => THEMES.map(theme => 'E8-contact-' + size + '-' + theme));
+    out.only = [...frames, ...frames.map(id => 'T17-' + id)];
+  }
   if (out.only) out.only = [...new Set(out.only.flatMap((t) => [t, ...(DEPENDS[t] || [])]))];
   return out;
 }
@@ -96,6 +105,7 @@ async function main() {
   need(run, ...THEMES.flatMap((t) => stage.askIds(t)));
   need(run, ...stage.lightIds);
   need(run, 'E12-turn-1-V16-dark', 'E12-turn-2-V16-dark');
+  need(run, ...['sleeve-to-projects', 'projects-to-desk'].flatMap(row => ['start', 'half', 'end'].map(state => `SEQ-${row}-${state}-V16-dark`)));
   need(run, ...stage.seqIds(), ...Object.keys(stage.seqAliases), 'SEQ-loading-held-V16-dark', ...stage.weatherIds);
   need(run, ...stage.awningIds, 'EX-rain-main-V16-dark-320', ...THEMES.map(t => `E11-3-ready-V16-${t}-320`), 'EX-rain-main-V16-dark', 'EX-awning-1-blueprint-V16-dark', 'EX-awning-2-wireframe-V16-dark', 'EX-awning-3-object-V16-dark', 'EX-t1-V16-dark', 'EX-main-1024x768-dark', 'EX-deck-1024x768-dark');
   need(run, ...each(THEMES, ['first', 'scrolled']).map(([t, state]) => `EX-summary-${state}-V16-${t}`));
@@ -157,7 +167,7 @@ async function main() {
       } finally {
         if (log.length && wanted(run, 'L1-input-log')) { // a road that stopped half way is still logged: where it stopped is H1's evidence
           fs.writeFileSync(path.join(run.out, 'L1-input-log.md'), [`# L1: input log, E3 to E5d to E10 (record 叁, ${ROAD}, 1920 x 1080, dark)`, '', `Run ${run.name}, ${run.started.toISOString()}; renderer ${run.renderer}. Real mouse and keys; each line is a DOM read or a pixel count, taken once \`data-busy\` was false.`, '', ...log, ...(stopped ? ['', `**THE ROAD STOPPED: ${line(stopped)}**`] : []), ''].join('\n'));
-          done(run, 'L1-input-log', 'L1-input-log.md', { how: stopped ? `Written as each input was made; THE ROAD STOPPED: ${line(stopped)}` : 'Written as each input was made: the road to the notes and the three returns' });
+          done(run, 'L1-input-log', 'L1-input-log.md', { how: stopped ? `Written as each input was made; THE ROAD STOPPED: ${line(stopped)}` : 'Written as each input was made: the crate, canonical sleeve insert, catalogue and restored desk' });
         }
       }
     });

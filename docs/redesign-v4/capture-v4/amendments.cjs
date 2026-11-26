@@ -6,10 +6,10 @@ const { enter } = require('./stage.cjs');
 const steps = (end, step) => Array.from({ length: Math.floor(end / step) + 1 }, (_, i) => i * step);
 const sequences = [
   ['sleeve-open', '/?view=crate', '3', steps(2400, 60)],
-  ['sleeve-open-swap', '/?record=songofmaka', 'swap', steps(3000, 60)],
+  ['sleeve-open-swap', '/?view=crate', 'swap', steps(3000, 60)],
   ['part', '/?record=tencentgames', '3', [0, 120, 240, 420, 600]],
   ['record-next', '/?record=tencentgames', 'ArrowRight', steps(2700, 150)],
-  ['sleeve-crate', '/?record=tencentgames', 'Escape', steps(800, 100)],
+  ['sleeve-crate', '/?record=tencentgames', 'crate-control', steps(800, 100)],
   ['tea-open', '/', 'about', [...new Set([...steps(2300, 100), 450, 1150])].sort((a, b) => a - b)],
   ['tea-close', '/?about=1', 'Escape', steps(800, 100)],
   ['contact', '/', 'contact', [0, 2000]],
@@ -57,7 +57,42 @@ async function sequence(run, browser, entry, reduced) {
   await section(run, id, [id], () => withPage(run, browser, 'V16', 'dark', {}, async page => {
     await page.emulateMedia({ reducedMotion: reduced ? 'reduce' : 'no-preference' });
     await enter(run, page, route);
-    if (input === 'swap') { await page.keyboard.press('Escape'); await calm(page); }
+    const crateAtRest = async () => {
+      await page.waitForURL(url => url.pathname === '/' && url.searchParams.get('view') === 'crate');
+      await page.locator('[data-nd-stage][data-shot="CRATE"][data-busy="false"]').waitFor();
+      await calm(page);
+    };
+    const sleeveAtRest = async index => {
+      const slug = run.slugs[index];
+      await page.waitForURL(url => url.pathname === '/' && url.searchParams.get('record') === slug);
+      await page.locator(`[data-insert="${slug}"][data-home="true"]`).waitFor();
+      await calm(page);
+      const state = await page.evaluate(() => {
+        const view = window.__nd.scene.info().sleeve;
+        return { record: view.record, home: view.insertHome, discs: view.discs };
+      });
+      assert.deepEqual(state, { record: index, home: true, discs: 1 }, 'expected selected sleeve and one disc on the deck');
+    };
+    if (input === 'swap') {
+      await page.keyboard.press('1');
+      await sleeveAtRest(0);
+      await page.locator('[data-crate-hit]').click();
+      await crateAtRest();
+      const previous = await page.evaluate(() => {
+        const scene = window.__nd.scene.info();
+        return { saved: sessionStorage.getItem('nd-last-record'), front: scene.crateFront, discs: scene.sleeve.discs };
+      });
+      assert.deepEqual(previous, { saved: '0', front: 0, discs: 1 }, 'initial pressing must still be present for the swap');
+    }
+    let cratePoint;
+    if (input === 'crate-control') {
+      await sleeveAtRest(run.slugs.indexOf('tencentgames'));
+      cratePoint = await page.locator('[data-crate-hit]').evaluate(button => {
+        const r = button.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+        if (!button.contains(document.elementFromPoint(x, y))) throw new Error('physical crate control is occluded');
+        return { x, y };
+      });
+    }
     const virtual = input !== 'projects';
     // A full-document commit cannot make progress under a paused renderer clock.
     if (virtual) { await page.clock.install(); await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 100)); }
@@ -66,6 +101,7 @@ async function sequence(run, browser, entry, reduced) {
     await frame(run, page, initial, { timed: true, sequence: true }); files.push(initial);
     const started = Date.now();
     if (['about', 'contact', 'projects'].includes(input)) await page.locator(`[data-bar-band="${input}"]`).click({ force: true, noWaitAfter: true });
+    else if (input === 'crate-control') await page.mouse.click(cratePoint.x, cratePoint.y);
     else await page.keyboard.press(input === 'swap' ? '3' : input);
     if (!virtual) { await page.waitForURL(url => url.pathname === '/projects', { waitUntil: 'domcontentloaded', timeout: 120000 }); await page.evaluate(() => document.fonts.ready); }
     let elapsed = 0;
@@ -94,8 +130,11 @@ async function sequence(run, browser, entry, reduced) {
     if (virtual) await page.clock.resume();
     if (input === 'projects') { await page.waitForURL(url => url.pathname === '/projects', { timeout: 120000 }); await page.evaluate(() => document.fonts.ready); }
     await calm(page);
+    if (input === 'swap') await sleeveAtRest(2);
+    if (input === 'crate-control') await crateAtRest();
     const last = `${id}-home.png`; await frame(run, page, last); files.push(last);
-    done(run, id, files, { how: `Real ${input} from ${route}; ${virtual ? 'held clock' : 'real clock, requested'} samples ${samples.join(', ')} ms; final frame waits on ready/busy and home hooks`, reduced });
+    const action = input === 'swap' ? '1 to open the first pressing, BACK TO THE CRATE, then key 3 to swap to the third pressing' : input;
+    done(run, id, files, { how: `Real ${action} from ${route}; ${virtual ? 'held clock' : 'real clock, requested'} samples ${samples.join(', ')} ms; final frame waits on ready/busy and home hooks`, reduced });
   }));
 }
 async function capture(run, browser) {
@@ -107,7 +146,7 @@ async function capture(run, browser) {
     const tea = `EX-tea-${size}-${theme}`, contact = `E8-contact-${size}-${theme}`;
     await section(run, tea, [tea], () => withPage(run, browser, size, theme, {}, async page => { await enter(run, page, '/?about=1'); await require('./direction13.cjs').teaReady(page); await shot(run, page, tea, 'Poured tea at ready, layer 1; scene and DOM agree'); }));
     if (size === 'V16' && theme === 'dark') continue;
-    await section(run, contact, [contact], () => withPage(run, browser, size, theme, {}, async page => { await enter(run, page, '/?contact=1'); await page.waitForSelector('[data-contact-card][data-ready="true"]'); await shot(run, page, contact, 'Cartridge ready, direct contact URL'); }));
+    await section(run, contact, [contact], () => withPage(run, browser, size, theme, {}, async page => { await enter(run, page, '/?contact=1'); await require('./docs.cjs').settledContact(page); await shot(run, page, contact, 'Cartridge ready, direct contact URL'); }));
   }
   for (const [id, route] of [['EX-crate-320', '/?view=crate'], ['EX-sleeve-320', '/?record=tencentgames'], ['EX-tea-320', '/?about=1']]) await section(run, id, [id], () => withPage(run, browser, 'V16', 'dark', {}, async page => {
     await enter(run, page, route); const source = `${id}-source.png`; await frame(run, page, source); await small(run, source, id);
@@ -169,11 +208,50 @@ async function capture(run, browser) {
   }));
   await section(run, 'Six compositions and fact-set comparisons', ['E5d-six-compositions', 'L3-fact-sets'], () => withPage(run, browser, 'V16', 'dark', {}, async page => {
     const files = [], comparisons = [];
-    const facts = selector => page.locator(`${selector} [data-fact]`).evaluateAll(nodes => [...new Set(nodes.map(n => `${n.dataset.fact}\t${n.textContent}`))].sort());
+    require('tsx/cjs');
+    const { PROJECTS } = require('../../../lib/projects/catalog.ts');
+    const { PROFILE } = require('../../../lib/portfolio/profile.ts');
+    const sorted = rows => [...new Set(rows)].sort();
+    const facts = async selector => sorted(await page.locator(selector).locator('[data-fact]').evaluateAll(nodes =>
+      nodes.filter(n => !n.closest('[inert],[aria-hidden="true"]') && n.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && n.getClientRects().length)
+        .map(n => n.dataset.fact + '\t' + n.textContent)));
+    const canonical = project => {
+      const prefix = 'projects.' + project.slug + '.';
+      const rows = [];
+      for (const field of ['title','category','date','status','role','tagline','summary','problem','team'])
+        if (project[field]) rows.push(prefix + field + '\t' + project[field]);
+      for (const field of ['contributions','outcomes','tools','skills','constraints'])
+        (project[field] || []).forEach((value,i) => rows.push(prefix + field + '.' + i + '\t' + value));
+      project.links.forEach((link,i) => rows.push(prefix + 'links.' + i + '.label\t' + link.label));
+      return sorted(rows);
+    };
     for (const slug of run.slugs) {
-      await load(run, page, `/projects/${slug}`); const plain = await facts('[data-insert]');
-      await enter(run, page, `/?record=${slug}&track=3`);
-      assert.deepEqual(await facts('[data-insert]'), plain, `${slug}: plain/sleeve fact sets`);
+      const project = PROJECTS.find(p => p.slug === slug);
+      assert(project, 'unknown project ' + slug);
+      const insert = '[data-insert="' + slug + '"]';
+      await load(run, page, '/projects/' + slug);
+      const head = await facts(insert + ' .insert-head');
+      const neighbours = await facts(insert + ' .insert-foot');
+      const parts = [];
+      for (let i = 0; i < 5; i++) {
+        await page.locator(insert + ' .insert-index a').nth(i).click();
+        await page.locator(insert + ' .printed-parts[data-part="' + i + '"]:not(.insert-turning)').waitFor();
+        parts[i] = await facts(insert + ' .insert-part[data-track="' + i + '"]');
+        assert(parts[i].length, slug + ' empty printed part ' + (i + 1));
+      }
+      const ownRows = sorted([...head, ...parts.flat()].filter(row => row.startsWith('projects.' + slug + '.')));
+      assert.deepEqual(ownRows, canonical(project), slug + ': printed canonical key and text coverage');
+      await enter(run, page, '/?record=' + slug + '&track=3');
+      await page.locator(insert + '[data-home="true"]').waitFor();
+      assert.deepEqual(await facts(insert + ' .insert-head'), head, slug + ' sleeve header');
+      assert.deepEqual(await facts(insert + ' .insert-foot'), neighbours, slug + ' sleeve navigation');
+      // Work is last so its screenshot and geometry use the settled, visible Work panel.
+      for (const i of [0,1,3,4,2]) {
+        await page.locator(insert + ' [role="tab"]').nth(i).click();
+        const selected = insert + ' .sleeve-parts:not(.insert-turning) [role="tabpanel"][data-track="' + i + '"]:not([hidden])';
+        await page.locator(selected).waitFor();
+        assert.deepEqual(await facts(selected), parts[i], slug + ': visible part ' + (i + 1) + ' keys and exact text');
+      }
       const panel = page.locator('[role="tabpanel"]:visible'); await panel.evaluate(n => n.scrollTop = 0);
       const fit = await panel.evaluate(n => {
         const p = n.getBoundingClientRect(), own = n.querySelector('[data-own],.liner-bands'), r = own.getBoundingClientRect();
@@ -183,9 +261,23 @@ async function capture(run, browser) {
       assert(fit, `${slug}: composed element collapsed or wider than part box`);
       const file = `E5d-${slug}-part3.png`; await frame(run, page, file); files.push(file); comparisons.push(`${slug}: exact plain/sleeve data-fact set; composition fits width`);
     }
-    await load(run, page, '/about'); const plain = await facts('[data-about-sheet]');
-    await enter(run, page, '/?about=1'); const tea = await facts('[data-tea-text]');
-    assert(plain.length > 0, 'plain about fact selector'); assert.deepEqual(tea, plain, 'plain/tea fact sets');
+    await load(run, page, '/about');
+    const plainLayers = [];
+    for (let i = 1; i <= 3; i++) plainLayers.push(await facts('[data-about-sheet] [data-tea-layer="' + i + '"]'));
+    const profile = sorted([
+      ...['name','chineseName','targetRole'].map(key => 'profile.' + key + '\t' + PROFILE[key]),
+      ...['capabilities','about'].flatMap(key => PROFILE[key].map((text,i) => 'profile.' + key + '.' + i + '\t' + text)),
+    ]);
+    assert.deepEqual(sorted(plainLayers.flat()), profile, 'printed About canonical key and text coverage');
+    await enter(run, page, '/?about=1');
+    const tea = '[data-tea-text]:not([data-sipping="true"])[data-home="true"]';
+    await page.locator(tea).waitFor();
+    for (let i = 0; i < 4; i++) {
+      if (i) await page.locator(tea + ' [data-tea-select="' + i + '"]').click();
+      const visible = tea + '[data-layer="' + (i+1) + '"] [data-tea-layer="' + (i+1) + '"]:not([inert])';
+      await page.locator(visible).waitFor();
+      assert.deepEqual(await facts(visible), plainLayers[i] || [], 'profile visible layer ' + (i+1));
+    }
     comparisons.push('profile: exact plain/tea data-fact set');
     done(run, 'E5d-six-compositions', files, { how: comparisons.join('; ') });
     const file = 'L3-fact-sets.txt'; require('node:fs').writeFileSync(path.join(run.out, file), comparisons.join('\n') + '\n');

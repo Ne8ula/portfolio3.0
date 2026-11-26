@@ -170,10 +170,11 @@ async function capture(run, browser) {
     },theme,{timeout:120000});
     await page.evaluate(async()=>{await document.fonts.ready;await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));});
   };
-  const start=async(theme,width,height)=>{
+  const start=async(theme,width,height,clocked=false)=>{
     if(page)await page.context().close();
     page=await open(run,browser,'V16',theme);
     page.on('pageerror',e=>log(false,'page-error',e.message));
+    if(clocked)await page.clock.install();
     await page.setViewportSize({width,height});
     await page.goto(`${run.base}/?contact=1`,{waitUntil:'networkidle'});
     await ready(theme);
@@ -237,12 +238,11 @@ async function capture(run, browser) {
         await keyStates(page,run,id,log);
       }
       if(!selected('SEQ-contact')&&!selected('SEQ-cart-press'))continue;
-      await start(theme,1920,1080);
+      await start(theme,1920,1080,selected('SEQ-contact'));
       if(selected('SEQ-contact')){
-        await page.clock.install();
         await page.keyboard.press('Escape');await page.waitForTimeout(1800);
         // Animation beats, not a speed measurement. Clock drives the existing animation.
-        await page.clock.pauseAt(await page.evaluate(()=>Date.now()));
+        await page.clock.pauseAt(new Date(await page.evaluate(()=>Date.now()) + 1000));
         await page.evaluate(() => {
           window.__cartFirst = {}; window.__cartStart = performance.now();
           const observer = new MutationObserver(() => {

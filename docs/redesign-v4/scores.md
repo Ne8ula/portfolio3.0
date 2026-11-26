@@ -252,3 +252,7 @@ reviewer accepted: two differences between reviewers, recorded as
 given. The jade is marked opaque for the fourth build. Change of
 approach: a cap gate before every scored capture; the jade by bake-off;
 the light theme tuned now; shader headroom first.
+
+## Round 14 — 2026-11-26
+
+Frozen product `18c5e7e`. Raw **8, 8, 9, 9, 9, 7, 8**. After caps **6, 8, 9, 9, 9, 6, 6**. H2 applies to the SKILLS label under the first chip on the recruiter's name plate, visible in the V21 original. All 18 exterior seams passed. Every other hard cap passed. Interaction improved from 8 to 9, resetting the no-improvement count to zero. Two separately verified read-only GPT-6.1 Sol processes scored the frozen local evidence. [Full review, audit and reruns](reviews/29-round-14.md)

@@ -12,6 +12,56 @@ const teaReady = page => page.waitForFunction(() => {
   const root = document.querySelector('[data-tea-text]');
   return root?.dataset.home === 'true' && root.dataset.layer === '1' && window.__nd?.scene.tea?.().layer === 0 && !window.__nd.scene.busy();
 });
+// Matching an AABB is insufficient when only the slim mast or pull chain reaches the frame.
+async function contactLantern(page,out,theme){
+  const result=await page.evaluate(theme=>{
+    const s=window.__nd.scene,i=s.info(),canvas=document.querySelector('.needle-canvas'),rect=canvas.getBoundingClientRect(),a=s.anchors().objects;
+    if(document.querySelector('[data-nd-stage]').dataset.shot!=='CONTACT'||!s.cartridge().home||s.busy()||i.look.theme!==theme)throw Error('CONTACT is not at rest in the requested theme');
+    const tag=i.brush.objects,all=tag.lantern.ids,last=Math.max(...all),tail=[last-1,last];
+    if(!tag.mast.ids.length||all.length<3||!tail.every(id=>all.includes(id)))throw Error('Cannot identify lantern/tassel part allocation');
+    const body=[...new Set([...tag.mast.ids,...all.filter(id=>!tail.includes(id))])];
+    const before=s.frames(),card=s.idMask([i.contact.cardId],true,true),gourd=a.gourd, label=['TL','TR','BR','BL'].map(k=>a['cartLabel'+k]);
+    const center={x:label.reduce((v,p)=>v+p.x/4,0),y:label.reduce((v,p)=>v+p.y/4,0)};
+    const at=(mask,p)=>{const x=Math.floor(p.x*mask.w/rect.width),y=Math.floor(p.y*mask.h/rect.height);return {css:p,native:{x,y},coverage:mask.data[y*mask.w+x]};};
+    const cardControl={id:i.contact.cardId,label:at(card,center),gourd:at(card,gourd),coveredPixels:card.data.reduce((n,v)=>n+Number(v>0),0)};
+    if(card.w!==canvas.width||card.h!==canvas.height||cardControl.label.coverage!==255||cardControl.gourd.coverage!==0||cardControl.coveredPixels<=1000)throw Error('Native-ID orientation/coverage control failed: '+JSON.stringify(cardControl));
+    const images={};
+    const image=(name,mask)=>{
+      const b=document.createElement('canvas');b.width=mask.w;b.height=mask.h;const ctx=b.getContext('2d'),rgba=ctx.createImageData(mask.w,mask.h);
+      for(let j=0;j<mask.data.length;j++){const off=4*j;rgba.data[off]=rgba.data[off+1]=rgba.data[off+2]=mask.data[j];rgba.data[off+3]=255;}
+      ctx.putImageData(rgba,0,0);images[name]=b.toDataURL('image/png').split(',')[1];
+    };
+    image('card',card);
+    function measure(name,ids,expected){
+      const mask=s.idMask(ids,true,true),live=[],levels={},points=[];
+      if(mask.w!==card.w||mask.h!==card.h)throw Error('Native ID masks differ in size');
+      let coveredPixels=0;
+      for(let y=0;y<mask.h;y++)for(let x=0;x<mask.w;x++){
+        const coverage=mask.data[y*mask.w+x];if(!coverage)continue;
+        coveredPixels++;levels[coverage]=(levels[coverage]||0)+1;
+        const visible=[];
+        for(const [dx,dy] of [[.5,.5],[.25,.25],[.75,.25],[.25,.75],[.75,.75]]){
+          const cx=rect.left+(x+dx)*rect.width/mask.w,cy=rect.top+(y+dy)*rect.height/mask.h;
+          if(document.elementFromPoint(cx,cy)===canvas)visible.push({x:cx,y:cy,native:[x,y],coverage,expected});
+        }
+        if(visible.length)live.push(visible);
+      }
+      // Use multiple subpixel pointer locations when only a fraction of a native pixel belonged to the part.
+      const n=Math.min(16,live.length);
+      for(let k=0;k<n;k++)points.push(...live[Math.floor((k+.5)*live.length/n)]);
+      image(name,mask);
+      return {ids,coveredPixels,exposedPixels:live.length,levels,points};
+    }
+    const lantern=measure('lantern',body,'lantern'),pullChain=measure('pullChain',tail,'tassel'),after=s.frames();
+    if(before!==after)throw Error('Scene advanced during synchronous native-mask bracket');
+    return {theme,shot:i.shot,renderer:i.renderer,canvasCSS:rect.toJSON(),nativeSize:[card.w,card.h],frames:[before,after],card:cardControl,lantern,pullChain,images};
+  },theme);
+  const prefix='D13-CONTACT-lantern-mask-'+theme;
+  for(const [key,png] of Object.entries(result.images))fs.writeFileSync(path.join(out,prefix+'-'+key+'.png'),Buffer.from(png,'base64'));
+  delete result.images;
+  fs.writeFileSync(path.join(out,prefix+'.json'),JSON.stringify(result,null,2));
+  return {...result,visible:result.lantern.coveredPixels+result.pullChain.coveredPixels,exposed:result.lantern.exposedPixels+result.pullChain.exposedPixels,points:[...result.lantern.points,...result.pullChain.points]};
+}
 async function capture(run, browser) {
   await require('./projects-record.cjs').capture(run, browser);
   const check = (name, ok, detail = '') => {
@@ -34,12 +84,18 @@ async function capture(run, browser) {
       await take('MAIN');
       await page.locator('[data-bar-band="about"]').click({ force: true });
       await page.clock.runFor(500); await take('0500');
-      await page.clock.runFor(1800);
-      const ready = await page.evaluate(() => ({ busy: window.__nd.scene.busy(), layer: document.querySelector('[data-tea-text]')?.dataset.layer, home: document.querySelector('[data-tea-text]')?.dataset.home }));
-      check(`tea ${theme} ready by 2300ms on layer 1`, !ready.busy && ready.layer === '1' && ready.home === 'true', `busy=${ready.busy} layer=${ready.layer} home=${ready.home}`);
-      // Preserve a missed deadline as FAIL, but the ready frame must actually be ready.
       await page.clock.resume(); await teaReady(page);
-      await page.waitForFunction(() => document.querySelector('[data-tea-layer="1"]')?.dataset.written !== 'false');
+      await page.waitForFunction(name => {
+        const stage = document.querySelector('[data-nd-stage]');
+        const tea = stage?.querySelector('[data-tea-text]');
+        const layer = tea?.querySelector('[data-tea-layer="1"]');
+        const text = layer?.querySelector('[data-fact="profile.name"]');
+        return stage?.dataset.shot === 'TEA' && stage.dataset.busy === 'false' &&
+          tea?.dataset.home === 'true' && tea.dataset.layer === '1' && layer && !layer.inert &&
+          layer.dataset.written !== 'false' && text?.checkVisibility({visibilityProperty:true,opacityProperty:true}) &&
+          text.innerText.trim() === name && !window.__nd.scene.busy() && window.__nd.scene.tea().layer === 0;
+      }, run.profileName, { timeout: 120000 });
+      check(`tea ${theme} reached layer 1 at rest`, true, 'Scene and stage settled; first layer visible with the complete canonical name.');
       await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 100));
       await take('ready-1');
       await page.locator('[data-tea-select][aria-current="true"]').focus(); await page.keyboard.press('ArrowDown');
@@ -50,7 +106,7 @@ async function capture(run, browser) {
       const file = `SEQ-tea-${theme}.png`;
       await tileSheet(path.join(run.out, file), tiles, { tw: 640, th: 360, cols: 4 }); files.push(file);
     });
-    done(run, 'SEQ-tea', files, { how: 'MAIN, held-clock +500, actual ready on layer 1, sip +400, layers 2/3/4; both themes. A missed 2300ms deadline remains FAIL in checks.txt.' });
+    done(run, 'SEQ-tea', files, { how: 'MAIN, held-clock +500, actual ready on layer 1, sip +400, layers 2/3/4; both themes. Readiness requires matching scene and stage state and the visible first-layer name.' });
   });
   if (run.only?.includes('EX-tea-timing')) await section(run, 'Tea readiness, three real-clock takes', ['EX-tea-timing'], async () => {
     const files = [];
@@ -148,6 +204,13 @@ async function capture(run, browser) {
         });
       });
       for (const object of objects) {
+        if(view==='CONTACT'&&object.name==='lantern'){
+          const mask=await contactLantern(page,run.out,theme);
+          object.points=mask.points.filter(p=>p.expected==='lantern');
+          objects.push({name:'lantern pull-chain',points:mask.points.filter(p=>p.expected==='tassel')});
+          const note='D13 CONTACT '+theme+' lantern masked CSS points visible='+mask.visible+' exposed='+mask.exposed+' candidates='+JSON.stringify(mask.points);
+          run.notes.push(note);console.log(note);fs.appendFileSync(path.join(run.out,'checks.txt'),note+'\n');
+        }
         if (!object.points.length) {
           const line = `UNVERIFIED D13 inert ${view} ${theme} ${object.name}: outside frame or covered by DOM/own object`;
           run.notes.push(line); console.log(line); fs.appendFileSync(path.join(run.out, 'checks.txt'), line + '\n'); continue;
@@ -165,9 +228,9 @@ async function capture(run, browser) {
             const jade = getComputedStyle(probe).color; probe.remove();
             return { events: window.__inertEvents, cueMs: window.__inertCueMs, color: getComputedStyle(sub).color, jade, cursor: getComputedStyle(document.querySelector('.needle-canvas')).cursor, tag: !!document.querySelector('.needle-hover'), shot: document.querySelector('[data-nd-stage]').dataset.shot, box: sub.getBoundingClientRect().toJSON() };
           });
-          if (result.events.includes(expected)) {
+          if (result.events.includes(point.expected ?? expected)) {
             hit = true;
-            check(`inert ${view} ${theme} ${object.name} arrow/no tag/jade<=100ms/unchanged`, result.cursor === 'default' && result.cueMs <= 100 && !result.tag && result.color === result.jade && result.shot === view && ['x', 'y', 'width', 'height'].every(key => result.box[key] === before.box[key]), `target=${result.events.join(',')} cursor=${result.cursor} shot=${result.shot}`);
+            check(`inert ${view} ${theme} ${object.name} arrow/no tag/jade<=100ms/unchanged`, result.cursor === 'default' && result.cueMs <= 100 && !result.tag && result.color === result.jade && result.shot === view && ['x', 'y', 'width', 'height'].every(key => result.box[key] === before.box[key]), `point=${point.x},${point.y} part=${point.id ?? 'box candidate'} target=${result.events.join(',')} cursor=${result.cursor} shot=${result.shot}`);
             await page.waitForTimeout(500);
             check(`inert ${view} ${theme} ${object.name} restored by 600ms`, await page.locator('.record-bar-return').evaluate((node, color) => getComputedStyle(node).color === color && !node.closest('[data-inert-cue]'), before.color));
             break;

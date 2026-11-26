@@ -89,6 +89,36 @@ async function listing(run, browser) {
   });
 }
 
+/** Contact-ready describes the shell handoff. The five projected key labels can rise later. */
+async function settledContact(page) {
+  require('tsx/cjs');
+  const { PROFILE } = require('../../../lib/portfolio/profile.ts');
+  const labels = [...PROFILE.links.map(link => link.label), PROFILE.email, 'RÉSUMÉ · PDF'];
+  await page.waitForFunction(async expected => {
+    const card = document.querySelector('[data-contact-card][data-ground="scene"][data-ready="true"]:not([inert])');
+    function visible() {
+      if (!card || !card.isConnected || card.inert) return false;
+      const keys = [...card.querySelectorAll('[data-control]')];
+      return keys.length === expected.length && keys.every((key, i) => {
+        const word = key.querySelector(':scope > [data-fact], :scope > [data-word]');
+        if (key.dataset.control !== String(i + 1) || key.dataset.words !== 'shown' ||
+            !word || word.textContent !== expected[i] ||
+            !word.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return false;
+        const range = document.createRange();
+        range.selectNodeContents(word);
+        return [...range.getClientRects()].some(r => r.width > 0 && r.height > 0 &&
+          r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight);
+      });
+    }
+    if (!visible()) return false;
+    for (let i = 0; i < 2; i++) {
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      if (!visible()) return false;
+    }
+    return true;
+  }, labels, { timeout: 15000 });
+}
+
 /** E8: the cartridge at home, and a timed observation of its flight. */
 async function contact(run, browser) {
   await withPage(run, browser, 'V16', 'dark', {}, async page => {
@@ -100,9 +130,9 @@ async function contact(run, browser) {
     await shot(run, page, 'E8-mid-V16-dark', 'Contact cartridge flight at 1000 ms; one frame of SEQ-contact, not a ready card', { timed: true, sequence: true });
     await page.clock.runFor(1600);
     await page.clock.resume();
-    await page.waitForSelector('[data-contact-card][data-ready="true"]', { timeout: 120000 });
+    await settledContact(page);
     await shot(run, page, 'E8-contact-V16-dark', 'Contact cartridge ready after a real bar click from MAIN');
   });
 }
 
-module.exports = { pageFrames, firstPaint, listing, contact };
+module.exports = { pageFrames, firstPaint, listing, contact, settledContact };
