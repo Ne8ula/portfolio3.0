@@ -373,6 +373,8 @@ Applied after the anchors, whatever they say. Record raw and capped scores.
 | H10 | **Model object absent or dead.** E11 is missing; or the model object is not the gourd and the figure that rises from it; or it is a generic chat panel outside the scene's fiction; or a question in L5 gets neither an answer nor a designed unavailable state. | Axes 3, 4 at 7 |
 | H11 | **Too busy** (owner, directions 06 and 07). Any of: an idle cue caption in E3; more than one tonearm or pointer in the chrome of one view; a wavering or squiggly edge on any chrome; ink strokes or washes on every face of the table or the player, or a wobble on every edge, in E3; the record boxes on the ground. | Axes 1, 6 at 7 |
 
+For H6 in Round 16 and subsequent reviews, retain the full L3 comparison against main and apply [owner direction 24](owner-direction-24.md). The two exceptions are the previously authorized Chinese name and Draft B About text. Every other change remains subject to H6.
+
 ## Reviewer rules
 
 1. Every score cites capture file and region ("E3 V32 dark, right third")
