@@ -6,7 +6,8 @@
 .notes .tea-tile h1 { margin: 0; font: 500 64px / 68px 'autarchist-vf', sans-serif; }
 .notes .tea-tile-role { margin: 18px 0 0; font-size: max(20px, var(--tea-body-floor)); line-height: 26px; }
 .notes .tea-tile-paragraph { margin: 20px 0 0; font-size: max(24px, var(--tea-body-floor)); line-height: 34px; }
-.notes .tea-tile-layer[data-tea-layer='2'] .tea-tile-paragraph { font-size: max(22px, var(--tea-body-floor)); line-height: 32px; }
+.notes .tea-tile-layer[data-tea-layer='2'] .tea-tile-paragraph { font-family: 'autarchist-vf', var(--font-sans); font-size: max(22px, var(--tea-body-floor)); line-height: 32px; }
+.notes .tea-tile[data-skills-fallback] .tea-tile-layer[data-tea-layer='2'] .tea-tile-paragraph { font-variation-settings: 'wdth' 90; }
 .notes .tea-tile-layer[data-tea-layer='3'] .tea-tile-paragraph { font-size: max(26px, var(--tea-body-floor)); line-height: 38px; }
 .notes .tea-tile-label { margin: 0; font: 500 max(12px, var(--tea-label-floor)) / 18px var(--font-mono), monospace; letter-spacing: .08em; }
 .notes .tea-tile-capabilities { display: grid; grid-template-columns: repeat(2, 250px); gap: 12px 20px; padding: 0; margin: 14px 0 0; list-style: none; }

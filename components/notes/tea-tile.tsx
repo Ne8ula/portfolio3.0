@@ -37,8 +37,10 @@ export function TeaTile({ corners, layer, home, busy = false, onLayer, onReturn,
       root.style.setProperty('--tea-label-floor', `${11 / scale}px`)
       root.style.setProperty('--tea-hit', `${44 / scale}px`)
       // Hidden numerals don't request their unicode font subset until explicitly loaded.
-      await Promise.all([...root.querySelectorAll('[data-fact],.tea-tile-label,button')].map(node => document.fonts.load(getComputedStyle(node).font, node.textContent ?? '')))
+      await Promise.allSettled([...root.querySelectorAll('[data-fact],.tea-tile-label,button')].map(node => document.fonts.load(getComputedStyle(node).font, node.textContent ?? '')))
       if (cancelled) return
+      const autarchistLoaded = [...document.fonts].some(face => face.family.replace(/['"]/g, '').toLowerCase() === 'autarchist-vf' && face.status === 'loaded')
+      root.toggleAttribute('data-skills-fallback', !autarchistLoaded)
       // Measure the final layout before opening; moving anchors only change its projection.
       const transform = root.style.transform
       root.style.transform = 'none'
@@ -46,7 +48,15 @@ export function TeaTile({ corners, layer, home, busy = false, onLayer, onReturn,
         const pages = root.querySelector<HTMLElement>('.tea-tile-pages')!
         pages.style.gap = '8px'
         const labels = [...root.querySelectorAll<HTMLElement>('[data-tea-foot]')]
-        if (pages.offsetWidth + Math.max(...labels.map(node => node.offsetWidth)) > 520) pages.style.gap = '0px'
+        // Keep the layer targets at their established positions as the hint copy changes.
+        const spacingGuide = document.createElement('span')
+        spacingGuide.className = 'tea-tile-label'
+        spacingGuide.textContent = 'ARROWS OR SCROLL · SIP'
+        spacingGuide.style.visibility = 'hidden'
+        pages.after(spacingGuide)
+        const reservedWidth = Math.max(spacingGuide.offsetWidth, ...labels.map(node => node.offsetWidth))
+        spacingGuide.remove()
+        if (pages.offsetWidth + reservedWidth > 520) pages.style.gap = '0px'
         const origin = root.getBoundingClientRect()
         root.querySelectorAll<HTMLElement>('[data-tea-layer]').forEach((section, index) => {
           const boxes: AnchorBox[] = []
@@ -61,7 +71,8 @@ export function TeaTile({ corners, layer, home, busy = false, onLayer, onReturn,
       } finally { root.style.transform = transform }
     }
     void document.fonts.ready.then(() => { if (!cancelled) { measure(); addEventListener('resize', measure) } })
-    return () => { cancelled = true; removeEventListener('resize', measure) }
+    document.fonts.addEventListener('loadingdone', measure)
+    return () => { cancelled = true; removeEventListener('resize', measure); document.fonts.removeEventListener('loadingdone', measure) }
   }, [onLines])
   useEffect(() => {
     const root = host.current
@@ -120,7 +131,7 @@ export function TeaTile({ corners, layer, home, busy = false, onLayer, onReturn,
     </section>)}
     <footer className="tea-tile-foot" style={{ visibility: ready ? 'visible' : 'hidden' }}>
       <nav className="tea-tile-pages" aria-label="Tea layers">{([0, 1, 2, 3] as const).map(index => <button type="button" key={index} data-tea-select={index} aria-current={index === layer} aria-label={index === 3 ? 'Empty cup' : `Tea layer ${index + 1}`}>{index === 3 ? '○' : NUMERALS[index]}</button>)}</nav>
-      <span className="tea-tile-label" data-tea-foot="sip" style={{ visibility: ready && layer !== 3 ? 'visible' : 'hidden' }}>ARROWS OR SCROLL · SIP</span>
+      <span className="tea-tile-label" data-tea-foot="sip" style={{ visibility: ready && layer !== 3 ? 'visible' : 'hidden' }}>↓ / SCROLL TO SIP</span>
       <button type="button" tabIndex={-1} className="tea-tile-label tea-tile-return" data-tea-foot="return" style={{ visibility: ready && layer === 3 ? 'visible' : 'hidden' }} onClick={onReturn}>BACK TO THE DESK</button>
     </footer>
   </div>
