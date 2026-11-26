@@ -4,6 +4,24 @@
 
 **Next task prepared for the owner.** The amendment 13 brief covers the seventh-project fixture, preservation of the six existing designs, and the six visual choices. Its public-route check passed against the existing local dev server at handoff `8f85c51`. The fixture build and its production proof belong to the next run. [Execution brief](briefs/a13-seventh-project.md) · [Repeatable public-route check](capture-v4/catalogue-public.cjs)
 
+### Amendment 13 baseline on 295a96e, November 26
+
+The development server returned the six canonical slugs in catalogue order on the listing and in JSON. The sitemap contained those same six. The unflagged visitor smoke run opened the crate, selected the third record, reached its sleeve, and returned to the listing on Escape. Tea remained opt-in. The accepted awning evidence on `e5fc288` still applies. [Public routes](captures/a13/295a96e-before/public.json) · [Visitor smoke](captures/a13/295a96e-baseline/smoke.txt) · [Awning decision](owner-direction-23.md)
+
+Before product edits, the RTX 5080 rendered MAIN, CRATE, and each of the six sleeves at 1920 × 1080, DPR 1, in the dark theme with reduced motion and clear weather. The stills also cover the listing and the Song of Maka and Tencent plain pages. Both real cover painters ran on all six records at 1024 and 96 px in both themes. The manifest records image hashes and the bytes of the plates, snapshot files, fact files and approval record by SHA-256. [Original PNG paths and input states](captures/a13/295a96e-baseline/six.json)
+
+Two runs on the same product passed the comparison. All 48 cover renders and all three DOM stills matched pixel for pixel. Five scene stills varied by at most 2/255 in a channel. The first trial had up to 75 changed pixels in an individual 1024 px scene-painter cover. Requesting the Canvas2D readback path on the proof canvas removed that variance. The visitor scene continued to use hardware WebGL. The original trial is preserved. [Passing repeat](captures/a13/295a96e-control/vs-295a96e-baseline.json) · [Initial trial](captures/a13/295a96e-repeat/vs-295a96e-before.json)
+
+Rerun from the repository root in PowerShell. Use a fresh output name for a new revision. Reusing a partial directory requires matching HEAD, a clean product tree, the same script and valid image hashes.
+
+```powershell
+node docs/redesign-v4/capture-v4/catalogue-public.cjs http://localhost:3000
+node docs/redesign-v4/capture-v4/a13/capture-six.cjs a13-rerun
+node docs/redesign-v4/capture-v4/a13/compare-six.cjs 295a96e-baseline a13-rerun
+```
+
+The owner loop had ended at `orch-004` after the Fable limit. Its STOP file was present, its LOCK was absent, and the process inventory showed no running loop or registered scene/stage job. The launcher requires Fable for the scene lane. The current request calls for GPT engineering and retains the owner-started loop rule. Direct GPT coordination outside that stopped loop was put to the owner for this amendment. Baseline collection used GPT-6.2 Astra, verified in Codex turn `01a218b5-c91c-7c90-9be4-e2c5d7ddaa35`. The engineering lanes, fixture, candidate gate, production proof, fresh review and P1–P6 picture sheet remain pending.
+
 Read this, the owner-direction files it names, AGENTS.md "Active task
 override — Redesign v4" and CLAUDE.md. That is enough to continue.
 Since owner direction 19 the loop runs this task: each session follows
