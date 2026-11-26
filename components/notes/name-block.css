@@ -23,7 +23,7 @@ html[data-theme='light'] .notes .name-block-lantern-core { fill: var(--nd-warm);
 .notes .name-block-facts dd { margin: 0; }
 .notes .name-block-role { font: 400 calc(22 * var(--c)) / calc(24 * var(--c)) 'autarchist-vf', sans-serif; white-space: nowrap; }
 .notes .name-block-skills-label, .notes .name-block-skills { grid-column: 1 / -1; }
-.notes .name-block-skills { display: grid; grid-template-columns: repeat(2, calc(140 * var(--c))); gap: calc(4 * var(--c)) calc(8 * var(--c)); }
+.notes .name-block-skills { overflow: clip; display: grid; grid-template-columns: repeat(2, calc(140 * var(--c))); gap: calc(4 * var(--c)) calc(8 * var(--c)); }
 .notes .name-block-skills > span { position: relative; display: flex; align-items: center; padding: 0 calc(6 * var(--c)); height: calc(24 * var(--c)); font: 400 max(11px, calc(15 * var(--c))) / 1 'autarchist-vf', sans-serif; white-space: nowrap; }
 .notes .name-block-skills svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: var(--name-rule); stroke-width: 1; pointer-events: none; }
 .notes .needle-name { top: max(calc(164 * var(--c)), calc(var(--band-height) + 20 * var(--c))); width: calc(360 * var(--c)); }

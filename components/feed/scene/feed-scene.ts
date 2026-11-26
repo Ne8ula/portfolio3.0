@@ -832,8 +832,8 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       const run = (x0: number, x1: number, y: number, z: number, share: number): V3[] => [[x0, y, z], [x0 + (x1 - x0) * share, y, z]]
       // (run 4: the plinth's stroke goes with the plinth: in the tea view at rest it lay on the bare top as a black line)
       const six: Bone[] = [
-        ...(neighboursOut.deck || wiping.deck ? [] : [{ name: 'plinth', group: 0, pts: run(p.min[0], p.max[0], TOP_Y + 4, p.max[2] + 1, 0.78), wide: 15, peak: 0.3, tail: 4, seed: 2.9 } as Bone]),
-        { name: 'slab', group: 0, pts: run(s.min[0] + TABLE.r + 110, s.max[0], s.min[1] - 4, s.max[2] - TABLE.chamfer, 0.7), wide: 17, peak: 0.25, tail: 4, seed: 1.3 },
+        ...(neighboursOut.deck || wiping.deck ? [] : [{ name: 'plinth', group: 0, pts: run(p.min[0], p.max[0], TOP_Y + 4, p.max[2] + 1, 0.62), wide: 9, peak: 0.3, tail: 4, seed: 2.9 } as Bone]),
+        { name: 'slab', group: 0, pts: run(s.min[0] + TABLE.r + 110, s.max[0], s.min[1] - 4, s.max[2] - TABLE.chamfer, 0.58), wide: 10, peak: 0.25, tail: 4, seed: 1.3 },
       ]
       if (lantern?.shown) six.push({ name: 'post', group: 0, pts: lantern.path, wide: 14, peak: 0.3, tail: 4, seed: 6.1, knuckle: 1 })
       if (!wiping.crate && pickable.some((m) => m.userData.object === 'crate' && m.visible)) six.push({ name: 'crate', group: 0, pts: run(c.min[0], c.max[0], TOP_Y + 4, c.max[2] + 1, 0.78), wide: 15, peak: 0.3, tail: 4, seed: 8.4 })
@@ -1287,8 +1287,17 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     const k = size.u * size.dpr
     const named = shot === 'MAIN' || shot === 'PLATE' || shot === 'PLATE-P'
     const disc = deck.records.some((r) => r.group.visible)
-    // amendment 07 §4: the subject on the frame, found anew when the lens has moved (run 7: crate and player, their boxes joined and grown 48u: x0, x1 and their top from the frame's foot)
-    if (bake || !subject) { const o = anchors().objects; subject = o.crateMin && o.deckMin && o.deckMax ? [(Math.min(o.crateMin.x, o.deckMin.x) - 48 * size.u) * size.dpr, (Math.max(o.crateMax.x, o.deckMax.x) + 48 * size.u) * size.dpr, (size.h - Math.min(o.crateMin.y, o.deckMin.y) + 48 * size.u) * size.dpr] : [0, -1, 0] }
+    // The front-wall grove recedes behind the joined crate and player in MAIN.
+    if (bake || !subject) {
+      const o = anchors().objects
+      const side = (shot === 'MAIN' ? 120 : 48) * size.u
+      const above = (shot === 'MAIN' ? 180 : 48) * size.u
+      subject = o.crateMin && o.crateMax && o.deckMin && o.deckMax ? [
+        (Math.min(o.crateMin.x, o.deckMin.x) - side) * size.dpr,
+        (Math.max(o.crateMax.x, o.deckMax.x) + side) * size.dpr,
+        (size.h - Math.min(o.crateMin.y, o.deckMin.y) + above) * size.dpr,
+      ] : [0, -1, 0]
+    }
     // amendment 07 §2 (run 7): the tea view's far water comes with the round's last third (it is laid for the frame the lens rests on)
     passes.setTea(tea && tv.grow > 0.66 ? { level: Math.min(1, (tv.grow - 0.66) / 0.34), ...teaWater(frameW()) } : { level: 0 })
     // (r27 run 5: sharp only on the gourd, its stand and the patch of table under it: an ellipse about it on the frame, FOCUS_AT of its height each way; the player and the pole share its depth and go soft)

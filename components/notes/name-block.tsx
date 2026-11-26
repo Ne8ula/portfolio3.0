@@ -13,9 +13,9 @@ export function NameBlock() {
   useLayoutEffect(() => {
     const block = host.current!, stage = block.closest('[data-nd-stage]')
     const motion = matchMedia('(prefers-reduced-motion: reduce)')
-    const returning = stage && (stage.getAttribute('data-ready') === 'true' ||
-      (document.referrer && new URL(document.referrer).origin === location.origin))
-    if (returning) block.dataset.nameIntro = 'skip'
+    const skipArrival = !stage || stage.getAttribute('data-ready') === 'true' ||
+      (document.referrer && new URL(document.referrer).origin === location.origin)
+    if (skipArrival) block.dataset.nameIntro = 'skip'
     let undo: (() => void) | undefined, timer: ReturnType<typeof setTimeout> | undefined, arrived = false
     const effects = new Set<Animation>()
     const animate = (selector: string, frames: Keyframe[], duration: number, delay = 0) => {
@@ -33,7 +33,7 @@ export function NameBlock() {
     const arrive = () => {
       if (arrived || stage && (stage.getAttribute('data-ready') !== 'true' || stage.getAttribute('data-busy') === 'true')) return
       arrived = true
-      if (returning) return
+      if (skipArrival) return
       block.dataset.nameIntro = motion.matches || document.hidden ? 'skip' : 'shown'
       if (motion.matches || document.hidden) return
       undo = writeWords(block.querySelector('.name-block-greeting')!, 0, 500)

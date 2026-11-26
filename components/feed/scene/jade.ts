@@ -104,7 +104,10 @@ vec3 bTop(vec2 q, float r, float tw) {
   c = mix(c, mix(mix(JADE, MILK, 0.50), JADE, uDark), smoothstep(0.62 * uDisc.w, 0.62 * uDisc.w + 60.0, r) * mix(0.95, 0.4, 0.5 + 0.5 * tw));
   float lobe = cos(2.0 * (atan(q.y, q.x) + uSpin)) * smoothstep(1.3 * LABEL_R, 1.3 * LABEL_R + 20.0, r) * (1.0 - smoothstep(0.5 * uDisc.w, 0.75 * uDisc.w, r));
   // (and by day the two lobes are deeper, so they are seen as by night)
-  return mix(mix(c, DEEP, mix(0.30, 0.1, uDark) * max(-lobe, 0.0)), MILK, mix(0.10, 0.02, uDark) * max(lobe, 0.0));
+  c = mix(mix(c, DEEP, mix(0.30, 0.1, uDark) * max(-lobe, 0.0)), MILK, mix(0.10, 0.02, uDark) * max(lobe, 0.0));
+  float thin = smoothstep(0.52, 0.98, r / uDisc.w);
+  float transmitted = thin * (0.35 + 0.65 * smoothstep(-0.4, 0.9, -tw));
+  return mix(c, MILK, transmitted * mix(0.34, 0.22, uDark));
 }
 `,
     stone: /* glsl */ `${OPEN}
@@ -122,6 +125,8 @@ vec3 bTop(vec2 q, float r, float tw) {
   float w = clamp((nl + 0.5) / 1.5, 0.0, 1.0);
   vec3 c = mix(deep * 0.6, BTONE * (0.85 + 0.15 * w), smoothstep(0.1, 0.6, w));
   c = mix(c, deep * 0.8, smoothstep(0.8, 1.0, f) * smoothstep(0.0, 0.4, -nl));
+  float throughLimb = uLk.z * smoothstep(0.60, 0.96, f) * (1.0 - smoothstep(-0.35, 0.55, nl));
+  c = mix(c, MILK, throughLimb * mix(0.22, 0.14, uDark));
   // neck, waist and stalk are thin: the token all round
   c = mix(c, JADE, 0.8 * (1.0 - smoothstep(14.0, 34.0, length(P.xz - uSpecB.xz))));
   // (run 19, review 28: the one darker vein across the lower bulb read as "an unexplained seam": removed)
