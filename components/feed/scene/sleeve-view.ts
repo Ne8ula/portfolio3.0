@@ -7,12 +7,12 @@
 import * as THREE from 'three'
 
 import { paintCoverPicture, prepareCovers as preparePictures } from '@/components/notes/covers'
-import { numeralAt } from '@/lib/projects/record-number'
+import { recordNumberParts } from '@/lib/projects/record-number'
 import { coverGround } from './covers'
 
 import { COVER_BOX } from './cover-box'
 import type { buildCrate } from './crate'
-import { NUMERALS, SLEEVE } from './crate'
+import { SLEEVE } from './crate'
 import { FAM_LIT, rgb } from './inks'
 import type { Ink } from './inks'
 import type { Kit } from './kit'
@@ -145,8 +145,16 @@ export function buildSleeveView(kit: Kit, crate: ReturnType<typeof buildCrate>, 
       ctx.fillStyle = ink
       ctx.textAlign = 'center'
       ctx.textBaseline = 'middle'
-      ctx.font = i < NUMERALS.length ? `900 ${h}px ${kit.look.han}` : `500 ${h * .8}px ${getComputedStyle(document.documentElement).getPropertyValue('--font-mono') || 'monospace'}`
-      ctx.fillText(numeralAt(i), x, 0.2 * N)
+      const { han, figures } = recordNumberParts(i)
+      if (figures) {
+        ctx.font = `900 ${h * .72}px ${kit.look.han}`
+        ctx.fillText(han, x, .18 * N, STRIP.seen * N * .86)
+        ctx.font = `500 ${h * .6}px ${getComputedStyle(document.documentElement).getPropertyValue('--font-mono') || 'monospace'}`
+        ctx.fillText(figures, x, .25 * N, STRIP.seen * N * .86)
+      } else {
+        ctx.font = `900 ${h}px ${kit.look.han}`
+        ctx.fillText(han, x, .2 * N)
+      }
       ctx.fillStyle = pal.jade
       ctx.beginPath()
       ctx.arc(x, 0.2 * N + 0.95 * h, 0.3 * h, 0, 2 * Math.PI)

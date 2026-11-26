@@ -9,7 +9,7 @@ export function rowPitch(n: number) {
   return Math.min(44, 220 / Math.max(1, n - 1))
 }
 
-export function fanPlace(k: number, n: number, variant: FanVariant = 'a', packedScale = 1) {
+export function fanPlace(k: number, n: number, variant: FanVariant = 'c', packedScale = 1) {
   const lastStep = FAN_CAPACITY - 1
   const packed = k > lastStep
   const step = variant === 'b' && n > FAN_CAPACITY ? k * lastStep / (n - 1) : Math.min(k, lastStep)

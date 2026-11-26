@@ -19,9 +19,9 @@ describe('amendment 13 record geometry and navigation', () => {
           expect(position.lift).toBe(20+36*place)
           expect(position.x).toBe(22*place)
         } else {
-          expect(position.lift).toBeCloseTo(200+(place-5)*Math.min(6,30/(count-6)))
-          expect(position.x).toBeCloseTo(110+(place-5)*Math.min(4,20/(count-6)))
-          expect(position.lift).toBeLessThanOrEqual(230)
+          expect(position.lift).toBe(200)
+          expect(position.x).toBe(110)
+          expect(fanPlace(place,count,'a').lift).toBeCloseTo(200+(place-5)*Math.min(6,30/(count-6)))
         }
       }
     })

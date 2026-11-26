@@ -680,7 +680,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
   /** the sleeve that is out of the row (null: none): its own place is not drawn, and the ring stands the next one in front */
   const setOut = (k: number | null, instant = false) => {
     sleeveOut = k
-    crate.sleeves.forEach((s, i) => (s.group.visible = i !== k))
+    crate.sleeves.forEach((s, i) => s.setAtLens(i === k))
     if (k !== null) vinyl.setDrawn(k, instant)
   }
   /**
@@ -953,7 +953,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     return [(c.x - size.w / 2) / size.u + BLOCK.w / 2, c.y / size.u]
   }
   /** amendment 09 section 8 "Back": the six sleeves dealt onto the list's cover boxes (`dealToList`): where each stood, where it lands, its box; null: none */
-  let dealing: { g: THREE.Group; shown: boolean; box: AnchorBox; p0: THREE.Vector3; q0: THREE.Quaternion; s0: THREE.Vector3; p1: THREE.Vector3; q1: THREE.Quaternion; s1: THREE.Vector3 }[] | null = null
+  let dealing: { g: THREE.Group; box: AnchorBox; p0: THREE.Vector3; q0: THREE.Quaternion; s0: THREE.Vector3; p1: THREE.Vector3; q1: THREE.Quaternion; s1: THREE.Vector3 }[] | null = null
   /** each dealt cover's worst corner against its box, CSS px (the mesh's own corners through the lens) */
   const dealError = () => (dealing ?? []).map((f) => { f.g.updateWorldMatrix(true, false); return Math.max(...([[-1, 1, f.box.left, f.box.top], [1, 1, f.box.right, f.box.top], [1, 0, f.box.right, f.box.bottom], [-1, 0, f.box.left, f.box.bottom]] as const).map(([x, y, bx, by]) => { const c = f.g.localToWorld(new THREE.Vector3((x * SLEEVE.size) / 2, y * SLEEVE.size, SLEEVE.thick / 2)); const at = toCss(c.x, c.y, c.z); return Math.hypot(at.x - bx, at.y - by) })) })
   /** a change begins: the marks of the one before leave the frame, and `info().frameMs.change` starts again */
@@ -2283,7 +2283,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
         const [left, right, backLeft, backRight] = sleeveTop(k, s.pose)
         const f = face(s.base, s.pose)
         const on = (x: number, down: number) => toCss(...add(add(f.o, f.up, SLEEVE.size * (1 - down)), [1, 0, 0], SLEEVE.size * (x - 0.5)))
-        return { ...s.pose, slot: s.slot, packed: shot === 'CRATE' && s.slot >= FAN_CAPACITY, left, right, backLeft, backRight, bottomRight: on(1, 1), capTop: on(0.035, 0.022), capBase: on(0.035, 0.022 + 0.06 * 0.698) }
+        return { ...s.pose, slot: s.slot, visible: s.visible, packed: shot === 'CRATE' && s.slot >= FAN_CAPACITY, left, right, backLeft, backRight, bottomRight: on(1, 1), capTop: on(0.035, 0.022), capBase: on(0.035, 0.022 + 0.06 * 0.698) }
       }),
       // a record in the air or on the platter: its rim's box, CSS px
       records: deck.records.filter((r) => r.group.visible).map((r) => {
@@ -2383,7 +2383,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     const hit = timeline.finish(group)
     landing = false
     // (a deal the route did not follow: the six sleeves go back to the crate as they stood)
-    if (dealing) { dealing.forEach((f) => { f.g.position.copy(f.p0); f.g.quaternion.copy(f.q0); f.g.scale.copy(f.s0); f.g.visible = f.shown }); dealing = null; dirty = bake = true }
+    if (dealing) { dealing.forEach((f,i) => { f.g.position.copy(f.p0); f.g.quaternion.copy(f.q0); f.g.scale.copy(f.s0); crate.sleeves[i].setDealing(false) }); dealing = null; dirty = bake = true }
     if (marks?.clear()) dirty = true
     if (hit || cutting) endCut()
     return hit
@@ -2932,20 +2932,23 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
      * The lens stays where it is. shortcut: no lens move to the crate and a straight eased path, upgrade when the stage has bound it and it is seen.
      */
     dealToList(boxes, opts) {
-      if (!look || !ready || reduced || !size.w || boxes.length < crate.sleeves.length) return false
+      const count = crate.sleeves.length
+      const firstRow = opts?.firstRow && count > FAN_CAPACITY && count <= 9
+      const targets = firstRow ? FAN_CAPACITY : count
+      if (!look || !ready || reduced || !size.w || boxes.length < targets || (firstRow && boxes.length !== targets)) return false
       land()
       begin('deal')
       camera.updateMatrixWorld()
       const px = (size.h / 2) * camera.projectionMatrix.elements[5] // px at 1 mm before the lens, a mm
       const dist = DEAL_MM
-      const fl = (dealing = crate.sleeves.map((s, i) => {
+      const fl = (dealing = crate.sleeves.slice(0, targets).map((s, i) => {
         const [g, b] = [s.group, boxes[i]]
         const s1 = new THREE.Vector3(((b.right - b.left) * dist) / px / SLEEVE.size, ((b.bottom - b.top) * dist) / px / SLEEVE.size, ((b.right - b.left) * dist) / px / SLEEVE.size)
         // its face's middle on its box's middle; the group's own origin is the sleeve's foot, half its thickness behind
         const p1 = new THREE.Vector3((((b.left + b.right) / 2 - size.w / 2) / px) * dist, (((camera.projectionMatrix.elements[9] * size.h) / 2 + size.h / 2 - (b.top + b.bottom) / 2) / px) * dist, -dist).applyMatrix4(camera.matrixWorld)
         p1.add(v.set(0, (-SLEEVE.size / 2) * s1.y, (-SLEEVE.thick / 2) * s1.z).applyQuaternion(camera.quaternion))
-        const f = { g, shown: g.visible, box: { ...b }, p0: g.position.clone(), q0: g.quaternion.clone(), s0: g.scale.clone(), p1, q1: camera.quaternion.clone(), s1 }
-        g.visible = true
+        const f = { g, box: { ...b }, p0: g.position.clone(), q0: g.quaternion.clone(), s0: g.scale.clone(), p1, q1: camera.quaternion.clone(), s1 }
+        s.setDealing(true)
         return f
       }))
       const landed = () => options.onEvent({ type: 'deal', phase: 'landed' })

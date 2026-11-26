@@ -9,7 +9,7 @@ import * as THREE from 'three'
 import { coverGround, hasOwnCover, paintCover } from './covers'
 import { PROJECTS, type Project } from '@/lib/projects/catalog'
 
-import { NUMERALS, numeralAt } from '@/lib/projects/record-number'
+import { NUMERALS, recordNumberParts } from '@/lib/projects/record-number'
 import { FAN_CAPACITY, rowPitch, type FanVariant } from './record-layout'
 export { rowPitch, fanPlace, dealGap } from './record-layout'
 
@@ -58,7 +58,7 @@ const SHUT = 20
 export { NUMERALS }
 
 /** `dx`, `dy`, `dz`: the whole crate moved (direction-02.md §2: onto the shelf, +55, -120, +110), as `buildDeck` has. */
-export function buildCrate(kit: Kit, anisotropy: number, dx = 0, dy = 0, dz = 0, catalogue: readonly Project[] = PROJECTS, fanVariant: FanVariant = 'a') {
+export function buildCrate(kit: Kit, anisotropy: number, dx = 0, dy = 0, dz = 0, catalogue: readonly Project[] = PROJECTS, fanVariant: FanVariant = 'c') {
   // Below 12 mm the distinct seats end: surplus shut sleeves share the nineteenth seat.
   const lastSeat = Math.min(18, Math.max(0, catalogue.length - 1))
   const pitch = rowPitch(lastSeat + 1)
@@ -87,21 +87,33 @@ export function buildCrate(kit: Kit, anisotropy: number, dx = 0, dy = 0, dz = 0,
     if (!han) return
     ctx.save()
     ctx.setTransform(1, 0, 0, 1, 0, 0)
-    if (!hasOwnCover(catalogue[i].slug)) {
+    const ownCover = hasOwnCover(catalogue[i].slug)
+    const labelInk = ownCover ? hex.ink : hex.sheet
+    const { han: characters, figures } = recordNumberParts(i)
+    if (!ownCover) {
       // The standalone pressing carries its title once. The narrow spine has its own label in the crate.
       const label = catalogue[i].title.toUpperCase()
       ctx.font = `600 ${px * .06}px ${getComputedStyle(document.documentElement).getPropertyValue('--font-mono') || 'monospace'}`
       ctx.textAlign = 'left'
       ctx.textBaseline = 'alphabetic'
-      ctx.fillStyle = hex.ink
-      ctx.fillText(label, px * .035, px * .022 + ctx.measureText(label).actualBoundingBoxAscent, px * .67)
+      ctx.fillStyle = labelInk
+      ctx.fillText(label, px * .035, px * .022 + ctx.measureText(label).actualBoundingBoxAscent, px * (figures ? .56 : .67))
     }
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     // on the spine band, left of the jade dot
-    ctx.fillStyle = hex.ink
-    ctx.font = i < NUMERALS.length ? `900 ${px * 0.1}px ${han}` : `500 ${px * .08}px ${getComputedStyle(document.documentElement).getPropertyValue('--font-mono') || 'monospace'}`
-    ctx.fillText(numeralAt(i), px * 0.8, px * (catalogue.length > FAN_CAPACITY ? .056 : .072))
+    ctx.fillStyle = labelInk
+    if (figures) {
+      ctx.textAlign = 'right'
+      ctx.font = `900 ${px * .078}px ${han}`
+      ctx.fillText(characters, px * .79, px * .056, px * .17)
+      ctx.textAlign = 'center'
+      ctx.font = `500 ${px * .07}px ${getComputedStyle(document.documentElement).getPropertyValue('--font-mono') || 'monospace'}`
+      ctx.fillText(figures, px * .841, px * .056, px * .08)
+    } else {
+      ctx.font = `900 ${px * 0.1}px ${han}`
+      ctx.fillText(characters, px * .8, px * (catalogue.length > FAN_CAPACITY ? .056 : .072))
+    }
     // (direction 04 §6 "Any sleeve": the cover's numeral square is gone; the strip's numeral is the sleeve's one number)
     ctx.restore()
   }
@@ -194,12 +206,17 @@ export function buildCrate(kit: Kit, anisotropy: number, dx = 0, dy = 0, dz = 0,
     const top = mat(ground, partId, THREE.FrontSide, '', new THREE.Vector4(1))
     const topInk = top.uniforms.uCol.value as THREE.Vector3
     const packedInk = rgb(hex[coverGround(project.slug)])
-    let packed = false
+    let packed = false, atLens = false, pickedUp = false, dealing = false
+    const syncVisibility = () => { group.visible = dealing || (!atLens && (fanVariant !== 'c' || !packed || pickedUp)) }
     const printEdge = () => topInk.set(...((packed ? packedInk : jade ? rgb(hex.jade) : ground.col) as unknown as V3))
     // BoxGeometry groups: +X, -X, +Y, -Y, +Z, -Z
     m.material = [paper, paper, top, paper, front, paper]
     return {
       group,
+      get visible() { return group.visible && m.visible },
+      setAtLens(on: boolean) { atLens = on; syncVisibility() },
+      setPickedUp(on: boolean) { pickedUp = on; syncVisibility() },
+      setDealing(on: boolean) { dealing = on; syncVisibility() },
       id: partId,
       /** where the sleeve stands in the tray, unlifted */
       base,
@@ -216,8 +233,7 @@ export function buildCrate(kit: Kit, anisotropy: number, dx = 0, dy = 0, dz = 0,
       setPose(p: SleevePose) {
         this.pose = { ...p }
         const nextPacked = slot >= FAN_CAPACITY && p.x > 0 && fanVariant !== 'b'
-        if (nextPacked !== packed) { packed = nextPacked; printEdge() }
-        if (fanVariant === 'c') m.visible = !packed
+        if (nextPacked !== packed) { packed = nextPacked; printEdge(); syncVisibility() }
         band(p)
         group.position.set(base[0] + p.x, base[1] + UP[1] * p.lift, base[2] + UP[2] * p.lift)
       },

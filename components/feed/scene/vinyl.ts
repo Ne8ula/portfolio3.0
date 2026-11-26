@@ -117,6 +117,7 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
   /** the last pick as planned, ms from the call: when the picked sleeve begins to rise (after the way home), and whether a disc flies at all */
   const plan = { p: 0, flies: false }
   const raise = (k: number, up: boolean) => {
+    sleeves[k].setPickedUp(up)
     if (up) raised.add(k)
     else raised.delete(k)
     retarget(false)
@@ -209,6 +210,7 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
   /** The end state for `loaded`, at once. */
   const settle = () => {
     hold = homing = null
+    for (const k of raised) sleeves[k].setPickedUp(false)
     raised.clear()
     phase = 0
     plan.p = 0
@@ -388,13 +390,18 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
    */
   const turnRing = (to: number) => {
     const was = [...slots]
+    const reverse = to === (front + sleeves.length - 1) % sleeves.length
     ringTo(to)
     if (reduced) return retarget(false, true)
     const t0 = now()
     sleeves.forEach((s, k) => {
       if (k === hold || slots[k] === was[k]) return
       const end = (goal[k] = target(k))
-      const round = Math.abs(slots[k] - was[k]) > 1
+      // In a forward jump only the preceding block travels over the top.
+      // Previous brings the rear sleeve back over the stack, reversing Next.
+      const round = sleeves.length > FAN_CAPACITY && crate.fanVariant === 'c'
+        ? reverse ? slots[k] < was[k] : slots[k] > was[k]
+        : Math.abs(slots[k] - was[k]) > 1
       let from: (SleevePose & { slot: number }) | null = null
       const run = (v: number) => {
         from ??= { ...s.pose, slot: s.slot }
@@ -448,7 +455,7 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
     setDrawn(k: number | null, instant = false) {
       const to = k !== null ? (k + 1) % sleeves.length : drawn ?? front
       // it comes home: it sits back in the row, unless its own disc is still on its way into it
-      if (k === null && drawn !== null && drawn !== homing) raised.delete(drawn)
+      if (k === null && drawn !== null && drawn !== homing) { raised.delete(drawn); sleeves[drawn].setPickedUp(false) }
       drawn = k
       if (to === front) return
       if (instant || reduced) { ringTo(to); retarget(false, true) } else turnRing(to)

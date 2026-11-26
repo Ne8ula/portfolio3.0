@@ -253,9 +253,10 @@ export type FeedScene = {
    * the lens stays where it is, the sleeves leave the crate in order up to 80 ms apart (300 ms each) and stand facing the lens, each cover's four corners
    * within 1 px of its box; `busy` is true from the call; `{ type: 'deal', phase: 'landed' }` is sent once, 700 ms after the call, in the frame they
    * stand there (the stage changes the route in that task and its own covers take their place). True: the deal has begun. False: nothing was done
-   * (before `ready`, under reduced motion, or fewer boxes than records): the route as built. `{ instant: true }`: landed in the call, the event sent in it.
+   * (before `ready`, under reduced motion, or too few boxes): the route as built. With seven through nine records, `firstRow` deals the first six sleeves
+   * to six boxes. Otherwise the deal needs a box for every record. `{ instant: true }`: landed in the call, the event sent in it.
    */
-  dealToList?(boxes: AnchorBox[], options?: { instant?: boolean }): boolean;
+  dealToList?(boxes: AnchorBox[], options?: { instant?: boolean; firstRow?: boolean }): boolean;
   /** Direction 04 amendment 03 §1: the open part (the band the needle is on), 0 to 4; null while the arm is parked. Set by `setBand`. */
   part?(): number | null;
   /** Direction 04 amendment 03 §1: the leader's DOM end (the open emblem's right edge), CSS px of the canvas; the scene draws the jade line from there to the stylus, behind the crate. Null: no leader. */

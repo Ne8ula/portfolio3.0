@@ -72,7 +72,7 @@ export function SceneHarness({ className, catalogue = PROJECTS }: { className?: 
               if (e.type === 'ready') publish()
             },
           },
-          { yawDeg: num('yaw'), pitchDeg: num('pitch'), fovDeg: num('fov'), foldYU: num('fold'), fanVariant: q.get('fan') === 'b' ? 'b' : q.get('fan') === 'c' ? 'c' : 'a' },
+          { yawDeg: num('yaw'), pitchDeg: num('pitch'), fovDeg: num('fov'), foldYU: num('fold'), fanVariant: q.get('fan') === 'a' ? 'a' : q.get('fan') === 'b' ? 'b' : 'c' },
         )
         scene = live
         const panel = () => {} // compatibility: no tape is constructed or painted

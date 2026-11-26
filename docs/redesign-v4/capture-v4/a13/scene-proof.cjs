@@ -7,8 +7,8 @@ const { execFileSync } = require('node:child_process')
 const { open, launch, SIZES, SOFTWARE, sharp, root } = require('../lib.cjs')
 require('tsx/cjs')
 const { makeCatalogue } = require('../../../../tests/unit/fixtures/seventh-project.ts')
-const { numeralAt } = require('../../../../lib/projects/record-number.ts')
-const { fanPlace, packedStepScale } = require('../../../../components/feed/scene/record-layout.ts')
+const { recordNumberParts } = require('../../../../lib/projects/record-number.ts')
+const { fanPlace, FAN_CAPACITY } = require('../../../../components/feed/scene/record-layout.ts')
 const name = process.argv[2], base = process.argv[3] || 'http://localhost:3000'
 assert.match(name || '', /^[a-z0-9][a-z0-9-]*$/i)
 assert.ok(['localhost','127.0.0.1','[::1]'].includes(new URL(base).hostname))
@@ -56,27 +56,33 @@ async function geometry(browser,n){
         const canvas=document.createElement('canvas'), ctx=canvas.getContext('2d')
         const han=getComputedStyle(document.querySelector('canvas')).getPropertyValue('--font-han')
         ctx.textBaseline='middle'
-        return labels.map((text,i)=>{
-          ctx.font=i<9?'900 100px '+han:'500 80px monospace'
-          const m=ctx.measureText(text)
-          return (labels.length>6?.056:.072)+m.actualBoundingBoxDescent/1000
+        return labels.map(({han:text,figures})=>{
+          ctx.font='900 '+(figures?78:100)+'px '+han
+          let descent=ctx.measureText(text).actualBoundingBoxDescent
+          if(figures){
+            ctx.font='500 70px monospace'
+            descent=Math.max(descent,ctx.measureText(figures).actualBoundingBoxDescent)
+          }
+          return (labels.length>6?.056:.072)+descent/1000
         })
-      },Array.from({length:n},(_,i)=>numeralAt(i)))
+      },Array.from({length:n},(_,i)=>recordNumberParts(i)))
       const rows=state.sleeves.map((s,index)=>({...s,index})).sort((a,b)=>a.slot-b.slot)
       const exposed=rows.slice(1,6).map((s,i)=>({
         index:s.index, sliver:s.right.x-rows[i].right.x,
         glyphClearance:rows[i].right.y-(s.right.y+(s.bottomRight.y-s.right.y)*caps[s.index]),
       }))
-      const backClearance=(Math.min(...rows.flatMap(s=>[s.left.y,s.right.y,s.backLeft.y,s.backRight.y]))-bar)/u
+      const visible=rows.filter(s=>s.visible)
+      const backClearance=(Math.min(...visible.flatMap(s=>[s.left.y,s.right.y,s.backLeft.y,s.backRight.y]))-bar)/u
       const packed=rows.filter(s=>s.packed).length
       const file='crate-'+n+'-'+size+'.png'
       await page.screenshot({path:path.join(out,file)})
       const id=n+' '+size
       // At six, preserve the measured original face (some Noto numerals extend under the next sleeve).
       check(exposed.length===5 && exposed.every(v=>v.sliver>0 && (n===6 || v.glyphClearance>=0)),id+' stepped strips')
-      check(packed===n-6,id+' packed count')
+      check(packed===n-FAN_CAPACITY,id+' rear count')
+      check(visible.map(s=>s.slot).join(',')==='0,1,2,3,4,5',id+' only six faces visible')
       check(backClearance>=24,id+' bar clearance')
-      report.geometry.push({n,size,file,sha256:sha(fs.readFileSync(path.join(out,file))),backClearance,packed,exposed,front:state.front})
+      report.geometry.push({n,size,file,sha256:sha(fs.readFileSync(path.join(out,file))),backClearance,packed,visible:visible.map(s=>s.index),exposed,front:state.front})
       save()
     }
     await page.setViewportSize({width:1920,height:1080})
@@ -111,26 +117,71 @@ async function timing(browser,n) {
   try {
     await p.clock.install()
     await p.clock.pauseAt(new Date(await p.evaluate(()=>Date.now())+1000))
-    const moves=[...Array.from({length:n},(_,i)=>(i+1)%n),Math.floor(n/2),n-1,0]
+    const moves=[...Array.from({length:n},(_,i)=>(i+1)%n),n-1,0,Math.floor(n/2),n-1,0]
     const timings=[]
-    for(const to of moves){
+    const sequence=[]
+    const capturePose=async(label,ms)=>{
+      const state=await read(p), file='rotate-12-'+label+'.png'
+      await p.screenshot({path:path.join(out,file)})
+      sequence.push({label,ms,file,sha256:sha(fs.readFileSync(path.join(out,file))),formerFront:state.sleeves[0],front:state.front})
+    }
+    for(const [j,to] of moves.entries()){
+      const trace=n===12 && j===0
+      if(trace)await capturePose('start',0)
       await p.evaluate(to=>window.__feedScene.scene.setHighlight(to),to)
       let elapsed=0
-      for(const ms of [448,16,16,16,16,16,16,16,16,16,16,16]) {
+      if(trace){
+        await p.clock.fastForward(256);elapsed=256
+        await capturePose('crossing',elapsed)
+        const moving=sequence.at(-1).formerFront
+        check(moving.visible && moving.slot>0 && moving.slot<n-1 && moving.lift>20,'original front travels over the stack')
+      }
+      for(const ms of [448-elapsed,16,16,16,16,16,16,16,16,16,16,16]) {
         await p.clock.fastForward(ms);elapsed+=ms
         const pose=await read(p)
         if(pose.front===to && pose.sleeves.every((s,i)=>{
-          const slot=(i-to+n)%n, expected=fanPlace(slot,n,'a',packedStepScale(n,315))
+          const slot=(i-to+n)%n, expected=fanPlace(slot,n)
           return Math.abs(s.slot-slot)<.00001 && Math.abs(s.lift-expected.lift)<.00001 && Math.abs(s.x-expected.x)<.00001
         }))break
       }
       check(elapsed<=600,'jump duration '+n+' to '+to)
-      timings.push({to,elapsed})
+      const settled=await read(p)
+      const order=settled.sleeves.map((s,i)=>({...s,i})).sort((a,b)=>a.slot-b.slot)
+      check(order.every((s,slot)=>s.i===(to+slot)%n && s.visible===(slot<FAN_CAPACITY)),'ring and visible faces '+n+' to '+to)
+      if(trace){
+        await capturePose('end',elapsed)
+        check(!order.at(-1).visible && order.at(-1).i===0,'first sleeve ends at rear')
+      }
+      timings.push({to,elapsed,visible:order.filter(s=>s.visible).map(s=>s.i),rear:order.at(-1).i})
     }
     const longest=Math.max(...timings.slice(0,n).map(t=>t.elapsed))
     const baseline=report.timing.find(row=>row.n===6)?.longest
     if(baseline!==undefined)check(longest<=baseline,'longest browse '+n)
-    report.timing.push({n,longest,timings});save()
+    if(n>FAN_CAPACITY){
+      await p.evaluate(to=>window.__feedScene.scene.setHighlight(to),Math.floor(n/2))
+      await p.clock.fastForward(600)
+    }
+    const deal=await p.evaluate(n=>{
+      const scene=window.__feedScene.scene
+      const layout=Array.from({length:n},(_,i)=>({left:40+i*36,top:100,right:72+i*36,bottom:132}))
+      const firstRow=n>6 && n<10, boxes=firstRow?layout.slice(0,6):layout
+      const hiddenTargets=scene.info().sleeves.slice(0,boxes.length).flatMap((s,i)=>s.visible?[]:[i])
+      const rejected=!scene.dealToList(boxes.slice(1),{instant:true,firstRow})
+      const accepted=scene.dealToList(boxes,{instant:true,firstRow})
+      const frame=scene.info()
+      return {firstRow,rejected,accepted,hiddenTargets,errors:frame.deal,visible:frame.sleeves.map(s=>s.visible)}
+    },n)
+    const targetCount=deal.firstRow?FAN_CAPACITY:n
+    check((n===FAN_CAPACITY || deal.hiddenTargets.length>0) && deal.rejected && deal.accepted && deal.errors.length===targetCount && deal.errors.every(e=>e<=1) &&
+      deal.visible.slice(0,targetCount).every(Boolean),'dealt faces visible and registered '+n)
+    await p.evaluate(()=>{
+      const scene=window.__feedScene.scene
+      scene.setShot('MAIN',{instant:true});scene.setFan(false);scene.setHighlight(null)
+    })
+    await p.clock.fastForward(1000)
+    const desk=await read(p)
+    check(desk.sleeves.every(s=>s.visible),'MAIN shows the full closed row '+n)
+    report.timing.push({n,longest,timings,sequence,deal,mainVisible:desk.sleeves.filter(s=>s.visible).length});save()
   } finally {await p.context().close()}
 }
 async function main(){
@@ -143,7 +194,9 @@ async function main(){
       const n=Number(key), rows=old.geometry.filter(row=>row.n===n)
       for (const row of rows.filter(row=>row.file)) assert.equal(sha(fs.readFileSync(path.join(out,row.file))),row.sha256)
       report.geometry.push(...rows)
-      report.timing.push(...old.timing.filter(row=>row.n===n))
+      const timing=old.timing.filter(row=>row.n===n)
+      for(const item of timing.flatMap(t=>t.sequence ?? [])) assert.equal(sha(fs.readFileSync(path.join(out,item.file))),item.sha256)
+      report.timing.push(...timing)
       report.completed[n]=true
     }
     report.renderer=old.renderer
@@ -152,7 +205,7 @@ async function main(){
   let browser
   try {
     browser=await launch()
-    for(const n of [6,7,9,12]) {
+    for(const n of [6,7,8,9,12]) {
       if(report.completed[n])continue
       const fails=report.failures.length
       await geometry(browser,n)
