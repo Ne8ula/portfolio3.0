@@ -95,7 +95,11 @@ export function CatalogueHarness({ className }: {className: string}) {
     const link = (event.target as Element).closest('a[href]')
     if (!link || link.closest('.notes-record-row') || link.getAttribute('href')?.startsWith('#') || link.closest('[data-nd-stage]') && !link.matches('[data-bar-band="desk"]')) return
     const href = link.getAttribute('href')!, mapped = harnessHref(href)
-    if (href !== mapped) { event.preventDefault(); router.push(mapped) }
+    if (href !== mapped) {
+      event.preventDefault()
+      if (link.matches('[data-bar-band="desk"]')) location.assign(mapped)
+      else router.push(mapped)
+    }
   }}>
     {q.has('cover') ? <PainterPair catalogue={catalogue} project={project} size={Math.min(2048,Math.max(3,Number(q.get('size')) || 1024))} theme={theme} choice={choice} /> :
       sheet === 'projects' ? <NotesFrame current="PROJECTS" backHref={harnessHref('/')} catalogue={catalogue}><ProjectsListing catalogue={catalogue} /></NotesFrame> :

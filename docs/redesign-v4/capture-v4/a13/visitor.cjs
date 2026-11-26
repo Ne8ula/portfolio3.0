@@ -19,9 +19,18 @@ async function crateState(page) {
   })
 }
 async function advance(page,key,index) {
-  if(key==='wheel') await page.mouse.wheel(0,135)
+  if(key==='wheel') {
+    const viewport=page.viewportSize()
+    await page.mouse.move(Math.round(viewport.width*.5),Math.round(viewport.height*.55))
+    await page.mouse.wheel(0,135)
+  }
   else await page.keyboard.press(key)
-  await page.waitForFunction(n=>history.state?.nd?.state?.raised===n && !window.__nd.scene.busy(),index)
+  try {
+    await page.waitForFunction(n=>history.state?.nd?.state?.raised===n && !window.__nd.scene.busy(),index,{timeout:5000})
+  } catch(error) {
+    const state=await page.evaluate(()=>({history:history.state?.nd?.state,front:window.__nd?.scene?.crateFront(),focus:document.activeElement?.tagName,shot:document.querySelector('[data-nd-stage]')?.dataset.shot}))
+    throw Error(key+' to '+index+' failed: '+JSON.stringify(state),{cause:error})
+  }
 }
 async function assertSleeve(page,record,index) {
   await settled(page,'SLEEVE')
@@ -37,6 +46,28 @@ async function assertSleeve(page,record,index) {
   return state
 }
 async function runFlows({visit,runCase,fixtureSlug,SOFTWARE}) {
+  await runCase('bespoke-work-scroll',{count:6,slug:'shanghainoir',part:3},picture=>visit({
+    count:6,params:{visitor:1,record:'shanghainoir',track:3},
+  },async page=>{
+    await settled(page,'SLEEVE')
+    const panel=page.locator('[data-sleeve-insert][data-home="true"] [role="tabpanel"]:not([hidden])')
+    const outcome=panel.locator('[data-fact="projects.shanghainoir.outcomes.0"]')
+    await outcome.waitFor({state:'attached'})
+    const read=()=>outcome.evaluate(n=>{
+      const p=n.closest('[role="tabpanel"]'),r=p.getBoundingClientRect(),s=n.getBoundingClientRect()
+      return {text:n.textContent,scroll:p.scrollTop,panel:[r.top,r.bottom],caption:[s.top,s.bottom]}
+    })
+    const start=await read()
+    await picture('noir-work-top',page)
+    const r=await panel.boundingBox()
+    await page.mouse.move(r.x+r.width/2,r.y+r.height/2)
+    await page.mouse.wheel(0,640)
+    await page.waitForFunction(()=>document.querySelector('[data-sleeve-insert] [role="tabpanel"]:not([hidden])')?.scrollTop>0)
+    const end=await read()
+    assert.ok(end.caption[0]>=end.panel[0] && end.caption[1]<=end.panel[1])
+    await picture('noir-work-scrolled',page)
+    return {start,end}
+  }))
   for(const count of [6,7,8,9,12]) for(const size of (count===6||count===8?['V16']:['V16','V21','V32','compact'])) {
     const position=count===7?'first':count===9?'middle':'last'
     const id='crate-'+count+'-'+size

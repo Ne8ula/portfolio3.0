@@ -17,6 +17,10 @@ const sha = bytes => createHash('sha256').update(bytes).digest('hex')
 const checkout = git('rev-parse','HEAD')
 const label = process.argv[2] || 'candidate-'+checkout.slice(0,12)
 assert.match(label,/^[a-z0-9][a-z0-9-]*$/i)
+const focus=process.argv.slice(3).flatMap(arg=>{
+  assert.match(arg,/^--only=[a-z0-9,-]+$/i)
+  return arg.slice(7).split(',')
+})
 const base = 'http://localhost:3000'
 const evidence = path.resolve(__dirname,'../../captures/a13')
 const out = path.join(evidence,label)
@@ -32,7 +36,15 @@ const clean = () => {
 const report = {checkout,scriptHash,base,command:'node docs/redesign-v4/capture-v4/a13/matrix.cjs '+label,cases:{},complete:false}
 const save = () => {fs.writeFileSync(manifest+'.tmp',JSON.stringify(report,null,2)+'\n');fs.renameSync(manifest+'.tmp',manifest)}
 function valid(row) {
-  return row?.pass && row.images.every(({file,sha256})=>fs.existsSync(path.join(out,file)) && sha(fs.readFileSync(path.join(out,file)))===sha256)
+  if(!row?.pass) return false
+  const intact=(dir,rows)=>rows.every(({file,sha256})=>fs.existsSync(path.join(dir,file)) && sha(fs.readFileSync(path.join(dir,file)))===sha256)
+  if(row.candidate) {
+    const source=path.join(evidence,row.candidate)
+    const six=JSON.parse(fs.readFileSync(path.join(source,'six.json')))
+    if(six.checkout!==checkout || !six.complete || !intact(source,Object.values(six.images).map(r=>({file:r.path,sha256:r.sha256}))))return false
+  }
+  if(row.directory && !intact(path.join(evidence,row.directory),row.result.geometry.filter(r=>r.file))) return false
+  return intact(out,row.images)
 }
 async function main() {
   clean()
@@ -43,6 +55,7 @@ async function main() {
     report.cases=prev.cases
   }
   const runCase=async(id,params,action)=>{
+    if(focus.length && !focus.some(prefix=>id.startsWith(prefix))) return
     if(valid(report.cases[id])) return
     const row={...params,pass:false,images:[]}
     report.cases[id]=row
@@ -169,9 +182,9 @@ async function main() {
   } finally {try {await browser?.close()} finally {fs.rmdirSync(lock)}}
   clean()
   report.failed=Object.entries(report.cases).filter(([,c])=>!c.pass).map(([id])=>id)
-  report.complete=report.failed.length===0
+  report.complete=!focus.length && report.failed.length===0
   save()
   console.log(JSON.stringify({out,cases:Object.keys(report.cases).length,failed:report.failed}))
-  if(!report.complete) process.exitCode=1
+  if(report.failed.length) process.exitCode=1
 }
 main().catch(e=>{console.error(e);process.exitCode=1})

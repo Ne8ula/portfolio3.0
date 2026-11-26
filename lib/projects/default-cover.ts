@@ -43,6 +43,8 @@ function printTitle(ctx: CanvasRenderingContext2D, project: Project, px: number,
 export function paintDefaultCover(ctx: CanvasRenderingContext2D, project: Project, px: number, tones: Tones, options: Options, layout: Layout) {
   const { image, gatefold, pictureOnly } = options
   const start = Math.round((gatefold ? .28 : layout.field) * px), height = Math.round(.44 * px)
+  // A mounted canvas inherits the body's wdth axis, which overrides fontStretch.
+  ctx.canvas.style.fontVariationSettings = 'normal'
   ctx.save()
   ctx.clearRect(0, 0, px, px)
   ctx.fillStyle = tones.sheet
@@ -54,7 +56,7 @@ export function paintDefaultCover(ctx: CanvasRenderingContext2D, project: Projec
   }
   ctx.save()
   ctx.beginPath(); ctx.rect(0, start, px, height); ctx.clip()
-  const colors = [tones.ink, tones.mid, tones.sheet, tones.jade].map(tone => [1,3,5].map(i => parseInt(tone.slice(i, i + 2), 16)))
+  const colors = [tones.ink, tones.mid, tones.sheet].map(tone => [1,3,5].map(i => parseInt(tone.slice(i, i + 2), 16)))
   if (image) {
     const scale = Math.max(px / image.width, height / image.height)
     ctx.drawImage(image, (px - image.width * scale) / 2, start + (height - image.height * scale) / 2, image.width * scale, image.height * scale)
@@ -86,10 +88,13 @@ export function paintDefaultCover(ctx: CanvasRenderingContext2D, project: Projec
     circle(layout.radius, tones.ink)
     if (px >= 160) for (const [inner,outer] of layout.grooves) { circle(outer, tones.mid); circle(inner, tones.ink) }
     circle(layout.label, tones.mid)
+    // Curves cover fractional pixels. Keep every pixel centre left of the
+    // record's mathematical edge on paper before resolving its press inks.
+    ctx.fillStyle = tones.sheet
+    ctx.fillRect(0, start, Math.ceil((1 - layout.radius) * px - .5), height)
   }
   ctx.restore()
-  if (!gatefold && !pictureOnly) { ctx.fillStyle = tones.jade; ctx.fillRect(0, start, px, px < 160 ? 3 : 2) }
-  // Ink edges and antialiased lettering resolve to the same four press inks.
+  // Picture and type have three inks. Register the separate jade divider last.
   const result = ctx.getImageData(0, 0, px, px)
   for (let p = 0; p < result.data.length; p += 4) {
     if (!result.data[p + 3]) continue
@@ -102,5 +107,6 @@ export function paintDefaultCover(ctx: CanvasRenderingContext2D, project: Projec
     if (best) result.data.set(nearest,p)
   }
   ctx.putImageData(result,0,0)
+  if (!gatefold && !pictureOnly) { ctx.fillStyle = tones.jade; ctx.fillRect(0, start, px, px < 160 ? 3 : 2) }
   ctx.restore()
 }
