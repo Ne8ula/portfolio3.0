@@ -1,26 +1,51 @@
-import { PROJECTS } from '@/lib/projects/catalog'
+import { paintDefaultCover } from '@/lib/projects/default-cover'
+import { PROJECTS, type Project } from '@/lib/projects/catalog'
+export const DEFAULT_COVER = {
+  field: .56, inset: .035, smallInset: .06, width: .93, fit: 1.16,
+  radius: .44, label: .17, grooves: [[.365, .385], [.285, .305]],
+  rungs: [
+    { height: .30, tops: [.21] }, { height: .17, tops: [.19, .355] },
+    { height: .115, tops: [.19, .305, .42] }, { height: .085, tops: [.19, .275, .36, .445] },
+  ],
+} as const
 
 export type CoverMode = 'screen' | 'poster'
 const BASE = { sheet: '#FAF8F0', ink: '#13251E', jade: '#0E9F6E', top: '#C3D8C8', shade: '#9DB8A5' }
 /** `palette` replaces the five cover colours (the scene's ink look passes its theme's tokens); omitted, the print palette. */
-export type CoverOptions = { lettering?: boolean; palette?: Partial<typeof BASE> }
+export type CoverOptions = { catalogue?: readonly Project[]; lettering?: boolean; palette?: Partial<typeof BASE> }
 const images = new Map<string, HTMLImageElement>()
-let preparation: Promise<void> | undefined
+const preparations = new WeakMap<readonly Project[], Promise<void>>()
 
-export function prepareCovers(): Promise<void> {
-  if (!preparation) preparation = Promise.all([
+function ownGround(slug: string) {
+  switch (slug) {
+    case 'songofmaka': case 'procgendungeon': return 'sheet'
+    case 'chuyuhong': case 'tencentgames': case 'shanghainoir': return 'ink'
+    case 'nyuwelcome': return 'top'
+    default: return undefined
+  }
+}
+
+export const hasOwnCover = (slug: string) => ownGround(slug) !== undefined
+export const coverGround = (slug: string) => ownGround(slug) ?? 'sheet'
+
+export function prepareCovers(catalogue: readonly Project[] = PROJECTS): Promise<void> {
+  const ready = preparations.get(catalogue)
+  if (ready) return ready
+  const preparation = Promise.all([
     document.fonts.ready,
-    ...PROJECTS.map(project => {
-      if (project.cover.kind !== 'image') return Promise.resolve()
+    ...catalogue.map(project => {
+      if (project.cover.kind !== 'image') return
       const src = project.cover.src
+      if (images.has(src)) return
       return new Promise<void>((resolve, reject) => {
         const image = new Image()
-        image.onload = () => { images.set(project.slug, image); resolve() }
-        image.onerror = () => reject(new Error(`Cover artwork failed: ${src}`))
+        image.onload = () => { images.set(src, image); resolve() }
+        image.onerror = () => ownGround(project.slug) ? reject(new Error('Cover artwork failed: ' + src)) : resolve()
         image.src = src
       })
     }),
-  ]).then(() => undefined)
+  ]).then(() => undefined).catch(error => { preparations.delete(catalogue); throw error })
+  preparations.set(catalogue, preparation)
   return preparation
 }
 
@@ -28,8 +53,7 @@ function fontFamily(variable: string) {
   return getComputedStyle(document.documentElement).getPropertyValue(variable).trim() || 'sans-serif'
 }
 
-function printedArtwork(slug: string, px: number, lettering: boolean, C: typeof BASE) {
-  const image = images.get(slug)
+function printedArtwork(image: HTMLImageElement | undefined, slug: string, px: number, lettering: boolean, C: typeof BASE) {
   if (!image) return null
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = px
@@ -71,20 +95,38 @@ function printedArtwork(slug: string, px: number, lettering: boolean, C: typeof 
 }
 
 /** Synchronous after prepareCovers; px is the destination's exact backing-store size. */
-export function paintCover(ctx: CanvasRenderingContext2D, slug: string, px: number, mode: CoverMode, { lettering = true, palette }: CoverOptions = {}): void {
+export function paintCover(ctx: CanvasRenderingContext2D, slug: string, px: number, mode: CoverMode, { lettering = true, palette, catalogue = PROJECTS }: CoverOptions = {}): void {
   const C = palette ? { ...BASE, ...palette } : BASE
-  const index = PROJECTS.findIndex(project => project.slug === slug)
-  const project = PROJECTS[index]
+  const project = catalogue.find(entry => entry.slug === slug)
   if (!project || !Number.isFinite(px) || px < 1) throw new Error('Invalid cover request')
   const size = Math.round(px)
   // Inherited body wdth=100 otherwise overrides Canvas2D's fontStretch on mounted canvases.
   ctx.canvas.style.fontVariationSettings = 'normal'
   const sans = fontFamily('--font-sans'), mono = fontFamily('--font-mono')
-  const dark = [1, 2, 4].includes(index)
-  const ground = dark ? C.ink : index === 3 ? C.top : C.sheet
+  const own = ownGround(slug)
+  const image = project.cover.kind === 'image' ? images.get(project.cover.src) : undefined
+  if (!own) {
+    paintDefaultCover(ctx, project, size, { ink: C.ink, mid: C.shade, sheet: C.sheet, jade: C.jade }, { image, lettering }, DEFAULT_COVER)
+    // A bare spine, with its jade registration dot. The crate prints each tab's number.
+    ctx.save()
+    const edge = Math.round(size * .14)
+    ctx.fillStyle = C.ink
+    ctx.fillRect(0, edge - 2, size, 2)
+    ctx.fillStyle = C.jade
+    const cx = size * .925, cy = size * .07, r = size * .04
+    for (let y = Math.ceil(cy - r); y < cy + r; y++) {
+      const span = Math.sqrt(r * r - (y - cy) ** 2)
+      const left = Math.ceil(cx - span)
+      ctx.fillRect(left, y, Math.floor(cx + span) - left + 1, 1)
+    }
+    ctx.restore()
+    return
+  }
+  const dark = own === 'ink'
+  const ground = C[own]
   const foreground = dark ? C.sheet : C.ink
   void mode // 'screen' remains a compatibility alias; every destination is poster-level.
-  const artwork = printedArtwork(slug, size, lettering, C)
+  const artwork = printedArtwork(image, slug, size, lettering, C)
   ctx.save()
   ctx.setTransform(1, 0, 0, 1, 0, 0)
   ctx.clearRect(0, 0, size, size)
@@ -98,11 +140,11 @@ export function paintCover(ctx: CanvasRenderingContext2D, slug: string, px: numb
     ctx.font = `900 ${height * size}px ${sans}`
     ctx.fontStretch = 'ultra-condensed'
     ctx.textBaseline = 'top'
-    const rightAligned = index === 4 || (index === 3 && text === artTitle[1])
+    const rightAligned = slug === 'shanghainoir' || (slug === 'nyuwelcome' && text === artTitle[1])
     ctx.textAlign = rightAligned ? 'right' : 'left'
     if (rightAligned) x = .97
     ctx.fillStyle = color
-    if (index === 0) {
+    if (slug === 'songofmaka') {
       ctx.strokeStyle = C.sheet
       ctx.lineWidth = size * .024
       ctx.strokeText(text, x * size, y * size, width * size)
@@ -118,13 +160,13 @@ export function paintCover(ctx: CanvasRenderingContext2D, slug: string, px: numb
   // Composition space excludes the shared spine.
   ctx.save(); ctx.beginPath(); ctx.rect(0, .14 * size, size, .86 * size); ctx.clip()
   const artTitle = String(project.visual?.artTitle ?? project.title.toUpperCase()).split('\n')
-  switch (index) {
-    case 0:
+  switch (slug) {
+    case 'songofmaka':
       picture(() => ctx.arc(.5 * size, (lettering ? .46 : .57) * size, .31 * size, 0, Math.PI * 2))
       title(artTitle[0]!, .035, .57, .22, .91)
       title(artTitle[1]!, .035, .78, .22, .93)
       break
-    case 1:
+    case 'chuyuhong':
       picture(() => {
         if (lettering) ctx.rect(.58 * size, .14 * size, .42 * size, .86 * size)
         else for (const x of [.04, .37, .70]) ctx.rect(x * size, .14 * size, .26 * size, .86 * size)
@@ -132,23 +174,23 @@ export function paintCover(ctx: CanvasRenderingContext2D, slug: string, px: numb
       rect(lettering ? .575 : .70, .14, 1.5 / size, .86, C.jade)
       project.title.toUpperCase().split(' ').forEach((word, i) => title(word, .035, .18 + i * .25, .27, .51))
       break
-    case 2:
+    case 'tencentgames':
       title(artTitle[0]!, .035, .2, .29, .93)
       rect(0, .55, 1, .45, C.sheet)
       title(artTitle[1]!, .035, .6, .4, .93, C.ink)
       break
-    case 3:
+    case 'nyuwelcome':
       title(artTitle[0]!, .025, .13, .32, .9)
       picture(() => ctx.rect(0, .43 * size, size, .38 * size))
       title(artTitle[1]!, .045, .815, .18, .93)
       break
-    case 4:
+    case 'shanghainoir':
       picture(() => { ctx.moveTo(0, .14 * size); ctx.lineTo(size, .14 * size); ctx.lineTo(0, size); ctx.closePath() })
       ctx.beginPath(); ctx.moveTo(0, size); ctx.lineTo(size, .14 * size); ctx.strokeStyle = C.jade; ctx.lineWidth = 1.5; ctx.stroke()
       title(artTitle[0]!, .29, .66, .18, .69)
       title(artTitle[1]!, .48, .825, .18, .5)
       break
-    case 5: {
+    case 'procgendungeon': {
       const tile = .21, gap = .03
       for (let row = 0; row < 2; row++) for (let column = 0; column < 4; column++) {
         const x = .035 + column * (tile + gap), y = (lettering ? .17 : .345) + row * (tile + gap)

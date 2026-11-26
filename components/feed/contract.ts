@@ -3,9 +3,9 @@
 // Stage 3 (amendment A8): the stage owns the tape. Removed `feed`, `printIn`, the
 // `paintCover` option and `FeedVariant`; added `setFan`, `setHighlight`, `setLamp`,
 // `reprint`, `carriage`, `Anchors.rows` and the `lamp` / `crate` / `sleeveTop-N` objects.
-// No runtime code and no imports: types only, safe to import from scene, print and app.
+import type { Project } from '@/lib/projects/catalog'
 
-/** URL-derived stage state (§7). `record` is an index in catalogue order (0–5), or null. */
+/** URL-derived stage state (§7). `record` is an index in catalogue order (zero-based), or null. */
 export type FeedState = { view: 'desk' | 'crate'; record: number | null };
 
 /** Direction 03 §9, §11: `PLATE` and `PLATE-P` are the stills' shots (spikes/make-plate.cjs); no state of the site stands in them. */
@@ -30,7 +30,7 @@ export type SceneEvent =
   | { type: 'contact'; phase: 'open' | 'handoff' | 'closed' }
   /** Direction 04 amendment 09 §7 (the owner's direction 13, point 7): a click on an object that is not the present view's own: `target` is what the click would have picked in MAIN. The scene does nothing else with it; no `hover` and no `pick` is sent. */
   | { type: 'inert'; target: SceneTarget }
-  /** Direction 04 amendment 09 §8 "Back" (amendment 07 §7's deal): `landed` in the frame the six sleeves stand on the six boxes given to `dealToList` (700 ms after the call): the stage changes the route in this event's own task. Sent once a call. */
+  /** Direction 04 amendment 09 §8 "Back" (amendment 07 §7's deal): `landed` in the frame the sleeves stand on the boxes given to `dealToList` (700 ms after the call): the stage changes the route in this event's own task. Sent once a call. */
   | { type: 'deal'; phase: 'landed' }
   /** Direction 04 amendment 10 (owner direction 15): the contact cartridge as a scene object. `home: true` in the frame it stands at rest on its box (1,700 ms; at once when instant), `home: false` at the close's start. Sent only when `setContact` was called without `card` (the scene owns the rest pose and the mesh is never hidden). */
   | { type: 'cartridge'; home: boolean };
@@ -136,6 +136,7 @@ export type FeedLook = {
 };
 
 export type FeedSceneOptions = {
+  catalogue?: readonly Project[];
   /** Additive, default off: see `FeedLook`. */
   look?: FeedLook;
   /**
@@ -248,11 +249,11 @@ export type FeedScene = {
   /**
    * Direction 04 amendment 09 §8 "Back" (amendment 07 §7's deal; the owner: "There should be a clean transition between the project's page to any of
    * the 3D scene"). **Answered since scene run 16 (typed in r27 run 5): call it with `?.` and take the route as built when it is absent or
-   * answers false.** `boxes`: the six cover boxes of `/projects` as they will stand, CSS px of the canvas, in the catalogue's order. From any view:
-   * the lens stays where it is, the six sleeves leave the crate in order 80 ms apart (300 ms each) and stand facing the lens, each cover's four corners
+   * answers false.** `boxes`: one cover box per record of `/projects` as they will stand, CSS px of the canvas, in the catalogue's order. From any view:
+   * the lens stays where it is, the sleeves leave the crate in order up to 80 ms apart (300 ms each) and stand facing the lens, each cover's four corners
    * within 1 px of its box; `busy` is true from the call; `{ type: 'deal', phase: 'landed' }` is sent once, 700 ms after the call, in the frame they
    * stand there (the stage changes the route in that task and its own covers take their place). True: the deal has begun. False: nothing was done
-   * (before `ready`, under reduced motion, or fewer than six boxes): the route as built. `{ instant: true }`: landed in the call, the event sent in it.
+   * (before `ready`, under reduced motion, or fewer boxes than records): the route as built. `{ instant: true }`: landed in the call, the event sent in it.
    */
   dealToList?(boxes: AnchorBox[], options?: { instant?: boolean }): boolean;
   /** Direction 04 amendment 03 §1: the open part (the band the needle is on), 0 to 4; null while the arm is parked. Set by `setBand`. */

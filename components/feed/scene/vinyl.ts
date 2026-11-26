@@ -7,6 +7,7 @@ import type { buildDeck } from './deck'
 import { ARM_IN, PLATTER, RECORD } from './deck'
 import type { Clip, createTimeline } from './motion'
 import { easeIn, easeInOut, easeOut } from './motion'
+import { fanPlace, FAN_CAPACITY, packedStepScale, RING, sleeveStagger } from './record-layout'
 import { CRATE_VIEW } from './shots'
 
 /**
@@ -26,7 +27,7 @@ export const LIFT = { max: 150, min: 110, ms: 120, steps: 3, stagger: 30, whole:
  * The order is a ring (`setHighlight` turns it). A sleeve that goes round lifts `clear` mm in `lift` ms and is in its new
  * place by `fly`; the others step a place each, `step` ms, `apart` ms apart, from `from` ms.
  */
-export const RING = { front: 20, rise: 36, slide: 22, clear: 120, lift: 180, fly: 460, from: 120, step: 240, apart: 40, lean: 240 }
+export { RING }
 /** §A3 timings, ms. The return is the same path backwards in 250 ms after the arm's 150. */
 export const PLAY = { out: 200, over: 300, drop: 100, arm: 300, armOut: 150, back: 250, swapAt: 300 }
 /** Platter periods, ms per turn. */
@@ -77,6 +78,7 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
     if (!needle) deck.arm.rotation.y = ARM_IN * k
   }
   const { sleeves } = crate
+  const edgeScale = packedStepScale(sleeves.length, SLEEVE.size)
   // ink look (direction-02.md §4 Choose): the flight lasts the whip's 0.7 s and no arm follows it; the way home is the flight alone
   const PLAY_NOW = needle ? { ...PLAY, over: 400, arm: 0, armOut: 0 } : PLAY
   /** a disc in its sleeve stands as the sleeve leans now (crate.ts `setLean`) */
@@ -339,8 +341,7 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
 
   /** Sleeve k's seat: where it stands when it is not the highlighted one. Picking reads these, so a highlight never moves a hit region. */
   // ink look: 28 mm a step, so the open crate's box (tray and stair) stays inside direction-02.md §3's 660u in CRATE
-  const slide = needle ? RING.slide : FAN.slide
-  const seat = (k: number): SleevePose => (fan ? { lift: needle ? RING.front + RING.rise * slots[k] : rise * slots[k], x: slide * slots[k] } : out === k ? PULLED : mark === k ? { lift: 20, x: 0 } : REST)
+  const seat = (k: number): SleevePose => (fan ? needle ? fanPlace(slots[k], sleeves.length, crate.fanVariant, edgeScale) : { lift: rise * slots[k], x: FAN.slide * slots[k] } : out === k ? PULLED : mark === k ? { lift: 20, x: 0 } : REST)
   /**
    * Where sleeve k is going: its seat, or, when it is the highlighted one, drawn out toward the deck (fan up:
    * no extra rise, §B5) or lifted to its cap (fan down, §A2).
@@ -375,7 +376,7 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
       }
       // back to front, 30 ms apart; each move prints in three steps
       // (a sleeve picked up rises in one move, amendment 05 §3: no steps)
-      timeline.add(now(), [{ at: stagger && !raised.has(k) ? (SLEEVE.count - 1 - k) * LIFT.stagger : 0, dur: raised.has(k) ? DRAW.up : LIFT.ms, steps: raised.has(k) ? undefined : LIFT.steps, ease: raised.has(k) ? easeOut : undefined, key: `lift-${k}`, group: 'fx', cast: true, run }])
+      timeline.add(now(), [{ at: stagger && !raised.has(k) ? (sleeves.length - 1 - k) * sleeveStagger(LIFT.stagger, sleeves.length) : 0, dur: raised.has(k) ? DRAW.up : LIFT.ms, steps: raised.has(k) ? undefined : LIFT.steps, ease: raised.has(k) ? easeOut : undefined, key: `lift-${k}`, group: 'fx', cast: true, run }])
     })
     invalidate(true)
   }
@@ -402,7 +403,7 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
         s.setSlot(from.slot + (slots[k] - from.slot) * e)
         s.setPose({ lift: from.lift + (end.lift - from.lift) * e + RING.clear * up * (1 - e * e), x: from.x + (end.x - from.x) * e })
       }
-      timeline.add(t0, [{ at: round ? 0 : RING.from + RING.apart * Math.min(slots[k], was[k]), dur: round ? RING.fly : RING.step, key: `lift-${k}`, group: 'fx', cast: true, run }])
+      timeline.add(t0, [{ at: round ? 0 : RING.from + RING.apart * Math.min(slots[k], was[k], FAN_CAPACITY - 2), dur: round ? RING.fly : RING.step, key: `lift-${k}`, group: 'fx', cast: true, run }])
     })
     invalidate(true)
   }

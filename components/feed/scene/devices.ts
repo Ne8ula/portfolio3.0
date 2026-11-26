@@ -13,6 +13,8 @@ import type { V3 } from './kit'
 import { STEP_MS, fade, seeded } from './marks'
 import type { Fx, P2, Pen } from './marks'
 
+import { sleeveStagger } from './record-layout'
+
 type Ctx = {
   pal: Palette
   crate: ReturnType<typeof buildCrate>
@@ -194,7 +196,7 @@ export function createDevices(d: Ctx) {
       const rnd = seeded(41)
       const half = SLEEVE.size / 2
       return d.crate.sleeves.flatMap((sleeve, k): Fx[] => {
-        const at = t0 + (back ? SLEEVE.count - 1 - k : k) * STEP_MS
+        const at = t0 + (back ? d.crate.sleeves.length - 1 - k : k) * sleeveStagger(STEP_MS, d.crate.sleeves.length)
         /** the cover's corners as it stands: foot left, foot right, top right, top left */
         const cover = (pen: Pen) => {
           const f = face(sleeve.base, sleeve.pose)

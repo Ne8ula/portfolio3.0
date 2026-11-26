@@ -5,7 +5,7 @@
 import * as THREE from 'three'
 
 import { PROFILE } from '@/lib/portfolio/profile'
-import { PROJECTS } from '@/lib/projects/catalog'
+import { PROJECTS, type Project } from '@/lib/projects/catalog'
 
 import { FAM_JADE } from './inks'
 import type { Palette } from './inks'
@@ -82,7 +82,7 @@ function labelTexture(pal: Palette, font: string, upper: string, lower: string) 
 }
 
 /** `dx`, `dz`: the whole deck moved on the desk top (direction 02 spike Â§2: +30, +120); the platter's place is `platter.position`. */
-export function buildDeck(kit: Kit, dx = 0, dz = 0) {
+export function buildDeck(kit: Kit, dx = 0, dz = 0, catalogue: readonly Project[] = PROJECTS) {
   const { span, box, mesh, decal, scene, mat } = kit
   const { INK, RULE, SHEET, TOP_SHADE, END, WARM } = kit.ink
   const object = 'deck'
@@ -193,8 +193,8 @@ export function buildDeck(kit: Kit, dx = 0, dz = 0) {
     },
     /** ink look: record `i`'s label (§6 Loop), painted once; null without a look */
     label(i: number) {
-      if (!kit.look || !PROJECTS[i]) return null
-      if (!labels.has(i)) labels.set(i, labelTexture(kit.look.pal, kit.look.sans ?? 'sans-serif', PROJECTS[i].title, PROFILE.name))
+      if (!kit.look || !catalogue[i]) return null
+      if (!labels.has(i)) labels.set(i, labelTexture(kit.look.pal, kit.look.sans ?? 'sans-serif', catalogue[i].title, PROFILE.name))
       return labels.get(i) ?? null
     },
     dispose: () => labels.forEach((t) => t?.dispose()),

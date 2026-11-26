@@ -7,7 +7,8 @@
 import * as THREE from 'three'
 
 import { paintCoverPicture, prepareCovers as preparePictures } from '@/components/notes/covers'
-import { PROJECTS } from '@/lib/projects/catalog'
+import { numeralAt } from '@/lib/projects/record-number'
+import { coverGround } from './covers'
 
 import { COVER_BOX } from './cover-box'
 import type { buildCrate } from './crate'
@@ -81,13 +82,14 @@ export function buildSleeveView(kit: Kit, crate: ReturnType<typeof buildCrate>, 
   // amendment 07 §5: the inside face's own print: the cover's ground and its picture, lettering and tab left out
   // (r27 run 3, speed: a strip a record, each painted once: before `ready` while the print pass links, or while the scene idles after it (`warm`), so a
   // record's first opening paints nothing: 80 ms of the move's first frame went on it)
-  const strips = PROJECTS.map(() => { const c = document.createElement('canvas'); c.width = c.height = STRIP.px; return c })
+  const catalogue = crate.catalogue
+  const strips = catalogue.map(() => { const c = document.createElement('canvas'); c.width = c.height = STRIP.px; return c })
   const stripDone = strips.map(() => false)
   const stripTexture = new THREE.CanvasTexture(strips[0])
   stripTexture.anisotropy = 8
   const insideMat = kit.mat(flat(pal?.sheet ?? '#FAF8F0'), id, THREE.FrontSide, INSIDE + TINT + RIG, new THREE.Vector4(V.gutter / S), 'uniform float uTint;\nuniform sampler2D tStrip;', { uTint: tints.inside, tStrip: { value: stripTexture } })
   // the stage's picture layer (components/notes/covers.ts paintCoverPicture) loads its own artwork: until it has, the strip is the cover's ground
-  const pictures = preparePictures().then(() => true, () => false)
+  const pictures = preparePictures(catalogue).then(() => true, () => false)
   let painted = -1
   /**
    * The strip of record `i`: its cover's ground (crate.ts GROUNDS); on it the cover's picture as the painter gives it without lettering or tab, in the
@@ -96,11 +98,11 @@ export function buildSleeveView(kit: Kit, crate: ReturnType<typeof buildCrate>, 
    */
   const paintStrip = (i: number) => {
     const ctx = strips[i]?.getContext('2d')
-    if (!ctx || !pal || !PROJECTS[i]) return
+    if (!ctx || !pal || !catalogue[i]) return
     stripDone[i] = true
     const N = STRIP.px, M = STRIP.src
-    const dark = [1, 2, 4].includes(i)
-    const [ground, ink] = dark ? [pal.ink, pal.sheet] : [i === 3 ? pal.top : pal.sheet, pal.ink]
+    const tone = coverGround(catalogue[i].slug)
+    const [ground, ink] = [pal[tone], tone === 'ink' ? pal.sheet : pal.ink]
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.fillStyle = ground
     ctx.fillRect(0, 0, N, N)
@@ -109,7 +111,7 @@ export function buildSleeveView(kit: Kit, crate: ReturnType<typeof buildCrate>, 
     const sctx = src.getContext('2d', { willReadFrequently: true })
     let has = false
     try {
-      has = !!sctx && paintCoverPicture(sctx, PROJECTS[i].slug, M, kit.look?.theme === 'light' ? 'light' : 'dark', { ink: pal.ink, sheet: pal.sheet, row: pal.row, topShade: pal.topShade, jade: pal.jade })
+      has = !!sctx && paintCoverPicture(sctx, catalogue[i].slug, M, kit.look?.theme === 'light' ? 'light' : 'dark', { ink: pal.ink, sheet: pal.sheet, row: pal.row, topShade: pal.topShade, jade: pal.jade }, catalogue)
     } catch {
       // not prepared yet: once it is, this record's strip is painted again
       stripDone[i] = false
@@ -138,13 +140,13 @@ export function buildSleeveView(kit: Kit, crate: ReturnType<typeof buildCrate>, 
       const k = (STRIP.scale * N) / M
       ctx.imageSmoothingEnabled = false
       ctx.drawImage(src, (1 - STRIP.seen) * N - x0 * k, -y0 * k, M * k, M * k)
-    } else if (kit.look?.han && NUMERALS[i]) {
+    } else if (kit.look?.han) {
       const h = STRIP.numeral * N, x = (1 - STRIP.seen / 2 - 0.01) * N
       ctx.fillStyle = ink
       ctx.textAlign = 'center'
       ctx.textBaseline = 'middle'
-      ctx.font = `900 ${h}px ${kit.look.han}`
-      ctx.fillText(NUMERALS[i], x, 0.2 * N)
+      ctx.font = i < NUMERALS.length ? `900 ${h}px ${kit.look.han}` : `500 ${h * .8}px ${getComputedStyle(document.documentElement).getPropertyValue('--font-mono') || 'monospace'}`
+      ctx.fillText(numeralAt(i), x, 0.2 * N)
       ctx.fillStyle = pal.jade
       ctx.beginPath()
       ctx.arc(x, 0.2 * N + 0.95 * h, 0.3 * h, 0, 2 * Math.PI)

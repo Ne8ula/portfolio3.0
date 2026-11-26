@@ -6,8 +6,12 @@
 // print library's painter (poster mode, §11).
 import * as THREE from 'three'
 
-import { paintCover } from './covers'
-import { PROJECTS } from '@/lib/projects/catalog'
+import { coverGround, hasOwnCover, paintCover } from './covers'
+import { PROJECTS, type Project } from '@/lib/projects/catalog'
+
+import { NUMERALS, numeralAt } from '@/lib/projects/record-number'
+import { FAN_CAPACITY, rowPitch, type FanVariant } from './record-layout'
+export { rowPitch, fanPlace, dealGap } from './record-layout'
 
 import { HEX, RIM, rgb } from './inks'
 import type { Ink } from './inks'
@@ -28,7 +32,7 @@ const FRONT_TOP = TOP_Y + 120
  * rise (16 mm at the least, 15 mm of height) out of the tray (amendment 02 §B5).
  */
 const LIP_TOP = BASE_TOP + 12
-export const SLEEVE = { size: 315, thick: 5, lean: 20, count: 6 }
+export const SLEEVE = { size: 315, thick: 5, lean: 20 }
 /** Where a sleeve stands: `lift` mm out of the tray along its own plane, `x` mm slid toward the deck (§B5). */
 export type SleevePose = { lift: number; x: number }
 export const REST: SleevePose = { lift: 0, x: 0 }
@@ -47,15 +51,18 @@ export const face = (base: V3, pose: SleevePose) => {
 }
 // shortcut: 44 mm pitch, not §4.4's 46: six sleeves at 46 with a 20 deg lean are 338 mm
 // deep and pass through the back wall of a 316 mm tray; restore 46 if the tray grows.
-const PITCH = 44
 const COVER_PX = 1024 // (r27 run 3: the size `repaint` always took them to at the first layout: painted once now, not twice)
 /** A sleeve standing less than this out of the row, mm, is shut: its spine band is not printed (see `band`). */
 const SHUT = 20
-/** Direction 02 (owner-confirmed): the record numbers, formal numerals 1 to 6, on each sleeve and its spine. */
-export const NUMERALS = ['壹', '贰', '叁', '肆', '伍', '陆']
+/** Confirmed numerals on the sleeves and strips. */
+export { NUMERALS }
 
 /** `dx`, `dy`, `dz`: the whole crate moved (direction-02.md §2: onto the shelf, +55, -120, +110), as `buildDeck` has. */
-export function buildCrate(kit: Kit, anisotropy: number, dx = 0, dy = 0, dz = 0) {
+export function buildCrate(kit: Kit, anisotropy: number, dx = 0, dy = 0, dz = 0, catalogue: readonly Project[] = PROJECTS, fanVariant: FanVariant = 'a') {
+  // Below 12 mm the distinct seats end: surplus shut sleeves share the nineteenth seat.
+  const lastSeat = Math.min(18, Math.max(0, catalogue.length - 1))
+  const pitch = rowPitch(lastSeat + 1)
+  const rowDepth = lastSeat * pitch
   // Ink look (direction-02.md §1 deck share, §3 CRATE: the crate 600-660u wide): the tray is 350 wide, not 420, about
   // the same sleeves, and its front wall is as low as the deck-side lip, so the front cover's title is not cut.
   const trim = kit.look ? 35 : 0
@@ -70,23 +77,31 @@ export function buildCrate(kit: Kit, anisotropy: number, dx = 0, dy = 0, dz = 0)
   const [BODY, RIM_TOP, FRONT, LIT_END] = kit.d04 ? [TOP_FLAT, TOP_FLAT, TOP_FLAT, TOP_FLAT] : night ? [TOP_SHADE, TOP_FLAT, TOP_FLAT, TOP_SHADE] : [INK, INK, RULE, END]
   const hex = kit.look?.pal ?? HEX
   // §11 ground per cover, catalogue order: the sleeve's top edge, and its front if the cover cannot be painted
-  const GROUNDS = [hex.sheet, hex.ink, hex.ink, hex.top, hex.ink, hex.sheet]
   /** the top edge's tone at rest: a paper ground stands in `row` in the ink look */
   const edge = (g: string) => (kit.look && g === hex.sheet ? hex.row : g)
   // ink look: the covers are painted from the theme's tokens, and each carries its number
   const themed = kit.look ? { palette: { sheet: hex.sheet, ink: hex.ink, jade: hex.jade, top: hex.top, shade: hex.topShade } } : undefined
   const paint = (ctx: CanvasRenderingContext2D, i: number, px: number) => {
-    paintCover(ctx, PROJECTS[i].slug, px, 'poster', themed)
+    paintCover(ctx, catalogue[i].slug, px, 'poster', { ...themed, catalogue })
     const han = kit.look?.han
-    if (!han || !NUMERALS[i]) return
+    if (!han) return
     ctx.save()
     ctx.setTransform(1, 0, 0, 1, 0, 0)
+    if (!hasOwnCover(catalogue[i].slug)) {
+      // The standalone pressing carries its title once. The narrow spine has its own label in the crate.
+      const label = catalogue[i].title.toUpperCase()
+      ctx.font = `600 ${px * .06}px ${getComputedStyle(document.documentElement).getPropertyValue('--font-mono') || 'monospace'}`
+      ctx.textAlign = 'left'
+      ctx.textBaseline = 'alphabetic'
+      ctx.fillStyle = hex.ink
+      ctx.fillText(label, px * .035, px * .022 + ctx.measureText(label).actualBoundingBoxAscent, px * .67)
+    }
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     // on the spine band, left of the jade dot
     ctx.fillStyle = hex.ink
-    ctx.font = `900 ${px * 0.1}px ${han}`
-    ctx.fillText(NUMERALS[i], px * 0.8, px * 0.072)
+    ctx.font = i < NUMERALS.length ? `900 ${px * 0.1}px ${han}` : `500 ${px * .08}px ${getComputedStyle(document.documentElement).getPropertyValue('--font-mono') || 'monospace'}`
+    ctx.fillText(numeralAt(i), px * 0.8, px * (catalogue.length > FAN_CAPACITY ? .056 : .072))
     // (direction 04 §6 "Any sleeve": the cover's numeral square is gone; the strip's numeral is the sleeve's one number)
     ctx.restore()
   }
@@ -144,8 +159,8 @@ export function buildCrate(kit: Kit, anisotropy: number, dx = 0, dy = 0, dz = 0)
   }
 
   // sleeves 315 x 315 x 5: cover faces +Z, back is sheet, side edges are outline only
-  const sleeves = Array.from({ length: SLEEVE.count }, (_, i) => {
-    const base: V3 = [(x0 + x1) / 2, baseTop, z1 - WALL - 6 - i * PITCH]
+  const sleeves = catalogue.map((project, i) => {
+    const base: V3 = [(x0 + x1) / 2, baseTop, z1 - WALL - 6 - Math.min(i, lastSeat) * pitch]
     /** where it stands in the row, 0 the front (amendment 08 §6(b): the record last played stands there) */
     let slot = i
     const group = new THREE.Group()
@@ -159,8 +174,8 @@ export function buildCrate(kit: Kit, anisotropy: number, dx = 0, dy = 0, dz = 0)
     })
     const partId = m.userData.id as number
     const paper = m.material as THREE.ShaderMaterial
-    const ground: Ink = { fam: SHEET.fam, weight: 0, col: rgb(edge(GROUNDS[i])) }
-    const texture = PROJECTS[i] ? cover(i) : null
+    const ground: Ink = { fam: SHEET.fam, weight: 0, col: rgb(edge(hex[coverGround(project.slug)])) }
+    const texture = cover(i)
     textures.push(texture)
     // x: 1 while the record is out; y, z: the die-cut window's radius and its ink ring, in uv (66 and 4 mm);
     // w: the spine band, 1 jade (highlighted), -1 blank (shut in the row)
@@ -170,7 +185,7 @@ export function buildCrate(kit: Kit, anisotropy: number, dx = 0, dy = 0, dz = 0)
     // which print as a broken line. The band stays blank until the sleeve stands out of the row or is fanned.
     // direction 04 §6: where the cover itself is in view (the row's front sleeve; one lifted clear of the sleeve before it)
     // the strip's title is not printed a second time (+0.25: shaders.ts COVER_BODY); the strip's numeral stays
-    const band = (p: SleevePose) => (cut.w = (jade ? 1 : slot > 0 && p.x === 0 && p.lift < SHUT ? -1 : 0) + (slot === 0 || p.lift >= SLEEVE.size ? 0.25 : 0))
+    const band = (p: SleevePose) => (cut.w = (slot >= FAN_CAPACITY && p.x > 0 && fanVariant !== 'b' ? -1 : jade ? 1 : slot > 0 && p.x === 0 && p.lift < SHUT ? -1 : 0) + (slot === 0 || p.lift >= SLEEVE.size ? 0.25 : 0))
     band(REST)
     const front = texture
       ? mat(ground, partId, THREE.FrontSide, COVER_BODY, cut, COVER_HEAD, { tMap: { value: texture }, uRow: { value: kit.look ? 1 : 0 } })
@@ -178,6 +193,9 @@ export function buildCrate(kit: Kit, anisotropy: number, dx = 0, dy = 0, dz = 0)
     // the top edge takes the cover's ground, so the fan reads as six different records, not six paper edges
     const top = mat(ground, partId, THREE.FrontSide, '', new THREE.Vector4(1))
     const topInk = top.uniforms.uCol.value as THREE.Vector3
+    const packedInk = rgb(hex[coverGround(project.slug)])
+    let packed = false
+    const printEdge = () => topInk.set(...((packed ? packedInk : jade ? rgb(hex.jade) : ground.col) as unknown as V3))
     // BoxGeometry groups: +X, -X, +Y, -Y, +Z, -Z
     m.material = [paper, paper, top, paper, front, paper]
     return {
@@ -192,11 +210,14 @@ export function buildCrate(kit: Kit, anisotropy: number, dx = 0, dy = 0, dz = 0)
       },
       setSlot(k: number) {
         slot = k
-        base[2] = z1 - WALL - 6 - k * PITCH
+        base[2] = z1 - WALL - 6 - Math.min(k, lastSeat) * pitch
         this.setPose(this.pose)
       },
       setPose(p: SleevePose) {
         this.pose = { ...p }
+        const nextPacked = slot >= FAN_CAPACITY && p.x > 0 && fanVariant !== 'b'
+        if (nextPacked !== packed) { packed = nextPacked; printEdge() }
+        if (fanVariant === 'c') m.visible = !packed
         band(p)
         group.position.set(base[0] + p.x, base[1] + UP[1] * p.lift, base[2] + UP[2] * p.lift)
       },
@@ -206,8 +227,8 @@ export function buildCrate(kit: Kit, anisotropy: number, dx = 0, dy = 0, dz = 0)
       },
       /** §A2, §B5: the highlighted sleeve's top edge prints jade, and so does its cover's spine band under its ink type */
       setJade(on: boolean) {
-        topInk.set(...((on ? rgb(hex.jade) : ground.col) as unknown as V3))
         jade = on
+        printEdge()
         band(this.pose)
       },
     }
@@ -222,7 +243,7 @@ export function buildCrate(kit: Kit, anisotropy: number, dx = 0, dy = 0, dz = 0)
   let caster: THREE.Mesh | null = null
   if (kit.look) {
     const [cx, half, zf] = [(x0 + x1) / 2, (x1 - x0) / 2, z1 - WALL - 6]
-    const at = [zf, z0].flatMap((z) => [0, SLEEVE.size].flatMap((up) => [-half, half].flatMap((x) => [cx + x, baseTop + UP[1] * up, z + UP[2] * up])))
+    const at = [zf, z0 + 220 - rowDepth].flatMap((z) => [0, SLEEVE.size].flatMap((up) => [-half, half].flatMap((x) => [cx + x, baseTop + UP[1] * up, z + UP[2] * up])))
     const geo = new THREE.BufferGeometry()
     geo.setAttribute('position', new THREE.Float32BufferAttribute(at, 3))
     geo.setIndex([0, 1, 3, 0, 3, 2, 4, 6, 7, 4, 7, 5, 0, 4, 5, 0, 5, 1, 2, 3, 7, 2, 7, 6, 0, 2, 6, 0, 6, 4, 1, 5, 7, 1, 7, 3])
@@ -253,6 +274,8 @@ export function buildCrate(kit: Kit, anisotropy: number, dx = 0, dy = 0, dz = 0)
 
   return {
     sleeves,
+    catalogue,
+    fanVariant,
     /** Direction 04 amendment 01 §6: the order is a ring: sleeve `front` stands at the front of the row, front + 1 behind it, and round; null: catalogue order. */
     order(front: number | null) {
       sleeves.forEach((s, i) => s.setSlot((i - (front ?? 0) + sleeves.length) % sleeves.length))
@@ -282,7 +305,7 @@ export function buildCrate(kit: Kit, anisotropy: number, dx = 0, dy = 0, dz = 0)
     textures,
     /** the callout's dot: middle of the tray's outer left wall */
     anchor: [x0, topY + 110, (z0 + z1) / 2 + 40] as V3,
-    box: { min: [x0, topY, Math.min(z0, z1 - WALL - 6 - (SLEEVE.count - 1) * PITCH - SLEEVE.size * Math.sin(LEAN) - SLEEVE.thick / 2)] as V3, max: [x1, baseTop + SLEEVE.size * Math.cos(LEAN) + SLEEVE.thick / 2, z1] as V3 },
+    box: { min: [x0, topY, Math.min(z0, z1 - WALL - 6 - rowDepth - SLEEVE.size * Math.sin(LEAN) - SLEEVE.thick / 2)] as V3, max: [x1, baseTop + SLEEVE.size * Math.cos(LEAN) + SLEEVE.thick / 2, z1] as V3 },
     /** world X of the deck-side lip's outer face */
     lipX: x1,
     dispose: () => textures.forEach((t) => t?.dispose()),

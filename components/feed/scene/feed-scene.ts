@@ -7,6 +7,8 @@ import { inkSwitch } from './bakeoff'
 import { jadeSwitch } from './jade'
 import { FOV_DEG, FRAME_U, PITCH_DEG, SHEET_U, YAW_DEG, add } from './camera'
 import type { V3 } from './camera'
+import { PROJECTS } from '@/lib/projects/catalog'
+import { dealGap, sleeveStagger, FAN_CAPACITY, type FanVariant } from './record-layout'
 import { buildCrate, SLEEVE, UP, face } from './crate'
 import type { SleevePose } from './crate'
 import { BANDS, armYaw, buildDeck, PLATTER, RECORD } from './deck'
@@ -46,7 +48,7 @@ import { createWeather, hull, inHull, weatherClock } from './weather'
 import type { Box, WeatherView } from './weather'
 
 /** Internal knobs (harness and comparisons only); the product uses the defaults. */
-export type FeedSceneDebug = { yawDeg?: number; pitchDeg?: number; fovDeg?: number; foldYU?: number }
+export type FeedSceneDebug = { yawDeg?: number; pitchDeg?: number; fovDeg?: number; foldYU?: number; fanVariant?: FanVariant }
 export type FeedSceneWithInfo = FeedScene & {
   info(): Record<string, unknown>
   /** Direction 04 §4, captures only: hold the lantern at an angle on its hook, degrees (null: it sways again). */
@@ -146,6 +148,7 @@ const SPIN_MS = 1000 / 12
 const BEAD = { mm: 12, ms: 120 }
 
 function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, debug: FeedSceneDebug = {}): FeedSceneWithInfo {
+  const catalogue = options.catalogue ?? PROJECTS
   const renderer = new THREE.WebGLRenderer({
     canvas,
     alpha: true, // the bed shows through around the plate
@@ -207,10 +210,11 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
   kit.wash.value = 0
   const deckIds: [number, number] = [kit.peekId(), 0]
   kit.rim.value = RIM.wash
-  const deck = look ? buildDeck(kit, ...PLACE.deck) : buildDeck(kit)
+  const deck = buildDeck(kit, look ? PLACE.deck[0] : 0, look ? PLACE.deck[1] : 0, catalogue)
   deckIds[1] = kit.peekId() - 1
   const crateIds: [number, number] = [kit.peekId(), 0]
-  const crate = look ? buildCrate(kit, renderer.capabilities.getMaxAnisotropy(), ...PLACE.crate) : buildCrate(kit, renderer.capabilities.getMaxAnisotropy())
+  const [crateX, crateY, crateZ] = look ? PLACE.crate : [0, 0, 0]
+  const crate = buildCrate(kit, renderer.capabilities.getMaxAnisotropy(), crateX, crateY, crateZ, catalogue, debug.fanVariant)
   kit.rim.value = 0
   crateIds[1] = kit.peekId() - 1
   // direction 04 amendment 03 §5: the three real culms, in the pool between the glass and the table, right of the table's end
@@ -460,10 +464,11 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     const whole = name === 'MAIN' || name === 'PLATE' || name === 'PLATE-P' || name === 'ASK' || name === 'CRATE' || name === 'DECK'
     const right = whole || name === 'T5'
     // CRATE: the room the highlighted sleeve takes when it lifts until its cover is whole (vinyl.ts `LIFT.whole`), from the row's back
-    const lift = name === 'CRATE' ? FAN.rise * (SLEEVE.count - 2) + LIFT.whole : 0
+    const steps = Math.min(catalogue.length, FAN_CAPACITY)
+    const lift = name === 'CRATE' ? FAN.rise * Math.max(0, steps - 2) + LIFT.whole : 0
     return [
       ...(whole ? Object.values(desk.boxes ?? {}) : []),
-      ...(whole ? [{ min: [crate.box.min[0], crate.box.min[1], crate.box.min[2] + lift * UP[2]], max: [crate.box.max[0] + (lift ? 28 * (SLEEVE.count - 1) : 0), crate.box.max[1] + lift * UP[1], crate.box.max[2]] }] : []),
+      ...(whole ? [{ min: [crate.box.min[0], crate.box.min[1], crate.box.min[2] + lift * UP[2]], max: [crate.box.max[0] + (lift ? 28 * Math.max(0, steps - 1) : 0), crate.box.max[1] + lift * UP[1], crate.box.max[2]] }] : []),
       { min: [deck.box.min[0] - 12, deck.box.min[1], deck.box.min[2]], max: deck.box.max },
       ...(tea && right ? [tea.tray, tea.all, tea.cup, tea.steamBox] : []),
       ...(lantern && ((whole && name !== 'DECK') || name === 'T4' || name === 'T5') ? [lantern.all] : []),
@@ -1530,9 +1535,10 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     const { origin, direction } = raycaster.ray
     // amendment 01 §6: the order is a ring: the seats front to back as they stand
     const row = crate.sleeves.map((_, k) => k).sort((a, b) => crate.sleeves[a].slot - crate.sleeves[b].slot)
-    const seats = row.map((k) => face(crate.sleeves[k].base, vinyl.seat(k)))
+    const visibleRow = row.slice(0, FAN_CAPACITY)
+    const seats = visibleRow.map((k) => face(crate.sleeves[k].base, vinyl.seat(k)))
     const lit = vinyl.highlight
-    const out = lit === null ? null : { index: row.indexOf(lit), face: face(crate.sleeves[lit].base, vinyl.target(lit)) }
+    const out = lit === null || !visibleRow.includes(lit) ? null : { index: visibleRow.indexOf(lit), face: face(crate.sleeves[lit].base, vinyl.target(lit)) }
     const sleeve = pickSleeve(origin.toArray(), direction.toArray(), seats, out, SLEEVE.size)
     if (sleeve && !(other && other.distance < sleeve.distance - 1)) return { target: 'sleeve', index: row[sleeve.index] }
     return { target: (named(other) as SceneTarget) ?? null }
@@ -2277,7 +2283,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
         const [left, right, backLeft, backRight] = sleeveTop(k, s.pose)
         const f = face(s.base, s.pose)
         const on = (x: number, down: number) => toCss(...add(add(f.o, f.up, SLEEVE.size * (1 - down)), [1, 0, 0], SLEEVE.size * (x - 0.5)))
-        return { ...s.pose, left, right, backLeft, backRight, bottomRight: on(1, 1), capTop: on(0.035, 0.022), capBase: on(0.035, 0.022 + 0.06 * 0.698) }
+        return { ...s.pose, slot: s.slot, packed: shot === 'CRATE' && s.slot >= FAN_CAPACITY, left, right, backLeft, backRight, bottomRight: on(1, 1), capTop: on(0.035, 0.022), capBase: on(0.035, 0.022 + 0.06 * 0.698) }
       }),
       // a record in the air or on the platter: its rim's box, CSS px
       records: deck.records.filter((r) => r.group.visible).map((r) => {
@@ -2542,7 +2548,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       // (amendment 01 §6: in the ink look the sleeves tip to the lens's pitch as the crate opens: vinyl.ts `leanTo`)
       if (!look) crate.sleeves.forEach((sleeve, k) => {
         const run = (v: number) => void (sleeve.group.rotation.x = (-SLEEVE.lean * Math.PI) / 180 + (v < 1 ? TIP : 0))
-        clips.push({ at: (plan.back ? SLEEVE.count - 1 - k : k) * STEP_MS, dur: 2 * STEP_MS, group: 'cut', cast: true, run })
+        clips.push({ at: (plan.back ? catalogue.length - 1 - k : k) * sleeveStagger(STEP_MS, catalogue.length), dur: 2 * STEP_MS, group: 'cut', cast: true, run })
       })
       if (devices) fx.push(...devices.riffle(t0, plan.back))
     }
@@ -2945,7 +2951,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       const landed = () => options.onEvent({ type: 'deal', phase: 'landed' })
       const fly = (i: number) => (e: number) => { const f = fl[i]; f.g.position.copy(f.p0).lerp(f.p1, e); f.g.quaternion.copy(f.q0).slerp(f.q1, e); f.g.scale.copy(f.s0).lerp(f.s1, e); f.g.updateMatrixWorld(true) }
       if (opts?.instant) { fl.forEach((_, i) => fly(i)(1)); dirty = bake = true; layout(); print(); landed(); return true }
-      timeline.add(performance.now(), fl.map((_, i): Clip => ({ at: 80 * i, dur: 300, group: 'cut', cast: true, ease: easeInOut, run: (e) => { fly(i)(e); if (e >= 1 && i === fl.length - 1) landed() } })))
+      timeline.add(performance.now(), fl.map((_, i): Clip => ({ at: dealGap(fl.length) * i, dur: 300, group: 'cut', cast: true, ease: easeInOut, run: (e) => { fly(i)(e); if (e >= 1 && i === fl.length - 1) landed() } })))
       dirty = bake = true
       syncBusy(); schedule()
       return true

@@ -3,6 +3,7 @@
 // Needle Drop harness: ink only, with the legacy capture bridge kept callable.
 import { useEffect, useRef, useState } from 'react'
 
+import { PROJECTS, type Project } from '@/lib/projects/catalog'
 import type { SceneEvent } from '@/components/feed/contract'
 
 import { inkSwitch } from './bakeoff'
@@ -19,7 +20,7 @@ type Look = { theme: 'dark' | 'light'; reduced: boolean }
 const HAN = '壹贰叁肆伍陆柒捌玖问答渝熊浩辰雨'
 
 /** `className` carries the `--font-han` variable (app/v4-scene/page.tsx) for the ink look's Chinese characters. */
-export function SceneHarness({ className }: { className?: string }) {
+export function SceneHarness({ className, catalogue = PROJECTS }: { className?: string; catalogue?: readonly Project[] }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [view, setView] = useState<View | null>(null)
   const [flags, setFlags] = useState({ debug: false, lip: false })
@@ -28,6 +29,7 @@ export function SceneHarness({ className }: { className?: string }) {
   useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas) return
+    const records = (window as Window & { __ndCatalogue?: readonly Project[] }).__ndCatalogue ?? catalogue
     const q = new URLSearchParams(window.location.search)
     const num = (k: string) => (q.has(k) ? Number(q.get(k)) : undefined)
     setFlags({ debug: q.get('debug') === '1', lip: false })
@@ -53,7 +55,7 @@ export function SceneHarness({ className }: { className?: string }) {
       scene?.resize(width, Math.floor((window.innerWidth - width) / 2))
       publish()
     }
-    void prepareCovers()
+    void prepareCovers(records)
       .catch(() => {})
       .then(() => (ink && hanFont ? document.fonts.load(`900 64px ${hanFont}`, HAN).catch(() => {}) : undefined))
       .then(() => {
@@ -62,7 +64,7 @@ export function SceneHarness({ className }: { className?: string }) {
         const live = createFeedScene(
           canvas,
           {
-            printed,
+            printed, catalogue: records,
             look: ink ? { name: 'ink', theme, hanFont: hanFont || undefined, grain: q.get('grain') !== '0', lantern: q.get('lantern') === 'lit' ? 'lit' : 'token', ink: inkSwitch(q.get('ink')), jade: jadeSwitch(q.get('jade')) } : undefined,
             reducedMotion: q.get('rm') === '1',
             onEvent: (e) => {
@@ -70,7 +72,7 @@ export function SceneHarness({ className }: { className?: string }) {
               if (e.type === 'ready') publish()
             },
           },
-          { yawDeg: num('yaw'), pitchDeg: num('pitch'), fovDeg: num('fov'), foldYU: num('fold') },
+          { yawDeg: num('yaw'), pitchDeg: num('pitch'), fovDeg: num('fov'), foldYU: num('fold'), fanVariant: q.get('fan') === 'b' ? 'b' : q.get('fan') === 'c' ? 'c' : 'a' },
         )
         scene = live
         const panel = () => {} // compatibility: no tape is constructed or painted
@@ -79,6 +81,10 @@ export function SceneHarness({ className }: { className?: string }) {
         if (ink && q.get('tile') === '1') live.setTeaTile?.(true)
         live.setState({ view: 'desk', record }, { instant: true })
         if (ink && q.has('shot')) live.setShot?.(q.get('shot') as Parameters<NonNullable<typeof live.setShot>>[0], { instant: true })
+        if (ink && q.get('shot') === 'CRATE' && (records !== PROJECTS || q.has('front'))) {
+          live.setHighlight?.(Math.max(0, Math.min(records.length - 1, Math.floor(num('front') ?? 0))))
+          live.setFan?.(true)
+        }
         if (ink && q.has('band')) live.setBand?.(Number(q.get('band')))
         if (ink && q.get('fx') === '0') live.fx?.(false)
         // amendment 08 §3: `frame0=1` holds MAIN at frame 0 of the opening (the `plate-arrive-*` files)
@@ -96,7 +102,7 @@ export function SceneHarness({ className }: { className?: string }) {
       delete hook.__feedScene
       scene?.dispose()
     }
-  }, [])
+  }, [catalogue])
 
   return (
     <main className={className} style={{ position: 'fixed', inset: 0, background: look ? (look.theme === 'light' ? INK_LIGHT : INK_DARK).bed : INK_DARK.bed, overflow: 'hidden' }}>
