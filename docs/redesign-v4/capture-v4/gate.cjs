@@ -193,6 +193,7 @@ async function capture(run, browser) {
   } catch (error) { fail(`NOT CHECKED: ${line(error)}`); }
   finally { clearTimeout(timer); if (page) await page.context().close(); }
   if (counts.chrome !== (run.slugs.length + 9) * 6) fail(`NOT CHECKED: chrome ${counts.chrome}/${(run.slugs.length + 9) * 6} views`);
+  if (counts.plates !== 18) fail(`plate coverage ${counts.plates}/18`);
   fs.writeFileSync(path.join(run.out, 'ABOUT-plate-edges.json'), JSON.stringify(aboutAssets, null, 2) + '\n');
   const assets = [...new Set(aboutAssets.map(row => row.asset))];
   if (assets.length !== 4) fail('plate About asset coverage ' + assets.length + '/4');

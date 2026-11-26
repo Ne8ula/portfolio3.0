@@ -32,7 +32,12 @@ async function pageFrames(run, browser, size, theme, url, { first, scrolled, anc
     const moved = await page.evaluate((sel) => {
       const panel = document.querySelector('[role="tabpanel"]:not([hidden])');
       if (panel) { panel.scrollTop = 300 * Math.min(1, innerHeight / 1080, innerWidth / 1500); return panel.scrollTop > 0 ? `insert scrolled ${panel.scrollTop}px` : null; }
-      if (location.pathname.startsWith('/projects/')) { scrollTo(0, 900); return `plain page scrollTop ${scrollY}`; }
+      if (location.pathname.startsWith('/projects/')) {
+        const before = scrollY;
+        scrollTo({ top: 900, behavior: 'instant' });
+        if (scrollY <= before) throw new Error(`plain project page did not scroll: ${before} -> ${scrollY}`);
+        return `plain page scrollTop ${scrollY}`;
+      }
       const el = document.querySelector(sel);
       if (el) {
         el.scrollIntoView({ block: 'start', behavior: 'instant' });
