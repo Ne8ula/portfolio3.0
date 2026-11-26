@@ -668,8 +668,11 @@ void main() {
         if (cloth.show(on)) changed = true
         if (on && v) {
           cloth.frame(v.frame.x1 - v.frame.x0, v.frame.h)
-          // amendment 13, U2: the lines come on with the fill as drafted (jade) and settle to the quiet line over its last 400 ms
-          cloth.set(clothT, move, edge.roofY - CLOTH.sag.eave - CLOTH.sag.middle - 40, edge.valY - CLOTH.sag.eave - 20, (at - (END - 400)) / 400, a.piping)
+          // The compact sheet registers its wipe by the original drafting height,
+          // so sagged and windblown points arrive with their local roof panel.
+          const roofCut = compact ? edge.roofY : edge.roofY - CLOTH.sag.eave - CLOTH.sag.middle - 40
+          const hemCut = compact ? edge.valY : edge.valY - CLOTH.sag.eave - 20
+          cloth.set(clothT, move, roofCut, hemCut, (at - (END - 400)) / 400, a.piping)
           const key = `${edge.roofY}|${edge.valY}`
           if (key !== clothKey) { clothKey = key; changed = true }
         }
@@ -718,8 +721,8 @@ void main() {
       else if (view.awn === 'object') roof.draw(pen, at, compact && !!cloth?.shown)
       if (view.awn === 'object' && !cloth) roof.sides.forEach((side, i) => { if (filled[i] && a.piping > 0) ribbon(view, sub(side.piping, 0, a.piping).map(p => lift([p[0], Math.max(p[1], edge.valY), p[2]], 1)), 3, rgb(o.pal.warm), null) })
       // the moving line the cloth wipes behind: down the roof from the ridge, then down the valance from the eave
-      if (object && a.wipe > 0 && a.wipe < 1) pen.line(roof.contour(edge.roofY), 1, 'jade', 6)
-      if (object && a.drop > 0 && a.drop < 1) pen.line(roof.contour(edge.valY), 1, 'jade', 6)
+      if (!compact && object && a.wipe > 0 && a.wipe < 1) pen.line(roof.contour(edge.roofY), 1, 'jade', 6)
+      if (!compact && object && a.drop > 0 && a.drop < 1) pen.line(roof.contour(edge.valY), 1, 'jade', 6)
       // amendment 01 §3, §8: a 1u waterline in the line's token round each pole's foot, where it stands in the pool
       // (run 20: with the water's pass the foot makes rings of the water's own surface, as the sleds do)
       if (object && a.solid > 0 && !o.waves) for (const [f] of roof.posts) ringAt(view, [f[0], FLOOR_Y + 1.5, f[2]], X, Z, ROOF.post * 1.6, LINE, 10)

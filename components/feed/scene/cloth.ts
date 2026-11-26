@@ -38,7 +38,10 @@ vec3 clothMove(vec3 p, vec3 m, vec4 h, out vec2 slope) {
   return vec3(h.x * sw, y, h.y * sw);
 }
 `
-export const CLOTH_VERT = /* glsl */ `${CLOTH_FN}
+const clothVertex = (compact: boolean) => /* glsl */ `${CLOTH_FN}${compact ? `
+in float aDraft;
+uniform vec4 uPattern;
+out vec3 vClip;` : ''}
 out vec3 vN;
 out float vD;
 out vec2 vUv;
@@ -52,31 +55,44 @@ void main() {
   vWy = (modelMatrix * vec4(q, 1.0)).y;
   vCut = aH.w > 0.5 ? uCloth.w : uCloth.z;
   vN = normalMatrix * n;
-  vUv = vec2(0.0);
-  vK = 0.0;
+  vUv = ${compact ? '(position.xz - uPattern.xy) * uPattern.zw' : 'vec2(0.0)'};
+  vK = ${compact ? 'aH.w' : '0.0'};
   vec4 mv = modelViewMatrix * vec4(q, 1.0);
   vD = -mv.z;
-  gl_Position = projectionMatrix * mv;
+  gl_Position = projectionMatrix * mv;${compact ? `
+  vClip = gl_Position.xyw;
+  vCut += vWy - aDraft;` : ''}
 }`
+export const CLOTH_VERT = clothVertex(false)
+const ROOF_HEAD = /* glsl */ `
+in vec3 vClip;
+uniform vec2 uFrame;
+uniform vec3 uThreadTint;
+uniform sampler2D uWidths;
+`
+const ROOF_INK = /* glsl */ `
+  vec2 screen = (vClip.xy / vClip.z) * uFrame;
+  vec2 across = vec2(dFdx(vUv.y) / dFdx(screen.x), dFdy(vUv.y) / dFdy(screen.y));
+  float thread = floor(vUv.y);
+  float distanceU = abs(fract(vUv.y) - 0.5) / max(length(across), 0.000001);
+  vec2 table = vec2((vUv.x + 0.5) / 19.0, (thread + 0.5) / 22.0);
+  float widthU = texture(uWidths, table).r * (255.0 / 4.0);
+  if (vK < 0.5 && uMir < 0.5 && distanceU <= 0.5 * widthU) {
+    id = ${MARK_ID}.0;
+    col = uThreadTint;
+    fam = 2.0;
+    wt = 0.0;
+  }`
 const lineVertex = (combined: boolean) => /* glsl */ `${CLOTH_FN}
 in vec3 aQ;     // the next point along its line, at rest
-in float aSide; // which edge of the line, -1 or 1${combined ? `
-in float aEdge;
-out float vEdge;
-in vec4 aLift;
-in vec4 aNextLift;
-uniform vec4 uWaves;` : ''}
+in float aSide; // which edge of the line, -1 or 1${combined ? '\nin float aEdge;\nin float aDraft;\nout float vEdge;' : ''}
 uniform vec4 uLine; // the frame's size of one u (x, y, clip space); the line's width, u; its lift toward the lens, mm
 out float vWy;
 out float vCut;
 void main() {
   vec2 s;
   vec3 a = position + clothMove(position, aM, aH, s);
-  vec3 b = aQ + clothMove(aQ, aM, aH, s);${combined ? `
-  if (aH.w == 0.0) {
-    a.y = position.y + dot(aLift, uWaves);
-    b.y = aQ.y + dot(aNextLift, uWaves);
-  }` : ''}
+  vec3 b = aQ + clothMove(aQ, aM, aH, s);
   vWy = (modelMatrix * vec4(a, 1.0)).y;
   vCut = aH.w > 0.5 ? uCloth.w : uCloth.z;
   vec4 va = modelViewMatrix * vec4(a, 1.0);
@@ -85,7 +101,7 @@ void main() {
   vec4 cb = projectionMatrix * (modelViewMatrix * vec4(b, 1.0));
   vec2 d = (cb.xy / cb.w - ca.xy / ca.w) / uLine.xy;
   d = normalize(d + vec2(0.000001, 0.0));
-  ca.xy += vec2(-d.y, d.x) * uLine.xy * 0.5 * uLine.z * ${combined ? 'mix(1.0, 3.0, aEdge) * ' : ''}aSide * ca.w;${combined ? '\n  vEdge = aEdge; if (aH.w < -0.5) vCut = -100000.0;' : ''}
+  ca.xy += vec2(-d.y, d.x) * uLine.xy * 0.5 * uLine.z * ${combined ? 'mix(1.0, 3.0, aEdge) * ' : ''}aSide * ca.w;${combined ? '\n  vEdge = aH.w < -0.5 ? -1.0 : aEdge; vCut += vWy - aDraft;' : ''}
   gl_Position = ca;
 }`
 export const LINE_VERT = lineVertex(false)
@@ -95,13 +111,13 @@ layout(location = 0) out highp vec4 oND;
 layout(location = 1) out highp vec4 oCol;
 layout(location = 2) out highp vec4 oFlag; // the brush flags' buffer (amendment 07): a mark has none
 uniform float uMir;
-uniform vec3 uTint;${combined ? '\nuniform vec3 uEdge;\nin float vEdge;' : ''}
+uniform vec3 uTint;${combined ? '\nuniform vec3 uEdge;\nuniform vec3 uDraft;\nin float vEdge;' : ''}
 in float vWy;
 in float vCut;
 void main() {
-  if (uMir > 0.5 || vWy < vCut) discard;
+  if (uMir > 0.5 || (vWy < vCut${combined ? ' && vEdge >= 0.0' : ''})) discard;
   oND = vec4(0.0, 0.0, 0.0, ${MARK_ID}.0);
-  oCol = vec4(${combined ? 'mix(uTint, uEdge, vEdge)' : 'uTint'}, 2.0 / 255.0);
+  oCol = vec4(${combined ? '(vWy < vCut ? uDraft : mix(uTint, uEdge, max(0.0, vEdge)))' : 'uTint'}, 2.0 / 255.0);
   oFlag = vec4(0.0);
 }`
 export const LINE_FRAG = lineFragment(false)
@@ -115,13 +131,7 @@ const quiet = (line: Rgb, cloth: Rgb, r: number): Rgb => {
   for (let i = 0; i < 20; i++) { const m = (lo + hi) / 2; if (on(blend(line, cloth, m)) > r) lo = m; else hi = m }
   return blend(line, cloth, hi)
 }
-type Wave = [number, number, number, number]
-type Pt = { p: V3; m: V3; h: [number, number, number, number]; n: V3; lift?: Wave }
-
-function gustPulse(age: number) {
-  const smooth = (v: number) => { const a = Math.min(1, Math.max(0, v)); return a * a * (3 - 2 * a) }
-  return smooth(age / 0.4) * (1 - smooth((age - 0.7) / 0.5))
-}
+type Pt = { p: V3; m: V3; h: [number, number, number, number]; n: V3 }
 
 export function buildCloth(kit: Kit, roof: Roof, compact = false) {
   const plan = roof.plan
@@ -143,12 +153,16 @@ export function buildCloth(kit: Kit, roof: Roof, compact = false) {
     }
     return { p: [x, at(x, z), z], m: [weight, w * w, 0], h: [0, 0, 0, 0], n: [-hx / l, 1 / l, -hz / l] }
   }
+  // Nominal height locates each part on the pen's ridge-to-eave wipe. The
+  // visible cloth keeps its full sag and wind displacement throughout.
+  const draftHeight = (q: Pt) => q.p[1] + clothSag(plan, q.p[0], q.p[2]) - (q.h[3] > 0.5 ? ROOF.band : 0)
   const geoOf = (pts: Pt[], index: number[]) => {
     const g = new THREE.BufferGeometry()
     g.setAttribute('position', new THREE.Float32BufferAttribute(pts.flatMap((q) => q.p), 3))
     g.setAttribute('normal', new THREE.Float32BufferAttribute(pts.flatMap((q) => q.n), 3))
     g.setAttribute('aM', new THREE.Float32BufferAttribute(pts.flatMap((q) => q.m), 3))
     g.setAttribute('aH', new THREE.Float32BufferAttribute(pts.flatMap((q) => q.h), 4))
+    if (compact) g.setAttribute('aDraft', new THREE.Float32BufferAttribute(pts.map(draftHeight), 1))
     g.setIndex(index)
     return g
   }
@@ -161,30 +175,6 @@ export function buildCloth(kit: Kit, roof: Roof, compact = false) {
   const [nx, nz] = compact ? [24, 6] : CLOTH.grid
   const sheet: Pt[] = []
   for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) sheet.push(sheetPt(lerp(plan.x[0], plan.x[1], i / nx), lerp(plan.z[0], plan.z[1], j / nz)))
-  // Attach each longitudinal ribbon vertex to the triangle under it. The two
-  // travelling waves have four spatial coefficients; interpolating those once
-  // also interpolates the sheet's displaced height at every clock position.
-  const waves = sheet.map(({ p: [x,,z], m: [weight, ripple] }): Wave => {
-    const a = 6.2832 * x / 2400
-    const b = 6.2832 * x / 300 + z * 0.004
-    return [12.5 * weight * Math.sin(a), 12.5 * weight * Math.cos(a), 4 * weight * ripple * Math.sin(b), 4 * weight * ripple * Math.cos(b)]
-  })
-  function roofThreadPoint(u: number, v: number): Pt {
-    const pt = sheetPt(lerp(plan.x[0], plan.x[1], u), lerp(plan.z[0], plan.z[1], v))
-    if (!compact) return pt
-    const col = Math.min(nx - 1, Math.floor(u * nx))
-    const row = Math.min(nz - 1, Math.floor(v * nz))
-    const dx = u * nx - col, dz = v * nz - row
-    const a = row * (nx + 1) + col
-    const right = a + 1, front = a + nx + 1
-    const upper = dx + dz <= 1
-    const third = upper ? a : front + 1
-    const w = upper ? 1 - dx - dz : dx + dz - 1
-    const mix3 = (r: number, f: number, t: number) => (upper ? dx : 1 - dz) * r + (upper ? dz : 1 - dx) * f + w * t
-    pt.p[1] = mix3(sheet[right].p[1], sheet[front].p[1], sheet[third].p[1])
-    pt.lift = [0, 1, 2, 3].map(i => mix3(waves[right][i], waves[front][i], waves[third][i])) as Wave
-    return pt
-  }
   // the valance: a strip a side (far, right, near, left), sewn to the sheet's edge, a swag a bay; `v`: how far down from the seam
   const corner = [[plan.x[0], plan.z[0]], [plan.x[1], plan.z[0]], [plan.x[1], plan.z[1]], [plan.x[0], plan.z[1]]]
   const out = [[0, -1], [1, 0], [0, 1], [-1, 0]]
@@ -204,15 +194,20 @@ export function buildCloth(kit: Kit, roof: Roof, compact = false) {
     return geoOf(pts, grid(along(s), depth))
   })
   const uCloth = { value: new THREE.Vector4(0, 0, -1e5, -1e5) }
-  const uWaves = { value: new THREE.Vector4() }
+  const uFrame = { value: new THREE.Vector2() }
+  const uThreadTint = { value: new THREE.Vector3() }
+  const uPattern = { value: new THREE.Vector4(plan.x[0], plan.z[0], 18 / (plan.x[1] - plan.x[0]), CLOTH.lines.roof / (plan.z[1] - plan.z[0])) }
+  const uWidths: THREE.IUniform<THREE.DataTexture | null> = { value: null }
   const tone: Ink = { ...kit.ink.TOP_SHADE, fam: FAM_DRY }
   const was = kit.rim.value
   kit.rim.value = RIM.wash
   const part = (geo: THREE.BufferGeometry) => {
     const m = kit.mesh(geo, tone, [0, 0, 0], { cast: false, side: THREE.DoubleSide })
     // the kit's own fragment with the fill's cut (the build wipes the cloth on from the ridge down)
-    const material = kit.mat(tone, m.userData.id as number, THREE.DoubleSide, 'if (vWy < vCut) discard;', new THREE.Vector4(), 'in float vCut;', { uCloth })
-    material.vertexShader = CLOTH_VERT
+    const cut = 'if (vWy < vCut) discard;'
+    const material = kit.mat(tone, m.userData.id as number, THREE.DoubleSide, compact ? ROOF_INK + cut : cut, new THREE.Vector4(),
+      'in float vCut;' + (compact ? ROOF_HEAD : ''), { uCloth, uPattern, uFrame, uThreadTint, uWidths })
+    material.vertexShader = clothVertex(compact)
     m.material = material
     m.frustumCulled = false
     m.visible = false
@@ -244,37 +239,38 @@ export function buildCloth(kit: Kit, roof: Roof, compact = false) {
     }
     return width
   }
+  // One width sample at each historical ribbon endpoint. Linear filtering
+  // retains its taper while the actual displaced sheet supplies depth/coverage.
+  if (compact) {
+    const data = Uint8Array.from({ length: 19 * CLOTH.lines.roof }, (_, i) => 4 * threadWidth(Math.floor(i / 19), i % 19))
+    const texture = new THREE.DataTexture(data, 19, CLOTH.lines.roof, THREE.RedFormat)
+    texture.magFilter = texture.minFilter = THREE.LinearFilter
+    texture.needsUpdate = true
+    uWidths.value = texture
+  }
 
   /** Polylines measured in screen units and moved with their attached cloth vertices. */
   const ribbons = (lines: Pt[][], tint: Rgb, wide: number, edgeFrom = lines.length) => {
     const [pos, nxt, side, aM, aH]: number[][] = [[], [], [], [], []]
     const edgeFlag: number[] = []
-    const lift: number[] = [], nextLift: number[] = []
+    const draft: number[] = []
     for (const [i, l] of lines.entries()) for (let k = 0; k + 1 < l.length; k++) {
       const [a, b] = [l[k], l[k + 1]]
       const on: V3 = [2 * b.p[0] - a.p[0], 2 * b.p[1] - a.p[1], 2 * b.p[2] - a.p[2]]
-      for (const [q, to, sd] of [[a, b.p, 1], [a, b.p, -1], [b, on, 1], [a, b.p, -1], [b, on, -1], [b, on, 1]] as [Pt, V3, number][]) { pos.push(...q.p); nxt.push(...to); side.push(sd * threadWidth(i, q === a ? k : k + 1)); aM.push(...q.m); aH.push(...q.h) }
-      if (compact) for (let j = 0; j < 6; j++) edgeFlag.push(i >= edgeFrom ? 1 : 0)
-      if (compact) {
-        const zero: Wave = [0, 0, 0, 0]
-        const start = a.lift ?? zero, end = b.lift ?? zero
-        const ahead = end.map((v, k) => 2 * v - start[k])
-        for (const atEnd of [false, false, true, false, true, true]) {
-          lift.push(...(atEnd ? end : start))
-          nextLift.push(...(atEnd ? ahead : end))
-        }
+      for (const [q, to, sd] of [[a, b.p, 1], [a, b.p, -1], [b, on, 1], [a, b.p, -1], [b, on, -1], [b, on, 1]] as [Pt, V3, number][]) {
+        pos.push(...q.p); nxt.push(...to); side.push(sd); aM.push(...q.m); aH.push(...q.h)
+        if (compact) { edgeFlag.push(i >= edgeFrom ? 1 : 0); draft.push(draftHeight(q)) }
       }
     }
     const geo = new THREE.BufferGeometry()
     if (compact) {
       geo.setAttribute('aEdge', new THREE.Float32BufferAttribute(edgeFlag, 1))
-      geo.setAttribute('aLift', new THREE.Float32BufferAttribute(lift, 4))
-      geo.setAttribute('aNextLift', new THREE.Float32BufferAttribute(nextLift, 4))
+      geo.setAttribute('aDraft', new THREE.Float32BufferAttribute(draft, 1))
     }
     for (const [name, list, n] of [['position', pos, 3], ['aQ', nxt, 3], ['aSide', side, 1], ['aM', aM, 3], ['aH', aH, 4]] as [string, number[], number][]) geo.setAttribute(name, new THREE.Float32BufferAttribute(list, n))
-    const uTint = { value: new THREE.Vector3(...tint) }
+    const uTint = compact ? uThreadTint : { value: new THREE.Vector3(...tint) }
     const uLine = { value: new THREE.Vector4(2 / 1776, 2 / 1080, wide, 6) }
-    const material = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, side: THREE.DoubleSide, vertexShader: lineVertex(compact), fragmentShader: lineFragment(compact), uniforms: { uCloth, uWaves, uLine, uTint, uMir: kit.uMir, uEdge: { value: new THREE.Vector3(...kit.ink.WARM.col) } } })
+    const material = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, side: THREE.DoubleSide, vertexShader: lineVertex(compact), fragmentShader: lineFragment(compact), uniforms: { uCloth, uLine, uTint, uMir: kit.uMir, uEdge: { value: new THREE.Vector3(...kit.ink.WARM.col) }, uDraft: { value: new THREE.Vector3(...kit.ink.JADE.col) } } })
     const mesh = new THREE.Mesh(geo, material)
     mesh.frustumCulled = false
     mesh.layers.set(2) // drawn in the aux pass, in no shadow pass
@@ -286,8 +282,7 @@ export function buildCloth(kit: Kit, roof: Roof, compact = false) {
   }
   // the weave: 22 lines the roof's whole length, evenly from the back edge to the eave, and 3 along the hem, each 1u
   const lines: Pt[][] = []
-  const segments = compact ? 18 : CLOTH.seg
-  for (let i = 0; i < CLOTH.lines.roof; i++) lines.push(Array.from({ length: segments + 1 }, (_, k) => roofThreadPoint(k / segments, (i + 0.5) / CLOTH.lines.roof)))
+  if (!compact) for (let i = 0; i < CLOTH.lines.roof; i++) lines.push(Array.from({ length: CLOTH.seg + 1 }, (_, k) => sheetPt(lerp(plan.x[0], plan.x[1], k / CLOTH.seg), lerp(plan.z[0], plan.z[1], (i + 0.5) / CLOTH.lines.roof))))
   for (let i = 0; i < CLOTH.lines.valance; i++) for (let s = 0; s < 4; s++) lines.push(Array.from({ length: along(s) + 1 }, (_, k) => hang(s, k / along(s), 0.3 + 0.25 * i)))
   // amendment 13, U2: the seven rafters a slope (the far one and the near one) were drafted in the cloth: they stay as the weave's cross lines
   const half = (plan.z[1] - plan.z[0]) / 2
@@ -307,6 +302,7 @@ export function buildCloth(kit: Kit, roof: Roof, compact = false) {
   // The cloth is lit after its swatch is chosen. Match the printed stroke core
   // to that ground in each theme (run29/cloth-opt/weave.txt).
   const rest = compact ? blend([0, 0, 0], swatch, light ? 0.97 : 0.89) : swatch
+  uThreadTint.value.set(...rest)
   // the red edge on the hem stands: 3u, drawn on along the hem as the valance drops (it rides the hem, so it is the cloth's and not the rain's buffer's)
   const hem = [0, 1, 2, 3].map((s) => Array.from({ length: along(s) + 1 }, (_, k) => hang(s, k / along(s), 1)))
   // Sew the 3u piping just inside the free edge. The hem itself remains the
@@ -319,8 +315,12 @@ export function buildCloth(kit: Kit, roof: Roof, compact = false) {
   const all = [...parts, ...strokes.map(s => s.mesh)]
   const sewn = hem.map((line, s) => [...line, ...line.map((_, i) => hang(s, i / along(s), 0)).reverse()])
   const movedPoint = (q: Pt, t: number, move: number): V3 => {
+    const pulse = (age: number) => {
+      const smooth = (v: number) => { const a = Math.min(1, Math.max(0, v)); return a * a * (3 - 2 * a) }
+      return smooth(age / 0.4) * (1 - smooth((age - 0.7) / 0.5))
+    }
     const [x, y, z] = q.p
-    const gain = move * (1 + 0.8 * Math.max(gustPulse(t % 16), gustPulse(t % 16 - 7)))
+    const gain = move * (1 + 0.8 * Math.max(pulse(t % 16), pulse(t % 16 - 7)))
     const lift = gain * q.m[0] * (12.5 * Math.sin(6.2832 * (x / 2400 - t / 5.5)) + 4 * q.m[1] * Math.sin(6.2832 * (x - 400 * t) / 300 + z * 0.004))
     const sway = gain * 14 * q.h[2] * Math.sin(6.2832 * t / 1.3 + q.m[2])
     return [x + q.h[0] * sway, y + lift, z + q.h[1] * sway]
@@ -361,19 +361,14 @@ export function buildCloth(kit: Kit, roof: Roof, compact = false) {
     /** `t`: its clock, s; `k`: how much it moves, 0..1; `roofCut`, `valCut`: the fill's edge, world mm (nothing of the cloth under it); `settle`: 0 the lines as drafted (`jade`), 1 the quiet line; `piping`: the red edge's share drawn on */
     set(t: number, k: number, roofCut: number, valCut: number, settle: number, piping: number) {
       uCloth.value.set(t, k, roofCut, valCut)
-      if (compact) {
-        const cycle = t % 16
-        const gain = k * (1 + 0.8 * Math.max(gustPulse(cycle), gustPulse(cycle - 7)))
-        const a = 6.2832 * t / 5.5, b = 6.2832 * t * 400 / 300
-        uWaves.value.set(Math.cos(a), -Math.sin(a), Math.cos(b), -Math.sin(b)).multiplyScalar(gain)
-      } else weave.uTint.value.set(...blend(jade, rest, Math.min(1, Math.max(0, settle))))
+      if (!compact) weave.uTint.value.set(...blend(jade, rest, Math.min(1, Math.max(0, settle))))
       const shownHem = Math.round((hemVerts / 6) * Math.min(1, Math.max(0, piping))) * 6
       if (edge) edge.geo.setDrawRange(0, shownHem)
       else weave.geo.setDrawRange(0, weave.verts - hemVerts + shownHem)
     },
     /** the frame, in u: a line is 1u wide on it */
-    frame(wide: number, tall: number) { for (const r of strokes) { r.uLine.value.x = 2 / wide; r.uLine.value.y = 2 / tall } },
-    dispose() { for (const m of parts) { m.geometry.dispose(); (m.material as THREE.Material).dispose() } for (const r of strokes) { r.geo.dispose(); r.material.dispose() } },
+    frame(wide: number, tall: number) { uFrame.value.set(wide / 2, tall / 2); for (const r of strokes) { r.uLine.value.x = 2 / wide; r.uLine.value.y = 2 / tall } },
+    dispose() { uWidths.value?.dispose(); for (const m of parts) { m.geometry.dispose(); (m.material as THREE.Material).dispose() } for (const r of strokes) { r.geo.dispose(); r.material.dispose() } },
   }
 }
 export type Cloth = ReturnType<typeof buildCloth>
