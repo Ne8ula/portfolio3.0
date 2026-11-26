@@ -1,5 +1,9 @@
 # Redesign v4 — resume file for a new orchestrator session
 
+## Round 16 · November 26
+
+Two fresh read-only GPT-6.1 Sol sessions reviewed product `00a4371` at review HEAD `adb0bdf`. Impact stayed at 8 and Overall aesthetics fell to 7. H6 passed with the full diff against main and the two exceptions in owner direction 24. The 85-image crop limit left axes 3 and 7 and H5 unresolved. The next selected edit is the lower gourd’s internal jade shading, visible in the second panel of the reviewer’s jade comparison and at native size beside the CONTACT keys. A separate replay reproduced all five inscriptions on a bar click. The owner-only unit hash remains outstanding. [Round 16 scores, exact target and replay](reviews/31-round-16.md)
+
 ## Direction 18 and Round 14 · November 26
 
 **Current local product `00a4371`.** Round 15’s scored record is checkpointed at `bef0eac`. The compact tea cue, fascia and jade follow-up passed all ten real tea returns, lint, standalone TypeScript, the 90-view gate with 18/18 seams at 0/255, and the configured build. Units remain 236/237. A fresh reader saw the quieter grove, continuous front lip and wider milky disc shoulder. Lower-gourd translucency remains weak. All three field-energy thresholds still fail. Eleven original working-tree checksums and 36 protected hashes matched. The follow-up is unscored. Next formal scoring awaits Alex’s decision on applying the literal H6 comparison to his two pre-existing profile changes. The owner loop is still stopped. [Follow-up images, checks and rerun commands](reviews/30-round-15.md#follow-up-on-00a4371) · [ASK before and after](reviews/28l-direction-18-motion.md) · [Formal Round 14](reviews/29-round-14.md)

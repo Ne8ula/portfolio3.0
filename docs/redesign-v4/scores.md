@@ -262,3 +262,7 @@ Round 14's later L3 audit retains the reviewers' original scores above. The lite
 ## Round 15 — 2026-11-26
 
 Frozen product `d0b3e27`. Raw **8, 10, 9, 9, 9, 8, 9**. Capped **8, 10, 9, 9, 3, 8, 9**. H2 cleared. The formal road review applies the literal H6 comparison to `main`, which still contains the two owner-authorized historical profile changes. The separate equality checks against the supplied canonical records pass. Two formal GPT-6.1 Sol sessions scored the actual evidence. The first provisional road response exceeded the image budget and its scores were excluded. Improvement resets the no-improvement count to zero. [Scores, findings and exact evidence](reviews/30-round-15.md)
+
+## Round 16 — 2026-11-26
+
+Frozen product `00a4371`, review HEAD `adb0bdf`. Raw scores in axis order were **8, 8, unscored, 8, 9, 7, unscored**. H6 passed under owner direction 24. H5 remains unresolved because the stills reviewer reached its 85-image allowance. The final capped project-presentation score and overall minimum are open. The selected material edit targets the lower bulb of the gourd. [Two reviewer reports, exact frame and CONTACT replay](reviews/31-round-16.md)
