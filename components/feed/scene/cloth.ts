@@ -193,6 +193,7 @@ export function buildCloth(kit: Kit, roof: Roof, compact = false) {
   const [nx, nz] = compact ? [24, 6] : CLOTH.grid
   const sheet: Pt[] = []
   for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) sheet.push(sheetPt(lerp(plan.x[0], plan.x[1], i / nx), lerp(plan.z[0], plan.z[1], j / nz)))
+  const draft = compact ? sheet.map(draftHeight) : []
   // the valance: a strip a side (far, right, near, left), sewn to the sheet's edge, a swag a bay; `v`: how far down from the seam
   const corner = [[plan.x[0], plan.z[0]], [plan.x[1], plan.z[0]], [plan.x[1], plan.z[1]], [plan.x[0], plan.z[1]]]
   const out = [[0, -1], [1, 0], [0, 1], [-1, 0]]
@@ -374,6 +375,18 @@ export function buildCloth(kit: Kit, roof: Roof, compact = false) {
     },
     /** the weave's quiet tone and the cloth's (0..1 sRGB): `info().awning` reports their contrast */
     tones: { line: rest, cloth: tone.col },
+    /** Does the compact roof already cover this position on the drafting plan? */
+    coversDraft(p: V3) {
+      const x = nx * (p[0] - plan.x[0]) / (plan.x[1] - plan.x[0])
+      const z = nz * (p[2] - plan.z[0]) / (plan.z[1] - plan.z[0])
+      const i = Math.min(nx - 1, Math.floor(x)), j = Math.min(nz - 1, Math.floor(z))
+      const u = x - i, v = z - j, a = j * (nx + 1) + i
+      const x1 = draft[a + 1], z1 = draft[a + nx + 1]
+      const height = u + v <= 1
+        ? (1 - u - v) * draft[a] + u * x1 + v * z1
+        : (u + v - 1) * draft[a + nx + 2] + (1 - v) * x1 + (1 - u) * z1
+      return height >= uCloth.value.z
+    },
     get shown() { return weave.mesh.visible },
     /** true when it came or went */
     show(on: boolean) { const moved = weave.mesh.visible !== on; for (const m of all) m.visible = on; return moved },

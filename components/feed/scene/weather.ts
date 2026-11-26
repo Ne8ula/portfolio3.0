@@ -718,7 +718,7 @@ void main() {
         },
       }
       if (view.awn === 'plan') roof.drawPlan(pen, at)
-      else if (view.awn === 'object') roof.draw(pen, at, compact && !!cloth?.shown)
+      else if (view.awn === 'object') roof.draw(pen, at, compact && cloth?.shown ? cloth.coversDraft : undefined)
       if (view.awn === 'object' && !cloth) roof.sides.forEach((side, i) => { if (filled[i] && a.piping > 0) ribbon(view, sub(side.piping, 0, a.piping).map(p => lift([p[0], Math.max(p[1], edge.valY), p[2]], 1)), 3, rgb(o.pal.warm), null) })
       // the moving line the cloth wipes behind: down the roof from the ridge, then down the valance from the eave
       if (!compact && object && a.wipe > 0 && a.wipe < 1) pen.line(roof.contour(edge.roofY), 1, 'jade', 6)

@@ -115,7 +115,7 @@ export const sub = (pts: V3[], k0: number, k1: number): V3[] => {
   return out
 }
 /** One line of the drawing: drawn on from `at[0]` to `at[1]` ms; `out`: a construction line, taken back from that ms on in 200; `n`: the straight segments it counts as. */
-type Draft = { pts: V3[]; at: [number, number]; dash?: boolean; out?: number; rafter?: boolean; n: number }
+type Draft = { pts: V3[]; at: [number, number]; dash?: boolean; out?: number; rafter?: boolean; roofSeam?: boolean; n: number }
 
 export type RoofPen = {
   /** a line `u` wide; `lift`: mm toward the lens */
@@ -218,8 +218,8 @@ export function buildRoof(plan: Rect, floorY: number) {
     for (const k of [1 / 3, 2 / 3]) { const m = mix(a, b, k); drafts.push({ pts: [[m[0] - 22, m[1], m[2]], [m[0] + 22, m[1], m[2]]], at: [t0 + 490 * k, t0 + 490 * k + 160], out: 0, n: 1 }) }
   })
   // 3. the eaves: the rectangle in one pen path, then the ridge and the four hips
-  drafts.push({ pts: [...round.map((f) => lo[f]), lo[3]], at: [800, 1200], n: 4 }, { pts: ridge, at: [1150, 1310], n: 1 })
-  hips.forEach((h) => drafts.push({ pts: h, at: [1290, 1450], n: 1 }))
+  drafts.push({ pts: [...round.map((f) => lo[f]), lo[3]], at: [800, 1200], n: 4 }, { pts: ridge, at: [1150, 1310], roofSeam: true, n: 1 })
+  hips.forEach((h) => drafts.push({ pts: h, at: [1290, 1450], roofSeam: true, n: 1 }))
   // 4. the roof: seven rafters across the far slope and the near one, 50 ms apart; then the valance's scallops, front then sides, over a dashed chord
   for (let j = 0; j < 7; j++) for (const sd of [0, 2]) drafts.push({ pts: sides[sd].rafters[sd ? j : 6 - j], at: [1200 + 50 * j, 1360 + 50 * j], out: 0, rafter: true, n: 1 })
   ;[2, 1, 3].forEach((sd, i) => {
@@ -273,11 +273,39 @@ export function buildRoof(plan: Rect, floorY: number) {
     /** how many straight segments the drawing holds `tau` ms in (the amendment asks 44 or more at its fullest, and none lost before 2,000 ms) */
     segments: (tau: number) => drafts.reduce((sum, d) => sum + (share(tau, d.at) > (d.out === undefined ? (tau >= ROOF_SEQ.own ? 1 : 0) : share(tau, [d.out, d.out + 200])) ? d.n : 0), 0),
     /** The drawing `tau` ms in: every line from where it has been taken back to, to where its pen has come. */
-    draw(pen: RoofPen, tau: number, clothOwnsRafters = false) {
+    draw(pen: RoofPen, tau: number, covered?: (p: V3) => boolean) {
       if (tau <= 0 || tau >= ROOF_SEQ.end) return
+      // The visible part of a hip or half-ridge runs inward to the first
+      // covered point. Both ends of the ridge can emerge before its middle.
+      const seam = (outer: V3, inner: V3) => {
+        if (!covered || covered(outer)) return
+        let visible = 1
+        if (covered(inner)) {
+          visible = 0
+          let filled = 1
+          for (let n = 0; n < 12; n++) {
+            const mid = (visible + filled) / 2
+            if (covered(mix(outer, inner, mid))) filled = mid
+            else visible = mid
+          }
+        }
+        if (visible > 0) pen.line([outer, mix(outer, inner, visible)], 1, 'jade', 6)
+      }
       for (const d of drafts) {
-        if (d.rafter && clothOwnsRafters) continue
-        const pts = sub(d.pts, d.out === undefined ? (tau >= ROOF_SEQ.own ? 1 : 0) : share(tau, [d.out, d.out + 200]), share(tau, d.at))
+        if (d.rafter && covered) continue
+        const end = share(tau, d.at)
+        const start = d.out === undefined ? (tau >= ROOF_SEQ.own ? 1 : 0) : share(tau, [d.out, d.out + 200])
+        if (start >= end) continue
+        if (d.roofSeam && covered) {
+          const [a, b] = d.pts
+          if (a[1] === b[1]) {
+            const middle = mix(a, b, 0.5)
+            seam(a, middle)
+            seam(b, middle)
+          } else seam(a, b)
+          continue
+        }
+        const pts = sub(d.pts, start, end)
         if (pts.length < 2) continue
         if (d.dash) pen.dash(pts, 'jade')
         else pen.line(pts, 1, 'jade', 6)
