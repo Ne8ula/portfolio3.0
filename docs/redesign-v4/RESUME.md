@@ -1,6 +1,6 @@
 # Redesign v4 — resume file for a new orchestrator session
 
-**Current handoff, November 26.** The owner closed the awning on `e5fc288`. Section 4 validation is complete on that product. Keep tea opt-in pending the owner's default decision. [Decision](owner-direction-23.md) · [Combined findings and captures](#tea-default-decision-on-e5fc288)
+**Current handoff, November 26.** The two tea corrections are local at `cbb1726`. The tested checkpoint `e8de923` also updates the existing wording assertion. Tea is still opt-in. [Corrected product and default recommendation](#tea-default-decision-on-e8de923) · [Owner's awning decision](owner-direction-23.md)
 
 Read this, the owner-direction files it names, AGENTS.md "Active task
 override — Redesign v4" and CLAUDE.md. That is enough to continue.
@@ -779,6 +779,37 @@ The Codex turn records identify the following models and sessions.
 | Independent visual review of `e5fc288` | GPT-6.1 Sol, read-only, approvals disabled | `01a215e6-8d46-7200-8476-d14f54e7b3c1` |
 
 Lint and standalone TypeScript passed at `e5fc288`. The configured local production build with `NEXT_PUBLIC_SITE_URL=https://www.alexxiong.me` generated 18/18 pages. Units returned 192 passes and one failure at `tests/unit/content-approval.test.ts:363`, the stale owner approval hash for the profile. The approval record is untouched. Only `cloth.ts` and `light.ts` differ from the starting product. The accepted water shader source, slow sip, cup plates, verified tile spacing and tea opt-in are intact. Existing dirty and untracked files were preserved.
+
+### Tea default decision on e8de923
+
+**Recommend making tea the default.** The two 1366 failures are resolved, and the continuous visits reach the empty cup and return to the desk in both motion modes. The independent reader reached the same recommendation. It still found the hollow-circle symbol easy to overlook. Tea remains opt-in through `?tile=1`; the owner's default decision is pending. [Independent review](reviews/28i-tea-corrections.md) · [Three-sip sequence](captures/am15-combined/review-e8de923/three-sips.png)
+
+Startup verified `redesign/v5-jazz-bar` at handoff `fe1cda5`. Its product matched `e5fc288`. The only product changes since then are the sip instruction and Skills typography in `components/notes/tea-tile.tsx` and `components/notes/tea-tile.css`. The empty-cup control still occupies the same position. Skills uses bundled Archivo at width 90 if Autarchist is unavailable. The tile remeasures the text when fonts finish loading. The water, slow sip, cup plates and awning share their original product blobs. The 210-pose awning sweep and the owner's acceptance at `c5ccf8f` still apply. [Awning measurements](#complete-scene-sweep-on-e5fc288) · [Original tea findings and before captures](reviews/28h-tea-default.md)
+
+**Empty-cup control at 1366 × 768.** From layer one, a real mouse click at the measured centre of the fourth button reached **Empty cup** in day and night, in ordinary and reduced motion. The original four visits selected Skills. The button's right edge stayed at 331.125 tile units and the new instruction began at 349.703. All four target boxes matched the previous product in tile coordinates. [Before, corrected and selected](captures/am15-combined/review-e8de923/empty-cup.png) · [Four centre clicks](captures/am15-combined/fixes-e8de923/results.json)
+
+**Skills at 1366 × 768.** Each row below records the face Chrome actually rendered for the paragraph, with 149 glyphs reported. Coordinates are in the 600 × 400 tile face. Arial on the original product took four lines and ended at 316. Every corrected capture showed the complete ending, “the game did.” The late-load cases began with the Adobe stylesheet blocked and loaded the real sheet while the same Skills layer stayed open. [Original, blocked and late-loaded text](captures/am15-combined/review-e8de923/skills-1366.png) · [Line text, glyphs and bounds](captures/am15-combined/fixes-e8de923/results.json)
+
+| Theme | Adobe stylesheet | Rendered face | Lines | Paragraph bottom | Control top |
+| --- | --- | --- | ---: | ---: | ---: |
+| Day | Blocked | Archivo SemiBold, width 90 | 3 | 284 | 295.219 |
+| Night | Blocked | Archivo SemiBold, width 90 | 3 | 284 | 295.219 |
+| Day | Arrived late | Autarchist Variable, normal axes | 3 | 284 | 295.219 |
+| Night | Arrived late | Autarchist Variable, normal axes | 3 | 284 | 295.219 |
+
+**Gate, plates and plain About.** On the local RTX 5080 with ANGLE D3D11, the standard gate passed all 90 views. All 18 plate cases passed, with a maximum seam of 0/255 against the 2/255 limit. The 24 individual About asset samples covered `plate-tea-tile-day.png`, `plate-tea-cup-day.png`, `plate-tea-tile-night.png` and `plate-tea-cup-night.png`. Plain About passed 96/96 at 1366 × 768 and 1920 × 1080. With site scripts disabled, the page retained its facts, three tiles, four images and scrolling. The script-free page starts in night; the harness selected day CSS separately. [Gate](captures/am15-combined/candidate-e8de923/GATE.txt) · [Individual asset samples](captures/am15-combined/candidate-e8de923/ABOUT-plate-edges.json) · [Plain About](captures/am15-combined/candidate-e8de923/about-checks.txt)
+
+**Wide reading and theme continuity.** All three live passages fit at 3440 × 1440 and 3840 × 1080 in both themes. Switching night to day on Skills kept layer two open, with the paragraph visible and two panes in the cup. Minimum sampled text contrast was 9.69:1 at night and 12.79:1 by day. The smallest projected control dimension was 53.21 CSS px at 21:9 and 46.97 at 32:9. The two established 1366 capture paths also passed all 98 checks apiece, including the projected line boxes the scene uses around the text. [Wide Skills captures](captures/am15-combined/review-e8de923/skills-wide.png) · [All passages and measurements](captures/am15-combined/candidate-e8de923/results.json) · [Stage path](captures/am15-combined/candidate-e8de923/stage22/tile-checks.txt) · [Scene path](captures/am15-combined/candidate-e8de923/scene29/tile-checks.txt)
+
+**Visitor walks.** Four continuous 1920 × 1080 visits, covering both themes and motion modes, started at MAIN, opened About, traversed all three sips, and used **Back to the desk**. Panes went 3 → 2 → 1 → 0 and levels went 0.850 → 0.567 → 0.283 → 0. Each visit showed cloth in RAIN and hid it in CLEAR. Ordinary motion used the scene weather control and waited for the actual transitions. Reduced motion used the W key. A physical crate click followed by record three opened the Tencent Games insert and placed one disc on the deck. Separately, down arrow, wheel and down arrow reached layers two, three and four on the first input in all four visits. Reduced motion had no observed busy TEA frame. The normal combined and visitor runs had empty browser error logs. [Visitor traces](captures/am15-combined/visitor-e8de923/results.json) · [Arrow and wheel traces](captures/am15-combined/input-e8de923/results.json) · [Pour detail](captures/am15-combined/input-e8de923/pour-detail.png) · [MAIN and vinyl](captures/am15-combined/review-e8de923/main-and-vinyl.png)
+
+The gate repeated with `tile=1` on all five interactive stage routes, confirming each destination. That run also passed 90 views and 18 plate cases, maximum seam 0/255. The unflagged-route smoke check verified opt-in behavior. [Opt-in gate](captures/am15-combined/optin-gate-e8de923/GATE.txt) · [Smoke checks](captures/am15-combined/candidate-e8de923/smoke.txt)
+
+**Engineering checks.** Lint and standalone TypeScript passed. The configured local production build used `NEXT_PUBLIC_SITE_URL=https://www.alexxiong.me` and generated 18/18 pages. The unit suite had 192 passes and one failure. [Build log](captures/am15-combined/e8de923-build.log) · [Unit output](captures/am15-combined/e8de923-unit.log)
+
+**Owner-only profile approval.** The sole unit failure is the profile approval at `tests/unit/content-approval.test.ts:363`. The recorded hash is `8bef25f841bd3077b046e3b0d58a87254516110f64ce03e3fa5f5aedd6eaf3ca`. The current canonical profile hashes to `0320dde3d8510362c6a501a9ae7da320bb664281a2d96ec10485d9f6f8f955e9`. The approval record and canonical facts match their starting blobs. [Approval check](../../tests/unit/content-approval.test.ts#L363)
+
+**Handoff.** Verified Codex session metadata identifies GPT-6.2 Astra for orchestration and validation (`01a2188f-d248-72f0-a388-4d9fba3ac775`) and the separate engineer (`01a21890-469e-7fc3-b824-a4364868877e`). GPT-6.1 Sol handled independent review in a fresh read-only process with approvals disabled (`01a21895-9593-7a51-931b-a42606bde24b`). The six pre-existing modified or untracked files retained their startup SHA-256 hashes. Local evidence is listed in a 145-file manifest whose SHA-256 is `8bc428ce9d5d9a6bc0ead64307207f54260a8c881da0397e0c09774c3f9864c9`. [Verified models](captures/am15-combined/review-e8de923/models.json) · [Evidence hashes](captures/am15-combined/review-e8de923/evidence.sha256)
 
 ### Tea default decision on e5fc288
 
