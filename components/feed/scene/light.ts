@@ -552,8 +552,8 @@ float roofTaps = 0.0;
 int tipRows = 0;
 vec3 brighterTips = vec3(0.0), darkerTips = vec3(0.0);
 vec4 roofSample;
-float roofLuminance(vec3 rgb) {
-  vec3 s = floor(clamp(rgb, 0.0, 1.0) * 255.0 + 0.5) / 255.0;
+vec3 roofBytes(vec3 rgb) { return floor(clamp(rgb, 0.0, 1.0) * 255.0 + 0.5) / 255.0; }
+float roofLuminance(vec3 s) {
   vec3 linear = mix(s / 12.92, pow((s + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), s));
   return dot(linear, vec3(0.2126, 0.7152, 0.0722)) + 0.05;
 }
@@ -745,28 +745,36 @@ vec3 sampleAt(vec2 uv, float bam, out float isLine) {
   return mix(g, c, gK);
 }
 
-float roofRatio(float a, float b) { return max(a, b) / min(a, b); }
+// The final canvas can choose either adjacent code for an unresolved
+// fraction. Integer output colours have just one possible value.
+vec2 roofLuminanceRange(vec3 rgb) {
+  vec3 codes = clamp(rgb, 0.0, 1.0) * 255.0;
+  return vec2(roofLuminance(floor(codes + 0.0001) / 255.0),
+              roofLuminance(ceil(codes - 0.0001) / 255.0));
+}
+float leastRoofRatio(vec2 a, vec2 b) { return max(1.0, max(a.x / b.y, b.x / a.y)); }
+float greatestRoofRatio(float value, vec2 range) { return max(value / range.x, range.y / value); }
 vec3 resolveRoofTip(vec3 ink, vec3 bareRow, vec3 bareRoof, float rowTaps, float transmission) {
-  float background = roofLuminance(bareRow);
-  float roof = roofLuminance(bareRoof);
-  float printed = roofLuminance(ink);
-  float original = roofRatio(printed, background);
+  vec2 backgroundRange = roofLuminanceRange(bareRow);
+  float original = leastRoofRatio(roofLuminanceRange(ink), backgroundRange);
+  float printed = roofLuminance(roofBytes(ink)), background = roofLuminance(roofBytes(bareRow));
   if (original >= 1.25 || printed == background) return ink;
   vec3 room = transmission * (printed > background ? brighterTips : darkerTips);
   if (all(equal(room, vec3(0.0)))) return ink;
+  vec2 roofRange = roofLuminanceRange(bareRoof);
   // Retain the coverage ordering and leave headroom for 8-bit rounding.
   float target = 1.26 + 0.04 * (rowTaps - 1.0);
   float lo = 0.0, hi = 1.0;
   for (int i = 0; i < 10; ++i) {
     float share = 0.5 * (lo + hi);
-    float value = roofLuminance(ink + share * room);
-    if (roofRatio(value, background) < target && roofRatio(value, roof) < 1.48) lo = share;
+    float value = roofLuminance(roofBytes(ink + share * room));
+    if (leastRoofRatio(vec2(value), backgroundRange) < target && greatestRoofRatio(value, roofRange) < 1.48) lo = share;
     else hi = share;
   }
-  vec3 corrected = ink + hi * room;
-  if (roofRatio(roofLuminance(corrected), roof) > 1.49) corrected = ink + lo * room;
+  vec3 corrected = roofBytes(ink + hi * room);
+  if (greatestRoofRatio(roofLuminance(corrected), roofRange) > 1.49) corrected = roofBytes(ink + lo * room);
   float value = roofLuminance(corrected);
-  return roofRatio(value, background) > original && roofRatio(value, roof) <= 1.49 ? corrected : ink;
+  return leastRoofRatio(vec2(value), backgroundRange) > original && greatestRoofRatio(value, roofRange) <= 1.49 ? corrected : ink;
 }
 
 void main() {
