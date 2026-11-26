@@ -72,7 +72,7 @@ describe('direction 18 scene-bound tea tile', () => {
   it('keeps only four numeral controls in the tab order and the sip instruction on the tile', () => {
     const html = render()
     expect(html.match(/data-tea-select=/g)).toHaveLength(4)
-    expect(html).toContain('ARROWS OR SCROLL · SIP')
+    expect(html).toContain('↓ / SCROLL TO SIP')
     expect(html).not.toMatch(/<canvas|<img/)
   })
 })
