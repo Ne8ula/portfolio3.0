@@ -2,6 +2,8 @@
 
 **Current handoff, November 26.** The two tea corrections are local at `cbb1726`. The tested checkpoint `e8de923` also updates the existing wording assertion. Tea is still opt-in. [Corrected product and default recommendation](#tea-default-decision-on-e8de923) · [Owner's awning decision](owner-direction-23.md)
 
+**Next task prepared for the owner.** The amendment 13 brief covers the seventh-project fixture, preservation of the six existing designs, and the six visual choices. Its public-route check passed against the existing local dev server at handoff `8f85c51`. The fixture build and its production proof belong to the next run. [Execution brief](briefs/a13-seventh-project.md) · [Repeatable public-route check](capture-v4/catalogue-public.cjs)
+
 Read this, the owner-direction files it names, AGENTS.md "Active task
 override — Redesign v4" and CLAUDE.md. That is enough to continue.
 Since owner direction 19 the loop runs this task: each session follows
