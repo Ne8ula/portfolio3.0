@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import type { SceneEvent } from '@/components/feed/contract'
 import { PROFILE } from '@/lib/portfolio/profile'
 import { LABELS } from '@/components/feed/stage/labels'
@@ -10,9 +10,12 @@ import './name-block.css'
 /** One fact node per string; the name wraps at its own space. */
 export function NameBlock() {
   const host = useRef<HTMLElement>(null)
-  useEffect(() => {
+  useLayoutEffect(() => {
     const block = host.current!, stage = block.closest('[data-nd-stage]')
     const motion = matchMedia('(prefers-reduced-motion: reduce)')
+    const returning = stage && (stage.getAttribute('data-ready') === 'true' ||
+      (document.referrer && new URL(document.referrer).origin === location.origin))
+    if (returning) block.dataset.nameIntro = 'skip'
     let undo: (() => void) | undefined, timer: ReturnType<typeof setTimeout> | undefined, arrived = false
     const effects = new Set<Animation>()
     const animate = (selector: string, frames: Keyframe[], duration: number, delay = 0) => {
@@ -28,8 +31,10 @@ export function NameBlock() {
       effects.forEach(animation => animation.cancel()); effects.clear()
     }
     const arrive = () => {
-      if (arrived || stage && stage.getAttribute('data-ready') !== 'true') return
+      if (arrived || stage && (stage.getAttribute('data-ready') !== 'true' || stage.getAttribute('data-busy') === 'true')) return
       arrived = true
+      if (returning) return
+      block.dataset.nameIntro = motion.matches || document.hidden ? 'skip' : 'shown'
       if (motion.matches || document.hidden) return
       undo = writeWords(block.querySelector('.name-block-greeting')!, 0, 500)
       animate('.name-block-strip', [{ transform: 'translateY(calc(-24 * var(--c)))' }, { transform: 'none' }], 280, 200)
@@ -54,7 +59,7 @@ export function NameBlock() {
       if (hit && !(event.relatedTarget instanceof Node && hit.contains(event.relatedTarget))) wisp()
     }
     const observer = new MutationObserver(arrive)
-    if (stage) observer.observe(stage, { attributes: true, attributeFilter: ['data-ready'] })
+    if (stage) observer.observe(stage, { attributes: true, attributeFilter: ['data-ready', 'data-busy'] })
     motion.addEventListener('change', still); document.addEventListener('visibilitychange', still)
     window.addEventListener('needle-drop:scene', scene); document.addEventListener('focusin', focus); document.addEventListener('pointerover', hover)
     still(); arrive()
@@ -63,7 +68,7 @@ export function NameBlock() {
       window.removeEventListener('needle-drop:scene', scene); document.removeEventListener('focusin', focus); document.removeEventListener('pointerover', hover)
     }
   }, [])
-  return <header ref={host} className="notes-name-block" data-device="name-block">
+  return <header ref={host} className="notes-name-block" data-device="name-block" data-name-intro="pending">
     <p className="name-block-greeting">{LABELS.welcome}</p>
     <div className="name-block-strip">
       <span className="name-block-han" lang="zh-Hans" data-fact="profile.chineseName">{PROFILE.chineseName}</span>
