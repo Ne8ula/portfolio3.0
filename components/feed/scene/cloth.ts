@@ -67,21 +67,39 @@ export const CLOTH_VERT = clothVertex(false)
 const ROOF_HEAD = /* glsl */ `
 in vec3 vClip;
 uniform vec2 uFrame;
+uniform float uRimReach;
 uniform vec3 uThreadTint;
 uniform sampler2D uWidths;
 `
 const ROOF_INK = /* glsl */ `
   vec2 screen = (vClip.xy / vClip.z) * uFrame;
-  vec2 across = vec2(dFdx(vUv.y) / dFdx(screen.x), dFdy(vUv.y) / dFdy(screen.y));
+  vec2 stepU = vec2(dFdx(screen.x), dFdy(screen.y));
+  vec2 across = vec2(dFdx(vUv.y), dFdy(vUv.y)) / stepU;
   float thread = floor(vUv.y);
   float distanceU = abs(fract(vUv.y) - 0.5) / max(length(across), 0.000001);
   vec2 table = vec2((vUv.x + 0.5) / 19.0, (thread + 0.5) / 22.0);
   float widthU = texture(uWidths, table).r * (255.0 / 4.0);
+  // The print checks a 0.75u contour and, at night, a 3u sample straight up
+  // for its glass rim. Leave both visible as the cut passes the ink. Use one
+  // decision across the full yarn section at the resolved pixel column (row
+  // for steep yarns), accounting for half its width and the resolve footprint.
+  float inside = vWy - vCut;
+  vec2 delta = vec2(dFdx(inside), dFdy(inside));
+  vec2 slope = delta / stepU;
+  vec2 toCenter = 2.0 * floor(gl_FragCoord.xy / 2.0) + 1.0 - gl_FragCoord.xy;
+  vec2 sampleStep = vec2(dFdx(vUv.y),dFdy(vUv.y));
+  vec2 toStripe = abs(sampleStep.y) >= abs(sampleStep.x)
+    ? vec2(toCenter.x, (thread + 0.5 - vUv.y - sampleStep.x * toCenter.x) / sampleStep.y)
+    : vec2((thread + 0.5 - vUv.y - sampleStep.y * toCenter.y) / sampleStep.x, toCenter.y);
+  float clearance = inside + dot(delta,toStripe);
+  float finish = max(0.75 * length(slope), -uRimReach * slope.y) + 1.25 * (abs(delta.x) + abs(delta.y)) + 0.5 * widthU * abs(dot(slope, normalize(across)));
   if (vK < 0.5 && uMir < 0.5 && distanceU <= 0.5 * widthU) {
-    id = ${MARK_ID}.0;
-    col = uThreadTint;
-    fam = 2.0;
-    wt = 0.0;
+    if (clearance >= finish) {
+      // A flat printed face keeps the sheet's ID, normal and depth. Nearby
+      // samples can still find the fold when computing its contour and rim.
+      col = uThreadTint;
+      fam = 5.0;
+    }
   }`
 const lineVertex = (combined: boolean) => /* glsl */ `${CLOTH_FN}
 in vec3 aQ;     // the next point along its line, at rest
@@ -195,6 +213,7 @@ export function buildCloth(kit: Kit, roof: Roof, compact = false) {
   })
   const uCloth = { value: new THREE.Vector4(0, 0, -1e5, -1e5) }
   const uFrame = { value: new THREE.Vector2() }
+  const uRimReach = { value: kit.look?.theme === 'dark' ? 3 : 0 }
   const uThreadTint = { value: new THREE.Vector3() }
   const uPattern = { value: new THREE.Vector4(plan.x[0], plan.z[0], 18 / (plan.x[1] - plan.x[0]), CLOTH.lines.roof / (plan.z[1] - plan.z[0])) }
   const uWidths: THREE.IUniform<THREE.DataTexture | null> = { value: null }
@@ -206,7 +225,7 @@ export function buildCloth(kit: Kit, roof: Roof, compact = false) {
     // the kit's own fragment with the fill's cut (the build wipes the cloth on from the ridge down)
     const cut = 'if (vWy < vCut) discard;'
     const material = kit.mat(tone, m.userData.id as number, THREE.DoubleSide, compact ? ROOF_INK + cut : cut, new THREE.Vector4(),
-      'in float vCut;' + (compact ? ROOF_HEAD : ''), { uCloth, uPattern, uFrame, uThreadTint, uWidths })
+      'in float vCut;' + (compact ? ROOF_HEAD : ''), { uCloth, uPattern, uFrame, uThreadTint, uWidths, uRimReach })
     material.vertexShader = clothVertex(compact)
     m.material = material
     m.frustumCulled = false
@@ -360,7 +379,7 @@ export function buildCloth(kit: Kit, roof: Roof, compact = false) {
     show(on: boolean) { const moved = weave.mesh.visible !== on; for (const m of all) m.visible = on; return moved },
     /** `t`: its clock, s; `k`: how much it moves, 0..1; `roofCut`, `valCut`: the fill's edge, world mm (nothing of the cloth under it); `settle`: 0 the lines as drafted (`jade`), 1 the quiet line; `piping`: the red edge's share drawn on */
     set(t: number, k: number, roofCut: number, valCut: number, settle: number, piping: number) {
-      uCloth.value.set(t, k, roofCut, valCut)
+      uCloth.value.set(t, k, compact && roofCut <= top ? -1e5 : roofCut, valCut)
       if (!compact) weave.uTint.value.set(...blend(jade, rest, Math.min(1, Math.max(0, settle))))
       const shownHem = Math.round((hemVerts / 6) * Math.min(1, Math.max(0, piping))) * 6
       if (edge) edge.geo.setDrawRange(0, shownHem)
