@@ -691,6 +691,31 @@ All six held captures repeated identically under reduced motion. The checks coun
 
 On visitor MAIN with ordinary motion, all 24 observations covered the entire segment 11 interval. They include the actual build near 2,301 ms, two different cloth clocks in rain, and actual clearing/retraction near 2,397 ms, in each aspect and theme. Thread six again measured 1.486/1.486 night and 1.480/1.480 day (edge p75/core median). Of the 56 sampled pixels in the below-target intervals, the full-scene toggle found 46 visibly below 1.25, eight in band and two hidden by other ink. The remaining engineering blocker is the displayed coverage of newly exposed yarn at triangle boundaries. The next treatment must preserve the original sample definitions and check the surrounding ink for excess contrast. The final GPT-6.1 Sol reader recommended the candidate and confirmed thread presence in all six fold crops. Its separate reader-facing concern is distinguishing adjacent rows in the dense part of the fold. The browser reported no page exceptions. External font and analytics requests were blocked in this local capture. [Visible tip pixels](captures/am15-awning/final/frontier-pixels.json) · [Ordinary visitor MAIN](captures/am15-awning/final/MAIN-wind-V32-dark.json) · [Final review and supplement](reviews/28g-awning.md)
 
+### Rain awning four-sample trace, November 25
+
+**Owner decision pending.** Continue from product `f28db5d` on `redesign/v5-jazz-bar`. Handoff `1b895cb` was the live HEAD on entry. Local ruling `e8850ee` requests an awning-specific change in the existing shared print compositor with no additional draw. Product files still match `f28db5d`, including the drafting handoff, water, slow sip, cup plates, tile spacing and opt-in tea view. The three previously modified files and three previously untracked paths were preserved. [Design ruling](am15-awning-ruling.md) · [Four actual taps, MRT values and native on/off crops](captures/am15-awning-resolve/TRACE.md)
+
+The complete-scene thread-six toggle reproduced all 34 named pixel observations on the RTX 5080/D3D11. Normal, depth, ID and flags were identical on all 136 taps. The four individually shaded taps reconstructed the displayed RGB within half a code value. At (1588,219), three taps already belonged to a flat mark and only one to the emerging yarn. In this pixel the contrast was 1.117886 against the actual background. The shared print resolve has the final four winners and their colours. The cloth shader runs before this information is available.
+
+| Pose and segment | Changed / core pixels | Product edge p75 | Bounded trial edge p75 | Core median, both |
+| --- | ---: | ---: | ---: | ---: |
+| 32:9 night, 2,120 ms arrival, 4 | 30 / 6 | 1.195882 | 1.293489 | 1.486002 |
+| 16:9 night, 2,115 ms retraction, 1 | 1 / 0 | 1.087657 | 1.087657 | — |
+| 16:9 night, 2,115 ms retraction, 15 | 1 / 0 | 1.195882 | 1.195882 | — |
+| 16:9 day, 2,090 ms retraction, 15 | 2 / 0 | 1.216333 | 1.216333 | — |
+
+The bounded proof ran only in memory. At 32:9 six segment-4 pixels remained visibly below 1.25. At (1633,225) a neighbouring pixel rose from 1.329296 to 1.508478 against the scene without roof ink. Both 16:9 retractions retained the weak tips. The fresh read-only reviewer saw no reliable continuity advantage in the native captures and no distinct new fringe. [Independent reading and paired native crops](reviews/28h-awning-tips.md)
+
+All 210 physical frames in the six-view repeat matched the previous data field for field. This covers the held pose and 17 coordinates in both directions. The held and 2,350 ms edge p75/core median remained 1.486/1.486 night and 1.480/1.480 day. Bend coverage remained 55/55, 83/83 and 63/63 columns. The 16 below-band observations among 2,446 visible intervals repeated, with night/day counts of 6/3, 4/0 and 2/1 in increasing aspect order. [Six-view captures and summary](captures/am15-awning/resolve-repeat/summary.json)
+
+The full-scene frontier comparison again found 46 visible below-band observations, eight in band and two occluded among the 56 sampled coordinates. All six reduced-motion holds repeated identically. The six-view geometry checks counted 22 roof and three hem lines, zero movement weight at the supports, zero changed pixels outside the existing containment tolerance and 1,096 triangles (416 cloth, 680 ribbons) in two draws. On ordinary-motion visitor MAIN, all 24 bend samples covered every projected column. The build samples occurred at 2,301.0–2,307.4 ms and the retraction samples at 2,397.7–2,397.9 ms. Both wind poses remained visible in rain. The cloth hid after clearing in all six visits. [Frontier toggle](captures/am15-awning/resolve-repeat/frontier-pixels.json) · [Ordinary visitor MAIN, widest night](captures/am15-awning/resolve-repeat/MAIN-wind-V32-dark.json)
+
+All 18 matched fold neighbourhoods reproduced their native on/off and difference crops byte for byte, as did the four 16:9 drafting strips. Twelve of 18 full-page held/build/retraction PNGs also matched. The other six differed by one RGB code at three to seven pixels per image below the awning. The capture browser recorded blocked external font and analytics requests. [Full repeat comparison](captures/am15-awning/resolve-repeat/comparison.json)
+
+Lint and standalone TypeScript passed. The production build generated 18/18 pages using the branch's build setting `NEXT_PUBLIC_SITE_URL=https://www.alexxiong.me` in the build process. The bare command compiled, then failed page-data collection on the default HTTP origin. Units returned 192 passes and the existing protected profile approval hash failure at `tests/unit/content-approval.test.ts:363`. No approval record was edited.
+
+Verified GPT turn records for this continuation were orchestration/design GPT-6.2 Astra `01a21593-1fa3-7603-a8fa-8832989f4c89`, capture engineering GPT-6.2 Astra `01a21593-8dd6-7f11-bf8b-147f296e0298`, scene engineering GPT-6.2 Astra `01a21593-9f40-7e23-ac63-2e1071d6136a` and independent review GPT-6.1 Sol `01a21599-6e5f-7682-82a8-dcec9f1261b6`.
+
 ### His directions, newest wins (read each file's "His words" and "His answer")
 
 | File | What he asked | State |

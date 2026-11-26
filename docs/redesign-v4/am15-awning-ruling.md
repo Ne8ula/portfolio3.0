@@ -19,6 +19,7 @@ Compare the same physical bend in MAIN rain at 1920 × 1080, 3440 × 1440 and 38
 ### Tip treatment after checkpoint `9f9e421`
 
 The restored yarn reaches across the bend, including the held 21:9 section that previously disappeared. At the moving front a newly exposed section can still contribute a single quarter- or half-covered pixel. At 16:9 these measured 1.088–1.196 at night and 1.216 by day, with zero core pixels. Test coverage compensation in the ink at the advancing yarn ends. Keep the full-coverage swatch, width, centerline, reveal and resolved antialiasing. Apply any compensation from projected coverage in both directions, with the same treatment across sizes. Compare the rendered result against the unthreaded cloth, including the tip samples and the surrounding finish. Keep the new treatment only if its tips meet the band and the visual reading supports it.
+
 ### Decision after tracing the four displayed samples on `f28db5d`
 
 Retain the current swatch and footprint. Request owner approval for an awning-specific correction in the existing shared print resolve, with the current two awning draws. Keep the tea view opt-in. The product stays at `f28db5d` while this decision is open.
