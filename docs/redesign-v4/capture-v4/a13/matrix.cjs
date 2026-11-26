@@ -102,6 +102,15 @@ async function main() {
         const value=await fn(page,catalogue)
         await healthy(page)
         return value
+      } catch(error) {
+        const state=await page.evaluate(()=>({
+          url:location.pathname+location.search,shot:document.querySelector('[data-nd-stage]')?.dataset.shot,
+          history:history.state?.nd?.state,ready:document.querySelector('[data-nd-stage]')?.dataset.ready,
+          front:window.__nd?.scene?.crateFront(),busy:window.__nd?.scene?.busy(),focus:document.activeElement?.outerHTML.slice(0,160),
+          deal:sessionStorage.getItem('a13-deal'),rows:document.querySelectorAll('.notes-listing .notes-record-row').length,
+        })).catch(()=>null)
+        error.diagnostics={...error.diagnostics,page:state,pageErrors:page.nd.errors}
+        throw error
       } finally {await page.context().close()}
     }
     const slugs=readFacts().slugs

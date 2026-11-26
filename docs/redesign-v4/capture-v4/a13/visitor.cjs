@@ -26,7 +26,11 @@ async function advance(page,key,index) {
   }
   else await page.keyboard.press(key)
   try {
-    await page.waitForFunction(n=>history.state?.nd?.state?.raised===n && !window.__nd.scene.busy(),index,{timeout:5000})
+    await page.waitForFunction(n=>{
+      if(history.state?.nd?.state?.raised!==n || window.__nd.scene.busy())return false
+      const sleeves=window.__nd.scene.info().sleeves
+      return sleeves.every((s,k)=>Math.abs(s.slot-(k-n+sleeves.length)%sleeves.length)<.00001)
+    },index,{timeout:5000})
   } catch(error) {
     const state=await page.evaluate(()=>({history:history.state?.nd?.state,front:window.__nd?.scene?.crateFront(),focus:document.activeElement?.tagName,shot:document.querySelector('[data-nd-stage]')?.dataset.shot}))
     throw Error(key+' to '+index+' failed: '+JSON.stringify(state),{cause:error})
@@ -35,6 +39,15 @@ async function advance(page,key,index) {
 async function assertSleeve(page,record,index) {
   await settled(page,'SLEEVE')
   await page.waitForSelector('[data-sleeve-insert][data-home="true"]')
+  // The first input during the 380 ms write-on intentionally completes it.
+  // Await the actual word effects and the end of that input window before testing navigation.
+  await page.evaluate(async()=>{
+    const element=document.querySelector('[data-sleeve-insert]')
+    const since=performance.now()
+    await Promise.all(element.getAnimations({subtree:true}).filter(a=>a.effect?.getTiming().iterations!==Infinity).map(a=>a.finished.catch(()=>{})))
+    if(!matchMedia('(prefers-reduced-motion: reduce)').matches)
+      await new Promise(resolve=>setTimeout(resolve,Math.max(0,381-(performance.now()-since))))
+  })
   const state=await page.evaluate(()=>{
     const info=window.__nd.scene.info()
     return {slug:new URL(location.href).searchParams.get('record'),dom:document.querySelector('.needle-column')?.dataset.record,
@@ -74,6 +87,11 @@ async function runFlows({visit,runCase,fixtureSlug,SOFTWARE}) {
     await runCase(id,{count,size,position},picture=>visit({count,size,position,params:{visitor:'1'}},async(page,records)=>{
       await settled(page,'MAIN')
       if(size==='V16' && [7,12].includes(count)) await picture('main-'+count,page)
+      if(size==='V16' && count<9) {
+        await page.keyboard.press('9')
+        await page.getByText('NOT YET PRESSED',{exact:true}).filter({visible:true}).first().waitFor()
+        await settled(page,'MAIN')
+      }
       const anchor=await point(page,['crate'])
       await page.mouse.click(anchor.x,anchor.y)
       await page.mouse.move(-100,-100)

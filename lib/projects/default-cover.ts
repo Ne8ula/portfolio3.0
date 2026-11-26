@@ -94,12 +94,14 @@ export function paintDefaultCover(ctx: CanvasRenderingContext2D, project: Projec
     ctx.fillRect(0, start, Math.ceil((1 - layout.radius) * px - .5), height)
   }
   ctx.restore()
-  // Picture and type have three inks. Register the separate jade divider last.
+  // Type is ink on paper. Only the picture uses the painter's middle tone.
+  const titleColors = [colors[0]!, colors[2]!]
+  const fieldOffset = start * px * 4
   const result = ctx.getImageData(0, 0, px, px)
   for (let p = 0; p < result.data.length; p += 4) {
     if (!result.data[p + 3]) continue
     let best = Infinity, nearest = colors[0]!
-    for (const rgb of colors) {
+    for (const rgb of p < fieldOffset ? titleColors : colors) {
       const distance = (result.data[p]! - rgb[0]!) ** 2 + (result.data[p + 1]! - rgb[1]!) ** 2 + (result.data[p + 2]! - rgb[2]!) ** 2
       if (distance < best) { nearest = rgb; best = distance }
       if (!distance) break
