@@ -138,7 +138,26 @@ vec3 bTop(vec2 q, float r, float ru, float tw, vec3 pl, float lvl) {
   }
   // neck, waist and stalk are thin: the token all round
   c = mix(c, JADE, 0.8 * (1.0 - smoothstep(14.0, 34.0, length(P.xz - uSpecB.xz))));
-  // (run 19, review 28: the one darker vein across the lower bulb read as "an unexplained seam": removed)
+  // Look through the skin at two depths in a cloudy layer on the shaded flank.
+  vec3 bulb = vec3(P.x - uSpecB.x, P.y - TOP_Y, P.z - uSpecB.z);
+  vec3 inward = refract(V, N, 1.0 / 1.6);
+  float milk = 0.0;
+  for (int i = 0; i < 2; ++i) {
+    vec3 p = bulb + inward * (14.0 + 22.0 * float(i));
+    float height = (p.y - 67.0) / 44.0;
+    float fold = cloud(2.8 * p);
+    vec3 grain = vec3(6.5 * p.x, 5.0 * p.y + 18.0 * fold, 3.5 * p.z);
+    float density = 0.38 + 0.14 * cloud(grain);
+    float across = p.x - (18.0 - 12.0 * height * height + 10.0 * fold);
+    vec3 offset = vec3(across / mix(37.0, 22.0, smoothstep(-12.0, 12.0, across)), height, (p.z - 24.0) / 42.0);
+    milk += exp(-dot(offset, offset)) * density;
+  }
+  float skin = smoothstep(18.0, 40.0, bulb.y) * (1.0 - smoothstep(105.0, 129.0, bulb.y));
+  skin *= 1.0 - smoothstep(0.88, 0.99, f);
+  // The slot's jade grip lies within the collar, 26 degrees off the front meridian.
+  vec2 grip = abs(vec2(dot(bulb.xz, vec2(0.899, 0.438)) / 21.0, (bulb.y - 54.65) / 4.3));
+  skin *= 1.0 - step(38.0, bulb.z) * (1.0 - smoothstep(1.0, 1.16, max(grip.x, grip.y)));
+  c = mix(c, mix(JADE, MILK, 0.82), min(0.88, milk) * skin);
   return mix(c * lvl, RAIN, fig);
 }
 `,
