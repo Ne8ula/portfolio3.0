@@ -111,12 +111,13 @@ export function NeedleStage({ catalogue = PROJECTS, mapHref = siteHref }: { cata
     try { const stored = sessionStorage.getItem('nd-last-record'); if (stored !== null && catalogue[Number(stored)]) marked = last = Number(stored) } catch { /* Storage is optional. */ }
     const entry = () => history.state?.nd as HistoryEntry | undefined
     const initial = readNeedle(location.search, entry()?.state, last, catalogue)
-    const tileOn = new URLSearchParams(location.search).get('tile') === '1'
+    const tileQuery = new URLSearchParams(location.search).get('tile')
+    const tileOn = tileQuery !== '0'
     setTileEnabled(tileOn)
     let tileKey = ''
     const save = (s: NeedleState, extra: Partial<HistoryEntry> = {}, push = false) => {
       const url = new URL(mapHref(needleHref(s, catalogue)), location.origin)
-      if (tileOn) url.searchParams.set('tile', '1')
+      if (tileQuery === '0' || tileQuery === '1') url.searchParams.set('tile', tileQuery)
       if (new URLSearchParams(location.search).get('contact') === '1') url.searchParams.set('contact', '1')
       url.hash = location.hash
       history[push ? 'pushState' : 'replaceState']({ ...history.state, nd: { ...entry(), ...extra, state: s } }, '', url)

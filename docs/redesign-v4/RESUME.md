@@ -1,5 +1,9 @@
 # Redesign v4 — resume file for a new orchestrator session
 
+## R39 · Combined homepage
+
+Alex selected the combined design as the homepage default. Open `/` for the desk with the 熊 / Alex Xiong / Creative Technologist nameplate. About opens the porcelain tile and cup, and the third sip reveals the return to the desk. The regular journey uses `/` and `/?about=1`. Explicit `?tile=0` links open the earlier tea treatment. R39 names this engineering version. Round 16 below is the latest site-wide design review. [R39 brief and verification](briefs/r39-combined-homepage.md)
+
 ## Round 16 · November 26
 
 Two fresh read-only GPT-6.1 Sol sessions reviewed product `00a4371` at review HEAD `adb0bdf`. Impact stayed at 8 and Overall aesthetics fell to 7. H6 passed with the full diff against main and the two exceptions in owner direction 24. The 85-image crop limit left axes 3 and 7 and H5 unresolved. The next selected edit is the lower gourd’s internal jade shading, visible in the second panel of the reviewer’s jade comparison and at native size beside the CONTACT keys. A separate replay reproduced all five inscriptions on a bar click. The owner-only unit hash remains outstanding. [Round 16 scores, exact target and replay](reviews/31-round-16.md)
