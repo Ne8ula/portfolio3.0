@@ -92,8 +92,13 @@ export function RecordBar({ current, contact = false, backHref = '/', backLabel 
       </g>
     </svg>
     <div className="record-bar-window" data-theme-window>
-      <button type="button" className="record-bar-panes" aria-label={`Switch to ${theme === 'dark' ? 'day' : 'night'}`} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>
-        <span className="record-bar-pane record-bar-night notes-mono" data-front={theme === 'dark'}><span className="record-bar-pane-word">NIGHT</span></span><span className="record-bar-pane record-bar-day notes-mono" data-front={theme === 'light'}><span className="record-bar-pane-word">DAY</span></span>
+      <button type="button" className="record-bar-panes notes-mono" role="switch" aria-label="Night mode" aria-checked={theme === 'dark'} onClick={event => {
+        const choice = (event.target as HTMLElement).closest<HTMLElement>('[data-theme-choice]')?.dataset.themeChoice
+        setTheme(choice === 'light' || choice === 'dark' ? choice : document.documentElement.dataset.theme === 'light' ? 'dark' : 'light')
+      }}>
+        <span className="record-bar-day" data-theme-choice="light"><span>DAY</span></span>
+        <span className="record-bar-night" data-theme-choice="dark"><span>NIGHT</span></span>
+        <span className="record-bar-theme-track" aria-hidden="true" />
       </button>
       <button type="button" className="record-bar-weather notes-mono" title={weather?.title ?? 'Weather held clear'} aria-pressed={weather?.held ?? true} onClick={weather?.onClick}>W <span className="notes-han" lang="zh-Hans">{weather?.han ?? '晴'}</span></button>
     </div>
