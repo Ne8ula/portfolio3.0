@@ -3,10 +3,10 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { ProjectSheet } from '@/components/notes/project-sheet'
-import { BandRow, ContactCard, Control, Credit, DeskPlate, HeaderB, LooseSide, RecordCover, Seal, Side, SummarySheet, TopLine, setTheme } from '@/components/notes'
+import { BandRow, ContactCard, Control, Credit, DeskPlate, LooseSide, RecordCover, Seal, Side, SummarySheet, TopLine, setTheme } from '@/components/notes'
 import { AboutSheet, AboutText } from '@/components/notes/about-sheet'
-import { TeaTile } from '@/components/notes/tea-tile'
-import { cartridgeQuad, type FaceQuad } from '@/components/notes/cartridge-face'
+import { TeaReading, type TeaReadingLayer } from '@/components/notes/tea-tile'
+import { LandscapeSignature } from '@/components/notes/landscape-signature'
 import { AskRows } from '@/components/notes/ask-sheet'
 import { Mist } from '@/components/notes/mist'
 import { PROJECTS, type Project } from '@/lib/projects/catalog'
@@ -23,7 +23,7 @@ import { ListReturn, dealToProjects } from './list-return'
 import './needle-stage.css'
 
 type Command = 'crate' | 'choose' | 'raise' | 'band' | 'drop' | 'back' | 'ask' | 'question' | 'bar' | 'weather' | 'notes' | 'about'
-type HistoryEntry = { state: NeedleState; from?: string; askFrom?: string }
+type HistoryEntry = { state: NeedleState; from?: string; askFrom?: string; teaLayer?: TeaReadingLayer }
 type SceneHandle = FeedScene & { setAskHover?: (row: number | null) => void; info(): Record<string, unknown>; turn?: () => { count: number; phase: number; angle: number } }
 declare global { interface Window { __nd?: { scene: SceneHandle; handoff?: { target: AnchorBox; actual: AnchorBox | null; error: number | null } } } }
 import { numeralAt } from '@/lib/projects/record-number'
@@ -47,8 +47,7 @@ export function NeedleStage({ catalogue = PROJECTS, mapHref = siteHref }: { cata
   const [insertHome, setInsertHome] = useState(false), [insertInstant, setInsertInstant] = useState(false)
   const [teaHome, setTeaHome] = useState(false), [teaInstant, setTeaInstant] = useState(false)
   const [tileEnabled, setTileEnabled] = useState(false)
-  const [tileFace, setTileFace] = useState<{ corners: FaceQuad | null; home: boolean }>({ corners: null, home: false })
-  const [tileLayer, setTileLayer] = useState<0 | 1 | 2 | 3>(0)
+  const [tileLayer, setTileLayer] = useState<TeaReadingLayer>(0)
   const [notes, setNotes] = useState<number | null>(null)
   const [notesPhase, setNotesPhase] = useState<'preparing' | 'landing' | 'open'>('preparing')
   const [landing, setLanding] = useState<Landing | null>(null)
@@ -64,14 +63,12 @@ export function NeedleStage({ catalogue = PROJECTS, mapHref = siteHref }: { cata
   const sceneRef = useRef<SceneHandle | null>(null), leaderMask = useId()
   const command = useRef<(name: Command, n?: number) => void>(() => {})
   const send = (name: Command, n?: number) => command.current(name, n)
-  const teaLineBoxes = useRef<Partial<Record<0 | 1 | 2 | 3, AnchorBox[]>>>({})
-  const teaLinesReady = useRef<(() => void) | null>(null)
-  const teaLines = useCallback((layer: 0 | 1 | 2 | 3, boxes: AnchorBox[]) => {
-    if (JSON.stringify(teaLineBoxes.current[layer]) === JSON.stringify(boxes)) return
-    teaLineBoxes.current[layer] = boxes
-    sceneRef.current?.setTeaLines?.(layer, boxes)
-    if (Object.keys(teaLineBoxes.current).length === 4) teaLinesReady.current?.()
-  }, [])
+  const teaLayer = useCallback((layer: TeaReadingLayer) => {
+    if (stateRef.current.shot !== 'TEA') return
+    setTileLayer(layer)
+    history.replaceState({ ...history.state, nd: { ...history.state?.nd, teaLayer: layer } }, '')
+    sceneRef.current?.setTeaLayer?.(layer, { instant: reduced })
+  }, [reduced])
 
   useEffect(() => {
     if (!hydrated) return
@@ -114,7 +111,6 @@ export function NeedleStage({ catalogue = PROJECTS, mapHref = siteHref }: { cata
     const tileQuery = new URLSearchParams(location.search).get('tile')
     const tileOn = tileQuery !== '0'
     setTileEnabled(tileOn)
-    let tileKey = ''
     const save = (s: NeedleState, extra: Partial<HistoryEntry> = {}, push = false) => {
       const url = new URL(mapHref(needleHref(s, catalogue)), location.origin)
       if (tileQuery === '0' || tileQuery === '1') url.searchParams.set('tile', tileQuery)
@@ -135,7 +131,6 @@ export function NeedleStage({ catalogue = PROJECTS, mapHref = siteHref }: { cata
       // Hide the DOM face in this input task; insertHome() restores it only when the scene lands.
       root.current?.querySelector('[data-sleeve-insert]')?.setAttribute('data-home', 'false')
       teaWasHome = false; setTeaHome(false); teaCut = instant; setTeaInstant(instant); teaWritingUntil = 0
-      if (tileOn) { setTileLayer(0); setTileFace(previous => ({ ...previous, home: false })); tileKey = '' }
       scene.setState({ view: s.shot === 'CRATE' ? 'crate' : 'desk', record: s.record }, { instant })
       scene.setFan(s.shot === 'CRATE')
       scene.setHighlight(s.shot === 'CRATE' ? s.raised : null)
@@ -148,6 +143,11 @@ export function NeedleStage({ catalogue = PROJECTS, mapHref = siteHref }: { cata
       setAskMist(s.shot === 'ASK' && instant)
       if (s.shot === 'ASK' && !instant) mistTimer = setTimeout(() => setAskMist(true), 1300)
       scene.setShot?.(s.shot, { instant })
+      if (tileOn && s.shot === 'TEA') {
+        const layer = ([0, 1, 2, 3] as const).find(value => value === entry()?.teaLayer) ?? 0
+        setTileLayer(layer)
+        if (layer) scene.setTeaLayer?.(layer, { instant })
+      }
       scene.setAsk?.(s.shot === 'ASK', { over: s.record, instant })
       if (s.shot === 'ASK') {
         questionBandRef.current = s.question === null || s.question === 0 ? 0 : s.question - (s.record === null ? 1 : 6)
@@ -163,8 +163,8 @@ export function NeedleStage({ catalogue = PROJECTS, mapHref = siteHref }: { cata
     const skip = () => {
       if (!scene || root.current?.hasAttribute('data-contact-open')) return false
       if (!started) { started = true; clearTimeout(readyTimer); setReady(true) }
-      // After arrival, AboutText owns sip/cut input; setShot would refill the cup.
-      if (stateRef.current.shot === 'TEA' && teaWasHome) return false
+      // The R40 controls retarget even during entry; setShot here would refill the cup.
+      if (stateRef.current.shot === 'TEA' && (tileOn || teaWasHome)) return false
       const opening = stateRef.current.shot === 'SLEEVE' && (!!scene.busy?.() || performance.now() < insertWritingUntil)
       const pouring = stateRef.current.shot === 'TEA' && (!!scene.busy?.() || performance.now() < teaWritingUntil)
       const rising = stateRef.current.shot === 'ASK' && (scene.askReady?.() === false || askTimer !== undefined)
@@ -188,7 +188,7 @@ export function NeedleStage({ catalogue = PROJECTS, mapHref = siteHref }: { cata
         marked = next.record
         try { sessionStorage.setItem('nd-last-record', String(next.record)) } catch { /* Storage is optional. */ }
       }
-      save(next, { from: !push && before.shot === 'SLEEVE' ? entry()?.from : needleHref(before, catalogue), ...(next.shot === 'ASK' && before.shot !== 'ASK' ? { askFrom: needleHref(before, catalogue) } : {}) }, push)
+      save(next, { teaLayer: 0, from: !push && before.shot === 'SLEEVE' ? entry()?.from : needleHref(before, catalogue), ...(next.shot === 'ASK' && before.shot !== 'ASK' ? { askFrom: needleHref(before, catalogue) } : {}) }, push)
       publish(next); apply(next)
     }
     const openNotes = (index: number, push = true) => {
@@ -226,7 +226,7 @@ export function NeedleStage({ catalogue = PROJECTS, mapHref = siteHref }: { cata
     command.current = (name, n = 0) => {
       wakeLayout()
       const s = stateRef.current
-      if (!['raise', 'band'].includes(name) && skip()) return
+      if (!['raise', 'band', 'about', 'crate', 'choose', 'ask', 'back'].includes(name) && skip()) return
       if (name === 'about') go({ ...MAIN, shot: 'TEA', raised: s.record ?? s.raised })
       if (name === 'crate') go({ ...s, shot: 'CRATE', record: null, question: null, bar: 0 })
       if (name === 'choose') {
@@ -331,8 +331,8 @@ export function NeedleStage({ catalogue = PROJECTS, mapHref = siteHref }: { cata
     const key = (event: KeyboardEvent) => {
       if (event.altKey || event.ctrlKey || event.metaKey || document.querySelector('.notes[data-contact-open]')) return
       if (event.target instanceof Element && event.target.closest('input,textarea,select,[contenteditable]')) return
-      if (skip()) { event.preventDefault(); event.stopImmediatePropagation(); return }
       const s = stateRef.current, k = event.key.toLowerCase()
+      if (!['escape', 'tab', 'p', 'q', 'c'].includes(k) && !(event.target instanceof Element && event.target.closest('.needle-chrome')) && skip()) { event.preventDefault(); event.stopImmediatePropagation(); return }
       if (s.shot === 'SLEEVE' && k === 'tab') {
         const selectors = ['.notes-way-back a', '[data-sleeve-insert] [role="tab"][aria-selected="true"]', '[data-sleeve-insert] [role="tabpanel"]:not([hidden])[tabindex="0"]', '[data-sleeve-insert] [role="tabpanel"]:not([hidden]) a', '[data-sleeve-insert] .insert-head a', '[data-sleeve-insert] .insert-foot a', '[data-crate-hit]', '.needle-chrome a:not(.notes-way-back a)', '.needle-chrome button']
         const items = selectors.flatMap(selector => [...root.current!.querySelectorAll<HTMLElement>(selector)]).filter(node => node.checkVisibility() && !node.closest('[inert]'))
@@ -424,17 +424,12 @@ export function NeedleStage({ catalogue = PROJECTS, mapHref = siteHref }: { cata
           if (hit && own !== undefined) hit.inert = !own
         }
         const { gourdMin, gourdMax, gourdMouth, figureMin, figureMax, lanternMin, slotMin, slotMax, insertMin, insertMax, crateMin, crateMax, roundCentre, roundRadius, teaMin, teaMax } = anchors.objects
-        const teaReady = stateRef.current.shot === 'TEA' && root.current.dataset.ready === 'true' && (teaWasHome || !!scene.roundHome?.())
+        if (stateRef.current.shot === 'MAIN') root.current.style.setProperty('--signature-waterline', `${anchors.objects.waterline?.y ?? innerHeight / 2}px`)
+        const teaReady = stateRef.current.shot === 'TEA' && root.current.dataset.ready === 'true' && ((!tileOn && teaWasHome) || !!scene.roundHome?.())
         if (teaReady !== teaWasHome) { teaWasHome = teaReady; setTeaHome(teaReady); teaWritingUntil = teaReady && !teaCut && !rm ? performance.now() + 400 : 0 }
         const tea = root.current.querySelector<HTMLElement>('[data-tea-view]')
         const teaText = tea?.querySelector<HTMLElement>('[data-tea-text]'), fieldHex = scene.tea?.().fieldHex
         if (teaText && fieldHex && teaText.style.getPropertyValue('--tea-ground') !== fieldHex) teaText.style.setProperty('--tea-ground', fieldHex)
-        if (tileOn && stateRef.current.shot === 'TEA') {
-          const corners = cartridgeQuad(anchors.objects, 'teaTile')
-          const home = teaReady && !!corners && !!scene.teaTile?.().home && !!scene.roundHome?.()
-          const key = JSON.stringify([corners, home])
-          if (key !== tileKey) { tileKey = key; setTileFace(previous => ({ corners: corners ?? previous.corners, home })) }
-        }
         if (!tileOn && tea && roundCentre && roundRadius) {
           const width = 568 * c, height = 568 * c
           Object.assign(tea.style, { left: roundCentre.x - width / 2 + 'px', top: roundCentre.y - height / 2 + 'px', width: width + 'px', height: height + 'px' })
@@ -509,8 +504,8 @@ export function NeedleStage({ catalogue = PROJECTS, mapHref = siteHref }: { cata
     }
     document.addEventListener('visibilitychange', visibility); visibility()
     const click = (event: MouseEvent) => {
-      // The bar still navigates on the click that cuts the current move.
-      if (skip() && !(event.target instanceof Element && event.target.closest('.needle-chrome a, .needle-chrome button'))) { event.preventDefault(); event.stopImmediatePropagation() }
+      // Navigation retargets without first finishing the interrupted view.
+      if (!(event.target instanceof Element && event.target.closest('.needle-chrome a, .needle-chrome button')) && skip()) { event.preventDefault(); event.stopImmediatePropagation() }
     }
     window.addEventListener('keydown', key)
     window.addEventListener('click', click, true)
@@ -528,18 +523,11 @@ export function NeedleStage({ catalogue = PROJECTS, mapHref = siteHref }: { cata
         probe.getExtension('WEBGL_lose_context')?.loseContext()
         void Promise.all([import('../scene/feed-scene'), import('../scene/covers')]).then(async ([{ createFeedScene }, { prepareCovers }]) => {
           await Promise.all([document.fonts.ready, prepareCovers(catalogue)])
-          if (tileOn && Object.keys(teaLineBoxes.current).length !== 4) await new Promise<void>(resolve => { teaLinesReady.current = resolve })
           if (disposed || !target) return
           const printed = document.createElement('canvas')
           scene = createFeedScene(target, { catalogue, printed, look: { name: 'ink', theme: document.documentElement.dataset.theme === 'light' ? 'light' : 'dark', hanFont: getComputedStyle(target).getPropertyValue('--font-nd-xiaowei').trim() }, reducedMotion: rm, onEvent })
           sceneRef.current = scene; window.__nd = { scene }
-          if (tileOn) {
-            scene.setTeaTile?.(true)
-            for (const layer of [0, 1, 2, 3] as const) {
-              const boxes = teaLineBoxes.current[layer]
-              if (boxes) scene.setTeaLines?.(layer, boxes)
-            }
-          }
+          if (tileOn) scene.setTeaTile?.(true)
           if (!hasRecordFlight()) apply(stateRef.current, true)
           fit()
         }).catch(() => { if (!disposed) { failRecordFlight(); setMode('failed') } })
@@ -589,8 +577,8 @@ export function NeedleStage({ catalogue = PROJECTS, mapHref = siteHref }: { cata
       {!fallback && (state.shot === 'MAIN' || state.shot === 'ASK') && <button type="button" className="needle-gourd-hit" data-gourd-hit aria-label={state.shot === 'ASK' ? 'Close ASK' : 'ASK'} onClick={() => send(state.shot === 'ASK' ? 'back' : 'ask')} onPointerEnter={() => { sceneRef.current?.setHover('gourd'); setHover('ASK') }} onPointerLeave={() => { sceneRef.current?.setHover(null); setHover('') }} onFocus={() => { sceneRef.current?.setHover('gourd'); setHover('ASK') }} onBlur={() => { sceneRef.current?.setHover(null); setHover('') }} />}
       {!fallback && state.shot !== 'ASK' && <button type="button" className="needle-slot-hit" data-slot-hit data-contact-open-trigger aria-label="CONTACT" onPointerEnter={() => { sceneRef.current?.setHover('slot'); setHover('CONTACT') }} onPointerLeave={() => { sceneRef.current?.setHover(null); setHover('') }} onFocus={() => { sceneRef.current?.setHover('slot'); setHover('CONTACT') }} onBlur={() => { sceneRef.current?.setHover(null); setHover('') }}><span className="notes-mono">CONTACT</span></button>}
       {!fallback && state.shot === 'MAIN' && <button type="button" className="needle-tea-hit" data-tea-hit aria-label="ABOUT" onClick={() => send('about')} onPointerEnter={() => { sceneRef.current?.setHover('tea'); setHover('ABOUT') }} onPointerLeave={() => { sceneRef.current?.setHover(null); setHover('') }} onFocus={() => { sceneRef.current?.setHover('tea'); setHover('ABOUT') }} onBlur={() => { sceneRef.current?.setHover(null); setHover('') }}><span className="notes-mono">ABOUT</span></button>}
-      {notes === null && <div className="needle-chrome" data-chrome><TopLine catalogue={catalogue} current={state.shot === 'MAIN' ? 'DESK' : isTrack(state) ? 'TRACK' : state.shot === 'CRATE' ? 'CRATE' : state.shot === 'ASK' ? 'ASK' : state.shot === 'TEA' ? 'ABOUT' : 'DECK'} record={catalogue[state.record ?? state.raised]?.slug} noWebGL={fallback} onRecord={fallback ? undefined : slug => send('choose', catalogue.findIndex(p => p.slug === slug))} backHref={state.shot === 'SLEEVE' ? '/projects' : needleHref(back, catalogue)} backLabel={state.shot === 'SLEEVE' ? 'BACK TO THE RECORDS' : state.shot === 'TEA' ? (tileEnabled ? 'ARROWS OR SCROLL · SIP' : 'SIP ↕/SCROLL · TO DESK') : returnLabel(back)} weather={fallback ? undefined : { han: weatherHan(weather.state), held: weather.held, title: `${weather.state} · ${reduced ? 'W STEPS' : weather.held ? 'W RELEASES' : 'W HOLDS'}`, onClick: () => send('weather') }} /></div>}
-      {state.shot === 'MAIN' && <div className="needle-name" data-layout-group><HeaderB main />{hover && hover !== 'ABOUT' && <span className="needle-hover notes-mono">{hover}</span>}</div>}
+      {notes === null && <div className="needle-chrome" data-chrome><TopLine catalogue={catalogue} current={state.shot === 'MAIN' ? 'DESK' : isTrack(state) ? 'TRACK' : state.shot === 'CRATE' ? 'CRATE' : state.shot === 'ASK' ? 'ASK' : state.shot === 'TEA' ? 'ABOUT' : 'DECK'} record={catalogue[state.record ?? state.raised]?.slug} noWebGL={fallback} onRecord={fallback ? undefined : slug => send('choose', catalogue.findIndex(p => p.slug === slug))} backHref={state.shot === 'SLEEVE' ? '/projects' : needleHref(back, catalogue)} backLabel={state.shot === 'SLEEVE' ? 'BACK TO THE RECORDS' : state.shot === 'TEA' ? (tileEnabled ? (tileLayer === 3 ? 'Back to the desk' : 'Desk') : 'SIP ↕/SCROLL · TO DESK') : returnLabel(back)} weather={fallback ? undefined : { han: weatherHan(weather.state), held: weather.held, title: `${weather.state} · ${reduced ? 'W STEPS' : weather.held ? 'W RELEASES' : 'W HOLDS'}`, onClick: () => send('weather') }} /></div>}
+      {state.shot === 'MAIN' && <div className="needle-name" data-layout-group><LandscapeSignature />{hover && hover !== 'ABOUT' && <span className="needle-hover notes-mono">{hover}</span>}</div>}
       {state.shot !== 'MAIN' && state.shot !== 'TEA' && !showingNotes && <main className="needle-column" role={state.shot === 'ASK' ? 'dialog' : undefined} aria-modal={state.shot === 'ASK' ? true : undefined} aria-labelledby={state.shot === 'ASK' ? 'ask-stage-title' : undefined} data-layout-group data-record={project?.slug}>
         {state.shot === 'CRATE' && <><h1 className="needle-title" data-device="record-title">{selected ? <span data-fact={fact(state.raised, 'title')}>{selected.title}</span> : 'NOT YET PRESSED'}</h1><i className="player-title-rule" aria-hidden="true" />{selected && <button className="needle-crate-cue notes-mono" onClick={() => send('choose', state.raised)}>ENTER PLAY · ARROWS NEXT</button>}</>}
         {state.shot === 'DECK' && project && <><div className="needle-title-row"><h1 className="needle-title" data-fact={fact(state.record!, 'title')}>{project.title}</h1><Seal /></div><i className="player-title-rule" aria-hidden="true" /><div className="needle-credits"><Credit label="Category" fact={fact(state.record!, 'category')}>{project.category}</Credit><Credit label="Status" fact={fact(state.record!, 'status')}>{project.status}</Credit><Credit label="Date" fact={fact(state.record!, 'date')}>{project.date}</Credit></div><p className="needle-tagline" data-fact={fact(state.record!, 'tagline')}>{project.tagline}</p><div className="needle-notes-side"><LooseSide size={64} word="F" caption={hover || 'LINER NOTES'} state={hover ? 'hover' : 'rest'} href={`/projects/${project.slug}`} /></div><div className="needle-bands" data-device="band-list">{TRACK_NAMES.map((title, i) => <button key={title} data-band={i} data-device="band" aria-pressed={state.band === i} onPointerEnter={() => send('band', i)} onFocus={() => send('band', i)} onClick={() => send('drop', i)}><BandRow number={i + 1} title={title} current={state.band === i} numeral="end" /></button>)}</div></>}
@@ -600,10 +588,7 @@ export function NeedleStage({ catalogue = PROJECTS, mapHref = siteHref }: { cata
         {rows.length > 1 && <div className="needle-bars" data-device="bar-controls"><LooseSide size={64} word="↑" caption="PREVIOUS BAR" onClick={() => send('bar', -1)} /><span className="notes-mono" data-device="bar-counter">BAR {state.bar + 1}/{rows.length}</span><LooseSide size={64} word="↓" caption="NEXT BAR" onClick={() => send('bar', 1)} /></div>}
       </main>}
       {state.shot === 'DECK' && <svg className="needle-leader" aria-hidden="true" data-device="stylus-leader"><defs><mask id={leaderMask} maskUnits="userSpaceOnUse"><rect width="100%" height="100%" fill="white" stroke="none" /><rect data-leader-occlusion fill="black" stroke="none" /></mask></defs><line data-stylus-leader mask={`url(#${leaderMask})`} /></svg>}
-      {tileEnabled && <main className="needle-tea" data-tea-view><TeaTile corners={tileFace.corners} layer={tileLayer} home={state.shot === 'TEA' && teaHome && tileFace.home && !contact} busy={busy} onLines={teaLines} onLayer={layer => {
-        setTileLayer(layer)
-        sceneRef.current?.setTeaLayer?.(layer, { instant: reduced })
-      }} onReturn={() => send('back')} /></main>}
+      {tileEnabled && state.shot === 'TEA' && <main className="needle-tea" data-tea-view><TeaReading layer={tileLayer} home={teaHome && !busy} onLayer={teaLayer} onReturn={() => send('back')} /></main>}
       {state.shot === 'TEA' && !tileEnabled && <main className="needle-tea" data-tea-view><AboutText home={teaHome} instant={reduced || teaInstant} onLayer={(pane, instant) => {
         const scene = sceneRef.current, layer = ([0, 1, 2, 3] as const)[pane - 1]
         if (layer === undefined || !scene?.setTeaLayer) return

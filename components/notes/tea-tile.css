@@ -1,36 +1,14 @@
-.notes .needle-tea:has(.tea-tile) { left: 0; top: 0; }
-.notes .tea-tile { --tea-ground: var(--nd-sheet); position: absolute; left: 0; top: 0; width: 600px; height: 400px; transform-origin: 0 0; color: var(--nd-ink); font-family: 'autarchist-vf', sans-serif; }
-.notes .tea-tile :is([data-fact], .tea-tile-label, .tea-tile-pages) { background: var(--tea-ground); }
-.notes .tea-tile-layer { position: absolute; inset: 40px 40px max(80px, calc(36px + var(--tea-hit))); }
-.notes .tea-tile-han { display: block; font: 400 26px / 32px var(--font-nd-xiaowei), serif; }
-.notes .tea-tile h1 { margin: 0; font: 500 64px / 68px 'autarchist-vf', sans-serif; }
-.notes .tea-tile-role { margin: 18px 0 0; font-size: max(20px, var(--tea-body-floor)); line-height: 26px; }
-.notes .tea-tile-paragraph { margin: 20px 0 0; font-size: max(24px, var(--tea-body-floor)); line-height: 34px; }
-.notes .tea-tile-layer[data-tea-layer='2'] .tea-tile-paragraph { font-family: 'autarchist-vf', var(--font-sans); font-size: max(22px, var(--tea-body-floor)); line-height: 32px; }
-.notes .tea-tile[data-skills-fallback] .tea-tile-layer[data-tea-layer='2'] .tea-tile-paragraph { font-variation-settings: 'wdth' 90; }
-.notes .tea-tile-layer[data-tea-layer='3'] .tea-tile-paragraph { font-size: max(26px, var(--tea-body-floor)); line-height: 38px; }
-.notes .tea-tile-label { margin: 0; font: 500 max(12px, var(--tea-label-floor)) / 18px var(--font-mono), monospace; letter-spacing: .08em; }
-.notes .tea-tile-capabilities { display: grid; grid-template-columns: repeat(2, 250px); gap: 12px 20px; padding: 0; margin: 14px 0 0; list-style: none; }
-.notes .tea-tile-capabilities li { display: flex; align-items: center; box-sizing: border-box; height: 44px; padding: 0 12px; border: 1.5px solid var(--nd-jadeDeep); font-size: max(20px, var(--tea-body-floor)); line-height: 26px; }
-.notes .tea-tile-foot { position: absolute; left: 40px; right: 40px; bottom: 32px; display: flex; align-items: center; justify-content: space-between; }
-.notes .tea-tile-foot > .tea-tile-label { position: absolute; right: 0; white-space: nowrap; }
-.notes .tea-tile-foot > [data-tea-foot] { font: 500 max(20px, var(--tea-label-floor)) / 1.2 var(--font-mono), monospace; }
-.notes .tea-tile-pages { display: flex; gap: 8px; }
-.notes .tea-tile button { border: 0; border-radius: 0; padding: 0; background: none; color: inherit; cursor: pointer; }
-.notes .tea-tile-pages button { position: relative; min-width: max(44px, var(--tea-hit)); min-height: max(44px, var(--tea-hit)); font: 400 max(16px, var(--tea-label-floor)) / 1 var(--font-nd-xiaowei), serif; }
-.notes .tea-tile-pages button[aria-current='true'] { color: var(--nd-ink); }
-.notes .tea-tile-pages button[aria-current='true']::after { content: ''; position: absolute; width: 20px; height: 2px; left: calc(50% - 10px); top: calc(50% + .5em + 4px); background: var(--nd-ink); }
-.notes .tea-tile-pages button:focus-visible { outline: 1.5px solid var(--nd-ink); outline-offset: -2px; }
-
-@media (min-width: 768px) and (max-width: 1499px) {
-  .notes .tea-tile-layer { top: 28px; }
-  .notes .tea-tile-role { margin-top: 12px; font-size: max(24px, var(--tea-body-floor)); line-height: 28px; }
-  .notes .tea-tile-paragraph { margin-top: 12px; font-size: max(26px, var(--tea-body-floor)); line-height: 32px; }
-  .notes .tea-tile-layer[data-tea-layer='2'] .tea-tile-paragraph { margin-top: 10px; font-size: max(24px, var(--tea-body-floor)); line-height: 30px; }
-  .notes .tea-tile-layer[data-tea-layer='3'] .tea-tile-paragraph { font-size: max(28px, var(--tea-body-floor)); line-height: 36px; }
-  .notes .tea-tile-capabilities { margin-top: 8px; row-gap: 6px; }
-  .notes .tea-tile-capabilities li { padding-inline: 8px; font-size: max(24px, var(--tea-body-floor)); line-height: 28px; }
-  .notes .tea-tile-foot > [data-tea-foot] { font-size: max(12px, var(--tea-label-floor)); line-height: 18px; }
-  .notes .tea-tile-pages button { font-size: max(30px, var(--tea-label-floor)); }
-  .notes .tea-tile-pages button[aria-current='true']::after { width: 36px; height: 4px; left: calc(50% - 18px); }
-}
+.notes .needle-tea:has(.tea-reading) { inset: 0; visibility: visible; pointer-events: none; }
+.tea-reading-controls { position: absolute; left: max(24px, calc(48 * var(--c))); bottom: max(20px, calc(32 * var(--c))); display: grid; grid-template-columns: auto auto; align-items: center; gap: 8px max(16px, calc(24 * var(--c))); color: var(--nd-letter); pointer-events: auto; }
+.tea-reading-pages, .tea-reading-actions { display: flex; align-items: center; gap: max(8px, calc(12 * var(--c))); }
+.tea-reading-controls :is(button, a) { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 44px; min-height: 44px; padding: 8px 12px; border: 0; border-radius: 0; background: var(--nd-bed); color: inherit; font: 500 max(12px, calc(15 * var(--c))) / 1.3 var(--font-mono), monospace; text-decoration: none; white-space: nowrap; cursor: pointer; }
+.tea-reading-pages button { border-bottom: 2px solid var(--nd-rule); }
+.tea-reading-pages button > span:first-child { font: 400 max(22px, calc(28 * var(--c))) / 1 var(--font-nd-xiaowei), serif; }
+.tea-reading-pages [aria-current='step'] { border-color: var(--nd-jade); color: var(--nd-jade); }
+.tea-reading-controls :is(button, a):focus-visible { outline: 2px solid var(--nd-jade); outline-offset: 3px; }
+.tea-reading-controls :is(button, a):hover { color: var(--nd-jade); }
+.tea-reading-controls button:disabled { color: var(--nd-letter); text-decoration: line-through; cursor: not-allowed; }
+.tea-reading-controls [data-tea-sip], .tea-reading[data-layer='4'] [data-tea-return] { border: 1px solid var(--nd-jade); }
+.tea-reading-hint { grid-column: 1 / -1; width: fit-content; margin: 0; padding: 4px 8px; background: var(--nd-bed); font: 500 max(11px, calc(12 * var(--c))) / 1.4 var(--font-mono), monospace; letter-spacing: .04em; }
+@media (max-width: 1100px) { .tea-reading-controls { grid-template-columns: auto; } .tea-reading-actions { flex-wrap: wrap; } }
+@media (forced-colors: active) { .tea-reading-controls :is(button, a) { border: 1px solid ButtonText; } .tea-reading-pages [aria-current='step'] { outline: 2px solid Highlight; } }

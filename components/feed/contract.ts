@@ -261,36 +261,19 @@ export type FeedScene = {
   part?(): number | null;
   /** Direction 04 amendment 03 §1: the leader's DOM end (the open emblem's right edge), CSS px of the canvas; the scene draws the jade line from there to the stylus, behind the crate. Null: no leader. */
   setLeader?(from: { x: number; y: number } | null): void;
-  /** Direction 04 amendment 03 §2: in `TEA`, true while the round rests at full size (`roundCentre`, `roundRadius`): the DOM text may be shown. */
+  /** The active reading, its camera and its liquid have reached their requested state. */
   roundHome?(): boolean;
-  /**
-   * Direction 04 amendment 09 §2: the tea's layer in `TEA`: 0 壹, 1 贰, 2 叁, 3 肆 the empty cup. One step down is the sip (1,100 ms: the tea slides
-   * toward six o'clock, the level falls one pane, a tide line stays 2 s); one step up pours a layer back (600 ms); any other jump, `instant` or reduced
-   * motion is a cut. The scene is `busy` for its length and `roundHome()` is false from the call until the next words may be shown (950 ms into a sip,
-   * 450 into a pour back). `setShot('TEA')` always opens at layer 0; leaving the tea view drinks what is left and resets the layer. Ignored outside `TEA`.
-   */
+  /** Select the introduction, Skills, Now, or empty cup. A new request retargets an
+   * unfinished transfer. An instant request and reduced motion settle synchronously. */
   setTeaLayer?(layer: 0 | 1 | 2 | 3, options?: { instant?: boolean }): void;
-  /**
-   * Direction 04 amendment 09 §2: the tea as it stands. `level`: 0 (empty: MAIN and every other view) to 0.85 (poured), falling a pane a sip; `bands`:
-   * the panes drawn (3 at 壹, then 2, 1, 0); `fieldHex`: the one flat hex under the words now; `fieldHexes`: the same by layer (壹 to 叁 the field's, 肆
-   * the glazed floor's); `fieldRadius`: CSS px (284u: every rect inside it). No draw by asking.
-   */
+  /** Active layer and remaining liquid. The field measurements serve the legacy round view. */
   tea?(): { layer: 0 | 1 | 2 | 3; level: number; bands: number; fieldHex: string; fieldHexes: [string, string, string, string]; fieldRadius: number };
-  /**
-   * Direction 04 amendment 12 section 1 (run 24), the opt-in: the tea view on the tile's road. Called once after the scene is made (any view; in `TEA`
-   * it re-lays at once). Until `true`: the tea view as built (the cup lifted to the lens, no tile, no `teaTile*` anchors). After: the cup made again and
-   * the tile are drawn in every view, `setShot('TEA')` goes to the close lens with the cup on its tray, `roundHome()` is true when the tile stands at
-   * rest, `roundCentre` and `roundRadius` are the cup's mouth on the frame, `tea().fieldHex` the tile's face, and `anchors().objects.teaTileTL`, `TR`,
-   * `BR`, `BL`, `teaTileMin`, `teaTileMax` (CSS px of the canvas: the face's four corners, 600k by 400k) are present in `TEA` while the tile stands.
-   */
+  /** Historical switch name. True selects the fixed tea set and its world-space lettering.
+   * False selects the comparison view with the cup lifted to the lens. */
   setTeaTile?(on: boolean): void;
-  /**
-   * Amendment 12 section 1: the tile as it stands. `up`: standing; `home`: standing at rest in `TEA`, the words may show (true with `roundHome()`);
-   * `turn`, `lean`: degrees as seen (its right wall seen: positive; back from plumb); `light`: the cosine of the lantern's incidence at its face's
-   * middle; `rung`: 0 its face lit by the print pass, 1 printed flat at its token; `dabs`: how many dabs are drawn; `phase`: where they stand.
-   */
+  /** Legacy tile diagnostic. The physical reading has no raised tile. */
   teaTile?(): { up: boolean; home: boolean; turn: number; lean: number; light: number; rung: 0 | 1; dabs: number; phase: 'spray' | 'rows' | 'frame' };
-  /** Amendment 12 section 1: one layer's lines of words, each a box in k from the face's top left (x 0 to 600, y 0 to 400). Kept; it draws nothing by itself; a later call for a layer replaces the first. */
+  /** Retained for older clients that provide measured DOM line boxes. */
   setTeaLines?(layer: 0 | 1 | 2 | 3, boxes: AnchorBox[]): void;
   /** Amendment 12 section 2: the angle the lantern hangs at on its hook as last drawn, radians (positive: its foot to the right on the frame; 0 at rest under reduced motion). No draw by asking. */
   lanternAngle?(): number;

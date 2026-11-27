@@ -39,9 +39,11 @@ describe('direction 13 tea layers', () => {
   it('renders three plain panes, without the retired round, fit ladder or page controls', () => {
     const html = renderToStaticMarkup(createElement(AboutPage))
     expect(facts(html)).toMatchSnapshot()
-    expect(html.match(/class="about-tile-face"/g)).toHaveLength(3)
-    expect(html.match(/matrix3d\(/g)).toHaveLength(3)
-    expect(html.match(/class="about-tea-cup"/g)).toHaveLength(1)
+    expect(html.match(/class="about-passage"/g)).toHaveLength(3)
+    expect(html.match(/<figure class="about-vessel">/g)).toHaveLength(3)
+    for (const caption of ['CUP · INTRODUCTION', 'BROAD TRAY · SKILLS', 'TEAPOT · NOW']) expect(html).toContain(`<figcaption>${caption}</figcaption>`)
+    expect(html).not.toMatch(/matrix3d\(|about-tile|about-tea-cup/)
+    expect(html).toContain('ABOUT · READING SHEET')
     const main = html.match(/<main[\s\S]*?<\/main>/)![0]
     expect(main.match(/data-fact="profile.name"/g)).toHaveLength(1)
     expect(main.match(/<h1/g)).toHaveLength(1)

@@ -1,0 +1,14 @@
+.tea-tile-legacy { position: absolute; left: 0; top: 0; width: 600px; height: 400px; transform-origin: 0 0; color: var(--nd-letter); }
+.tea-tile-legacy section { position: absolute; inset: 24px 32px 64px; }
+.tea-tile-legacy .tea-head { text-align: left; }
+.tea-tile-legacy .tea-head .notes-han { display: block; font-size: 24px; line-height: 30px; }
+.tea-tile-legacy .tea-head h1 { margin: 0; font-size: 48px; line-height: 56px; }
+.tea-tile-legacy .tea-head p { margin: 8px 0; font-size: 20px; line-height: 28px; }
+.tea-tile-legacy .tea-head i { display: none; }
+.tea-tile-legacy .tea-label { margin: 0; font-size: 18px; line-height: 26px; }
+.tea-tile-legacy .tea-paragraph, .tea-tile-legacy [data-empty] { margin: 20px 0 0; font-size: 22px; line-height: 30px; }
+.tea-tile-legacy .tea-capabilities { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 0; margin: 16px 0; list-style: none; }
+.tea-tile-legacy .tea-capabilities li { padding: 8px; font-size: 19px; line-height: 28px; border: 1px solid var(--nd-jade); }
+.tea-tile-legacy nav { position: absolute; bottom: 8px; left: 32px; right: 32px; display: flex; justify-content: space-between; gap: 8px; }
+.tea-tile-legacy button { min-width: 48px; min-height: 48px; padding: 8px; border: 0; background: var(--nd-bed); color: inherit; font: 14px / 1.3 var(--font-mono), monospace; cursor: pointer; }
+.tea-tile-legacy button[aria-current] { outline: 1px solid var(--nd-jade); }

@@ -1,78 +1,103 @@
+import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { TeaTile, teaLayoutScale } from '@/components/notes/tea-tile'
-import { cartridgeFace, type FaceQuad } from '@/components/notes/cartridge-face'
+import { TeaReading, TeaTile } from '@/components/notes/tea-tile'
 import { PROFILE } from '@/lib/portfolio/profile'
 
-const corners: FaceQuad = [{ x: 80, y: 90 }, { x: 620, y: 110 }, { x: 600, y: 470 }, { x: 70, y: 450 }]
-const render = (layer: 0 | 1 | 2 | 3 = 0, busy = false) => renderToStaticMarkup(createElement(TeaTile, { corners, layer, home: true, busy }))
+const render = (layer: 0 | 1 | 2 | 3 = 0, home = true) => renderToStaticMarkup(createElement(TeaReading, { layer, home, onLayer: () => {}, onReturn: () => {} }))
 const decode = (text: string) => text.replaceAll('&#x27;', "'").replaceAll('&amp;', '&').replaceAll('&quot;', '"')
 
-describe('direction 18 scene-bound tea tile', () => {
-  it('prints each complete profile fact once, with the same facts as the existing about page', () => {
+describe('R40 object reading transcript and controls', () => {
+  it('keeps each whole approved fact once in the assistive transcript', () => {
     const facts = [...render().matchAll(/data-fact="([^"]+)"[^>]*>([^<]*)</g)].map(([, key, value]) => [key, decode(value)])
     expect(facts).toEqual([
       ['profile.chineseName', PROFILE.chineseName], ['profile.name', PROFILE.name], ['profile.targetRole', PROFILE.targetRole],
       ['profile.about.0', PROFILE.about![0]], ...PROFILE.capabilities.map((value, i) => [`profile.capabilities.${i}`, value]),
       ['profile.about.1', PROFILE.about![1]], ['profile.about.2', PROFILE.about![2]],
     ])
-    expect(new Set(facts.map(([key]) => key)).size).toBe(facts.length)
+    expect(render()).toContain('class="notes-visually-hidden" aria-live="polite" aria-atomic="true"')
   })
-  it('uses the cartridge solver and exactly one matrix3d', () => {
-    const html = render()
-    expect(html.match(/matrix3d\(/g)).toHaveLength(1)
-    expect(html).toContain(cartridgeFace(corners, 600, 400)!.transform)
-    expect(html).toContain(`<h1 data-fact="profile.name">${PROFILE.name}</h1>`)
+  it.each([0, 1, 2, 3] as const)('exposes only requested passage %i to assistive technology, including in flight', layer => {
+    const html = render(layer, false)
+    const sections = [...html.matchAll(/<section([^>]+)>/g)].map(([, attributes]) => attributes)
+    expect(sections).toHaveLength(4)
+    sections.forEach((attributes, i) => expect(attributes.includes('hidden')).toBe(i !== layer))
+    expect(html.match(/aria-current="step"/g)).toHaveLength(1)
+    expect(html).not.toMatch(/inert=|aria-hidden="true"[^>]*data-fact/)
   })
-  it('keeps all four layers mounted, only the requested one visible and not inert', () => {
+  it.each([false, true])('reserves the explicit return for the third sip (settled: %s)', home => {
+    for (const layer of [0, 1, 2] as const) {
+      const html = render(layer, home)
+      expect(html).not.toContain('data-tea-return')
+      expect(html).not.toContain('Back to the desk')
+      expect(html).toContain('<p class="tea-reading-hint">Scroll to sip.</p>')
+      expect(html).toContain('data-tea-sip=')
+    }
+    const html = render(3, home)
+    expect(html).toContain(`data-home="${home}"`)
+    const returns = html.match(/<button\b[^>]*\bdata-tea-return\b[^>]*>Back to the desk<\/button>/g)
+    expect(returns).toHaveLength(1)
+    expect(returns![0]).toContain('type="button"')
+    expect(returns![0]).not.toMatch(/\sdisabled\b|aria-disabled="true"|tabindex="-1"/)
+    expect(html).not.toContain('data-tea-sip=')
+    expect(html).not.toMatch(/tabindex="-1"|visibility:hidden|matrix3d\(|<canvas|<img/)
+    expect(html).toContain('href="/about"')
+  })
+  it('confirms emptiness only on the settled signal, including reverse/forward retargets', () => {
+    for (const [layer, home] of [[3, false], [2, false], [3, false], [3, true], [1, false], [3, false], [3, true]] as const) {
+      const html = render(layer, home)
+      const transcript = html.match(/<section(?![^>]*\bhidden)[^>]*>([\s\S]*?)<\/section>/)![1]
+      const hint = html.match(/<p class="tea-reading-hint">([^<]+)<\/p>/)![1]
+      if (layer === 3) {
+        expect(transcript).toContain(home ? 'Empty cup. Return' : 'Draining… Return')
+        expect(hint).toBe(home ? 'Empty cup · ↑ to restore' : 'Draining… · ↑ to restore')
+        expect(html).toContain('data-tea-return')
+        if (!home) expect(html).not.toContain('Empty cup')
+      } else {
+        expect(transcript).not.toMatch(/Empty cup|Draining/)
+        expect(hint).toBe('Scroll to sip.')
+        expect(html).not.toContain('data-tea-return')
+      }
+    }
+  })
+  it('keeps the upper exit usable and distinct from the earlier scroll cue', () => {
+    const stage = readFileSync('components/feed/stage/needle-stage.tsx', 'utf8')
+    expect(stage).toContain("tileLayer === 3 ? 'Back to the desk' : 'Desk'")
+    expect(stage).toContain("if (link?.closest('.notes-way-back')) { event.preventDefault(); send('back'); return }")
+    expect(stage).toContain("if (k === 'escape') { event.preventDefault(); event.stopImmediatePropagation(); back(); return }")
+    expect(stage).toContain('home={teaHome && !busy}')
+  })
+  it('offers named touch controls for all four surfaces and reverse', () => {
+    for (const label of ['Introduction · cup', 'Skills · tray', 'Now · teapot', 'Drain the cup']) expect(render()).toContain(`aria-label="${label}"`)
     for (const layer of [0, 1, 2, 3] as const) {
-      const sections = [...render(layer).matchAll(/<section([^>]+)>/g)].map(([, attributes]) => attributes)
-      expect(sections).toHaveLength(4)
-      sections.forEach((attributes, i) => {
-        expect(attributes).toContain(`visibility:${i === layer ? 'visible' : 'hidden'}`)
-        expect(attributes.includes('inert')).toBe(i !== layer)
-      })
+      const html = render(layer, false)
+      const previous = html.match(/<button\b[^>]*\bdata-tea-previous\b[^>]*>↑ PREVIOUS<\/button>/)?.[0]
+      expect(previous).toBeDefined()
+      expect(previous).toContain('type="button"')
+      expect(/\sdisabled\b/.test(previous!)).toBe(layer === 0)
+      expect(html.match(/data-tea-sip=/g) ?? []).toHaveLength(layer < 3 ? 1 : 0)
     }
+    expect(render().match(/data-tea-select=/g)).toHaveLength(4)
   })
-  it('hides all words while busy and leaves the empty layer fact-free', () => {
-    expect(render(2, true).match(/<section[^>]*visibility:hidden/g)).toHaveLength(4)
-    const empty = render(3).match(/<section[^>]*data-tea-layer="4"[^>]*>(.*?)<\/section>/)![1]
-    expect(empty).toBe('')
-    const foot = render(3).match(/<footer[^>]*>(.*?)<\/footer>/)![1]
-    expect(foot).toContain('BACK TO THE DESK')
-    expect(foot).toContain('data-tea-foot="return" style="visibility:visible"')
-    expect(foot).toContain('tabindex="-1"')
+  it('keeps the typed fixed-corner legacy export separate from the normal stage', () => {
+    const html = renderToStaticMarkup(createElement(TeaTile, {
+      corners: [{ x: 120, y: 140 }, { x: 690, y: 170 }, { x: 670, y: 550 }, { x: 100, y: 520 }],
+      layer: 1, home: true, onLayer: () => {}, onLines: () => {}, onReturn: () => {},
+    }))
+    expect(html).toContain('transform:matrix3d(')
+    expect(html.match(/data-tea-layer=/g)).toHaveLength(4)
+    expect(html.match(/inert=""/g)).toHaveLength(3)
+    expect(html).toContain(PROFILE.capabilities[0])
+    expect(render()).not.toContain('data-tea-tile=')
   })
-  it.each([[1920, 1080], [2560, 1080], [3840, 1080], [1366, 768]])('fits the fixed scene corners and printed floors at %i × %i', (width, height) => {
-    const u = Math.min(height / 1080, width / 1500)
-    const offset = width / 2 - 960 * u
-    const fixed = [[420.2, 598.5], [985, 636], [965.6, 1014], [412.5, 966.2]].map(([x, y]) => ({ x: x * u + offset, y: y * u })) as FaceQuad
-    const face = cartridgeFace(fixed, 600, 400)!
-    const html = renderToStaticMarkup(createElement(TeaTile, { corners: fixed, layer: 0, home: true }))
-    const m = face.matrix
-    ;[[0, 0], [600, 0], [600, 400], [0, 400]].forEach(([x, y], i) => {
-      const z = m[3] * x + m[7] * y + 1
-      expect((m[0] * x + m[4] * y + m[12]) / z).toBeCloseTo(fixed[i].x, 6)
-      expect((m[1] * x + m[5] * y + m[13]) / z).toBeCloseTo(fixed[i].y, 6)
-    })
-    for (const floor of [13, 11, 44]) {
-      const local = floor / teaLayoutScale(width, height)
-      expect(local * face.scale).toBeGreaterThanOrEqual(floor)
-    }
-    expect(html).not.toContain('--tea-hit:')
-    expect(html.match(/matrix3d\(/g)).toHaveLength(1)
-  })
-  it('does not show or focus words before the scene supplies the corners', () => {
-    const html = renderToStaticMarkup(createElement(TeaTile, { corners: null, layer: 0, home: true }))
-    expect(html).toContain('data-home="false"')
-    expect(html.match(/<section[^>]*inert=""[^>]*visibility:hidden/g)).toHaveLength(4)
-    expect(html).not.toContain('matrix3d(')
-  })
-  it('keeps only four numeral controls in the tab order and the sip instruction on the tile', () => {
-    const html = render()
-    expect(html.match(/data-tea-select=/g)).toHaveLength(4)
-    expect(html).toContain('↓ / SCROLL TO SIP')
-    expect(html).not.toMatch(/<canvas|<img/)
+  it('does not gate input on landing, trap Tab, measure text or depend on tile corners', () => {
+    const input = readFileSync('components/notes/tea-tile.tsx', 'utf8')
+    const stage = readFileSync('components/feed/stage/needle-stage.tsx', 'utf8')
+    expect(input).not.toMatch(/event.key === 'Tab'|!home|!ready|cartridgeFace|getClientRects|document.fonts/)
+    expect(stage).not.toMatch(/setTeaLines|teaLinesReady|teaTileTL|tileFace/)
+    expect(stage).toContain("const tileOn = tileQuery !== '0'")
+    expect(stage).toContain('scene.setTeaTile?.(true)')
+    expect(stage).toContain('teaLayer: layer')
   })
 })

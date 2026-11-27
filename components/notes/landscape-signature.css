@@ -1,0 +1,22 @@
+.notes .needle-name:has(.landscape-signature) { top: calc(var(--signature-waterline, 50vh) - 112 * var(--c)); left: calc(48 * var(--c)); width: max-content; max-width: none; }
+.landscape-signature { position: relative; color: var(--nd-letter); pointer-events: none; }
+.signature-upright { display: flex; align-items: center; gap: calc(16 * var(--c)); height: calc(96 * var(--c)); }
+.signature-han { font: 400 calc(82 * var(--c)) / 1 var(--font-nd-xiaowei), serif; }
+.signature-heading h1 { margin: 0; font: 500 calc(40 * var(--c)) / 1.1 'autarchist-vf', sans-serif; white-space: nowrap; }
+.signature-heading p { margin: calc(7 * var(--c)) 0 0; font: 400 max(13px, calc(20 * var(--c))) / 1.3 'autarchist-vf', sans-serif; white-space: nowrap; }
+.signature-seal { align-self: center; display: grid; place-items: center; width: max(22px, calc(28 * var(--c))); height: max(25px, calc(32 * var(--c))); margin-left: calc(-4 * var(--c)); border: max(1px, calc(2 * var(--c))) solid currentColor; outline: 1px solid currentColor; outline-offset: 2px; color: var(--nd-glow); font: 400 max(19px, calc(23 * var(--c))) / 1 var(--font-nd-xiaowei), serif; }
+:where(html[data-theme='light']) .signature-seal { color: var(--nd-warm); }
+.signature-reflection { position: absolute; top: calc(112 * var(--c)); left: 0; width: 100%; height: calc(170 * var(--c)); }
+.signature-reflection > svg { position: absolute; top: 0; }
+.signature-mirror-han { left: calc(-22 * var(--c)); width: calc(128 * var(--c)); height: calc(160 * var(--c)); }
+.signature-mirror-name { left: calc(98 * var(--c)); width: calc(234 * var(--c)); height: calc(51 * var(--c)); opacity: .62; }
+:where(html[data-theme='light']) .signature-mirror-name { opacity: .52; }
+/* SVG user units already scale with c; only three ink groups drift, not their individual marks. */
+.signature-ink-drift { animation: signature-ink-drift 9s ease-in-out infinite alternate; }
+.signature-ink-gather { --ink-drift: 2px; animation-delay: -2.3s; }
+.signature-ink-lower { --ink-drift: -2px; animation-duration: 12s; animation-delay: -6.1s; }
+.signature-ink-english { --ink-drift: 1.4px; animation-duration: 10s; animation-delay: -4.7s; }
+@keyframes signature-ink-drift { from { transform: translateX(0); } to { transform: translateX(var(--ink-drift)); } }
+@media (prefers-reduced-motion: reduce) { .signature-ink-drift { animation: none !important; } }
+[data-page-hidden='true'] .signature-ink-drift { animation-play-state: paused !important; }
+@media (forced-colors: active) { .signature-reflection { display: none; } .signature-seal { color: CanvasText; border-color: CanvasText; outline-color: CanvasText; } }

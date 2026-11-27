@@ -142,6 +142,7 @@ export function createPasses(
         uL: { value: new THREE.Vector3().copy(key.position) },
         uAxis: { value: new THREE.Vector3(0, -1, 0) },
         uLk: { value: new THREE.Vector4(dark ? 1 : 0, 0, 0, 1) },
+        uMainWaterJoin: { value: 0 },
         uDisc: { value: new THREE.Vector4() },
         uSpin: { value: 0 },
         uFig: { value: new THREE.Vector4() },
@@ -307,7 +308,7 @@ void main() {
   // run 20: the rain's rings as waves of the water's surface: each drop (x, z, world mm, its age s; under 0: none; its strength) and each pole's foot (x, z, 1)
   const uDrop = { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, -1, 0)) }
   const uPole = { value: Array.from({ length: 4 }, () => new THREE.Vector3()) }
-  const waterMat = d04 && look ? fsMat(waterPassFrag(look.pal, look.theme, FLOOR_Y, look.jade), { ...Object.fromEntries(['tND', 'tCol', 'tLine', 'uRes', 'uHot', 'uU', 'uCam', 'uRay0', 'uRayX', 'uRayY', 'uFocal', 'uL', 'uLk', 'uLeafA', 'uLeafB', 'uLeafC', 'uLeafD', 'uTea', 'uEdge'].map((k) => [k, printMat.uniforms[k]])), tPrint: tMirror, uDrop, uPole }) : null
+  const waterMat = d04 && look ? fsMat(waterPassFrag(look.pal, look.theme, FLOOR_Y, look.jade), { ...Object.fromEntries(['tND', 'tCol', 'tLine', 'uRes', 'uHot', 'uU', 'uCam', 'uRay0', 'uRayX', 'uRayY', 'uFocal', 'uL', 'uLk', 'uLeafA', 'uLeafB', 'uLeafC', 'uLeafD', 'uTea', 'uEdge', 'uMainWaterJoin'].map((k) => [k, printMat.uniforms[k]])), tPrint: tMirror, uDrop, uPole }) : null
   const quad = new THREE.Mesh(tri, printMat)
   quad.frustumCulled = false
   const fsScene = new THREE.Scene()
@@ -538,11 +539,12 @@ void main() {
    * `level` 0..1; `clock` s (the bamboo's sway); `disc`: the record's top centre and radius (0: none); `fig`: the figure's light and level;
    * `keep`: the name block on the frame, device px from the bottom-left (null: none).
    */
-  const setLight = (v: { at: [number, number, number]; axis?: [number, number, number]; arm?: [number[], number[]]; halo?: [number[], number[]]; screen?: number; level: number; clock: number; disc: [number, number, number, number]; spin?: number; fig: [number, number, number, number]; keep: [number, number, number, number] | null; rig?: number; subject?: [number, number, number] }) => {
+  const setLight = (v: { at: [number, number, number]; axis?: [number, number, number]; arm?: [number[], number[]]; halo?: [number[], number[]]; screen?: number; mainWater?: boolean; level: number; clock: number; disc: [number, number, number, number]; spin?: number; fig: [number, number, number, number]; keep: [number, number, number, number] | null; rig?: number; subject?: [number, number, number] }) => {
     const u = printMat.uniforms
     if (!u.uL) return
     if (dark) { key.position.set(...v.at); u.uL.value.set(...v.at); if (v.axis) u.uAxis.value.set(...v.axis) }
     u.uLk.value.set(dark ? v.level : 0, v.clock, v.keep ? 1 : 0, v.screen ?? 1)
+    u.uMainWaterJoin.value = dark && v.mainWater ? 1 : 0
     // amendment 09 §5: the bamboo sways 2u at most over 7.5 s: the read of its target, offset (the clock is 0 under reduced motion and held in the still views)
     if (u.uBamX) u.uBamX.value = 2 * (u.uU.value as number) * Math.sin((2 * Math.PI * v.clock) / 7.5)
     u.uDisc.value.set(...v.disc)

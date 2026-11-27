@@ -163,6 +163,7 @@ uniform sampler2D tFlag;
 uniform sampler2D tLine;
 uniform vec2 uRes;
 uniform float uU;
+${theme === 'dark' ? 'uniform float uMainWaterJoin;' : ''}
 const float uDark = ${theme === 'dark' ? '1.0' : '0.0'}; // (run 8: the theme is fixed when the program is built; as a uniform, each theme's program carried the other's branches)
 uniform float uOnly;
 uniform float uMeasureId;
@@ -398,7 +399,16 @@ vec3 ground(vec3 d, float bam) {
   if (wall) return wl;
   vec3 P = e + tF * d;
   vec3 c = BED;
-  if (mir) c = mix(BED, wl, ${theme === 'dark' ? 'poolK(d)' : `poolK(d) * exp(-max(wq.y - FLOOR_Y, 0.0) / ${f1(POOL.fade)})`});
+  if (mir) {
+    float reflection = poolK(d);
+    ${theme === 'dark' ? `
+    // At the wall's foot the reflected ray sees the same illuminated glass as
+    // the direct ray. Restore the water's own depth tone over the next 180 mm.
+    float atWall = 1.0 - smoothstep(0.0, 180.0, toWall(P).z - WALL_Z);
+    reflection = mix(reflection, 1.0, uMainWaterJoin * atWall);` :
+    `reflection *= exp(-max(wq.y - FLOOR_Y, 0.0) / ${f1(POOL.fade)});`}
+    c = mix(BED, wl, reflection);
+  }
   if (uDark > 0.5) {
     vec3 F = uFig.xyz - P;
     c = mix(c, RAIN, 0.22 * uFig.w * max(F.y, 0.0) / length(F) / (1.0 + dot(F, F) / 160000.0));
@@ -1131,6 +1141,35 @@ const WATER2 = true
 const water2Main = (theme: InkTheme): string => /* glsl */ `
 uniform vec4 uDrop[8]; // rain: a drop's ring: where it fell (x, z, world mm), its age in seconds (under 0: none), its strength
 uniform vec3 uPole[4]; // the awning's poles: each foot (x, z, world mm) and 1 while it stands in the water
+${theme === 'dark' ? `
+// A few shallow crests catch the wall light beside the reflected names.
+// Their positions are relative to the projected shore, in the signature's units.
+float shoreCrest(vec2 at, vec2 centre, float halfWidth) {
+  vec2 q = at - centre;
+  float phase = centre.x * .079 + centre.y * .217;
+  float bend = sin(q.x * .057 + phase) * (.43 + centre.y * .007)
+             + .22 * sin(q.x * .17 - phase) + .012 * q.x;
+  float taper = 1.0 - smoothstep(.40, 1.0, abs(q.x) / halfWidth);
+  float width = (.96 + centre.y * .009) * (.4 + .6 * taper);
+  float ridge = 1.0 - smoothstep(.12, width + .65, abs(q.y - bend));
+  float breaks = smoothstep(-.79, -.22, sin(q.x * .15 + phase) + .36 * sin(q.x * .31 - phase));
+  return taper * ridge * breaks;
+}
+float shoreGlints(vec2 p, vec3 ray) {
+  float wallZ = WALL_Z - toWall(eye()).z;
+  float slope = uCam.y * toWall(uRayY).z + wallZ * uRayY.y;
+  if (abs(slope) < .00001) return 0.0;
+  float below = -(uCam.y * toWall(ray).z + wallZ * ray.y) / slope;
+  vec2 at = vec2(p.x, below) / uU;
+  if (at.y < 2.0 || at.y > 81.0 || at.x > 425.0) return 0.0;
+  float light = .86 * shoreCrest(at, vec2(32., 7.), 25.);
+  light = max(light, .78 * shoreCrest(at, vec2(134., 13.), 20.));
+  light = max(light, .96 * shoreCrest(at, vec2(366., 6.), 50.));
+  light = max(light, .92 * shoreCrest(at, vec2(321., 27.), 38.));
+  light = max(light, .84 * shoreCrest(at, vec2(26., 35.), 30.));
+  light = max(light, shoreCrest(at, vec2(203., 52.), 59.));
+  return max(light, .75 * shoreCrest(at, vec2(293., 75.), 28.));
+}` : ''}
 // the surface's waves: bearing (x along the wall, y toward the lens: unit), length mm, slope; and how fast each travels, mm a second
 const vec4 WAVES[9] = vec4[9](vec4(0.208, 0.978, 640.0, 0.012), vec4(-0.616, 0.788, 430.0, 0.012), vec4(0.927, 0.375, 300.0, 0.011), vec4(-0.309, 0.951, 210.0, 0.014), vec4(0.695, 0.719, 150.0, 0.014), vec4(-0.951, 0.309, 108.0, 0.012), vec4(0.454, 0.891, 76.0, 0.014), vec4(-0.766, 0.643, 52.0, 0.013), vec4(0.139, 0.990, 36.0, 0.012));
 const float SPEEDS[9] = float[9](36.0, 30.0, 25.0, 21.0, 18.0, 15.0, 13.0, 11.0, 9.0);
@@ -1282,6 +1321,7 @@ void main() {
   // the leaves afloat: the darker jade, no mirror image
   float lf = max(max(leafOn(P.xz, uLeafA, mm), leafOn(P.xz, uLeafB, mm)), uTea.z * max(leafOn(P.xz, uLeafC, mm), leafOn(P.xz, uLeafD, mm)));
   c = mix(c, mix(BED, DEEP, ${theme === 'dark' ? '0.28' : '0.7'}), lf);
+  ${theme === 'dark' ? 'if (uMainWaterJoin > .5 && p.x < 425.0 * uU) c += vec3(.034, .053, .044) * shoreGlints(p, d);' : ''}
   // the plates: the water returns to bed toward the frame's foot and sides, as the print's ground does (to the print's own pixel)
   if (uEdge.y + uEdge.w > 0.0) c = mix(M0, c, (uEdge.y > 0.0 ? smoothstep(uEdge.x, uEdge.x + uEdge.y, p.y) : 1.0) * (uEdge.w > 0.0 ? smoothstep(uEdge.z, uEdge.z + uEdge.w, min(p.x, uRes.x - p.x)) : 1.0));
   // the silhouette's line over the water: looked for only where a real thing stands within its reach

@@ -15,8 +15,8 @@ import { NOISE, STEAM_BODY } from './shaders'
 // scales the player and the sleeves down by the same ratio and leaves the tea set: on the frame the two are one picture,
 // and the player's own mm, which the flight, the bands and the track shots are written in, stand).
 export const TRAY = { x: [650, 925] as [number, number], z: [30, 250] as [number, number], h: 10 }
-const POT = { x: 822, z: 118 }
-const CUP = { x: 700, z: 202 }
+export const POT = { x: 822, z: 118 }
+export const CUP = { x: 700, z: 202 }
 const S = 1.55
 /**
  * Amendment 06 §1: one stroke. `wide`: 9u at its widest in MAIN (1.02 px a mm at the tray). The S: `sway`
@@ -379,6 +379,7 @@ export function buildTea(kit: Kit, yawDeg: number, lamp: V3 = [325, 1050, 30]) {
     },
     /** amendment 06 §1: the cup's own meshes (while the tea view's cup stands before the lens its place on the tray is empty) */
     cupParts,
+    potGroup: pot,
     /** run 24 (amendment 12 section 1): the cup's id and its glaze, for the cup made again and the tile of its set (tile.ts) */
     cupId,
     glaze: CELADON,

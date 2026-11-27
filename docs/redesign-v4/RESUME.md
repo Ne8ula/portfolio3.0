@@ -1,5 +1,11 @@
 # Redesign v4 — resume file for a new orchestrator session
 
+## R40 · The tea set and the signature at the water
+
+The ordinary homepage places 熊 beside Alex Xiong above the waterline, with a cinnabar 渝 seal and a broken reflection beneath each name. Enter About to see the loose leaves form the introduction on the full cup. Successive sips move Skills to the tray, Now to the pot and the leaves back to their pile. The return control appears when the final drain starts. The printed sheet carries the full profile with scripts disabled.
+
+The local R39 parent is `4b8bd7a`. The [R40 record](briefs/r40-tea-landscape.md) includes the changed paths, native light and dark captures, hardware walkthrough, checks and independent review. The owner loop remains stopped.
+
 ## R39 · Combined homepage
 
 Alex selected the combined design as the homepage default. Open `/` for the desk with the 熊 / Alex Xiong / Creative Technologist nameplate. About opens the porcelain tile and cup, and the third sip reveals the return to the desk. The regular journey uses `/` and `/?about=1`. Explicit `?tile=0` links open the earlier tea treatment. R39 names this engineering version. Round 16 below is the latest site-wide design review. [R39 brief and verification](briefs/r39-combined-homepage.md)
