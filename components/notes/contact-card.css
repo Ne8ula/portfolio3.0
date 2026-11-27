@@ -18,21 +18,24 @@ html[data-theme='light'] .contact-cartridge { --card-paper: var(--nd-sheet); --k
 .cartridge-slot-mark { stroke: var(--nd-jade); stroke-width: 4; }
 .contact-cartridge svg { pointer-events: none; }
 .cartridge-keys { position: absolute; top: 46.47%; left: 6.4%; width: 87.2%; display: grid; grid-template-columns: 148fr 148fr 148fr 268fr 148fr; gap: calc(3 * var(--cc)); }
-.notes .cartridge-key { --key-face: var(--card-paper); position: relative; min-width: 44px; min-height: 44px; height: calc(160 * var(--cc)); padding: 0; border: 0; background: var(--key-face); color: inherit; text-decoration: none; cursor: pointer; }
-.cartridge-key > i { position: absolute; inset: 0; background: var(--key-face); box-shadow: 0 calc(8 * var(--cc)) var(--key-side), 0 calc(8 * var(--cc)) calc(14 * var(--cc)) color-mix(in srgb, var(--nd-bed) 40%, transparent); border-top: max(1px, calc(1.5 * var(--cc))) solid var(--nd-glass); }
-.cartridge-key > i::after { content: ''; position: absolute; top: 100%; left: 0; right: 0; height: calc(8 * var(--cc)); background: var(--key-side); border-right: max(1px, calc(1.5 * var(--cc))) solid var(--nd-row); border-bottom: max(1px, calc(1 * var(--cc))) solid var(--nd-row); }
-.cartridge-key:is(:active, [data-pressed='true']) > i::after { height: calc(2 * var(--cc)); }
+.notes .cartridge-key { --key-face: var(--card-paper); --key-travel: 0px; position: relative; min-width: 44px; min-height: 44px; height: calc(160 * var(--cc)); padding: 0; border: 0; background: var(--key-side); color: inherit; text-decoration: none; cursor: pointer; }
+/* Move the cap and its print, never the control's hit box. */
+.contact-cartridge:not([data-ground]) .cartridge-key > * { translate: 0 var(--key-travel); pointer-events: none; }
+.cartridge-key > i { position: absolute; inset: 0; background: var(--key-face); box-shadow: 0 calc(8 * var(--cc) - var(--key-travel)) var(--key-side), 0 calc(8 * var(--cc)) calc(14 * var(--cc)) color-mix(in srgb, var(--nd-bed) 40%, transparent); border-top: max(1px, calc(1.5 * var(--cc))) solid var(--nd-glass); }
+.cartridge-key > i::after { content: ''; position: absolute; top: 100%; left: 0; right: 0; height: calc(8 * var(--cc) - var(--key-travel)); background: var(--key-side); border-right: max(1px, calc(1.5 * var(--cc))) solid var(--nd-row); border-bottom: max(1px, calc(1 * var(--cc))) solid var(--nd-row); }
 .cartridge-key > .notes-han { position: absolute; top: calc(12 * var(--cc)); left: calc(12 * var(--cc)); font-size: calc(30 * var(--cc)); line-height: 1; }
 .cartridge-key > svg { position: absolute; width: calc(56 * var(--cc)); height: calc(56 * var(--cc)); top: calc(46 * var(--cc)); left: calc(50% - 28 * var(--cc)); fill: none; stroke: currentColor; stroke-width: 2; }
 .cartridge-key > :is([data-fact], [data-word]) { position: absolute; bottom: calc(16 * var(--cc)); left: 0; width: 100%; text-align: center; font-size: calc(22 * var(--cc)); line-height: 1.2; white-space: nowrap; }
 .cartridge-key > [data-address] { font-family: var(--font-mono), monospace; font-size: calc(18 * var(--cc)); }
 .cartridge-key .copy-tag { position: absolute; top: calc(16 * var(--cc)); right: calc(12 * var(--cc)); font-size: calc(13 * var(--cc)); line-height: 1; }
-.cartridge-key:is(:hover, :focus-visible) > :is(.notes-han, svg) { color: var(--nd-jade); }
-html[data-theme='light'] .cartridge-key:is(:hover, :focus-visible) > .notes-han { color: var(--nd-rain); }
-html[data-theme='light'] .cartridge-key:is(:active, [data-pressed='true']) > .notes-han { color: inherit; }
-.cartridge-key:is(:hover, :focus-visible) > i { border-top-color: var(--nd-rain); }
-.notes .cartridge-key:is(:active, [data-pressed='true']) { --key-face: var(--key-down); translate: 0 calc(6 * var(--cc)); }
-.cartridge-key:is(:active, [data-pressed='true']) > i { box-shadow: 0 calc(2 * var(--cc)) var(--key-side), 0 calc(4 * var(--cc)) calc(4 * var(--cc)) color-mix(in srgb, var(--nd-bed) 40%, transparent); }
+.cartridge-key:is([data-key-state='hover'], [data-key-state='down']) > :is(.notes-han, svg) { color: var(--nd-jade); }
+html[data-theme='light'] .cartridge-key:is([data-key-state='hover'], [data-key-state='down']) > .notes-han { color: var(--nd-rain); }
+html[data-theme='light'] .cartridge-key:is(:active, [data-key-state='down'], [data-pressed='true']) > .notes-han { color: inherit; }
+.cartridge-key:is([data-key-state='hover'], [data-key-state='down']) > i { border-top-color: var(--nd-rain); }
+.notes .cartridge-key[data-key-state='hover'] { --key-travel: calc(1.5 * var(--cc)); }
+.cartridge-key[data-key-state='hover'] > i { box-shadow: 0 calc(6.5 * var(--cc)) var(--key-side), 0 calc(6 * var(--cc)) calc(10 * var(--cc)) color-mix(in srgb, var(--nd-bed) 40%, transparent); }
+.notes .cartridge-key:is(:active, [data-key-state='down'], [data-pressed='true']) { --key-face: var(--key-down); --key-travel: calc(6 * var(--cc)); }
+.cartridge-key:is(:active, [data-key-state='down'], [data-pressed='true']) > i { box-shadow: 0 calc(2 * var(--cc)) var(--key-side), 0 calc(4 * var(--cc)) calc(4 * var(--cc)) color-mix(in srgb, var(--nd-bed) 40%, transparent); }
 .notes .cartridge-eject { position: absolute; left: 0; top: 19.41%; min-width: 44px; min-height: 44px; width: 5.6%; height: calc(216 * var(--cc)); border: 0; background: var(--nd-ink); color: var(--nd-sheet); padding: 0; font: calc(18 * var(--cc))/1.4 var(--font-mono), monospace; cursor: pointer; }
 .cartridge-eject::before { content: ''; position: absolute; left: 0; top: 0; width: 100%; height: calc(136 * var(--cc)); background: var(--nd-bed); border: 1px solid var(--nd-rule); }
 .cartridge-eject > i { position: absolute; left: calc(4 * var(--cc)); top: 0; width: calc(48 * var(--cc)); height: max(44px, calc(64 * var(--cc))); background: var(--nd-warm); transition: top 120ms; }
@@ -67,9 +70,10 @@ html[data-theme='light'] .cartridge-key:is(:active, [data-pressed='true']) > .no
 .contact-cartridge[data-ejecting='true'] .cartridge-eject > i { top: calc(72 * var(--cc)); }
 .contact-cartridge[data-stack='true'][data-ejecting='true'] .cartridge-eject > i { top: 6px; left: 16px; transition: left 120ms; }
 /* The scene (live or printed) owns every surface; only word faces are projected. */
-.contact-cartridge [data-cart-plate] { display: none; }
+.contact-cartridge :is([data-cart-plate], [data-cart-patch]) { display: none; }
 .notes .contact-cartridge[data-ground='plate'] [data-cart-plate] { position: absolute; inset: 0; background-size: 100% 100%; background-repeat: no-repeat; pointer-events: none; }
-.contact-cartridge:not([data-ground='plate']) [data-cart-plate] { display: none !important; }
+.notes .contact-cartridge[data-ground='plate'] [data-cart-patch] { position: absolute; background-size: 100% 200%; background-repeat: no-repeat; pointer-events: none; }
+.contact-cartridge:not([data-ground='plate']) :is([data-cart-plate], [data-cart-patch]) { display: none !important; }
 .cartridge-name-rule, .cartridge-eject-word { display: none; }
 .notes .contact-cartridge:is([data-ground='scene'], [data-ground='plate']),
 .notes .contact-cartridge:is([data-ground='scene'], [data-ground='plate']) *,
@@ -81,7 +85,10 @@ html[data-theme='light'] .cartridge-key:is(:active, [data-pressed='true']) > .no
 .contact-cartridge:is([data-ground='scene'], [data-ground='plate']) [data-eject]::after { content: ''; position: absolute; inset: calc(-1 * var(--hit-pad, 0px)); }
 .contact-cartridge:is([data-ground='scene'], [data-ground='plate']) .cartridge-keys { display: contents; }
 .notes .contact-cartridge:is([data-ground='scene'], [data-ground='plate']) [data-cart-face] { position: absolute; left: 0; top: 0; margin: 0; min-width: 0; min-height: 0; transform-origin: 0 0; visibility: hidden; }
-.contact-cartridge:is([data-ground='scene'], [data-ground='plate']) [data-control], .contact-cartridge:is([data-ground='scene'], [data-ground='plate']) [data-eject] { pointer-events: auto; }
+.contact-cartridge:is([data-ground='scene'], [data-ground='plate']) [data-eject] { pointer-events: auto; }
+/* Counter-project the hit face to rest while the key's lettering follows its cap. */
+.contact-cartridge:is([data-ground='scene'], [data-ground='plate']) [data-control], .contact-cartridge:is([data-ground='scene'], [data-ground='plate']) [data-control] * { pointer-events: none; }
+.notes .contact-cartridge:is([data-ground='scene'], [data-ground='plate']) [data-control]::after { content: ''; position: absolute; inset: 0; transform-origin: 0 0; transform: var(--key-hit, none); pointer-events: auto; }
 .contact-cartridge:is([data-ground='scene'], [data-ground='plate']) .cartridge-name { padding: calc(40 * var(--cc)); }
 .contact-cartridge:is([data-ground='scene'], [data-ground='plate']) .cartridge-name > span { width: max-content; max-width: 100%; white-space: nowrap; }
 .contact-cartridge:is([data-ground='scene'], [data-ground='plate']) .cartridge-name > svg:not(.cartridge-name-rule) { right: calc(40 * var(--cc)); top: calc(40 * var(--cc)); }
@@ -102,6 +109,5 @@ html[data-theme='light'] .cartridge-key:is(:active, [data-pressed='true']) > .no
 .notes .contact-cartridge:is([data-ground='scene'], [data-ground='plate']) :is([data-control], [data-eject]):focus-visible { outline: 2px solid var(--nd-rain); outline-offset: calc(4 * var(--cc)); }
 @media (prefers-reduced-motion: reduce) {
   .contact-cartridge * { transition: none !important; }
-  .notes .cartridge-key:is(:active, [data-pressed='true']) { translate: none; }
   .cartridge-eject:is(:hover, :focus-visible) > i { top: 0; }
 }

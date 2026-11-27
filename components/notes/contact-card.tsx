@@ -2,11 +2,18 @@
 
 import { useEffect, useRef, useState } from 'react'
 import type { AnchorBox, Anchors, SceneEvent } from '@/components/feed/contract'
-import { CARTRIDGE_PLATE, CARTRIDGE_FACES, CARTRIDGE_FACE_K, CARTRIDGE_CLIPS, cartridgePlateSrc, type CartFace } from '@/components/feed/scene/cartridge-box'
+import { CARTRIDGE_PLATE, CARTRIDGE_FACES, CARTRIDGE_FACE_K, cartridgePlateSrc, type CartFace } from '@/components/feed/scene/cartridge-box'
 import { PROFILE } from '@/lib/portfolio/profile'
 import { NUMERALS } from './labels'
-import { cartridgeFace, cartridgeQuad } from './cartridge-face'
+import { cartridgeFace, cartridgeQuad, type FaceQuad } from './cartridge-face'
 import './contact-card.css'
+
+// Registered rectangles of the isolated hover/down sprites, in rest-plate pixels.
+const KEY_PATCHES = [[228, 437, 375, 380], [490, 420, 365, 366], [732, 404, 356, 352], [959, 377, 508, 347], [1327, 364, 332, 321]] as const
+const printedQuad = (key: CartFace, travel = 0): FaceQuad => CARTRIDGE_FACES.up[key].map(([x, y], i) => ({
+  x: x + (CARTRIDGE_FACES.down[key][i][0] - x) * travel,
+  y: y + (CARTRIDGE_FACES.down[key][i][1] - y) * travel,
+})) as FaceQuad
 
 /** One cartridge for the scene, direct pages and the renderer-free route. */
 export function ContactCard({ onOpenChange }: { onOpenChange?: (open: boolean) => void }) {
@@ -28,14 +35,17 @@ export function ContactCard({ onOpenChange }: { onOpenChange?: (open: boolean) =
     let open = false, ready = false, openedHere = false, waitingAsk = false, priorFocus: HTMLElement | null = null
     let animation: Animation | undefined, previousOverflow = '', scroll = 0
     let ejectTimer: ReturnType<typeof setTimeout> | undefined, pressTimer: ReturnType<typeof setTimeout> | undefined
-    let pressed: HTMLElement | null = null, activating = false
+    let pressed: HTMLElement | null = null, hovered: HTMLElement | null = null, pressPointer: number | null = null, activating = false
     const inerted = new Map<HTMLElement, boolean>()
     let box: AnchorBox = { left: 0, top: 0, right: 0, bottom: 0 }
-    let faceFrame = 0, followUntil = 0, flightAt = 0
+    let faceFrame = 0, followUntil = 0, flightAt = 0, hitBasis = ''
+    let hitPlane: DOMMatrix | undefined
     const onScene = () => card.dataset.ground === 'scene'
     const projected = () => onScene() || card.dataset.ground === 'plate'
-    const plates = [...card.querySelectorAll<HTMLElement>('[data-cart-plate]')]
+    const plate = card.querySelector<HTMLElement>('[data-cart-plate]')!
+    const patches = [...card.querySelectorAll<HTMLElement>('[data-cart-patch]')]
     const faces = [...card.querySelectorAll<HTMLElement>('[data-cart-face]')]
+    const controls = [...card.querySelectorAll<HTMLElement>('[data-control], [data-eject]')]
     const textRange = document.createRange()
     const hideFaces = () => { for (const face of faces) face.style.visibility = 'hidden' }
     const placeFaces = () => {
@@ -47,7 +57,8 @@ export function ContactCard({ onOpenChange }: { onOpenChange?: (open: boolean) =
       const objects: Anchors['objects'] = onScene() ? handle!.anchors().objects : { cardMin: { x: 0, y: 0 }, cardMax: { x: origin.width, y: origin.height } }
       if (!onScene()) for (const face of faces) {
         const name = face.dataset.cartFace!, key = (name[4].toLowerCase() + name.slice(5)) as CartFace
-        CARTRIDGE_FACES.up[key].forEach(([x, y], i) => { objects[name + ['TL', 'TR', 'BR', 'BL'][i]] = { x: x * origin.width, y: y * origin.height } })
+        const travel = face.dataset.keyState === 'down' ? 1 : face.dataset.keyState === 'hover' ? .25 : 0
+        printedQuad(key, travel).forEach(({ x, y }, i) => { objects[name + ['TL', 'TR', 'BR', 'BL'][i]] = { x: x * origin.width, y: y * origin.height } })
       }
       const min = objects.cardMin, max = objects.cardMax
       if (!min || !max) { hideFaces(); return }
@@ -59,12 +70,29 @@ export function ContactCard({ onOpenChange }: { onOpenChange?: (open: boolean) =
       // EJECT is on the shell, not on the paper governed by rung.
       card.style.setProperty('--cart-eject', document.documentElement.dataset.theme === 'light' ? 'var(--nd-sheet)' : 'var(--nd-letter)')
       card.dataset.rung = String(cartridge?.rung ?? 1)
+      const localQuad = (quad: FaceQuad): FaceQuad => quad.map(p => ({ x: p.x + origin.left - left, y: p.y + origin.top - top })) as FaceQuad
+      if (onScene()) {
+        const basis = JSON.stringify([origin.left - left, origin.top - top, cartridgeQuad(objects, 'cartLabel')])
+        const up = cartridge?.keys.findIndex(height => height === 44) ?? -1
+        // Any raised key registers the common rest plane; only a camera/size change invalidates it.
+        if (up >= 0 && (!hitPlane || hitBasis !== basis)) {
+          const quad = cartridgeQuad(objects, `cartKey${up + 1}`)
+          const from = cartridgeFace(printedQuad(`key${up + 1}` as CartFace), 1, 1)
+          const to = quad && cartridgeFace(localQuad(quad), 1, 1)
+          if (from && to) { hitPlane = new DOMMatrix(to.matrix).multiply(new DOMMatrix(from.matrix).inverse()); hitBasis = basis }
+        }
+      } else hitPlane = new DOMMatrix().translate(origin.left - left, origin.top - top).scale(origin.width, origin.height)
       for (const face of faces) {
         const name = face.dataset.cartFace!, quad = cartridgeQuad(objects, name), index = Number(face.dataset.control)
         const key = (name[4].toLowerCase() + name.slice(5)) as CartFace
         const [w, h] = CARTRIDGE_FACE_K[key], width = w * c, height = h * c
-        const projection = quad && cartridgeFace(quad.map(p => ({ x: p.x + origin.left - left, y: p.y + origin.top - top })) as typeof quad, width, height)
+        const projection = quad && cartridgeFace(localQuad(quad), width, height)
         if (!projection) { face.style.visibility = 'hidden'; continue }
+        if (index && hitPlane) {
+          const rest = cartridgeFace(printedQuad(key), width, height)!
+          const hit = new DOMMatrix(projection.matrix).inverse().multiply(hitPlane).multiply(new DOMMatrix(rest.matrix))
+          face.style.setProperty('--key-hit', hit.toString())
+        }
         Object.assign(face.style, { width: `${width}px`, height: `${height}px`, transform: 'none' })
         face.dataset.scale = String(projection.scale)
         face.style.setProperty('--hit-pad', `${Math.max(0, (44 / projection.scale - Math.min(width, height)) / 2)}px`)
@@ -106,16 +134,23 @@ export function ContactCard({ onOpenChange }: { onOpenChange?: (open: boolean) =
       if (handle?.busy?.() || performance.now() < followUntil) faceFrame = requestAnimationFrame(placeFaces)
     }
     const follow = (duration = 0) => { followUntil = Math.max(followUntil, performance.now() + duration); if (!faceFrame && onScene() && open) faceFrame = requestAnimationFrame(placeFaces) }
+    const restingKey = (control: HTMLElement) => control === hovered || control.matches(':focus-visible') ? 'hover' : 'rest'
     const setKey = (control: HTMLElement, state: 'rest' | 'hover' | 'down') => {
+      control.dataset.keyState = state
       const n = control.hasAttribute('data-eject') ? 'eject' : Number(control.dataset.control) as 1 | 2 | 3 | 4 | 5
       if (onScene()) { scene()?.setCartridgeKey?.(n, state); follow(reduced() ? 0 : 300) }
       else if (projected() && n !== 'eject') {
-        // Amendment 10 fallback: the pressed plate cuts into its neighbour; keep the pip only.
-        const plate = plates[n], clip = CARTRIDGE_CLIPS.pips[n - 1]
-        plate.style.clipPath = `polygon(${clip.map(([x, y]) => `${x * 100}% ${y * 100}%`).join(',')})`
-        plate.style.display = state === 'rest' ? 'none' : 'block'
+        const patch = patches[n - 1]
+        patch.style.backgroundPosition = state === 'down' ? '0 100%' : '0 0'
+        patch.style.display = state === 'rest' ? 'none' : 'block'
         placeFaces()
       }
+    }
+    const cancelKeys = () => {
+      clearTimeout(pressTimer)
+      if (pressed) delete pressed.dataset.pressed
+      pressed = null; hovered = null; pressPointer = null
+      for (const control of controls) setKey(control, 'rest')
     }
     const fit = () => {
       if (onScene()) { hideFaces(); scene()?.resize(0); follow(); return }
@@ -128,7 +163,9 @@ export function ContactCard({ onOpenChange }: { onOpenChange?: (open: boolean) =
         const width = Math.min(1230 * c, innerWidth - 32, (innerHeight - top - 16) * CARTRIDGE_PLATE.aspect)
         Object.assign(card.style, { left: `${Math.round((innerWidth - width) / 2)}px`, top: `${Math.round(top)}px`, width: `${width}px`, height: `${width / CARTRIDGE_PLATE.aspect}px` })
         const theme = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'
-        plates.forEach((plate, i) => { plate.style.backgroundImage = `url("${cartridgePlateSrc(theme, i ? 'down' : 'up')}")`; plate.style.display = i ? 'none' : 'block' })
+        plate.style.backgroundImage = `url("${cartridgePlateSrc(theme)}")`; plate.style.display = 'block'
+        patches.forEach((patch, i) => { patch.style.backgroundImage = `url("/v4/contact-keys/key-${theme === 'light' ? 'day' : 'night'}-${i + 1}.webp")` })
+        for (const control of controls) setKey(control, control === pressed ? 'down' : restingKey(control))
         placeFaces(); return
       }
       delete card.dataset.ground
@@ -172,8 +209,8 @@ export function ContactCard({ onOpenChange }: { onOpenChange?: (open: boolean) =
     const hide = (instant = false) => {
       if (!open) return
       open = false; ready = false; waitingAsk = false; animation?.cancel()
-      clearTimeout(ejectTimer); clearTimeout(pressTimer); delete card.dataset.ejecting
-      if (pressed) { delete pressed.dataset.pressed; pressed = null }
+      hitPlane = undefined; hitBasis = ''
+      clearTimeout(ejectTimer); cancelKeys(); delete card.dataset.ejecting
       const retract = !scene() && !instant && card.dataset.ready === 'true'
       card.inert = true; card.removeAttribute('data-writing')
       if (retract) {
@@ -220,25 +257,39 @@ export function ContactCard({ onOpenChange }: { onOpenChange?: (open: boolean) =
       if (pressed) return
       pressed = control; control.dataset.pressed = 'true'; setKey(control, 'down')
       pressTimer = setTimeout(() => {
-        delete control.dataset.pressed; pressed = null; setKey(control, control.matches(':hover, :focus') ? 'hover' : 'rest'); activating = true
+        delete control.dataset.pressed; pressed = null; setKey(control, restingKey(control)); activating = true
         try { control.click() } finally { activating = false }
       }, 160)
     }
     const targetControl = (target: EventTarget | null) => target instanceof Element ? target.closest<HTMLElement>('[data-control], [data-eject]') : null
     const pointer = (event: PointerEvent) => {
-      if (!open || !ready || !projected()) return
+      if (!open || !ready) return
       const control = targetControl(event.target)
+      if (event.pointerType === 'touch' && hovered) {
+        const previous = hovered; hovered = null
+        if (previous !== pressed) setKey(previous, 'rest')
+      }
+      if (event.type === 'pointercancel' && hovered === control) hovered = null
       if (event.type === 'pointerup' || event.type === 'pointercancel') {
-        if (pressed) { setKey(pressed, event.type === 'pointerup' && pressed.matches(':hover, :focus') ? 'hover' : 'rest'); pressed = null }
+        if (pressed && pressPointer === event.pointerId) {
+          setKey(pressed, event.type === 'pointercancel' || event.pointerType === 'touch' ? 'rest' : restingKey(pressed))
+          pressed = null; pressPointer = null
+        }
       } else if (control && card.contains(control)) {
-        if (event.type === 'pointerdown' && event.button === 0 && !control.hasAttribute('data-eject')) { pressed = control; setKey(control, 'down') }
-        if (event.type === 'pointerover' && !control.contains(event.relatedTarget as Node | null) && pressed !== control) setKey(control, 'hover')
-        if (event.type === 'pointerout' && !control.contains(event.relatedTarget as Node | null) && pressed !== control && document.activeElement !== control) setKey(control, 'rest')
+        if (event.type === 'pointerdown' && event.button === 0 && !control.hasAttribute('data-eject') && !pressed) { pressed = control; pressPointer = event.pointerId; setKey(control, 'down') }
+        if (event.type === 'pointerover' && event.pointerType !== 'touch' && !control.contains(event.relatedTarget as Node | null)) {
+          hovered = control
+          if (pressed !== control) setKey(control, 'hover')
+        }
+        if (event.type === 'pointerout' && !control.contains(event.relatedTarget as Node | null)) {
+          if (hovered === control) hovered = null
+          if (pressed !== control) setKey(control, restingKey(control))
+        }
       }
     }
     const focus = (event: FocusEvent) => {
       const control = targetControl(event.target)
-      if (open && projected() && control && card.contains(control) && pressed !== control) setKey(control, event.type === 'focusin' || control.matches(':hover') ? 'hover' : 'rest')
+      if (open && control && card.contains(control) && pressed !== control) setKey(control, event.type === 'focusout' ? control === hovered ? 'hover' : 'rest' : restingKey(control))
     }
     const show = () => {
       if (open) return
@@ -256,9 +307,9 @@ export function ContactCard({ onOpenChange }: { onOpenChange?: (open: boolean) =
       if (control && card.contains(control) && !projected() && !activating && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
         event.preventDefault(); event.stopImmediatePropagation()
         if (pressed) return
-        pressed = control; control.dataset.pressed = 'true'
+        pressed = control; control.dataset.pressed = 'true'; setKey(control, 'down')
         pressTimer = setTimeout(() => {
-          delete control.dataset.pressed; pressed = null; activating = true
+          delete control.dataset.pressed; pressed = null; setKey(control, restingKey(control)); activating = true
           try { control.click() } finally { activating = false }
         }, 90)
         return
@@ -316,6 +367,7 @@ export function ContactCard({ onOpenChange }: { onOpenChange?: (open: boolean) =
     theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
     const pointerEvents = ['pointerover', 'pointerout', 'pointerdown', 'pointerup', 'pointercancel'] as const
     for (const type of pointerEvents) addEventListener(type, pointer, true)
+    addEventListener('blur', cancelKeys)
     card.addEventListener('focusin', focus); card.addEventListener('focusout', focus)
     card.inert = true
     addEventListener('click', click, true); addEventListener('keydown', key, true); addEventListener('popstate', pop)
@@ -323,13 +375,15 @@ export function ContactCard({ onOpenChange }: { onOpenChange?: (open: boolean) =
     return () => {
       theme.disconnect(); cancelAnimationFrame(faceFrame)
       for (const type of pointerEvents) removeEventListener(type, pointer, true)
+      removeEventListener('blur', cancelKeys)
       card.removeEventListener('focusin', focus); card.removeEventListener('focusout', focus)
       removeEventListener('click', click, true); removeEventListener('keydown', key, true); removeEventListener('popstate', pop)
       removeEventListener('resize', resize); removeEventListener('needle-drop:scene', sceneEvent); clearTimeout(ejectTimer); animation?.cancel(); hide(true)
     }
   }, [onOpenChange])
   return <section ref={node} className="contact-cartridge" data-contact-card data-ready="false" role="dialog" aria-modal="true" aria-label="Contact" tabIndex={-1}>
-    {[0, 1, 2, 3, 4, 5].map(n => <i key={n} data-cart-plate={n} aria-hidden="true" />)}
+    <i data-cart-plate aria-hidden="true" />
+    {KEY_PATCHES.map(([left, top, width, height], i) => <i key={i} data-cart-patch={i + 1} aria-hidden="true" style={{ left: `${left / CARTRIDGE_PLATE.width * 100}%`, top: `${top / CARTRIDGE_PLATE.height * 100}%`, width: `${width / CARTRIDGE_PLATE.width * 100}%`, height: `${height / CARTRIDGE_PLATE.height * 100}%` }} />)}
     <svg className="cartridge-shell" viewBox="0 0 1000 680" preserveAspectRatio="none" aria-hidden="true"><path d="M20 1H928L999 72V220H991V256H999V402H991V438H999V660Q999 679 980 679H20Q1 679 1 660V20Q1 1 20 1Z" /><path className="cartridge-edge" d="M2 660V20Q2 2 20 2H928L998 72" /><path className="cartridge-grip" d="M80 640H920V650H80Z" /><path className="cartridge-ridges" d="M200 600H800M200 612H800M200 624H800" /><path className="cartridge-triangle" d="m28 36 10-18 10 18Z" /></svg>
     <div className="cartridge-label" aria-hidden="true" />
     <header className="cartridge-name" data-cart-face="cartLabel"><span className="notes-han" lang="zh-Hans" data-fact="profile.chineseName">{PROFILE.chineseName}</span><span data-fact="profile.name">{PROFILE.name}</span><i /><svg className="cartridge-name-rule" viewBox="0 0 240 4" aria-hidden="true"><path d="M0 2H240" /></svg>

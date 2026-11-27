@@ -2633,7 +2633,8 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
   /** §4: a key's or the slider's state. A press is its own clip ('fx': the room stays still under it) and prints only while it runs */
   const setCartridgeKey = (n: 1 | 2 | 3 | 4 | 5 | 'eject', state: 'rest' | 'hover' | 'down') => {
     if (!cartHome()) return
-    const [from, to, part] = n === 'eject' ? [card.state.slide, state === 'down' ? CART.slide : 0, 'slide'] : [card.state.keys[n - 1], state === 'down' ? CART.keyDown : CART.keyUp, `key${n}`]
+    const keyHeight = state === 'down' ? CART.keyDown : state === 'hover' ? CART.keyUp - (CART.keyUp - CART.keyDown) / 4 : CART.keyUp
+    const [from, to, part] = n === 'eject' ? [card.state.slide, state === 'down' ? CART.slide : 0, 'slide'] : [card.state.keys[n - 1], keyHeight, `key${n}`]
     if (n !== 'eject') card.pip(n - 1, state !== 'rest')
     const set = (v: number) => (n === 'eject' ? card.slide(v) : card.key(n - 1, v))
     const dur = reduced || Math.abs(from - to) < 0.01 || (n === 'eject' && state !== 'down') ? 0 : n === 'eject' ? CART_MS.slide : state === 'down' ? CART_MS.down : CART_MS.up
