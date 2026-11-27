@@ -5,10 +5,10 @@ import * as THREE from 'three'
 
 import { INK_DARK } from './inks'
 import { ROOF, ROOF_SEQ, buildRoof, roofPlan, roofPose } from './roof'
-import { createWeather, hull, inHull, weatherClock } from './weather'
+import { LASTS, createWeather, hull, inHull, weatherClock } from './weather'
 import type { WeatherView } from './weather'
 
-// round 4c, the awning (amendment 02 §B2's timings kept): at rest nothing; blueprint 1.6 s, wireframe 1.4 s, object 1.8 s, at 12 steps a second
+// the awning: at rest nothing; its build is ROOF_SEQ.end, 2,600 ms (round 4c's 4.8 s of blueprint, wireframe and object went with amendment 01 §8)
 const END = ROOF_SEQ.end
 assert.equal(END, 2600)
 // round 8: the clock's rule (amendment 07: it runs in MAIN only, and stands while a change is in flight), ahead of the two blocks below that fail (the roof's, the cycle's timings)
@@ -19,39 +19,38 @@ const steps = Array.from({ length: Math.round(END / ROOF_SEQ.step) + 1 }, (_, i)
 // direction 04 amendment 01 §8: the build is 2,600 ms on a 100 ms grid: the drawing to 1,900, then the cloth; the sides fill one at a time, never emptying
 assert.deepEqual([...new Set(steps.map((p) => p.phase))], ['blueprint', 'object', 'done'])
 assert.ok(steps.every((p, i) => !i || (p.fill >= steps[i - 1].fill && p.fill - steps[i - 1].fill <= 1 && p.solid >= steps[i - 1].solid)))
-assert.ok(steps.every((p) => (p.fill === 0 || (p.under && p.solid === 2)) && (p.phase !== 'blueprint' || (p.solid === 0 && p.fill === 0))))
+assert.ok(steps.every((p) => p.phase !== 'blueprint' || (p.solid === 0 && p.fill === 0)))
 // the drawing holds 44 segments or more at its fullest, and loses none before 2,000 ms
 const roofTest = buildRoof(roofPlan([[-600, 600, -200, 300]], -450), 270)
 const segs = Array.from({ length: 21 }, (_, k) => roofTest.segments(k * 100))
 assert.ok(Math.max(...segs) >= 44 && segs.every((n, k) => !k || n >= segs[k - 1]), `segments ${segs.join(' ')}`)
 const done = roofPose(END)
-assert.deepEqual([done.phase, done.solid, done.under, done.fill], ['done', 2, true, 4])
+assert.deepEqual([done.phase, done.solid, done.fill], ['done', 2, 4])
 // round 5: the awning's outline on a frame is a hull: a square with a point inside it; in it, near it (pad), out of it
 const square = hull([[0, 0], [10, 0], [5, 5], [10, 10], [0, 10]])
 assert.equal(square.length, 4)
 assert.deepEqual([inHull([5, 5], square), inHull([12, 5], square), inHull([12, 5], square, 4), inHull([-1, -1], square)], [true, false, true, false])
-// round 5: ribs and a fabric edge: every side is cut into panels (two parts by turns) and carries a valance of six cuts a bay
-// (round 8: this block fails on the roof as built, and has since round 6; it is still a fail, thrown at the file's end, so the cases after it run)
+// R41: the glazed lattice roof: two pillars that stand on the floor, five bays, a ring and an inner pane a bay, no wire and no bracket
 let roofFail: unknown = null
 try {
   const roof = buildRoof(roofPlan([[-600, 600, -200, 300]], -450), 270)
-  assert.ok(roof.sides.every((side) => side.ribs >= 4 && side.parts.length === 3 && side.parts[0].faces.length + side.parts[1].faces.length === side.ribs + 1 && side.parts[2].faces.length === side.ribs * ROOF.cuts && side.parts[2].both))
+  assert.deepEqual([roof.counts.pillars, roof.counts.bays, roof.counts.panes, roof.counts.wires, roof.counts.brackets], [2, ROOF.bays, 2 * ROOF.bays, 0, 0])
+  assert.ok(roof.posts.every(([a, b]) => a[1] === 270 && b[1] > ROOF.low - 100 && b[1] < ROOF.high))
   // no face has three corners in a line or on a point (its normal is taken from the first, second and fourth)
-  for (const f of roof.sides.flatMap((side) => side.parts.flatMap((part) => part.faces))) {
+  for (const f of [...roof.perimeter, ...roof.lattice]) {
     const [a, b, d] = [f.p[0], f.p[1], f.p[3]]
     const n = [(b[1] - a[1]) * (d[2] - a[2]) - (b[2] - a[2]) * (d[1] - a[1]), (b[2] - a[2]) * (d[0] - a[0]) - (b[0] - a[0]) * (d[2] - a[2]), (b[0] - a[0]) * (d[1] - a[1]) - (b[1] - a[1]) * (d[0] - a[0])]
     assert.ok(Math.hypot(...n) > 1)
   }
-  // every plane's panels are on its plane: the cloth's corners stand between the edge's top and the ridge
-  assert.ok(roof.sides.flatMap((side) => [...side.parts[0].faces.slice(1), ...side.parts[1].faces]).every((f) => f.p.every((q) => q[1] >= ROOF.eave + ROOF.band - 1e-6 && q[1] <= ROOF.eave + ROOF.band + ROOF.rise + 1e-6)))
-  // the valance hangs from the edge's foot, 16 mm at a rib and 50 at the middle of a bay
-  const hangs = roof.sides.flatMap((side) => side.parts[2].faces.flatMap((f) => f.p.map((q) => ROOF.eave - q[1])))
-  assert.deepEqual([Math.min(...hangs), Math.round(Math.max(...hangs))], [0, ROOF.hem + ROOF.swag])
+  // every pane lies between the roof's low and high edges, under the bars' tops
+  assert.ok(roof.panes.every((q) => q.p.every((c) => c[1] > ROOF.low && c[1] < ROOF.high + ROOF.beam[1])))
 } catch (e) {
   roofFail = e
 }
 
-// the cycle on a 60 Hz clock: CLEAR (the first, 20 s), RAIN COMING 3, RAIN 30, CLEARING 4: no fog (round 5)
+// the cycle on a 60 Hz clock (direction 03 §5): CLEAR (the first, 20 s; 40 after it), RAIN COMING 6, RAIN 30, CLEARING 6: no fog (round 5).
+// (R41: this file still held round 5's 3 s and 4 s passages and a 3.2 s removal; the cycle below is the product's, unchanged)
+assert.deepEqual(LASTS, { CLEAR: 40000, 'RAIN COMING': 6000, RAIN: 30000, CLEARING: 6000 })
 const view = (): WeatherView => ({
   cam: [0, 1000, 2000],
   fwd: [0, 0, -1],
@@ -80,12 +79,14 @@ const run = (reduced = false) => {
 }
 {
   const { w, sent, go } = run()
-  go(58000)
-  assert.deepEqual(sent, [['RAIN COMING', false, 20], ['RAIN', false, 23], ['CLEARING', false, 53], ['CLEARING', false, 56.6], ['CLEAR', false, 57]]) // CLEARING is sent again when the roof has gone (from 0.4 s, in 3.2 s)
+  go(63000)
+  // CLEARING is sent again when the roof has gone: it leaves from 2 s into CLEARING, in ROOF_SEQ.back
+  assert.equal(ROOF_SEQ.back, 1500)
+  assert.deepEqual(sent, [['RAIN COMING', false, 20], ['RAIN', false, 26], ['CLEARING', false, 56], ['CLEARING', false, 59.5], ['CLEAR', false, 62]])
   // the second CLEAR lasts 40 s, and the cycle goes round
   go(41000)
-  assert.deepEqual(sent[5], ['RAIN COMING', false, 97])
-  go(37000)
+  assert.deepEqual(sent[5], ['RAIN COMING', false, 102])
+  go(42000) // (RAIN at 108, CLEARING at 138, the roof gone at 141.5, CLEAR at 144)
   assert.equal(w.info.state, 'CLEAR')
   assert.equal(w.info.awning, 0)
   assert.equal(w.roofSolids as unknown, null)
@@ -94,7 +95,7 @@ const run = (reduced = false) => {
   go(60000)
   assert.equal(w.info.state, 'CLEAR')
   assert.equal(w.info.held, true)
-  // the way to a held state plays: the roof is up before RAIN (its 4.8 s arrival in 2.8 s, from 0.2 s in), and RAIN stays
+  // the way to a held state plays: the roof goes up before RAIN (its build starts 0.4 s into RAIN COMING and takes ROOF_SEQ.end, 2.6 s), and RAIN stays
   w.set('rain', false)
   go(1000)
   assert.equal(w.info.state, 'RAIN COMING')
@@ -102,11 +103,15 @@ const run = (reduced = false) => {
   // amendment 02 §B2: `W` (or a shot change) while the roof moves cuts it to the pose it was heading for
   w.set('rain', false)
   assert.equal(w.info.awning, 1)
+  // §A8 test 18, as the clock is: the rain comes on as the build starts (0.4 s in) and a stream lands about every 8 ms, so some 75 had landed when the roof was cut
+  // to standing, 1 s in (round 5's roof stood before the first stream: `<= 3`). That count is `landedWhenOut`, and it is kept while more land
+  const out = w.info.landed
+  assert.ok(Math.abs(out - 600 / 8) <= 4, `landed at the cut: ${out}`)
   go(6000)
   assert.equal(w.info.state, 'RAIN')
   assert.equal(w.info.awning, 1)
-  assert.deepEqual([w.roofSolids?.eave.length, w.roofSolids?.post.length], [4, 4]) // the awning's solids while rain is coming or falling
-  assert.ok(w.info.landedWhenOut !== null && w.info.landedWhenOut <= 3)
+  assert.deepEqual([w.roofSolids?.eave.length, w.roofSolids?.post.length], [4, 2]) // the awning's solids while rain is coming or falling
+  assert.ok(w.info.landedWhenOut !== null && Math.floor(w.info.landedWhenOut) === out && w.info.landed > out)
   go(60000)
   assert.equal(w.info.state, 'RAIN')
   // while the scene is busy the clock stands
@@ -121,9 +126,11 @@ const run = (reduced = false) => {
     go(60000, weatherClock(shot, true, false, 1000 / 60) === 0)
     assert.deepEqual([w.info.state, w.info.t], before, `the weather stands in ${shot}`)
   }
-  // held clear from RAIN: it clears first, and the roof has gone by the end of CLEARING
+  // held clear from RAIN: it clears first (CLEARING plays its 6 s), and the roof has gone before the end of it (from 2 s, in 1.5 s)
   w.set('clear', false)
-  go(4100)
+  go(3600)
+  assert.deepEqual([w.info.state, w.info.awning], ['CLEARING', 0])
+  go(2500)
   assert.equal(w.info.state, 'CLEAR')
   assert.equal(w.info.awning, 0)
   // round 5: fog is no state: nothing of it is left in what the weather reports

@@ -5,30 +5,49 @@ import { describe, expect, it } from 'vitest'
 import { LandscapeSignature } from '@/components/notes/landscape-signature'
 import { PROFILE } from '@/lib/portfolio/profile'
 
-describe('R40 landscape-only signature', () => {
+describe('R41 landscape-only signature', () => {
   it('preserves the upright canonical identity and keeps all reflected ink decorative', () => {
     const html = renderToStaticMarkup(createElement(LandscapeSignature))
-    expect(html).toContain(`data-fact-excerpt="profile.chineseName">${PROFILE.chineseName[0]}</span>`)
-    expect(html).toContain(`<h1 data-fact="profile.name">${PROFILE.name}</h1>`)
-    expect(html).toContain(`<p data-fact="profile.targetRole">${PROFILE.targetRole}</p>`)
+    const probe = '<i data-baseline="true" aria-hidden="true"></i>'
+    expect(html).toContain(`data-fact-excerpt="profile.chineseName">${PROFILE.chineseName[0]}${probe}</span>`)
+    expect(html).toContain(`<h1 data-fact="profile.name">${PROFILE.name}${probe}</h1>`)
+    expect(html).toContain(`<p data-fact="profile.targetRole">${PROFILE.targetRole}${probe}</p>`)
     expect(html).toContain('data-device="seal">渝</span>')
     expect(html).not.toContain('notes-name-block')
     const reflection = html.split('class="signature-reflection" aria-hidden="true">')[1]
-    expect(reflection).not.toContain(PROFILE.name)
     expect(reflection).not.toMatch(/data-fact|<title|<a |tabindex/)
-    const svgs = [...reflection.matchAll(/<svg\b[^>]+>/g)]
+    const svgs = [...reflection.matchAll(/<svg class="signature-mirror-[^"]+"[^>]+>/g)]
     expect(svgs).toHaveLength(2)
     for (const [svg] of svgs) {
       expect(svg).toContain('aria-hidden="true"')
       expect(svg).toContain('focusable="false"')
     }
+    const glyphs = [...reflection.matchAll(/<text\b[^>]*>([^<]+)<\/text>/g)].map(([, text]) => text)
+    expect(glyphs).toEqual([PROFILE.chineseName[0], PROFILE.name.slice(0, -1), PROFILE.name.slice(-1)])
+  })
+  it('clips still, face-matched contacts to 12c, with a separate contact below the g tail', () => {
+    const html = renderToStaticMarkup(createElement(LandscapeSignature))
+    const contacts = [...html.matchAll(/<svg ([^>]+)><text ([^>]+)>([^<]+)<\/text><\/svg>/g)]
+    expect(contacts).toHaveLength(3)
+    for (const [, box, text] of contacts) {
+      expect(box).toContain('height="12"')
+      expect(box).toContain('overflow="hidden"')
+      expect(text).toContain('scale(1 -1)')
+      expect(text).not.toContain('signature-ink-drift')
+    }
+    expect(contacts[0][2]).toContain('signature-contact-han')
+    expect(contacts[1][2]).toContain('transform="scale(1 -1)"')
+    const tail = Number(contacts[2][1].match(/\by="([^"]+)"/)![1])
+    expect(tail).toBeGreaterThan(0)
+    expect(contacts[2][2]).toContain(`translate(0 ${2 * tail}) scale(1 -1)`)
+    expect(html).toContain('viewBox="-22 12 128 148" overflow="hidden"')
+    expect(html).toContain('viewBox="0 12 234 39" overflow="hidden"')
   })
   it('uses three dense, angular middle swaths, fine splinters and open lower gaps', () => {
     const html = renderToStaticMarkup(createElement(LandscapeSignature))
-    const han = html.split('class="signature-mirror-han"')[1].split('</svg>')[0]
+    const han = html.split('class="signature-mirror-han"')[1].split('<svg class="signature-mirror-name"')[0]
     expect(han).toContain('viewBox="-22 0 128 160"')
     expect(han).toContain('fill="currentColor" fill-rule="evenodd"')
-    expect(han).not.toContain('<text')
     const swaths = [...han.matchAll(/class="signature-ink-swath" opacity="([^"]+)" d="([^"]+)"/g)]
     expect(swaths).toHaveLength(4)
     expect(swaths.map(([, opacity]) => Number(opacity))).toEqual([.96, .92, .90, .48])
@@ -42,11 +61,11 @@ describe('R40 landscape-only signature', () => {
     expect(swaths[1][2]).toContain('L85 82 L97 82 L89 84 L103 85 L83 87')
     expect(swaths[3][2]).toContain('Z M49 121')
     expect(han).toContain('opacity=".18"')
-    expect(html).not.toMatch(/<text|<clipPath|clip-path=|<filter|<mask|feTurbulence|feDisplacementMap|<use|<rect|<animate/)
+    expect(html).not.toMatch(/<clipPath|clip-path=|<filter|<mask|feTurbulence|feDisplacementMap|<use|<rect|<animate/)
   })
-  it('paints independent broken letter clusters at the upright name positions, not word-wide stripes', () => {
+  it('retains independent broken letter clusters below the measured contacts, not word-wide stripes', () => {
     const html = renderToStaticMarkup(createElement(LandscapeSignature))
-    const english = html.split('class="signature-mirror-name"')[1].split('</svg>')[0]
+    const english = html.split('class="signature-mirror-name"')[1]
     const contact = english.split('<g class="signature-name-contact" fill-rule="evenodd">')[1].split('</g>')[0]
     const paths = [...contact.matchAll(/<path d="([^"]+)"/g)].map(([, path]) => path)
     expect(paths).toHaveLength(9)
@@ -75,17 +94,24 @@ describe('R40 landscape-only signature', () => {
     expect(contact).not.toMatch(/signature-ink-drift|transform=|opacity=/)
     expect(english).toContain(`${contact}</g><g transform="translate(0 8)"><g class="signature-ink-drift signature-ink-english"`)
   })
-  it('renders identical static source on every server render, without shared stencil IDs', () => {
+  it('renders identical finite first-paint contacts without shared stencil IDs', () => {
     const html = renderToStaticMarkup(createElement(LandscapeSignature))
     expect(renderToStaticMarkup(createElement(LandscapeSignature))).toBe(html)
     expect(renderToStaticMarkup(createElement('div', null, createElement(LandscapeSignature), createElement(LandscapeSignature)))).toBe(`<div>${html}${html}</div>`)
     expect(html).not.toMatch(/\bid=|NaN|Infinity/)
     const source = readFileSync('components/notes/landscape-signature.tsx', 'utf8')
-    expect(source).not.toMatch(/useId|useEffect|Math\.random|Date\.now|window\.|document\./)
+    expect(source).not.toMatch(/useId|Math\.random|Date\.now/)
+    expect(source).toContain('document.fonts.ready.then')
+    expect(source).toContain('actualBoundingBoxDescent')
+    expect(source).toContain('actualBoundingBoxAscent')
+    for (const method of ['addEventListener', 'removeEventListener']) {
+      expect(source).toContain(`document.fonts.${method}('loadingdone', measure)`)
+      expect(source).toContain(`window.${method}('resize', measure)`)
+    }
   })
   it('keeps English shorter and lighter than the Han, with a fading painted trail', () => {
     const html = renderToStaticMarkup(createElement(LandscapeSignature))
-    const english = html.split('class="signature-mirror-name"')[1].split('</svg>')[0]
+    const english = html.split('class="signature-mirror-name"')[1]
     expect(english).toContain('viewBox="0 0 234 51"')
     expect(english).toContain('signature-ink-english" opacity=".50"')
     expect(english).toContain('<g opacity=".26" transform="translate(0 8)">')

@@ -1,19 +1,68 @@
+'use client'
+
+import { useEffect, useRef, useState } from 'react'
 import { PROFILE } from '@/lib/portfolio/profile'
 import './landscape-signature.css'
 
 export function LandscapeSignature() {
-  return <header className="landscape-signature" data-device="landscape-signature">
+  const root = useRef<HTMLElement>(null)
+  const [ink, setInk] = useState({ han: 5, tail: 8, prefix: 150.08, width: 173.28 })
+  useEffect(() => {
+    const header = root.current
+    if (!header) return
+    const context = document.createElement('canvas').getContext('2d')
+    if (!context) return
+    const measure = () => {
+      const c = Math.min(innerHeight / 1080, innerWidth / 1500, 1)
+      const metrics = (selector: string, text: string) => {
+        const node = header.querySelector<HTMLElement>(selector)!, css = getComputedStyle(node)
+        context.font = `${css.fontWeight} ${css.fontSize} ${css.fontFamily}`
+        const box = node.getBoundingClientRect(), baseline = node.querySelector('[data-baseline]')!.getBoundingClientRect().top - box.top
+        return { node, baseline, ink: context.measureText(text), context }
+      }
+      const han = metrics('.signature-han', PROFILE.chineseName[0])
+      han.node.style.top = `${-han.baseline - han.ink.actualBoundingBoxDescent}px`
+      const name = metrics('h1', PROFILE.name), cap = context.measureText('A')
+      name.node.style.top = `${-name.baseline}px`
+      const prefix = context.measureText(PROFILE.name.slice(0, -1)).width
+      const tail = context.measureText(PROFILE.name.slice(-1)).actualBoundingBoxDescent
+      const left = han.ink.width + 16 * c
+      header.style.setProperty('--signature-name-x', `${left}px`)
+      const role = metrics('p', PROFILE.targetRole), gap = Math.max(4, 6 * c)
+      role.node.style.top = `${-cap.actualBoundingBoxAscent - gap - role.baseline - role.ink.actualBoundingBoxDescent}px`
+      role.node.style.left = `${-cap.actualBoundingBoxLeft + role.ink.actualBoundingBoxLeft}px`
+      const seal = header.querySelector<HTMLElement>('.signature-seal')!, size = seal.getBoundingClientRect().height
+      const sealLeft = left + name.ink.actualBoundingBoxRight + Math.max(9, 12 * c)
+      const sealTop = (cap.actualBoundingBoxDescent - cap.actualBoundingBoxAscent - size) / 2
+      seal.style.left = `${sealLeft}px`
+      seal.style.top = `calc(${sealTop}px + var(--signature-name-shore, 0px))`
+      const roleRight = left - cap.actualBoundingBoxLeft + role.ink.actualBoundingBoxLeft + role.ink.actualBoundingBoxRight
+      if (roleRight + gap > sealLeft) {
+        // The seal and heading share the live shoreline offset, preserving their clearance.
+        role.node.style.top = `min(${role.node.style.top}, ${sealTop - gap - role.baseline - role.ink.actualBoundingBoxDescent}px)`
+      }
+      setInk({ han: han.ink.actualBoundingBoxDescent / c, tail: tail / c, prefix: prefix / c, width: name.ink.width / c })
+    }
+    measure()
+    void document.fonts.ready.then(() => { if (root.current) measure() })
+    document.fonts.addEventListener('loadingdone', measure)
+    window.addEventListener('resize', measure)
+    return () => { document.fonts.removeEventListener('loadingdone', measure); window.removeEventListener('resize', measure) }
+  }, [])
+  return <header ref={root} className="landscape-signature" data-device="landscape-signature">
     <div className="signature-upright">
-      <span className="signature-han" lang="zh-Hans" data-fact-excerpt="profile.chineseName">{PROFILE.chineseName[0]}</span>
+      <span className="signature-han" lang="zh-Hans" data-fact-excerpt="profile.chineseName">{PROFILE.chineseName[0]}<i data-baseline aria-hidden="true" /></span>
       <div className="signature-heading">
-        <h1 data-fact="profile.name">{PROFILE.name}</h1>
-        <p data-fact="profile.targetRole">{PROFILE.targetRole}</p>
+        <h1 data-fact="profile.name">{PROFILE.name}<i data-baseline aria-hidden="true" /></h1>
+        <p data-fact="profile.targetRole">{PROFILE.targetRole}<i data-baseline aria-hidden="true" /></p>
       </div>
       <span className="signature-seal" lang="zh-Hans" data-device="seal">渝</span>
     </div>
     <div className="signature-reflection" aria-hidden="true">
       {/* Coordinates are final c units: the inverted 熊's four paws, paired stems and open counters. */}
       <svg className="signature-mirror-han" viewBox="-22 0 128 160" aria-hidden="true" focusable="false" fill="currentColor" fillRule="evenodd">
+        <svg x="-22" width="128" height="12" viewBox="-22 0 128 12" overflow="hidden"><text className="signature-contact-han" transform={`translate(0 ${ink.han}) scale(1 -1)`}>{PROFILE.chineseName[0]}</text></svg>
+        <svg x="-22" y="12" width="128" height="148" viewBox="-22 12 128 148" overflow="hidden">
         <g opacity=".54">
           <path d="M14 2 C14 6 18 8 20 11 C16 12 12 11 10 10 C12 7 13 5 14 2Z M31 1 C32 5 36 8 37 11 C33 12 30 11 28 10 C30 6 30 4 31 1Z M49 3 C49 6 53 8 55 12 C51 13 47 11 45 11 C47 8 48 6 49 3Z M66 2 C67 7 72 9 74 13 C70 12 66 14 63 11 C65 7 65 5 66 2Z" />
           <path d="M9 16 C14 14 20 16 24 15 L21 18 C17 17 12 19 9 16Z M28 15 C32 14 37 15 40 17 L29 18Z M46 17 C51 15 54 17 58 17 L54 19Z M65 17 C70 16 75 18 78 17 L73 20Z" />
@@ -38,9 +87,13 @@ export function LandscapeSignature() {
           <path d="M31 145 C37 142 43 145 52 143 C46 147 38 147 31 145Z M59 139 C62 137 65 139 68 138 L64 141Z" />
         </g>
         <path opacity=".14" d="M37 155 C39 152 42 153 45 153 L42 156Z" />
+        </svg>
       </svg>
       <svg className="signature-mirror-name" viewBox="0 0 234 51" aria-hidden="true" focusable="false" fill="currentColor">
-        {/* Painted from the upright letter positions: feet hold the shore; each cluster breaks at its own depth. */}
+        <svg x="-2" width={ink.prefix + 2} height="12" viewBox={`-2 0 ${ink.prefix + 2} 12`} overflow="hidden"><text className="signature-contact-name" transform="scale(1 -1)">{PROFILE.name.slice(0, -1)}</text></svg>
+        <svg x={ink.prefix} y={ink.tail} width={ink.width - ink.prefix + 2} height="12" viewBox={`${ink.prefix} ${ink.tail} ${ink.width - ink.prefix + 2} 12`} overflow="hidden"><text className="signature-contact-name" x={ink.prefix} transform={`translate(0 ${2 * ink.tail}) scale(1 -1)`}>{PROFILE.name.slice(-1)}</text></svg>
+        {/* The first 12c use the loaded face's actual feet; the broken drawing continues below. */}
+        <svg y="12" width="234" height="39" viewBox="0 12 234 39" overflow="hidden">
         <g className="signature-name-contact" fillRule="evenodd">
           <path d="M1 1 L7 1 L9 7 L4 9 L0 8Z M15 2 L20 1 L23 11 L17 9Z M7 12 C12 10 16 13 21 12 L24 15 L15 16 L12 21 L7 20 L10 15 L3 15Z" />
           <path d="M24 0 L29 0 C28 4 30 7 28 10 L23 13 L21 11 C25 8 23 4 24 0Z M20 17 C27 14 31 17 36 15 L32 19 L24 18 L17 20Z" />
@@ -61,6 +114,7 @@ export function LandscapeSignature() {
           <path d="M14 31 C23 29 31 32 39 30 L34 33Z M48 31 C54 29 62 31 68 30 L63 33Z M90 32 C99 29 109 33 119 30 C112 34 101 33 90 32Z M132 31 C141 29 150 32 159 30 L153 33Z" />
           <path d="M27 39 C34 37 41 39 48 38 L42 40Z M99 41 C105 38 113 40 119 39 L114 42Z M140 37 C145 36 149 38 154 37 L149 39Z" />
         </g>
+        </svg>
       </svg>
     </div>
   </header>

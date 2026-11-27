@@ -14,17 +14,35 @@
 .notes-ask-own > button { min-height: 44px; }
 .notes .notes-ask-own > p { font-size: max(11px, calc(13 * var(--c))); }
 .needle-stage[data-shot='ASK'] .needle-column { z-index: 9; width: min(60ch, calc(640 * var(--c))); max-height: calc(100svh - var(--band-height) - 64 * var(--c)); overflow: auto; padding: 8px; }
-/* The separate plate is the union of the words' rects, not a band over the room. */
-@media (max-width: 767px) { .notes-ask { left: 20px; top: var(--band-height); width: calc(100% - 40px); max-height: calc(100svh - var(--band-height) - 20px); } .needle-stage[data-shot='ASK'] .needle-column { width: auto; max-height: none; } }
+.notes-ask-rows [hidden], .needle-stage[data-shot='ASK'] .needle-column > [hidden] { display: none !important; }
+.needle-stage[data-shot='ASK'][data-fallback='false'] .needle-column { padding: 0; overflow: visible; }
+.notes-ask-rows[data-projected='true'] { max-width: none; }
+.notes-ask-rows[data-projected='true'] .notes-answer { padding: 0; font-size: max(14px, calc(19 * var(--c))); line-height: 1.5; }
+.notes-ask-rows[data-projected='true'] [data-answer-heading] { display: flex; align-items: center; gap: calc(16 * var(--c)); margin: 0 0 calc(16 * var(--c)); min-height: 44px; font: 450 max(19px, calc(28 * var(--c))) / 1.2 'autarchist-vf', sans-serif; }
+.notes-ask-rows[data-projected='true'] .notes-answer-han { flex: none; margin: 0; }
+.notes-ask-rows[data-projected='true'] .notes-answer p { margin: 0 0 calc(6 * var(--c)); }
+.notes-ask-rows[data-projected='true'] .notes-answer p:first-of-type { margin-bottom: calc(16 * var(--c)); }
+.notes-ask-rows[data-projected='true'] .notes-answer p:last-child { margin-bottom: 0; }
+.notes-ask-rows[data-projected='true'] .notes-ask-own { margin: calc(16 * var(--c)) 0 0; }
+.notes-ask-rows[data-projected='true'] [data-ask-return] { min-height: 44px; margin-top: calc(16 * var(--c)); }
+.notes-ask-rows :is(button, a, [data-answer-heading]):focus-visible { outline: 2px solid var(--nd-jade); outline-offset: 4px; }
+/* The narrow camera's quiet core is smaller than the list; scroll inside it, not over the lantern. */
+@media (min-width: 768px) and (max-width: 1100px) {
+  .needle-stage[data-shot='ASK'][data-fallback='false'] .needle-column { display: flex; flex-direction: column; padding: 6px; gap: 4px; }
+  .notes-ask-rows[data-projected='true'] { min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--nd-jade) var(--nd-rule); }
+  .notes-ask-rows[data-projected='true'][data-reading='true'] { display: flex; flex-direction: column; overflow: visible; }
+  .notes-ask-rows[data-projected='true'] .notes-ask-row[data-open='true'] { min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--nd-jade) var(--nd-rule); }
+  .notes-ask-rows[data-projected='true'] .notes-ask-row > button { font-size: 16px; line-height: 1.3; gap: 8px; padding-block: 4px; }
+  .notes-ask-rows[data-projected='true'] .notes-ask-row > button > .notes-han { font-size: 24px; flex-basis: 1em; }
+  .notes-ask-rows[data-projected='true'] [data-answer-heading] { font-size: 18px; gap: 8px; }
+  .notes-ask-rows[data-projected='true'] .notes-answer { overflow-wrap: anywhere; }
+  .notes-ask-rows[data-projected='true'] [data-ask-return], .needle-stage[data-shot='ASK'][data-fallback='false'] .needle-column > button { flex: none; min-height: 44px; margin-top: 4px; white-space: normal; text-align: left; }
+  .notes-ask-rows[data-projected='true'] :is(button, a, [data-answer-heading]):focus-visible { outline-offset: -2px; }
+}
+@media (max-width: 767px) { .notes-ask { left: 20px; top: var(--band-height); width: calc(100% - 40px); max-height: calc(100svh - var(--band-height) - 20px); } .needle-stage[data-shot='ASK'] .needle-column { width: auto; max-height: none; background: var(--nd-bed); } }
 
-.needle-stage[data-shot='ASK'][data-ask-phase='rise'] .needle-column { visibility: hidden; }
-.needle-stage[data-ask-phase='writing'] .notes-ask-row { animation: ask-write 80ms steps(4, end) both; }
-.needle-stage[data-ask-phase='writing'] .notes-ask-row:nth-child(2) { animation-delay: 80ms; }
-.needle-stage[data-ask-phase='writing'] .notes-ask-row:nth-child(3) { animation-delay: 160ms; }
-.needle-stage[data-ask-phase='writing'] .notes-ask-row:nth-child(4) { animation-delay: 240ms; }
-.needle-stage[data-ask-phase='writing'] .notes-ask-row:nth-child(5) { animation-delay: 320ms; }
-@keyframes ask-write { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
-/* The stage holds the figure's writing wave for this same 900ms. */
+.needle-stage[data-shot='ASK'][data-fallback='false'][data-ask-phase='rise'] .needle-column { visibility: hidden; }
+/* Words settle only after the field's 520ms expansion. */
 @keyframes answer-word { from { visibility: hidden; } to { visibility: visible; } }
 .needle-stage[data-answer-writing='true'] .notes-answer:not([hidden]) [data-answer-word] { animation: answer-word 900ms step-end both; }
-@media (prefers-reduced-motion: reduce) { .needle-stage[data-ask-phase='writing'] .notes-ask-row, .needle-stage[data-answer-writing='true'] .notes-answer:not([hidden]) [data-answer-word] { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .needle-stage[data-answer-writing='true'] .notes-answer:not([hidden]) [data-answer-word] { animation: none; } }

@@ -9,13 +9,12 @@ import * as THREE from 'three'
 
 import { FLOOR_Y } from './desk'
 import { TOP_Y } from './path'
-import { FAM_DRY, RIM, rgb } from './inks'
+import { RIM, rgb } from './inks'
 import type { Palette, Rgb } from './inks'
 import type { Kit, V3 } from './kit'
 import { MARK_ID, STEP_MS } from './marks'
 import type { P2 } from './marks'
-import { buildCloth } from './cloth'
-import { CLOTH, ROOF, ROOF_SEQ, buildRoof, roofFit, roofPlan, roofPose, sub, wiped } from './roof'
+import { ROOF, ROOF_SEQ, buildRoof, roofFit, roofPlan, roofPose } from './roof'
 import type { RoofFace, RoofPen, Tint } from './roof'
 import { WALL } from './screen'
 
@@ -35,16 +34,41 @@ const DWELL: Record<Hold, Phase> = { clear: 'CLEAR', rain: 'RAIN' }
  * it lands, mm (far: between wall and table; mid: over and round the table; near: its depth before the lens); `on`:
  * its tone's contrast on the ground behind it. `pad`: no mid or near mark within this of a text rect (16c).
  */
-const RAIN = {
+type Layer = { n: number; open?: number; rings?: number; len: [number, number]; wide: number; speed: number; period: number; on: number; z: [number, number] }
+/**
+ * R41 item 5 (the owner: "increase the visible night rain enough that a visitor can recognize rainfall in an ordinary desktop
+ * or laptop shot. Use varied depths and sparse brighter streaks where drops catch the lantern or canopy light"), by night
+ * only (r41-design.md section 6): three depths told apart by width and length (1u, 1.5u, 2u), 84 streaks in frame at most
+ * (far 44 to 56, mid 18 to 24, near 3 to 5); each layer's tone is measured on the lit screen and water (`NIGHT_GROUND`), not
+ * on `ink` as before, where a streak stood darker than the wall it crossed. `catch`: the stretch of a streak within `lamp` mm
+ * of the lit lantern goes toward `glow`, the stretch within `eave` mm before the canopy's near eave takes `rain` whole; six
+ * a frame at most. The day's rain and all clear weather keep the table below.
+ * `over` (briefs/r41-scene-light.md): a lens that stands over the roof (MAIN) shows no rain inside the awning's outline, so
+ * no streak came within those reaches of either light and the settled rainy MAIN held no catch at all. There a catch is
+ * the stretch of a streak beside the canopy's own outline on the frame, within `eave` mm of it; it goes toward `glow` where
+ * the lens sees it within `glow` mm of the lit lantern (light.ts REACH.far: how far its paper's glow carries), and takes
+ * `rain` elsewhere. `share` of the streaks that pass there catch; a caught stretch is `wide` u wide or more.
+ * R41 revision: a catch fades. `lamp`, `eave`: each zone's reach on the frame, mm at the lantern and at the eave (200 and 110: 420 and 160 before, and for a lens over
+ * the roof 700 round the lantern, which coloured streaks a third of the frame from it); inside a zone a streak goes toward the light by its distance from the
+ * lantern's place or from the eave's line, continuously, along its length too; outside both it is the rain's own dim tone. `over.glow` is gone.
+ */
+const NIGHT: { far: Partial<Layer>; mid: Partial<Layer>; near: Partial<Layer>; ring: number; catch: { lamp: number; eave: number; most: number; on: number; over: { share: number; wide: number } } } = {
+  far: { n: 236, open: 152, on: 1.3 },
+  mid: { n: 172, open: 72, len: [90, 140], wide: 1.5, on: 1.55 },
+  near: { n: 9, len: [140, 200], wide: 2, on: 1.35 },
+  ring: 1.35,
+  catch: { lamp: 200, eave: 110, most: 6, on: 2.2, over: { share: 0.5, wide: 1.5 } },
+}
+const RAIN_DAY = {
   slant: (7 * Math.PI) / 180,
   // (run 5, amendment 03 §5 carrying amendment 02 §2: in frame far 80 to 110, mid 28 to 40, near 2 to 4; `on`: how it stands on the ground behind it, x:1)
   // (amendment 09 §5, the owner: "the scene feels too busy especially when its raining": 60 streaks in frame at most (130 before: far 30 to 42, mid 11 to 15,
   // near 1 or 2), each 1u by 40 to 120u at 1.2:1 or less on its ground; 12 rings alive at most (14 to 22 before), 1.2:1 or less)
-  far: { n: 185, open: 120, len: [60, 110], wide: 1, speed: 1500, period: 1650, on: 1.2, z: [0, 0] as [number, number] },
+  far: { n: 185, open: 120, len: [60, 110], wide: 1, speed: 1500, period: 1650, on: 1.2, z: [0, 0] as [number, number] } as Layer,
   // (run 3: `n` is what falls round a standing awning, which stops four in ten of them; `open`: with no awning over the table)
   // (run 5) `rings`: its first streaks are the drops that leave a ring: each comes down on open water the lens sees, at even turns
-  mid: { n: 111, open: 49, rings: 17, len: [80, 120], wide: 1, speed: 2300, period: 1400, on: 1.2, z: [0, 0] as [number, number] },
-  near: { n: 3, len: [100, 120], wide: 1, speed: 3800, period: 720, on: 1.2, z: [500, 900] as [number, number] },
+  mid: { n: 111, open: 49, rings: 17, len: [80, 120], wide: 1, speed: 2300, period: 1400, on: 1.2, z: [0, 0] as [number, number] } as Layer & { rings: number },
+  near: { n: 3, len: [100, 120], wide: 1, speed: 3800, period: 720, on: 1.2, z: [500, 900] as [number, number] } as Layer,
   // rings: 14 to 22 alive, to 45 mm, from `on`:1 to nothing, no two crossing, a second 150 ms later on every fifth
   ring: { r: 45, ms: 650, on: 1.2 },
   splash: { r: 18, ms: 220, share: 0.6 },
@@ -58,6 +82,14 @@ const RAIN = {
  * Direction 03 §5. RAIN COMING (6 s): the awning arrives from 0.4 to 5.2 s, its 4.8 s at its own speed (roof.ts:
  * blueprint, wireframe, object); the first streams fall at 4.4, 5.0 and 5.6 s. CLEARING (6 s): from 2 s it leaves in 3.2 s.
  */
+/** the rain's table for a theme: its own copy (the layers' depths are set per scene) */
+const rainFor = (night: boolean) => ({
+  ...RAIN_DAY,
+  far: { ...RAIN_DAY.far, ...(night ? NIGHT.far : {}) },
+  mid: { ...RAIN_DAY.mid, ...(night ? NIGHT.mid : {}) },
+  near: { ...RAIN_DAY.near, ...(night ? NIGHT.near : {}) },
+  ring: { ...RAIN_DAY.ring, on: night ? NIGHT.ring : RAIN_DAY.ring.on },
+})
 const COMING = { roof: 400, out: ROOF_SEQ.end, back: 2000 }
 const END = ROOF_SEQ.end
 const MAX_QUADS = 4096
@@ -80,6 +112,9 @@ export type WeatherView = {
   keep: Box[]
   /** the lettering: no rain mark within 4u of these, block points: the rects of `setKeepOut`; before its first call the shot's text zone */
   zones: Box[]
+  /** R41 (r41-design.md section 6), block points: `quiet`: no mid or near streak, ring or splash inside, and a far streak dimmed (the signature with its reflections, the figure's head); `clear`: no streak of any layer (ASK's reading field) */
+  quiet?: Box[]
+  clear?: Box[]
   /** how this shot shows the awning: the object; its plan on the floor (an overhead lens); or not at all (a track shot: it would hang behind the text column) */
   awn: 'object' | 'plan' | 'none'
   plinth: Box
@@ -138,58 +173,53 @@ export function createWeather(o: {
   waves?: boolean
 }) {
   const TOK: Record<Tint | 'rain', Rgb> = { rain: rgb(o.pal.rain), jade: rgb(o.pal.jade), jadeDeep: rgb(o.pal.jadeDeep), sheet: rgb(o.pal.sheet) }
+  const night = o.kit?.look?.theme === 'dark'
+  const RAIN = rainFor(night)
   const roof = buildRoof(roofPlan(o.roofFoot ?? o.foot, WALL.z), FLOOR_Y)
 
-  // D03b: one dry cloth tone; only the narrow fabric edge takes top.
+  // R41: the glazed lattice roof on its two pillars (roof.ts). Its members are parts of the scene in `ink`, outlined by the print pass as the desk is:
+  // the perimeter one part, the lattice one part (a draw each), each pillar with its foot plate and its two head plates. The panes are no parts: a
+  // geometry of quads that passes.ts blends over the printed frame (cast.ts).
   const awning = (() => {
     const kit = o.kit
     if (!kit) return null
-    const { INK, TOP_FLAT, TOP_SHADE } = kit.ink
-    const tone = { top: { ...TOP_SHADE, fam: FAM_DRY }, shade: { ...TOP_SHADE, fam: FAM_DRY }, ink: { ...TOP_FLAT, fam: FAM_DRY } }
+    const { INK } = kit.ink
     const was = kit.rim.value
     kit.rim.value = RIM.wash
-    /** amendment 01 §8 beat 6: each cloth mesh with its faces, for the wipe (kit.quads lays a face out as corners 0 1 2, 0 2 3) */
-    const cloth: { geo: THREE.BufferGeometry; faces: RoofFace[]; valance: boolean }[] = []
-    // a side is a group of parts: its panels by turns in two (the line between two parts is a rib), its valance
-    const sides = roof.sides.map((side) => {
-      const group = new THREE.Group()
-      kit.scene.add(group)
-      side.parts.forEach((part, k) => {
-        const m = kit.quads(part.faces.map((f) => ({ p: f.p, ink: tone[f.tone] })), { cast: false, parent: group, side: part.both ? THREE.DoubleSide : THREE.FrontSide })
-        m.geometry.computeBoundingSphere() // of the whole cloth: the wipe moves its corners
-        cloth.push({ geo: m.geometry, faces: part.faces, valance: k === 2 })
-      })
-      return group
-    })
-    const under = kit.quads([{ p: roof.under.p, ink: INK }], { cast: false })
-    const posts = roof.posts.map(([a, b]) => kit.box(ROOF.post, b[1] - a[1], ROOF.post, [a[0], (a[1] + b[1]) / 2, a[2]], INK, { cast: false }))
-    kit.rim.value = was
-    for (const m of [...sides, under, ...posts]) m.visible = false
-    let clip = ''
-    /** the cloth as the wipe has it: the roof's fill down to `roofY`, the valance to `valY`; true when it moved */
-    const wipe = (roofY: number, valY: number) => {
-      if (clip === `${roofY}|${valY}`) return false
-      clip = `${roofY}|${valY}`
-      for (const c of cloth) {
-        const at = c.geo.getAttribute('position') as THREE.BufferAttribute
-        c.faces.forEach((f, i) => { const p = wiped(f, c.valance ? valY : roofY); [0, 1, 2, 0, 2, 3].forEach((k, j) => at.setXYZ(i * 6 + j, ...p[k])) })
-        at.needsUpdate = true
+    /** flat-shaded faces as one mesh and one draw (kit.quads makes a group a face) */
+    const solidOf = (faces: RoofFace[]) => {
+      const [pos, nor]: number[][] = [[], []]
+      const [a, b] = [new THREE.Vector3(), new THREE.Vector3()]
+      for (const { p } of faces) {
+        const n = a.set(p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2]).cross(b.set(p[3][0] - p[0][0], p[3][1] - p[0][1], p[3][2] - p[0][2])).normalize()
+        for (const q of [p[0], p[1], p[2], p[0], p[2], p[3]]) { pos.push(...q); nor.push(n.x, n.y, n.z) }
       }
-      return true
+      const geo = new THREE.BufferGeometry()
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+      geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3))
+      return kit.mesh(geo, INK, [0, 0, 0], { cast: false })
     }
-    return { sides, under, posts, wipe, mid: roof.sides.map((side) => side.mid) }
+    const plate = ([side, tall]: readonly [number, number], x: number, y: number, z: number) => kit.box(side, tall, side, [x, y + tall / 2, z], INK, { cast: false })
+    const parts = [
+      solidOf(roof.perimeter),
+      solidOf(roof.lattice),
+      ...roof.posts.flatMap(([a, b]) => [
+        kit.box(ROOF.post, b[1] - a[1], ROOF.post, [a[0], (a[1] + b[1]) / 2, a[2]], INK, { cast: false }),
+        plate(ROOF.foot, a[0], a[1], a[2]),
+        plate(ROOF.head[1], a[0], b[1], a[2]),
+        plate(ROOF.head[0], a[0], b[1] + ROOF.head[1][1], a[2]),
+      ]),
+    ]
+    kit.rim.value = was
+    for (const m of parts) m.visible = false
+    const panes = new THREE.BufferGeometry()
+    panes.setAttribute('position', new THREE.Float32BufferAttribute(roof.panes.flatMap(({ p }) => [p[0], p[1], p[2], p[0], p[2], p[3]].flat()), 3))
+    panes.setAttribute('uv', new THREE.Float32BufferAttribute(roof.panes.flatMap(() => [0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1]), 2))
+    panes.setAttribute('aPane', new THREE.Float32BufferAttribute(roof.panes.flatMap((q) => Array.from({ length: 6 }, () => [q.inner ? 1 : 0, q.on]).flat()), 2))
+    return { parts, panes }
   })()
-  /** amendment 12 section 3 (run 27): the roof and its valance as cloth, with its weave (cloth.ts); the panels above are no longer shown */
-  const originalCloth = o.kit ? buildCloth(o.kit, roof) : null
-  let cloth = originalCloth
-  let woven: typeof cloth = null
-  let compact = false
-  /** the cloth: how much it moves (0..1: it comes on with the rain and eases to nothing in 2 s when the rain stops; the sag stays), and its clock, s (reduced motion: one held phase) */
-  let move = o.reduced ? 1 : 0
-  let clothT = 1.9
-  let clothKey = ''
-  /** the sides the object shows now (far, right, near, left) */
-  let filled = [false, false, false, false]
+  /** the panes as the frame last laid out has them: ms into the build (0: none drawn: no awning, or a lens that shows none) */
+  let panesTau = 0
 
   /** the table's top on the plan (x0, x1, z0, z1): a mid streak that comes down on it ends there */
   const slab = (o.roofFoot ?? o.foot)[0] ?? [0, 0, 0, 0]
@@ -349,7 +379,9 @@ void main() {
    * A token drawn toward `bed` (the room round the table by night, the page by day) until it stands `r`:1 on the ground behind it. By night that is measured
    * on `ink`, the darkest thing a streak crosses (a line, a shadow on the water: on `bed` itself the mid layer then stands 1.86:1), so the ratio is "or less" everywhere.
    */
-  const GROUND = o.kit?.look?.theme === 'light' ? BED : rgb(o.pal.ink)
+  // (R41 item 5: by night the ground is the lit screen and the water under it, `glass` at 0.43 over `bed` (the tone of ASK's field and of MAIN's water under the wall): measured on
+  // `ink`, a streak at 1.3:1 was darker than the wall it crossed and the rain was not seen. On the dark water at the frame's foot the same tone stands higher: about 2:1)
+  const GROUND = night ? blend(rgb(o.pal.bed), rgb(o.pal.glass), 0.43) : BED
   const toward = (tok: Rgb, r: number): Rgb => {
     let [lo, hi] = [0, 1]
     for (let k = 0; k < 20; k++) { const m = (lo + hi) / 2; const [x, y] = [lum(blend(tok, BED, m)) + 0.05, lum(GROUND) + 0.05]; if (Math.max(x, y) / Math.min(x, y) > r) lo = m; else hi = m }
@@ -358,30 +390,22 @@ void main() {
   /** each layer's tone (run 5, amendment 02 §2: far 1.3:1, mid 2:1, near 1.4:1 on what is behind; the same of `glow` beside the lantern); a far streak beside lettering: 1.25:1 or less */
   const TONE = { far: toward(TOK.rain, RAIN.far.on), mid: toward(TOK.rain, RAIN.mid.on), near: toward(TOK.rain, RAIN.near.on), text: blend(TOK.rain, BED, 0.93), ring: toward(TOK.rain, RAIN.ring.on) }
   const WARM = { far: toward(GLOW, RAIN.far.on), mid: toward(GLOW, RAIN.mid.on), near: toward(GLOW, RAIN.near.on) }
-  /** every point of the awning (canopy and poles): its outline on a frame is the hull of them */
+  /** R41 item 5, by night: the stretch of a streak that catches the lantern's light (`glow`, 2.2:1 on its ground) or the canopy's (`rain` whole) */
+  const CATCH = { lamp: toward(GLOW, NIGHT.catch.on), eave: TOK.rain }
+  /** every point of the awning (canopy and pillars): its outline on a frame is the hull of them */
   const OUTLINE = [...roof.canopy, ...roof.posts.flat()]
-  const currentShape = () => compact ? cloth?.shape(clothT, move) : null
-  const solid = () => ({ eave: currentShape()?.eave ?? roof.solids.eave, post: roof.solids.post })
-  let dryKey = ''
-  let sweptOutline: V3[] = []
-  let sweptDry: P2[] = []
-  const dryHull = (v: WeatherView) => {
-    const project = (pts: V3[]) => hull(pts.filter(p => depth(v, p) > v.near).map(p => v.proj(p)))
-    if (!compact) return project(OUTLINE)
-    const key = [v.cam, v.fwd, v.right, v.up, v.f, v.near, v.frame.x0, v.frame.x1, v.frame.h].join('|')
-    if (key !== dryKey) { sweptDry = project(sweptOutline); dryKey = key }
-    return sweptDry
-  }
+  const dryHull = (v: WeatherView) => hull(OUTLINE.filter((p) => depth(v, p) > v.near).map((p) => v.proj(p)))
   /** two steps that never fall in step (the R2 sequence): streak i's column of the frame and its depth in the layer, evenly spread */
   const PHI = [0.7548776662, 0.569840291]
   /** how much of each layer falls, 0..1, from the rain's amount `g` (ms): far first, mid after 600 ms, near after 1,200 */
   const shares = () => ({ far: Math.min(1, g / 400), mid: Math.min(1, Math.max(0, (g - 600) / 400)), near: Math.min(1, Math.max(0, (g - 1200) / 400)) })
-  const quad = (a: V3, b: V3, c: V3, d: V3, tint: Rgb) => {
+  /** `far`: the tone at its far side (c, d), where it runs from one tone to another along its length */
+  const quad = (a: V3, b: V3, c: V3, d: V3, tint: Rgb, far: Rgb = tint) => {
     if (nQuads >= MAX_QUADS) return
     const at = nQuads++ * 18
     ;[a, b, c, a, c, d].forEach((p, i) => {
       pos.set(p, at + i * 3)
-      col.set(tint, at + i * 3)
+      col.set(i === 2 || i > 3 ? far : tint, at + i * 3)
     })
   }
   /** A polyline as a ribbon `u` wide on the frame, facing the lens. `guard`: a stretch with an end that may carry no mark is left out. */
@@ -422,9 +446,12 @@ void main() {
   }
   const inFrame = (v: WeatherView, q: P2, pad = 0) => q[0] > v.frame.x0 + pad && q[0] < v.frame.x1 - pad && q[1] > pad && q[1] < v.frame.h - pad
   /** `info().rain`: what the frame last laid out holds */
-  const count = { far: 0, mid: 0, near: 0, rings: 0, splashes: 0, drips: 0 }
+  const count = { far: 0, mid: 0, near: 0, rings: 0, splashes: 0, drips: 0, catches: 0 }
+  /** `info().rain.catchAt`: each caught stretch of the frame last laid out, its two ends in block points (x0, y0, x1, y1: the upper end first) */
+  const catchAt: Box[] = []
   const drawRain = (v: WeatherView) => {
-    count.far = count.mid = count.near = count.rings = count.splashes = count.drips = 0
+    count.far = count.mid = count.near = count.rings = count.splashes = count.drips = count.catches = 0
+    catchAt.length = 0
     if (g <= 0) return
     const share = shares()
     const roofed = shelters(v)
@@ -434,11 +461,13 @@ void main() {
     const along: V3 = [v.up[0] * sy - v.right[0] * sx, v.up[1] * sy - v.right[1] * sx, v.up[2] * sy - v.right[2] * sx] // up the streak
     const across: V3 = [v.right[0] * sy + v.up[0] * sx, v.right[1] * sy + v.up[1] * sx, v.right[2] * sy + v.up[2] * sx]
     const c0 = v.proj([v.cam[0] + v.fwd[0] * 1000, v.cam[1] + v.fwd[1] * 1000, v.cam[2] + v.fwd[2] * 1000]) // the frame's principal point
-    const zones = v.zones.map((b): Box => [b[0] - RAIN.pad, b[1] - RAIN.pad, b[2] + RAIN.pad, b[3] + RAIN.pad])
-    /** the stretch [s0, s1] (u up the slant from `q`) cut into what stands outside every grown text rect */
-    const outside = (q: P2, s0: number, s1: number): [number, number][] => {
+    // (R41: the scene's own quiet boxes are kept as the lettering is; `clear` takes every layer out)
+    const clear = v.clear ?? []
+    const zones = [...v.zones.map((b): Box => [b[0] - RAIN.pad, b[1] - RAIN.pad, b[2] + RAIN.pad, b[3] + RAIN.pad]), ...(v.quiet ?? []), ...clear]
+    /** the stretch [s0, s1] (u up the slant from `q`) cut into what stands outside every grown text rect (or outside `boxes`) */
+    const outside = (q: P2, s0: number, s1: number, boxes: Box[] = zones): [number, number][] => {
       let parts: [number, number][] = [[s0, s1]]
-      for (const b of zones) {
+      for (const b of boxes) {
         // the point at s: (q.x - sx s, q.y - sy s): inside the rect for s in [a, e]
         const [xa, xb] = [(q[0] - b[2]) / sx, (q[0] - b[0]) / sx]
         const [ya, yb] = [(q[1] - b[3]) / sy, (q[1] - b[1]) / sy]
@@ -450,13 +479,16 @@ void main() {
     }
     const now = rainClock
     // run 5: with the awning up nothing of the rain shows inside its outline on the frame (canopy and poles), nor under it
-    const dry = roofed && v.awn === 'object' ? dryHull(v) : []
+    // (R41: only for a lens that stands over the roof (MAIN, CRATE). From under it (ASK) the outline covers the frame, and the rain that falls behind the table and before
+    // it is seen through the open sides and the glass: what lands under the roof, or falls through it, is stopped in the world (`stopped`), not on the frame)
+    const dry = roofed && v.awn === 'object' && v.cam[1] > ROOF.high ? dryHull(v) : []
     /** the stretch of a fall through `q` (u up the slant from it) that lies inside the awning's outline let out by `pad` u; null: none */
-    const inDry = (q: P2, pad: number): [number, number] | null => {
-      if (dry.length < 3) return null
+    // (R41: `of`: the same of another outline: the canopy's own, for the catches)
+    const inDry = (q: P2, pad: number, of: P2[] = dry): [number, number] | null => {
+      if (of.length < 3) return null
       let [s0, s1] = [-1e9, 1e9]
-      for (let k = 0; k < dry.length; k++) {
-        const [a, b] = [dry[k], dry[(k + 1) % dry.length]]
+      for (let k = 0; k < of.length; k++) {
+        const [a, b] = [of[k], of[(k + 1) % of.length]]
         const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
         // inside this edge where f + s d >= 0 (weather.ts `inHull`, along the point q - s (sx, sy))
         const f = ((b[0] - a[0]) * (q[1] - a[1]) - (b[1] - a[1]) * (q[0] - a[0])) / len + pad
@@ -467,10 +499,32 @@ void main() {
       }
       return s1 > s0 ? [s0, s1] : null
     }
+    // R41 revision (the reader: "several conspicuous bright/orange streaks occur well above or away from the lantern and canopy edge"): a catch is no longer a whole
+    // stretch in one bright tone. Two small zones on the frame, each from what the lens actually sees: the lit lantern's own place with its glow's reach (`lamp` mm
+    // there, in u), and the eave's line: for a lens over the roof the canopy's outline, for a lens under it the near eave's edge; `eave` mm there, in u. A streak
+    // takes light by how near each point of it stands to a zone, along its length as across it, and is the rain's own dim tone everywhere else
+    const overRoof = night && dry.length > 2
+    const eaves = overRoof ? hull(roof.canopy.filter((p) => depth(v, p) > v.near).map((p) => v.proj(p))) : []
+    const eaveDepth = Math.min(...roof.canopy.map((p) => Math.max(depth(v, p), v.near)))
+    /** the eave's line on the frame as segments, each with the zone's reach there, u */
+    const eaveSegs: { a: P2; b: P2; r: number }[] = []
+    if (overRoof) eaves.forEach((a, k) => eaveSegs.push({ a, b: eaves[(k + 1) % eaves.length], r: NIGHT.catch.eave / (eaveDepth / v.f) }))
+    else if (night && roofed && v.awn === 'object') {
+      const pts = Array.from({ length: 9 }, (_, k): V3 => [lerp(roof.plan.x[0], roof.plan.x[1], k / 8), ROOF.low, roof.plan.z[1]])
+      pts.slice(1).forEach((b, k) => { if (depth(v, pts[k]) > v.near && depth(v, b) > v.near) eaveSegs.push({ a: v.proj(pts[k]), b: v.proj(b), r: Math.min(70, NIGHT.catch.eave / mmPerU(v, b)) }) }) // (70u at most: the eave is near this lens, and a zone as large as it is there lit a streak for a tenth of the frame's height)
+    }
+    const lampQ = night && lampAt && depth(v, lampAt) > v.near ? { at: v.proj(lampAt), r: NIGHT.catch.lamp / mmPerU(v, lampAt), depth: depth(v, lampAt) } : null
+    const ramp = (lo: number, hi: number, x: number) => { const k = Math.min(1, Math.max(0, (x - lo) / (hi - lo))); return k * k * (3 - 2 * k) }
+    /** how far a point of the frame stands from the eave's line, in reaches (1: at the zone's edge) */
+    const fromEave = (p: P2) => eaveSegs.reduce((best, { a, b, r }) => {
+      const [ex, ey] = [b[0] - a[0], b[1] - a[1]]
+      const k = Math.min(1, Math.max(0, ((p[0] - a[0]) * ex + (p[1] - a[1]) * ey) / (ex * ex + ey * ey || 1)))
+      return Math.min(best, Math.hypot(p[0] - a[0] - ex * k, p[1] - a[1] - ey * k) / r)
+    }, 9)
     /** the columns a near streak may come down in (where it lands, 40u under the frame): all whose whole fall is in the frame (it leans 137u to the left over the frame's height), less the awning's outline carried down the slant */
     const shade = dry.map((p) => p[0] + ((v.frame.h + 40 - p[1]) * sx) / sy)
     const open = (shade.length ? [[v.frame.x0 + 150, Math.min(...shade) - RAIN.near.wide - 2], [Math.max(...shade) + RAIN.near.wide + 2, v.frame.x1 - 20]] : [[v.frame.x0 + 150, v.frame.x1 - 20]]).filter(([x0, x1]) => x1 > x0)
-    const nOf = (name: 'far' | 'mid' | 'near') => (name !== 'near' && dry.length < 3 ? RAIN[name].open : RAIN[name].n)
+    const nOf = (name: 'far' | 'mid' | 'near') => (name !== 'near' && dry.length < 3 ? (RAIN[name].open ?? RAIN[name].n) : RAIN[name].n)
     /** every streak of a layer takes its turn in the layer's cycle, the turns evenly apart (the mid layer's ring drops among themselves): with the columns and depths below, the frame's counts hold steady */
     const turn = (name: 'far' | 'mid' | 'near', i: number) => (name === 'mid' ? (i < RAIN.mid.rings ? i / RAIN.mid.rings : (i - RAIN.mid.rings) / (nOf('mid') - RAIN.mid.rings)) : i / nOf(name))
     /** streak i's cycle now, and the ms into it (one period a layer, every streak at its own place in it) */
@@ -488,7 +542,7 @@ void main() {
     // under the awning's footprint: no streak, splash or ring (while it stands whole)
     // run 3: nor a streak whose fall passes through the canopy's volume (it lands beside the footprint, but the lens saw it
     // hang under the roof, warm beside the lantern): the roof stops that drop
-    const stopped = (p: V3) => roofed && (inPlan(p[0], p[2]) || Array.from({ length: 10 }, (_, k) => ((k + 1) * (ROOF.eave + ROOF.band + ROOF.rise - p[1])) / 10).some((dy) => { const h = roof.height(p[0] + (along[0] * dy) / along[1], p[2] + (along[2] * dy) / along[1]); return h !== null && p[1] + dy < h }))
+    const stopped = (p: V3) => roofed && (inPlan(p[0], p[2]) || Array.from({ length: 10 }, (_, k) => ((k + 1) * (ROOF.high + ROOF.beam[1] - p[1])) / 10).some((dy) => { const h = roof.height(p[0] + (along[0] * dy) / along[1], p[2] + (along[2] * dy) / along[1]); return h !== null && p[1] + dy < h }))
     /** a fall that comes down at `a` in column `xs`: its place on the frame, its length, and how far up the slant its head starts (so that its tail is over the frame's top) */
     const land = (name: 'far' | 'mid' | 'near', xs: number, a: V3, top: boolean, i: number, cyc: number) => {
       const q: P2 = [xs, c0[1] - (v.f * ((a[0] - v.cam[0]) * v.up[0] + (a[1] - v.cam[1]) * v.up[1] + (a[2] - v.cam[2]) * v.up[2])) / Math.max(depth(v, a), v.near)]
@@ -500,8 +554,10 @@ void main() {
     // and of that drip, and of its ring, only what stands outside the awning's outline on the frame (`bare`): in MAIN that is none of them, the near valance's
     // drips fall before the lit room (round 11's still: three bright marks under the canopy). Amendment 01 §7's drips stand where a lens sees them off the outline.
     const bare = (p: V3, pad: number) => depth(v, p) > v.near && !inHull(v.proj(p), dry, pad)
-    const outer = [v.cam[2] < roof.plan.z[0], v.cam[0] > roof.plan.x[1], v.cam[2] > roof.plan.z[1], v.cam[0] < roof.plan.x[0]]
-    const tips = roofed && v.awn === 'object' ? roof.sides.flatMap((side, s) => side.piping.flatMap((tip, j) => (outer[s] && j % ROOF.cuts === ROOF.cuts / 2 ? [{ tip, s, a: j / (side.piping.length - 1), id: s * 100 + j }] : []))) : []
+    // (R41: the glass roof runs off at its low edge, the near eave: a drip under the middle of each bay, when the lens stands before that eave)
+    const tips = roofed && v.awn === 'object' && v.cam[2] > roof.plan.z[1]
+      ? Array.from({ length: ROOF.bays }, (_, b) => ({ tip: [lerp(roof.plan.x[0], roof.plan.x[1], (b + 0.5) / ROOF.bays), ROOF.low, roof.plan.z[1]] as V3, id: 200 + b }))
+      : []
     // The ring drops (run 5, amendment 02 §2: 14 to 22 rings alive, no two crossing: "a new ring waits or lands elsewhere"). Each comes down on open water
     // the lens sees (in the frame, off the table, the awning's outline and the lettering), at the first of sixteen places where its ring meets no ring that
     // is alive with it. They are placed in the order they start to fall, from two whole turns back, so a frame's answer does not hang on where the count began.
@@ -565,7 +621,12 @@ void main() {
         const mm = mmPerU(v, a)
         const head = start - (tau * lay.speed) / 1000
         if (head + len > 0) {
-          const at = (s: number, w: number): V3 => [a[0] + (along[0] * s + across[0] * w) * mm, a[1] + (along[1] * s + across[1] * w) * mm, a[2] + (along[2] * s + across[2] * w) * mm]
+          // (`pull`: a caught streak of a lens over the roof is carried toward the lens along its own rays, to the canopy's depth: below)
+          let pull = 1
+          const at = (s: number, w: number): V3 => {
+            const p: V3 = [a[0] + (along[0] * s + across[0] * w) * mm, a[1] + (along[1] * s + across[1] * w) * mm, a[2] + (along[2] * s + across[2] * w) * mm]
+            return pull < 1 ? [v.cam[0] + (p[0] - v.cam[0]) * pull, v.cam[1] + (p[1] - v.cam[1]) * pull, v.cam[2] + (p[2] - v.cam[2]) * pull] : p
+          }
           // (run 5) a far streak ends where its fall meets the awning's outline: nothing of it inside, nothing under; a mid streak whose fall meets it
           // is not drawn (it would stand before the canopy, or show as a glimpse over the roof that the far layer gives already)
           const hit = name === 'near' ? null : inDry(q, lay.wide + 2)
@@ -574,7 +635,8 @@ void main() {
           // a far streak beside lettering is dimmed; a mid or near one does not cross it
           const beside = name === 'far' && outside(q, lo, head + len).reduce((sum, [p0, p1]) => sum + p1 - p0, 0) < head + len - lo - 1
           let tint = beside ? TONE.text : tone
-          if (lampAt && name !== 'near' && !beside) {
+          // (by day, as built: a streak whose middle hangs within 500 mm of the lit lantern takes `glow` whole; by night only the stretch that catches the light does, below)
+          if (lampAt && name !== 'near' && !beside && !night) {
             const m = at(lo + len / 2, 0)
             const d = Math.hypot(m[0] - lampAt[0], m[1] - lampAt[1], m[2] - lampAt[2])
             if (d < 500) tint = blend(tint, WARM[name], Math.min(1, (500 - d) / 350))
@@ -582,15 +644,56 @@ void main() {
           const w = lay.wide / 2
           const full = head + len * 0.6
           let any = false
-          for (const [s0, s1] of name === 'far' ? ([[lo, head + len]] as [number, number][]) : outside(q, lo, head + len)) {
-            if (s1 - s0 <= 1) continue
-            // the lower end full, the upper 40% thinning to nothing
-            const wAt = (s: number) => (s <= full ? w : (w * (head + len - s)) / (len * 0.4))
+          // the lower end full, the upper 40% thinning to nothing
+          const wAt = (s: number) => (s <= full ? w : (w * (head + len - s)) / (len * 0.4))
+          const piece = (s0: number, s1: number, c: Rgb) => {
+            if (s1 - s0 <= 0.5) return
             const cut = Math.min(s1, Math.max(s0, full))
-            if (cut > s0) quad(at(s0, -w), at(s0, w), at(cut, wAt(cut)), at(cut, -wAt(cut)), tint)
-            if (s1 > cut) quad(at(cut, -wAt(cut)), at(cut, wAt(cut)), at(s1, wAt(s1)), at(s1, -wAt(s1)), tint)
-            any = true
+            if (cut > s0) quad(at(s0, -wAt(s0)), at(s0, wAt(s0)), at(cut, wAt(cut)), at(cut, -wAt(cut)), c)
+            if (s1 > cut) quad(at(cut, -wAt(cut)), at(cut, wAt(cut)), at(s1, wAt(s1)), at(s1, -wAt(s1)), c)
           }
+          // R41 revision, by night: how much of each light a point of this streak takes, 0..1 (the eave's, the lantern's), `s` u up the slant; null: none of it can.
+          // A streak takes the eave's light only where it falls by the eave (a lens under the roof: within 400 mm before or behind the near eave's edge), and the
+          // lantern's only where it falls at the lantern's own depth (within 600 mm): what passes far behind either on the frame stays the rain's tone
+          let glint: ((s: number) => [number, number]) | null = null
+          if (night && !beside && (eaveSegs.length || lampQ) && count.catches < NIGHT.catch.most && hash(i, cyc, 8) < (overRoof ? NIGHT.catch.over.share : 1)) {
+            const gE = !eaveSegs.length ? 0 : overRoof ? 1 : a[0] > roof.plan.x[0] - 100 && a[0] < roof.plan.x[1] + 100 ? 1 - ramp(150, 400, Math.abs(a[2] - roof.plan.z[1])) : 0
+            const gL = lampQ ? 1 - ramp(250, 600, Math.abs(depth(v, a) - lampQ.depth)) : 0
+            if (gE > 0.02 || gL > 0.02) glint = (s) => {
+              const p: P2 = [q[0] - sx * s, q[1] - sy * s]
+              return [gE * (1 - ramp(0.12, 1, fromEave(p))), lampQ ? gL * (1 - ramp(0.3, 1, Math.hypot(p[0] - lampQ.at[0], p[1] - lampQ.at[1]) / lampQ.r)) : 0]
+            }
+          }
+          const widen = Math.max(1, NIGHT.catch.over.wide / lay.wide)
+          // (a far streak is cut only by `clear`, ASK's reading field; a mid or a near one by every text rect and quiet box)
+          const parts = (name === 'far' ? outside(q, lo, head + len, clear) : outside(q, lo, head + len)).filter(([s0, s1]) => s1 - s0 > 1)
+          // the light along each part, sampled every 6u or less; a streak that takes a quarter of a light or more anywhere is a catch
+          const lights = parts.map(([s0, s1]) => { const n = glint ? Math.max(1, Math.ceil((s1 - s0) / 6)) : 0; return Array.from({ length: n + 1 }, (_, j) => (glint ? glint(s0 + ((s1 - s0) * j) / n) : [0, 0])) })
+          const most = Math.max(0, ...lights.flat().map(([e, l]) => Math.max(e, l)))
+          if (most >= 0.25) {
+            count.catches++
+            // a streak lies in the plane through its landing point that faces the lens: under MAIN's lens (31 degrees down) that plane leans back through the screen, which hid
+            // every stretch at the eave's height. The caught streak is drawn on the same rays at the canopy's nearest depth: the same marks on the frame, before the screen
+            if (overRoof) pull = Math.min(1, eaveDepth / Math.max(depth(v, a), v.near))
+          }
+          parts.forEach(([s0, s1], k) => {
+            const ks = lights[k]
+            const n = ks.length - 1
+            if (most < 0.25 || n < 1) piece(s0, s1, tint)
+            else {
+              const shade = ([e, l]: number[]) => blend(blend(tint, CATCH.eave, e), CATCH.lamp, l)
+              let lit: [number, number] | null = null
+              for (let j = 0; j < n; j++) {
+                const [u0, u1, k0, k1] = [s0 + ((s1 - s0) * j) / n, s0 + ((s1 - s0) * (j + 1)) / n, Math.max(...ks[j]), Math.max(...ks[j + 1])]
+                // (the tone and the width run from one sample to the next: no step along the streak)
+                if (k0 < 0.01 && k1 < 0.01) piece(u0, u1, tint)
+                else quad(at(u0, -wAt(u0) * lerp(1, widen, k0)), at(u0, wAt(u0) * lerp(1, widen, k0)), at(u1, wAt(u1) * lerp(1, widen, k1)), at(u1, -wAt(u1) * lerp(1, widen, k1)), shade(ks[j]), shade(ks[j + 1]))
+                if (Math.max(k0, k1) >= 0.25) lit = [lit ? lit[0] : u0, u1]
+              }
+              if (lit) catchAt.push([q[0] - sx * lit[1], q[1] - sy * lit[1], q[0] - sx * lit[0], q[1] - sy * lit[0]])
+            }
+            any = true
+          })
           if (any && q[0] - sx * lo > v.frame.x0 && q[0] - sx * lo < v.frame.x1 && q[1] - sy * (head + len) < v.frame.h && q[1] - sy * lo > 0) count[name]++
         }
         // landed on the table's top (while no awning stands): a splash
@@ -603,11 +706,10 @@ void main() {
       poolRing(v, e.a, now - e.at, d % 2 === 0)
       if (e.two) poolRing(v, e.a, now - e.at - 150, false)
     }
-    if (!tips.length) return
-    // on the awning: splashes on its roof (10 to 16 alive), and from each point of its valance a drip that falls to the pool and leaves its ring
-    const faces = roof.sides.flatMap((side) => [...side.parts[0].faces, ...side.parts[1].faces].filter((f) => f.tone !== 'ink'))
-    // (run 27, amendment 12 section 3: "Drops' rings on the roof ride the moved surface or are not drawn": on the cloth they are not drawn)
-    for (let i = 0; i < (cloth ? 0 : RAIN.roof.n); i++) {
+    if (!roofed || v.awn !== 'object') return
+    // on the awning: splashes on its glass (10 to 16 alive), and under each bay a drip from its low eave that falls to the pool and leaves its ring
+    const faces = roof.panes // (R41 revision: one glazing plane, two panes a bay: a drop lands on any of them)
+    for (let i = 0; i < RAIN.roof.n; i++) {
       const period = RAIN.splash.ms * (1.15 + 0.5 * hash(i, 0, 11))
       const u = now / period + hash(i, 0, 12)
       const cyc = Math.floor(u)
@@ -616,22 +718,22 @@ void main() {
       const mid = (p: V3, r: V3, k: number): V3 => [lerp(p[0], r[0], k), lerp(p[1], r[1], k), lerp(p[2], r[2], k)]
       const c = mid(mid(f.p[0], f.p[1], s), mid(f.p[3], f.p[2], s), t)
       const unit = (p: V3, r: V3): V3 => { const d: V3 = [r[0] - p[0], r[1] - p[1], r[2] - p[2]]; const l = Math.hypot(...d) || 1; return [d[0] / l, d[1] / l, d[2] / l] }
-      splash(v, [c[0], c[1] + 2, c[2]], unit(f.p[0], f.p[1]), unit(f.p[1], f.p[2]), (u - cyc) * period)
+      splash(v, [c[0], c[1] + ROOF.pane + 1, c[2]], unit(f.p[0], f.p[1]), unit(f.p[1], f.p[2]), (u - cyc) * period)
     }
     // the drips: this drop, and the ones before it whose ring may still stand, or stand in a later ring's way (no ring drop lands within two radii of a point)
     const rings: { a: V3; at: number }[] = []
-    for (const { tip: boardTip, s, a, id } of tips) {
+    for (const { tip, id } of tips) {
       const period = 600 + 1000 * hash(id, 0, 21)
       const u = now / period + hash(id, 0, 22)
       for (const back of [0, 1, 2]) {
         const tau = (u - Math.floor(u) + back) * period
-        const releasedAt = o.reduced ? clothT : Math.max(0, clothT - tau / 1000)
-        const tip = compact && cloth ? cloth.hemPoint(s, a, releasedAt, move) : boardTip
         const fell = Math.sqrt((2 * (tip[1] - FLOOR_Y)) / 9800) * 1000
         if (tau < fell) {
           const y = tip[1] - 4.9e-3 * tau * tau
-          if (!bare([tip[0], y + 30, tip[2]], 3)) continue
-          ribbon(v, [[tip[0], y + 30, tip[2]], [tip[0], y, tip[2]]], 1.5, TOK.rain, null)
+          // (R41: nor a drip before the lettering, the figure's head or ASK's reading field)
+          if (!bare([tip[0], y + 30, tip[2]], 3) || zones.some((b) => inBox(v.proj([tip[0], y + 15, tip[2]]), b, 4))) continue
+          // (R41 revision, by night: a drip is bright where it leaves the eave and goes to the rain's own tone as it falls from it: a white dash hung in mid air before the deck)
+          ribbon(v, [[tip[0], y + 30, tip[2]], [tip[0], y, tip[2]]], 1.5, night ? blend(TOK.rain, TONE.mid, ramp(40, 300, tip[1] - y)) : TOK.rain, null)
           count.drips++
         } else if (bare([tip[0], FLOOR_Y, tip[2]], RAIN.ring.r / mmPerU(v, [tip[0], FLOOR_Y, tip[2]]) + 2)) rings.push({ a: [tip[0], FLOOR_Y, tip[2]], at: now - (tau - fell) })
       }
@@ -647,38 +749,12 @@ void main() {
     waves.drops.length = waves.poles.length = 0
     const at = frozen ?? shown
     const v: WeatherView | null = at > 0 || g > 0 ? view() : null
-    // the awning as an object: posts by pairs, the underside, then its sides far to near
+    // the awning as an object: its members stand from the hand-over on (roof.ts ROOF_SEQ.own); until then they are their own centre lines
     const a = roofPose(at)
-    const object = !!v && v.awn === 'object' && (a.phase === 'object' || a.phase === 'done')
-    // amendment 01 §8 beat 6: every side stands from the wipe's start, its cloth cut at the moving line (roof.ts `wiped`)
-    filled = [0, 1, 2, 3].map(() => object && a.wipe > 0)
-    const edge = roof.clothAt(a.wipe, a.drop)
+    const object = !!v && v.awn === 'object' && a.solid > 0
     let changed = false
-    if (awning) {
-      if (object) changed = awning.wipe(edge.roofY, edge.valY)
-      const show = (m: THREE.Object3D, on: boolean) => {
-        changed ||= m.visible !== on
-        m.visible = on
-      }
-      // (run 27) the cloth stands for the panels, the valance and the flat underside: a sheet has two sides and sags under where the board's underside lay
-      awning.sides.forEach((m, s) => show(m, filled[s] && !cloth))
-      show(awning.under, object && a.under && !cloth)
-      if (cloth) {
-        const on = object && a.wipe > 0
-        if (cloth.show(on)) changed = true
-        if (on && v) {
-          cloth.frame(v.frame.x1 - v.frame.x0, v.frame.h)
-          // The compact sheet registers its wipe by the original drafting height,
-          // so sagged and windblown points arrive with their local roof panel.
-          const roofCut = compact ? edge.roofY : edge.roofY - CLOTH.sag.eave - CLOTH.sag.middle - 40
-          const hemCut = compact ? edge.valY : edge.valY - CLOTH.sag.eave - 20
-          cloth.set(clothT, move, roofCut, hemCut, (at - (END - 400)) / 400, a.piping)
-          const key = `${edge.roofY}|${edge.valY}`
-          if (key !== clothKey) { clothKey = key; changed = true }
-        }
-      }
-      awning.posts.forEach((m, i) => show(m, object && a.solid > (i < 2 ? 0 : 1)))
-    }
+    if (awning) for (const m of awning.parts) { changed ||= m.visible !== object; m.visible = object }
+    panesTau = v && v.awn === 'object' ? at : 0
     if (v) {
       const view = v
       /** `mm` toward the lens, so a line lies on its plane from above and from below */
@@ -718,15 +794,11 @@ void main() {
         },
       }
       if (view.awn === 'plan') roof.drawPlan(pen, at)
-      else if (view.awn === 'object') roof.draw(pen, at, compact && cloth?.shown ? cloth.coversDraft : undefined)
-      if (view.awn === 'object' && !cloth) roof.sides.forEach((side, i) => { if (filled[i] && a.piping > 0) ribbon(view, sub(side.piping, 0, a.piping).map(p => lift([p[0], Math.max(p[1], edge.valY), p[2]], 1)), 3, rgb(o.pal.warm), null) })
-      // the moving line the cloth wipes behind: down the roof from the ridge, then down the valance from the eave
-      if (!compact && object && a.wipe > 0 && a.wipe < 1) pen.line(roof.contour(edge.roofY), 1, 'jade', 6)
-      if (!compact && object && a.drop > 0 && a.drop < 1) pen.line(roof.contour(edge.valY), 1, 'jade', 6)
+      else if (view.awn === 'object') roof.draw(pen, at)
       // amendment 01 §3, §8: a 1u waterline in the line's token round each pole's foot, where it stands in the pool
       // (run 20: with the water's pass the foot makes rings of the water's own surface, as the sleds do)
       if (object && a.solid > 0 && !o.waves) for (const [f] of roof.posts) ringAt(view, [f[0], FLOOR_Y + 1.5, f[2]], X, Z, ROOF.post * 1.6, LINE, 10)
-      if (object) roof.posts.forEach(([f], i) => { if (a.solid > (i < 2 ? 0 : 1)) waves.poles.push([f[0], f[2]]) })
+      if (object) for (const [f] of roof.posts) waves.poles.push([f[0], f[2]])
       drawRain(view)
     }
     geo.setDrawRange(0, nQuads * 6)
@@ -736,18 +808,6 @@ void main() {
   }
 
   return {
-    setWoven(on: boolean) {
-      if (!o.kit || on === compact) return
-      if (on && !woven) {
-        woven = buildCloth(o.kit, roof, true)
-        sweptOutline = [...woven.swept, ...roof.posts.flat()]
-      }
-      cloth?.show(false)
-      compact = on
-      cloth = on ? woven : originalCloth
-      pending = true
-      dryKey = clothKey = ''
-    },
     /** §A5: `auto` runs the cycle; a named state holds (the way there plays, or `instant` cuts). Under reduced motion there is no cycle: every call is a cut, and `auto` is CLEAR. */
     set(state: 'auto' | Hold, instant: boolean) {
       if (dir) cutRoof() // amendment 02 §B2: `W` while the awning moves cuts it to the pose it was heading for
@@ -780,13 +840,13 @@ void main() {
     /** Round 4b: every point the awning reaches, mm: what the fitted pose holds in the frame. */
     bounds: roof.bounds,
     /** Direction 03 §5: the points of its solid parts (the edge's sides, the posts), mm: what may not stand in the top band's lettering. */
-    get roofPoints() { return { eave: solid().eave.flat(), post: roof.solids.post.flat() } },
+    get roofPoints() { return { eave: roof.solids.eave.flat(), post: roof.solids.post.flat() } },
     /** Round 5: the canopy's points (valance foot, edge top, ridge) and its posts' ends, mm: its outline on a frame is the hull of them. */
-    get outline() { return compact ? [...(currentShape()?.canopy ?? roof.canopy), ...roof.posts.flat()] : OUTLINE },
+    get outline() { return OUTLINE },
     /** Round 5, for `info().awningShape`: the canopy's points, its planes' points, and its plan's corners on the floor and at the edge, mm. */
     shape: {
-      get canopy() { return currentShape()?.canopy ?? roof.canopy },
-      get top() { return currentShape()?.top ?? roof.top },
+      canopy: roof.canopy,
+      top: roof.top,
       /** what it keeps dry, up to height `y` (an overhead lens stands over or under its edge): its plan's corners on the floor and at `y`, and on the floor carried along the rain's lean */
       dry: (y: number): V3[] => [roof.plan.x[0], roof.plan.x[1]].flatMap((x) => [roof.plan.z[0], roof.plan.z[1]].flatMap((z): V3[] => [[x, FLOOR_Y, z], [x, Math.min(y, ROOF.eave), z]])),
     },
@@ -827,11 +887,6 @@ void main() {
         landed += real / 8
         pending = true
       }
-      // the cloth moves only while rain is drawn: its clock runs with the rain's; it eases in over 600 ms and to nothing over 2 s
-      const moved = move
-      move = falls ? Math.min(1, move + real / 600) : Math.max(0, move - real / 2000)
-      if (g > 0 || moved > 0) clothT += real / 1000
-      if (move !== moved || (move > 0 && tau > 0)) pending = true
       const step = Math.floor(now / STEP_MS)
       if (step !== last || shown !== tau) {
         if (shown !== tau) pending = true
@@ -842,6 +897,8 @@ void main() {
     },
     /** Lay the marks out for the frame about to be printed, if anything changed; true when the awning's parts changed. */
     draw,
+    /** R41: the panes for passes.ts: their quads, and the ms of the build the frame last laid out stands at (0: none drawn) */
+    get panes() { return awning ? { geometry: awning.panes, tau: panesTau } : null },
     /** run 20: the rings of the frame last laid out, for the water's pass (passes.ts `setRings`) */
     waves,
     /** §A1: the leaves sway +-6 mm at 4 steps a second, +-14 mm at 6 in rain; it rises in RAIN COMING and falls in CLEARING. */
@@ -854,7 +911,7 @@ void main() {
      * it has gone; null otherwise. Its full reach, whatever step of its arrival it stands at.
      */
     get roofSolids() {
-      return tau <= 0 && frozen === null && phase !== 'RAIN COMING' && phase !== 'RAIN' ? null : solid()
+      return tau <= 0 && frozen === null && phase !== 'RAIN COMING' && phase !== 'RAIN' ? null : roof.solids
     },
     /** Capture only: stand the awning at `ms` of its arrival, whatever the weather (null: as the weather has it); `back`: the lens as on the way back. */
     roofAt(ms: number | null, back = false) {
@@ -862,6 +919,8 @@ void main() {
       frozenBack = back
       pending = true
     },
+    /** R41 (r41-design.md decision D6): a held state is still on its way (the awning builds or goes): its passage plays in any view that shows the awning as an object */
+    get passing() { return hold !== null && phase !== DWELL[hold] },
     /** `info().weather` (§A7). `lines`: streams with a mark on the frame; `marks`: rain marks drawn (cells, landings, drips). */
     get info() {
       return {
@@ -874,16 +933,16 @@ void main() {
         held: hold !== null,
         /** round 5: the glyph cell and the streams' pitch, u; how many streams this frame holds at most; the eighths of the frame's width */
         /** amendment 01 §7: no glyph; the slant, degrees; the streaks the frame last laid out holds by layer; rings alive on water in view; splashes and drips; the keep-out's pad, u */
-        rain: { glyphs: '', slant: (RAIN.slant * 180) / Math.PI, amount: g / RAIN.full, ...count, pad: RAIN.pad },
+        rain: { glyphs: '', slant: (RAIN.slant * 180) / Math.PI, amount: g / RAIN.full, ...count, catchAt, pad: RAIN.pad },
         lines: count.far + count.mid + count.near,
         marks: count.far + count.mid + count.near + count.rings + count.splashes + count.drips,
         ripples: count.rings,
         awningRipples: count.splashes,
         drips: count.drips,
         /** the awning: ms into its arrival, its phase and parts (roof.ts `roofPose`), its plan (mm) */
-        roof: { ms: tau, ...roofPose(frozen ?? tau), segments: roof.segments(frozen ?? tau), plan: roof.plan, eave: ROOF.eave, filled, ribs: roof.sides.map((side) => side.ribs), valance: { hem: ROOF.hem, swag: ROOF.swag } },
-        /** amendment 12 section 3: the cloth: its weave's lines, its sag at rest (mm), how much it moves now (0..1), its clock (s), its triangles, its line's contrast on the cloth */
-        cloth: cloth ? { lines: CLOTH.lines, rafters: CLOTH.rafters ? 14 : 0, sag: CLOTH.sag, shown: cloth.shown, move, t: clothT, tris: cloth.tris, draws: cloth.draws, tones: cloth.tones } : null,
+        roof: { ms: tau, ...roofPose(frozen ?? tau), segments: roof.segments(frozen ?? tau), plan: roof.plan, eave: ROOF.eave, ...roof.counts },
+        /** R41: the awning is glass and lattice: no cloth (the key stays for the scripts that read it) */
+        cloth: null,
         /** s into the state (the clock stands while the scene is busy or the state is held) */
         t: t / 1000,
         hold,
@@ -896,8 +955,7 @@ void main() {
       }
     },
     dispose() {
-      originalCloth?.dispose()
-      woven?.dispose()
+      awning?.panes.dispose()
       geo.dispose()
       ;(mesh.material as THREE.Material).dispose()
     },

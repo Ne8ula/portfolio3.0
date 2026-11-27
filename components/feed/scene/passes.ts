@@ -6,6 +6,7 @@ import * as THREE from 'three'
 
 import { TWIG_REACH } from './bamboo'
 import { candidate } from './bakeoff'
+import { PANE_VERT, fieldPassFrag, panePassFrag, tintPassFrag } from './cast'
 import type { InkSwitch } from './bakeoff'
 import { FLOOR_Y } from './desk'
 import type { InkTheme, Palette } from './inks'
@@ -142,7 +143,6 @@ export function createPasses(
         uL: { value: new THREE.Vector3().copy(key.position) },
         uAxis: { value: new THREE.Vector3(0, -1, 0) },
         uLk: { value: new THREE.Vector4(dark ? 1 : 0, 0, 0, 1) },
-        uMainWaterJoin: { value: 0 },
         uDisc: { value: new THREE.Vector4() },
         uSpin: { value: 0 },
         uFig: { value: new THREE.Vector4() },
@@ -308,7 +308,21 @@ void main() {
   // run 20: the rain's rings as waves of the water's surface: each drop (x, z, world mm, its age s; under 0: none; its strength) and each pole's foot (x, z, 1)
   const uDrop = { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, -1, 0)) }
   const uPole = { value: Array.from({ length: 4 }, () => new THREE.Vector3()) }
-  const waterMat = d04 && look ? fsMat(waterPassFrag(look.pal, look.theme, FLOOR_Y, look.jade), { ...Object.fromEntries(['tND', 'tCol', 'tLine', 'uRes', 'uHot', 'uU', 'uCam', 'uRay0', 'uRayX', 'uRayY', 'uFocal', 'uL', 'uLk', 'uLeafA', 'uLeafB', 'uLeafC', 'uLeafD', 'uTea', 'uEdge', 'uMainWaterJoin'].map((k) => [k, printMat.uniforms[k]])), tPrint: tMirror, uDrop, uPole }) : null
+  const waterMat = d04 && look ? fsMat(waterPassFrag(look.pal, look.theme, FLOOR_Y, look.jade), { ...Object.fromEntries(['tND', 'tCol', 'tLine', 'uRes', 'uHot', 'uU', 'uCam', 'uRay0', 'uRayX', 'uRayY', 'uFocal', 'uL', 'uLk', 'uLeafA', 'uLeafB', 'uLeafC', 'uLeafD', 'uTea', 'uEdge'].map((k) => [k, printMat.uniforms[k]])), tPrint: tMirror, uDrop, uPole }) : null
+  // R41 (cast.ts): three small programs blended onto the canvas after the print and the water: by day the water's light blue, the awning's panes, and
+  // in ASK the field of light on the screen. They read the print pass's own uniform objects; the print fragment and the water's pass take nothing of them.
+  const castMat = (fragmentShader: string, uniforms: Record<string, THREE.IUniform>) =>
+    new THREE.ShaderMaterial({ vertexShader: PRINT_VERT, fragmentShader, uniforms, depthTest: false, depthWrite: false, transparent: true, blending: THREE.NormalBlending })
+  const uTint = { value: 1 }
+  const tintMat = d04 && look && !dark ? castMat(tintPassFrag(look.pal, look.theme, FLOOR_Y), { ...printMat.uniforms, uTint }) : null
+  const field = { uFA: { value: new THREE.Vector3() }, uFB: { value: new THREE.Vector3() }, uFld: { value: new THREE.Vector4() }, uSlot: { value: new THREE.Vector4() } }
+  const fieldMat = d04 && look ? castMat(fieldPassFrag(look.pal, look.theme, FLOOR_Y), { ...printMat.uniforms, ...field }) : null
+  const uTau = { value: 0 }
+  const paneMat = d04 && look
+    ? new THREE.ShaderMaterial({ vertexShader: PANE_VERT, fragmentShader: panePassFrag(look.pal, look.theme), uniforms: { tND: shared.tND, uRes: shared.uRes, uTau }, depthTest: false, depthWrite: false, transparent: true, blending: THREE.NormalBlending, side: THREE.DoubleSide })
+    : null
+  const paneScene = new THREE.Scene()
+  let panes: THREE.Mesh | null = null
   const quad = new THREE.Mesh(tri, printMat)
   quad.frustumCulled = false
   const fsScene = new THREE.Scene()
@@ -325,6 +339,7 @@ void main() {
     quad.material = printMat
     renderer.compile(fsScene, fsCam)
     if (waterMat) { quad.material = waterMat; renderer.compile(fsScene, fsCam); quad.material = printMat }
+    for (const m of [tintMat, fieldMat]) if (m) { quad.material = m; renderer.compile(fsScene, fsCam); quad.material = printMat }
   }
   // (the focus pass's three, each a few lines: with the others, so contact's dolly links nothing)
   if (focusDown && focusBlur && focusMix && rtSoft) {
@@ -395,7 +410,9 @@ void main() {
    */
   const render = (W: number, H: number, dpr: number, bake: boolean, rect?: { x: number; y: number; w: number; h: number } | null) => {
     // (amendment 09 §6: while the focus pass runs the whole frame is printed: the canvas outside a part's box holds the frame as mixed, not as printed)
-    const part = !bake && rect && focus.k <= 0 ? rect : null
+    // (R41: nor while a pane or the field is drawn: they are blended over the frame, and a pixel outside the part's box would take them twice)
+    const cast = (field.uFld.value.w > 0 && !!fieldMat) || (!!panes && panes.visible)
+    const part = !bake && rect && focus.k <= 0 && !cast ? rect : null
     if (bake) {
       rtLit.setSize(W, H)
       rtGround.setSize(W * SS, H * SS)
@@ -499,6 +516,17 @@ void main() {
         renderer.autoClear = true
       }
     }
+    if (!masked) {
+      // 4b. R41, what is cast over the frame (cast.ts), each blended in place. The water is drawn whole again with every frame, a part's included, so
+      // its tint is laid with every frame too; the panes and the field hold the print to whole frames (`cast`, above)
+      renderer.setRenderTarget(null)
+      renderer.autoClear = false
+      if (tintMat && uTint.value > 0 && waterMat) { quad.material = tintMat; renderer.render(fsScene, fsCam) }
+      if (panes?.visible && paneMat) renderer.render(paneScene, camera)
+      if (fieldMat && field.uFld.value.w > 0) { quad.material = fieldMat; renderer.render(fsScene, fsCam) }
+      renderer.autoClear = true
+      quad.material = printMat
+    }
     if (focus.k > 0 && rtSoft && focusDown && focusBlur && focusMix) {
       // 5. amendment 09 §6: the room out of focus: the printed frame copied off the canvas, a quarter size, nine taps each way, mixed back by depth
       if (!printed || printed.image.width !== W || printed.image.height !== H) {
@@ -539,12 +567,11 @@ void main() {
    * `level` 0..1; `clock` s (the bamboo's sway); `disc`: the record's top centre and radius (0: none); `fig`: the figure's light and level;
    * `keep`: the name block on the frame, device px from the bottom-left (null: none).
    */
-  const setLight = (v: { at: [number, number, number]; axis?: [number, number, number]; arm?: [number[], number[]]; halo?: [number[], number[]]; screen?: number; mainWater?: boolean; level: number; clock: number; disc: [number, number, number, number]; spin?: number; fig: [number, number, number, number]; keep: [number, number, number, number] | null; rig?: number; subject?: [number, number, number] }) => {
+  const setLight = (v: { at: [number, number, number]; axis?: [number, number, number]; arm?: [number[], number[]]; halo?: [number[], number[]]; screen?: number; level: number; clock: number; disc: [number, number, number, number]; spin?: number; fig: [number, number, number, number]; keep: [number, number, number, number] | null; rig?: number; subject?: [number, number, number] }) => {
     const u = printMat.uniforms
     if (!u.uL) return
     if (dark) { key.position.set(...v.at); u.uL.value.set(...v.at); if (v.axis) u.uAxis.value.set(...v.axis) }
     u.uLk.value.set(dark ? v.level : 0, v.clock, v.keep ? 1 : 0, v.screen ?? 1)
-    u.uMainWaterJoin.value = dark && v.mainWater ? 1 : 0
     // amendment 09 §5: the bamboo sways 2u at most over 7.5 s: the read of its target, offset (the clock is 0 under reduced motion and held in the still views)
     if (u.uBamX) u.uBamX.value = 2 * (u.uU.value as number) * Math.sin((2 * Math.PI * v.clock) / 7.5)
     u.uDisc.value.set(...v.disc)
@@ -576,6 +603,24 @@ void main() {
     else u.uTea.value.z = v.level
     if (v.crown) u.uTeaC.value.set(...v.crown)
     if (v.leaves) { u.uLeafC.value.fromArray(v.leaves[0]); u.uLeafD.value.fromArray(v.leaves[1]) }
+  }
+  /** R41: the day water's tint, 0..1 (0: none: the plates' shots lay their own ground) */
+  const setTint = (k: number) => { uTint.value = k }
+  /**
+   * R41, the field of light in ASK (cast.ts fieldPassFrag). `a`, `b`: a place of the wall (x along it, world y, 1) to the field's plane; `open`, `answer`
+   * 0..1; `clock` s; `level` 0: not drawn; `slot`: the active row's top and foot in the field's plane and how far the slot stands open.
+   */
+  const setField = (v: { a?: [number, number, number]; b?: [number, number, number]; open: number; answer: number; clock: number; level: number; slot: [number, number, number] }) => {
+    if (v.a) field.uFA.value.set(...v.a)
+    if (v.b) field.uFB.value.set(...v.b)
+    field.uFld.value.set(v.open, v.answer, v.clock, fieldMat ? v.level : 0)
+    field.uSlot.value.set(v.slot[0], v.slot[1], v.slot[2], 0)
+  }
+  /** R41, the awning's panes: a geometry of quads in the world (position, uv, `aPane`: 0 ring or 1 inner, the ms it comes on); `tau`: ms into the build; null: none */
+  const setPanes = (geometry: THREE.BufferGeometry | null, tau = 0) => {
+    if (geometry && paneMat && !panes) { panes = new THREE.Mesh(geometry, paneMat); panes.frustumCulled = false; paneScene.add(panes) }
+    if (panes) panes.visible = !!geometry && tau > 0
+    uTau.value = tau
   }
   /** owner direction 17: the water's clock alone, s (a part's print moves the water without the light being laid again: the print pass itself reads no clock but the bamboo's own) */
   const setClock = (t: number) => { if (waterMat) printMat.uniforms.uLk.value.y = t }
@@ -730,6 +775,9 @@ void main() {
     printed?.dispose()
     mirrored?.dispose()
     waterMat?.dispose()
+    tintMat?.dispose()
+    fieldMat?.dispose()
+    paneMat?.dispose()
     rtSoft?.forEach((t) => t.dispose())
     rtWarm.dispose()
     ground.geometry.dispose()
@@ -762,5 +810,5 @@ void main() {
     }
     return { w, h, data }
   }
-  return { idMask, render, linked, warm, compileAll, setFocus, setClock, setRings, bamPrints: () => bamPrints, setEdge, lines, setLight, setSmall, setTea, setMirror, d04, setStrokes, setDry, setStage, setLamp, setHot, setInk, setBreaks, setOnly, setFlat, setWall, setPool, measureWall, uniformNames, dispose }
+  return { idMask, render, linked, warm, compileAll, setFocus, setClock, setRings, setTint, setField, setPanes, bamPrints: () => bamPrints, setEdge, lines, setLight, setSmall, setTea, setMirror, d04, setStrokes, setDry, setStage, setLamp, setHot, setInk, setBreaks, setOnly, setFlat, setWall, setPool, measureWall, uniformNames, dispose }
 }

@@ -25,7 +25,8 @@ export type SceneEvent =
   /** Direction 02 amendment 01 §A5, §A7: the weather's state and whether it is held, on every change. */
   | { type: 'weather'; state: WeatherState | WeatherPhase; held: boolean }
   /** Direction 04 §8: the gourd's figure: `rise` when `setAsk(true)` starts it, `ready` when it stands (1,900 ms later, or at once on an instant call), `closed` when it has drained (600 ms after `setAsk(false)`). */
-  | { type: 'ask'; phase: 'rise' | 'ready' | 'closed' }
+  /** R41 (r41-design.md section 7): also `lit`, sent once the projected field stands open on the screen (`setAskField('questions')` or `'answer'` from closed: 700 ms after the call, at once when instant or under reduced motion): the stage shows the questions by it. */
+  | { type: 'ask'; phase: 'rise' | 'ready' | 'closed' | 'lit' }
   /** Direction 04 amendment 04 §2: the contact card: `open` at `setContact(true)`, `handoff` in the frame the mesh stands on the DOM card's box with flat faces and is no longer drawn (1,700 ms; at once when instant), `closed` when the card is seated again and the lens is back. */
   | { type: 'contact'; phase: 'open' | 'handoff' | 'closed' }
   /** Direction 04 amendment 09 §7 (the owner's direction 13, point 7): a click on an object that is not the present view's own: `target` is what the click would have picked in MAIN. The scene does nothing else with it; no `hover` and no `pick` is sent. */
@@ -65,6 +66,10 @@ export type Anchors = {
    * and '<name>Max' (right, bottom), which size the stage's DOM buttons.
    * The ink look also adds 'stylus' (the stylus tip) and 'platter' (its centre), and (direction 03) 'single' (the jade
    * single's label) with 'singleMin' and 'singleMax'.
+   * R41 (r41-design.md section 7): 'waterline' (the screen's foot on the water at the frame's middle), 'waterlineA' and 'waterlineB' (the same line
+   * at x 48c and x 420c), fresh on every call; and in ASK 'askTextMin'/'askTextMax' and 'askAnswerMin'/'askAnswerMax': the level rectangle inside
+   * the projected field's quiet core for the questions and for an open answer (clear of the bar, the lantern's post, the player and the crate;
+   * always finite).
    */
   objects: Record<string, { x: number; y: number }>;
   /** Bounding box of the desk and what stands on it (not the sheet, not the shadow). */
@@ -162,6 +167,20 @@ export type FeedScene = {
   setAnswering?(on: boolean): void;
   /** Direction 04 amendment 01 §9: a question row is hovered (its index; null: none): the figure's head turns to 35 degrees toward the questions in 400 ms. */
   setAskHover?(row: number | null): void;
+  /**
+   * R41 (r41-design.md section 7): the field of light the scene casts on the screen behind the questions. `closed`: none; `questions`: the field over the
+   * list; `answer`: opened for a whole answer, its shadows drawn back to the margins. `active`: the hovered or focused row's rect (CSS px of the canvas): a
+   * slot of light in the near lattice shadow goes to its height (null or omitted: none). `instant` (and reduced motion): one cut. Answered with
+   * `{ type: 'ask', phase: 'lit' }` when a field that was closed stands open. The text rectangles are `anchors().objects.askTextMin`/`Max` and
+   * `askAnswerMin`/`Max`. The scene closes the field itself when ASK is left.
+   */
+  setAskField?(state: 'closed' | 'questions' | 'answer', options?: { active?: AnchorBox | null; instant?: boolean }): void;
+  /**
+   * R41 (r41-design.md section 7): the point the figure attends, CSS px of the canvas (the hovered or focused row's middle; an open answer's middle); null:
+   * rest. The head's turn is a spring that keeps its velocity: a new point changes the target only. Reduced motion: the turn is one cut. A point wins over
+   * `setAskHover` while it stands; `setAskHover` is answered as before when this is never called.
+   */
+  setAskLook?(at: { x: number; y: number } | null): void;
   /** Direction 04 amendment 01 §9: true while an answer is being written in: a wave of light climbs the figure every 900 ms. */
   setAskWriting?(on: boolean): void;
   setBlankBand?(state: 'cut' | 'uncut'): void;

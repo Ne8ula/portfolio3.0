@@ -1,5 +1,9 @@
 # Redesign v4 — resume file for a new orchestrator session
 
+## R41 · At the waterline
+
+熊 and Alex Xiong meet their reflections at the R39 screen base. A two-pillar glass awning opens in rain. The particle panda rises from the gourd before the questions light up above the turntable. A fresh GPT-6.1 Sol reviewer gave all six R41 axes 9/10. The known profile approval hash remains the sole unit failure. The [R41 record](briefs/r41-desk.md) includes native comparisons, the walkthrough, changed paths and detailed checks.
+
 ## R40 · The tea set and the signature at the water
 
 The ordinary homepage places 熊 beside Alex Xiong above the waterline, with a cinnabar 渝 seal and a broken reflection beneath each name. Enter About to see the loose leaves form the introduction on the full cup. Successive sips move Skills to the tray, Now to the pot and the leaves back to their pile. The return control appears when the final drain starts. The printed sheet carries the full profile with scripts disabled.

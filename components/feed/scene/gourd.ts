@@ -41,24 +41,44 @@ export const FIGURE_MARKS: readonly FigureMark[] = ['ear-far', 'ear-near', 'patc
 /** §3's Fallback ladder, the rung stood on: 0 as ruled; 1 the patches and the nose 1.2 times */
 const RUNG = 0
 const BIG = RUNG >= 1 ? 1.2 : 1
+/**
+ * R41 revision (the reader: "ears are elongated diagonal clusters ... the muzzle is a small disconnected fleck bar ... the large chest gesture dominates the much
+ * less resolved face"): the six head marks are no longer blots of parallel flecks. Every fleck of the head lies along the outline of the thing it draws, so a mark is
+ * round because its flecks turn, and a fleck's own travel (along its length) runs round the mark and keeps its shape. `at`: the mark's middle (the vertex stage turns
+ * and narrows the head about these), `lay`: when in the rise it is laid, and its shape:
+ * an ear: `r` its radius: a broad rim over the crown, open toward the head's middle, thinning to both ends; a patch: `size` long by wide, `dir` the way its heavy
+ * lower end hangs (degrees from +x): rims inside one another round a small eye of open ground; the nose: a rounded wedge with the bridge rising from it between the
+ * patches; the mouth: the lip's line under the nose, two cups, and the muzzle's round foot as a broken hair line. `SKULL`: the cheeks, two broken hair lines that
+ * close the head's round under each ear (the far ear's and the near ear's own particles).
+ */
 const BLOTS = [
-  { at: [0.4, 0.46], size: [0.38, 0.32], dir: -40, taper: 0.1, k: 1, lay: [1800, 2000] },
-  { at: [-0.46, 0.42], size: [0.34, 0.3], dir: 230, taper: 0.1, k: 1, lay: [1950, 2150] },
-  { at: [0.14, -0.04], size: [0.3, 0.24], dir: -35, taper: 0.15, k: BIG, lay: [1500, 1680] },
-  { at: [-0.26, -0.02], size: [0.32, 0.2], dir: -115, taper: 0.45, k: BIG, lay: [1620, 1800] },
-  { at: [-0.1, -0.38], size: [0.16, 0.09], dir: 185, taper: 0.4, k: BIG, lay: [1300, 1420] },
-  { at: [0.02, -0.47], size: [0.14, 0.08], dir: -20, taper: 0.3, k: 1, lay: [1380, 1500] },
-]
+  { at: [0.36, 0.41], r: 0.215 * BIG, lay: [1800, 2000] },
+  { at: [-0.41, 0.4], r: 0.225 * BIG, lay: [1950, 2150] },
+  { at: [0.16, -0.05], size: [0.32, 0.2], dir: -58, lay: [1500, 1680] },
+  { at: [-0.28, -0.05], size: [0.36, 0.22], dir: -124, lay: [1620, 1800] },
+  { at: [-0.09, -0.29], lay: [1300, 1420] },
+  { at: [-0.09, -0.4], lay: [1380, 1500] },
+] as { at: [number, number]; r?: number; size?: [number, number]; dir?: number; lay: [number, number] }[]
+const SKULL = { at: [-0.03, -0.04], r: [0.57, 0.5], far: [8, -46], near: [172, 226] }
+/**
+ * The body, four strokes of one seated animal turned three quarters toward the questions: `back` leaves the nape under the far ear, rounds over the far shoulder
+ * below the ears' height and comes down to the rump; `tail` is the trunk, wet at the chest under the chin and drying down to the gourd's mouth; `arm` hangs from the
+ * near shoulder, bends at the elbow and rises to the chin; `haunch` rounds the thigh from the hip to the hind foot, where the back ends. A limb narrows to a wrist
+ * of hair lines (`thin`) and ends in a paw past its end: `paw`: the pad's half length along the limb and its half width (H): an oval that lies the limb's way,
+ * and four toes, small and apart, before it.
+ */
 const STROKES = [
-  { p: [[-0.53, 0.61], [0.18, -0.13], [1.96, 0.72], [1.5, -1.3]], wide: 0.22, tracks: 14, thin: 0.2, lay: [650, 1150], up: false },
-  { p: [[0.1, -1.1], [0.71, -0.76], [0.75, -0.25], [0.07, 0.07]], wide: 0.45, tracks: 20, thin: 0.2, lay: [350, 800], up: false },
-  { p: [[0.5, -1.5], [0.8, -1.25], [1.15, -1.35], [1.4, -1.7]], wide: 0.22, tracks: 12, thin: 0.2, lay: [1000, 1300], up: false },
-  { p: [[0.1, -1.1], [0.25, -1.8], [-0.85, -2.0], [-0.65, -2.7]], wide: 0.25, tracks: 12, thin: 0.35, lay: [0, 500], up: true },
-]
+  { p: [[0.66, -0.04], [1.22, 0.2], [1.74, -0.42], [1.4, -1.3]], wide: 0.2, tracks: 12, thin: 0.25, lay: [650, 1150], up: false },
+  { p: [[0.08, -0.76], [-0.02, -1.3], [-0.56, -1.46], [-0.5, -1.0]], wide: 0.28, tracks: 11, thin: 0.68, lay: [350, 800], up: false, paw: [0.112, 0.084] },
+  { p: [[0.52, -1.42], [0.84, -1.1], [1.27, -1.16], [1.42, -1.56]], wide: 0.25, tracks: 11, thin: 0.66, lay: [1000, 1300], up: false, paw: [0.132, 0.08] },
+  // (`dry`: where along it a bristle runs dry (0.34 where not given): the chest is wet only under the chin, so the head's marks are the figure's heaviest; `round`: how
+  // much later its outer bristles land than its middle ones, a share of its length: the chest's top is the round of two shoulders, not a brush's square landing)
+  { p: [[0.38, -0.6], [0.52, -1.4], [-0.8, -1.8], [-0.65, -2.7]], wide: 0.33, tracks: 11, thin: 0.45, lay: [0, 500], up: true, dry: 0.14, round: 0.11 },
+] as { p: number[][]; wide: number; tracks: number; thin: number; lay: [number, number]; up: boolean; paw?: [number, number]; dry?: number; round?: number }[]
 /** spatter: the stroke's end it lies by (a mark's index), where from that end (H), its width (H), when it lands (ms) */
 const SPATTER: [number, number, number, number, number][] = [
-  [6, 0.1, -0.22, 0.05, 1150], [6, -0.12, -0.3, 0.025, 1180], [6, 0.2, 0.25, 0.03, 1120],
-  [8, 0.12, -0.1, 0.045, 1300], [8, 0.2, 0.08, 0.02, 1320], [8, -0.1, -0.22, 0.03, 1280],
+  [6, 0.26, -0.1, 0.05, 1150], [6, 0.32, 0.22, 0.025, 1180], [6, 0.22, 0.46, 0.03, 1120],
+  [8, 0.4, -0.22, 0.035, 1300], [8, 0.34, 0.12, 0.02, 1320], [8, -0.28, -0.3, 0.025, 1280],
   [7, -0.2, 0.05, 0.03, 800], [7, -0.3, -0.12, 0.02, 830],
   [9, 0.22, 0.2, 0.06, 120], [9, -0.2, 0.3, 0.025, 160], [9, 0.3, 0.42, 0.02, 200],
   [0, 0.3, 0.12, 0.04, 2000],
@@ -72,21 +92,19 @@ const figureVert = () => {
 in vec4 aA; // its seat from the mouth (mm), when in its mark it is laid (0 first, 1 last), its mark (10: spatter)
 in vec4 aB; // half its width and half its length (mm), the way it lies (rad), how wet (1 where the brush lands, 0 a hair line; under 0: spatter)
 in vec4 aC; // three numbers by chance, and how far along its stroke it lies
+in vec2 aD; // the share of a particle's free travel it takes (a toe, the nose: little), and the way its stroke runs where it lies (rad): a stroke sways across that
 uniform float uAt;    // ms into the rise
 uniform float uClock; // the hold's clock, s
-uniform float uHover; // a question is hovered, 0..1
+uniform float uTurn;  // the head's turn toward what it attends, 0..1 (a spring: it may pass 1 a little)
 uniform vec2 uShake;  // 1 an answer, 2 the unavailable row; how far through it
 uniform float uLife;  // run 22: the particles' own clock, s (it runs through a hover; 0 under reduced motion)
-uniform float uRow;   // the hovered row's place in the list: -1 the first, 1 the last
+uniform float uRowNow; // the attended row's place in the list: -1 the first, 1 the last
+uniform vec2 uSlow;   // R41: the same two (the turn, the row) a moment behind: each particle follows the head between the two by its own chance
 out vec3 vN;
 out float vD;
 out vec2 vUv;
 out float vK;
 out float vWy;
-out vec3 vHeadPoint;
-flat out vec3 vEarCentre;
-flat out vec3 vArmCentre;
-flat out vec3 vHeadEye;
 flat out int vMark;
 out float vZ; // run 22: its depth, -1 the farthest to 1 the nearest
 const float H = ${H.toFixed(2)};
@@ -115,12 +133,15 @@ void main() {
   float calm = 1.0 - loose;
   float dry = m == 10 ? 1.0 : 1.0 - max(aB.w, 0.0);
   float z = 0.0;
-  if (m < 6) { vec2 hq = (p - HC) / (0.7 * H); z = 36.0 * sqrt(max(0.0, 1.0 - dot(hq, hq))) - 14.0 + (m < 2 ? -18.0 : m == 4 ? 8.0 : 0.0); }
+  if (m < 6) { vec2 hq = (p - HC) / (0.7 * H); z = 36.0 * sqrt(max(0.0, 1.0 - dot(hq, hq))) - 14.0 + (m < 2 ? -8.0 : m == 4 ? 8.0 : 0.0); }
   else if (m == 6) z = -48.0 + 14.0 * sin(3.1416 * s);
   else if (m == 7) z = 36.0 + 16.0 * s;
   else if (m == 8) z = 6.0 + 12.0 * sin(3.1416 * s);
   else if (m == 9) z = 18.0 * (1.0 - s) - 16.0 * sin(3.1416 * s);
   z = (z + (aC.z - 0.5) * (m == 10 ? 70.0 : mix(14.0, 26.0, dry)) + 4.0 * (1.0 - dry)) * calm;
+  // R41 (r41-design.md 4.3): on a turn each particle follows its mark with its own lag: somewhere between the head as it is and the head a moment ago
+  float uHover = mix(uTurn, uSlow.x, aC.y);
+  float uRow = mix(uRowNow, uSlow.y, aC.y);
   if (m < 6) {
     // the head: six marks on one head, drifting 2 degrees over 6 s; hovered, it goes 0.10 H toward the questions and tilts 6 degrees, the near marks narrower, the far ones wider
     float k = m == 1 || m == 3 ? 0.7 : m == 0 || m == 2 ? 1.1 : 1.0;
@@ -140,14 +161,11 @@ void main() {
     float i = float(m - 6);
     // a stroke's path sways 0.04 H on its own period (7 to 13 s), held where it is tied (the tail at both ends)
     float sw = 0.04 * H * sin(6.2832 * uClock / (7.0 + 2.0 * i) + 2.4 * i) * (m == 9 ? sin(3.1416 * s) : s);
-    p += vec2(-sin(ang), cos(ang)) * sw;
+    // (R41 revision: across the stroke's own way, not the particle's: a paw's flecks lie round its pad, and the pad rides the limb's end whole)
+    vec2 sd = vec2(-sin(aD.y), cos(aD.y));
+    p += sd * sw;
     if (m == 6) {
       p.x -= 0.05 * H * uHover * (1.0 - s) * (1.0 - s);
-      // The arch rolls behind the right ear. Its two sides remain visible on the crown
-      // while its middle passes behind the solid ear at the bottom of its excursion.
-      float crown = smoothstep(0.0, 0.17, s) * (1.0 - smoothstep(0.42, 0.69, s));
-      p.x += 0.46 * H * (1.0 - smoothstep(0.0, 0.45, s));
-      p.y += H * crown * (0.17 + 0.26 * sin(6.2832 * uLife / 6.4));
     }
     // every 7.5 s one stroke (back, arm, haunch, tail) is laid again in 1,200 ms: a wave runs its length, a particle lifts 0.05 H ahead of it and settles behind, a hair's breadth from where it lay
     float ci = (uClock / 7.5 - 0.53 - i) / 4.0; // (the back first, 4 s into the hold)
@@ -156,7 +174,7 @@ void main() {
     float lift = sin(3.1416 * clamp((lay - wv) / 0.15, 0.0, 1.0));
     // an answer: the body's strokes laid again together from the gourd up
     if (uShake.x > 0.5 && uShake.x < 1.5) lift = max(lift, sin(3.1416 * clamp((p.y / (3.0 * H) - (-0.15 + 1.3 * uShake.y)) / 0.15, 0.0, 1.0)));
-    p += vec2(-sin(ang), cos(ang)) * (chance(aC.y + 0.37 * (floor(ci) + step(lay, wv + 0.075))) - 0.5) * 0.02 * H;
+    p += sd * (chance(aC.y + 0.37 * (floor(ci) + step(lay, wv + 0.075))) - 0.5) * 0.02 * H;
     p.y += 0.05 * H * lift * (0.4 + 0.6 * aC.x);
     wl.x *= 1.0 - 0.4 * lift;
   }
@@ -165,8 +183,10 @@ void main() {
   // breath runs up the figure from the gourd (5.2 s): the marks part 2% about the body's middle and fatten with it. uLife is 0 under reduced motion: formed and still
   float ph = 6.2832 * aC.x;
   vec2 way = vec2(cos(ang), sin(ang));
-  p += way * sin(6.2832 * uLife / (2.6 + 2.8 * aC.y) + ph) * (0.012 + 0.045 * dry) * H * calm;
-  p += vec2(-way.y, way.x) * sin(6.2832 * uLife / (1.7 + 1.9 * aC.z) + 2.3 * ph) * 0.03 * H * dry * smoothstep(0.45, 1.0, s) * calm;
+  // (R41, the owner: "A close recording should show motion within the ear, cheek, and shoulder even while the panda holds one pose": a wet particle now goes 0.03 H each way
+  // along its stroke's direction and a dry one up to 0.075 H (0.012 and 0.057 before: under a pixel at laptop size); a little across it everywhere, so no two keep step)
+  p += way * sin(6.2832 * uLife / (2.6 + 2.8 * aC.y) + ph) * (0.03 + 0.045 * dry) * H * calm * aD.x;
+  p += vec2(-way.y, way.x) * sin(6.2832 * uLife / (1.7 + 1.9 * aC.z) + 2.3 * ph) * H * (0.008 + 0.03 * dry * smoothstep(0.45, 1.0, s)) * calm * aD.x;
   z += 5.0 * sin(6.2832 * uLife / (3.1 + 2.3 * aC.x) + 4.1 * ph) * calm;
   float br = sin(6.2832 * uLife / 5.2 - 1.6 * p.y / H) * calm;
   p += (p - HC - vec2(0.6, -0.9) * H) * 0.02 * br * smoothstep(0.0, 0.8 * H, p.y);
@@ -192,28 +212,7 @@ void main() {
   wl *= 1.0 + (vZ > 0.0 ? 0.3 : 0.12) * vZ; // (a far one shrinks less than a near one grows: a blot behind the face keeps its cover)
   vec2 ax = vec2(cos(ang), sin(ang));
   vec4 at = vec4(p + (ax * position.x * wl.y + vec2(-ax.y, ax.x) * position.y * wl.x) * 2.0 * size, z + 0.4 * aC.y, 1.0);
-  // Transform the camera ray into the head's ellipsoid. The ground between its six
-  // blots masks only the back stroke, so the head can occlude ink without a filled face.
-  vec3 centre = vec3(HC - vec2(0.10 * H * uHover, 0.0), -8.0);
-  vec3 radii = vec3(0.54 * H, 0.51 * H, 31.0);
-  vec3 eye = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz;
-  // Positions of the solid cores of the upper-right ear and the dry arm tip.
-  // Carry them in the head's scaled coordinate space for ray/brush intersections.
-  vec2 earOffset = MC[0] - HC;
-  float earZ = 36.0 * sqrt(max(0.0, 1.0 - dot(earOffset, earOffset) / (0.49 * H * H))) - 32.0;
-  float headAngle = 0.0349 * sin(1.0472 * uClock) + 0.1047 * uHover;
-  vec2 earLever = earOffset + vec2(0.0, 0.5 * H);
-  vec2 ear = HC + mat2(cos(headAngle), sin(headAngle), -sin(headAngle), cos(headAngle)) * earLever
-    - vec2(0.1 * H * uHover, 0.5 * H);
-  float headYaw = 0.09 * sin(6.2832 * uLife / 11.0);
-  ear.x -= earZ * (sin(headYaw) + sin(0.22 * uHover));
-  vEarCentre = (vec3(ear, earZ) - centre) / radii;
-  vec2 arm = HC + vec2(0.18, 0.01) * H;
-  float armYaw = 0.38 * sin(6.2832 * uLife / 11.0);
-  arm.x += (arm.x - HC.x - 0.45 * H) * (cos(armYaw) - 1.0) - 51.0 * sin(armYaw);
-  vArmCentre = (vec3(arm, 51.0) - centre) / radii;
-  vHeadPoint = (at.xyz - centre) / radii;
-  vHeadEye = (eye - centre) / radii;
+  // (R41 item 3: the unseen solids are gone: the head's ellipsoid that cut the back stroke, the ear's core and the arm's core. Nothing hides a particle but another thing of the room)
   vMark = m;
   vWy = (modelMatrix * at).y;
   vN = normalMatrix * vec3(0.0, 0.0, 1.0);
@@ -339,46 +338,88 @@ export function buildGourd(kit: Kit) {
 
   // -- the figure (amendment 09 §3): ten brush marks of particles, one instanced draw, placed in its own vertex stage ---------
   const mouth: V3 = [x, TOP_Y + 203 * K, z]
-  const [aA, aB, aC] = [[] as number[], [] as number[], [] as number[]]
+  const [aA, aB, aC, aD] = [[] as number[], [] as number[], [] as number[], [] as number[]]
   /** per mark: its particles' seats (their box and middle, mm from the mouth) */
-  const span = FIGURE_MARKS.map(() => ({ n: 0, sx: 0, sy: 0, min: [1e9, 1e9], max: [-1e9, -1e9] }))
+  const span = FIGURE_MARKS.map(() => ({ n: 0, more: 0, sx: 0, sy: 0, min: [1e9, 1e9], max: [-1e9, -1e9] }))
   let seed = 1
   const rnd = () => hash(seed++ * 1.618 + 0.37)
-  const put = (m: number, px: number, py: number, lay: number, wide: number, long: number, ang: number, wet: number, s: number) => {
+  /** `flat` (R41, a paw's pad): the mark lies in its stroke's own plane, with none of the depth a mark is otherwise given by chance (7 mm each way, which the lens shows as 4 mm aside) */
+  /** `ease`: the share of a particle's free travel it takes; `way`: the way its stroke runs there, where that is not the way it lies; `own` false: counted, but not in its mark's box (a cheek's line) */
+  const put = (m: number, px: number, py: number, lay: number, wide: number, long: number, ang: number, wet: number, s: number, o: { flat?: boolean; ease?: number; way?: number; own?: boolean } = {}) => {
     aA.push(px, py, Math.min(1, Math.max(0, lay)), m)
     aB.push(wide / 2, long / 2, ang, wet)
-    aC.push(rnd(), rnd(), rnd(), s)
+    aC.push(rnd(), rnd(), o.flat ? 0.5 : rnd(), s)
+    aD.push(o.ease ?? 1, o.way ?? ang)
     const b = span[m]
     if (!b) return
+    if (o.own === false) { b.more++; return }
     b.n++; b.sx += px; b.sy += py
     b.min = [Math.min(b.min[0], px), Math.min(b.min[1], py)]
     b.max = [Math.max(b.max[0], px), Math.max(b.max[1], py)]
   }
-  // a blot: a solid core of short marks lying the way the brush went, its edge ragged, and 12 to 20 short tracks leaving it on one side
-  BLOTS.forEach((b, m) => {
-    const [cx, cy, ra, rb] = [HC[0] + b.at[0] * H, HC[1] + b.at[1] * H, (b.size[0] * H * b.k) / 2, (b.size[1] * H * b.k) / 2]
-    const d = (b.dir * Math.PI) / 180
-    const [ux, uy] = [Math.cos(d), Math.sin(d)]
-    const at = (u: number, v: number): [number, number] => [cx + ux * u * ra - uy * v * rb, cy + uy * u * ra + ux * v * rb]
-    const rows = Math.max(4, Math.round((2 * rb) / 2.4))
-    for (let r = 0; r < rows; r++) {
-      const v = -1 + (2 * (r + 0.5)) / rows
-      const c = Math.sqrt(1 - v * v)
-      const u1 = c * (0.88 + 0.22 * rnd())
-      for (let u = -c * (0.88 + 0.22 * rnd()); u < u1; ) {
-        const wide = 3 + 1.2 * rnd()
-        const long = Math.min(wide * (3 + 2 * rnd()), 0.9 * ra)
-        put(m, ...at(u, v * (1 - (b.taper * (u + 1)) / 2) + (0.4 * (rnd() - 0.5)) / rows), 0.4 * (u + 1), wide, long, d + 0.1 * (rnd() - 0.5), 1, 0.4 * (u + 1))
-        u += (0.5 * long) / ra
-      }
+  // -- the head (R41 revision): every fleck lies along the outline of what it draws --
+  type Trace = { wide: [number, number]; long: number; gap?: number; wet: number | ((k: number) => number); lay: [number, number]; ease?: number; own?: boolean; mm?: boolean; s?: number; flat?: boolean; way?: number }
+  /**
+   * Flecks laid end to end along a curve, each lying the way the curve runs where it lies: `curve(t)`, t from 0 to 1, in H from the head's middle (`mm`: in mm from the
+   * mouth). `wide`, `long`: a fleck, mm; `gap`: a fleck's pitch over its length (over 1: ground after each); `wet`: by its place along the curve; `lay`: when in its
+   * mark the curve's start and its end are laid.
+   */
+  const trace = (m: number, curve: (t: number) => number[], o: Trace) => {
+    const P = (t: number) => { const q = curve(t); return o.mm ? q : [HC[0] + q[0] * H, HC[1] + q[1] * H] }
+    const len = [0]
+    for (let i = 1; i <= 64; i++) { const [a, b] = [P((i - 1) / 64), P(i / 64)]; len.push(len[i - 1] + Math.hypot(b[0] - a[0], b[1] - a[1])) }
+    const L = len[64]
+    const at = (d: number) => { let i = 1; while (i < 64 && len[i] < d) i++; return P((i - 1 + (d - len[i - 1]) / Math.max(1e-6, len[i] - len[i - 1])) / 64) }
+    for (let d = 0; d < L - 2.5; ) {
+      const long = Math.min(o.long * (0.8 + 0.4 * rnd()), L - d)
+      const [a, b, c, k] = [at(d), at(d + long), at(d + long / 2), (d + long / 2) / L]
+      put(m, c[0], c[1], o.lay[0] + (o.lay[1] - o.lay[0]) * k, o.wide[0] + (o.wide[1] - o.wide[0]) * rnd(), long, Math.atan2(b[1] - a[1], b[0] - a[0]), typeof o.wet === 'number' ? o.wet : o.wet(k), o.s ?? k, { ease: o.ease, own: o.own, flat: o.flat, way: o.way })
+      d += long * (o.gap ?? 1.08)
     }
-    const tracks = 12 + Math.floor(8 * rnd())
-    const reach = Math.min(1, (2 * ra) / (0.3 * H))
-    for (let k = 0; k < tracks; k++) {
-      const v = -0.92 + (1.84 * (k + rnd())) / tracks
-      const [a, long] = [d + 0.3 * v * (1 - b.taper), (0.05 + 0.05 * rnd()) * H * reach]
-      const from = at(Math.sqrt(1 - v * v) * 0.9, v * (1 - b.taper))
-      for (let j = 0; j < 2; j++) put(m, from[0] + Math.cos(a) * long * (0.25 + 0.5 * j), from[1] + Math.sin(a) * long * (0.25 + 0.5 * j), 0.85 + 0.15 * j, 2 + 0.8 * rnd() - 0.6 * j, long * 0.62, a, 0.35 - 0.35 * j, 0.85 + 0.15 * j)
+  }
+  /** an oval's outline about (cx, cy): half its length and its width, the way its long axis points (rad), `egg`: how much wider it is toward that end; a from 0 round to 2 pi */
+  const oval = (cx: number, cy: number, ra: number, rb: number, rot = 0, egg = 0) => (a: number) => {
+    const [u, v] = [ra * Math.cos(a), rb * Math.sin(a) * (1 + egg * Math.cos(a))]
+    return [cx + u * Math.cos(rot) - v * Math.sin(rot), cy + u * Math.sin(rot) + v * Math.cos(rot)]
+  }
+  const rad = (deg: number) => (deg * Math.PI) / 180
+  /** a ring's pitch: the flecks are 2.4 to 3.1 mm wide, so a band of rings is ink with hair's breadths of ground in it */
+  const PITCH = 3.1 / H
+  BLOTS.forEach((b, m) => {
+    const [cx, cy] = b.at
+    if (b.r) {
+      // an ear: one broad curved dab over the crown: eight rims inside one another, the outer the longest (132 degrees each side of the crown), each inner one shorter
+      // by 6 at both ends, so the rim is broad all the way round and its two ends are rounded; it is open toward the head's middle, where the ear meets the head. The last of
+      // each rim runs dry. Inside it, a few dry flecks: the ear's hollow
+      const crown = Math.atan2(cy - SKULL.at[1], cx - SKULL.at[0])
+      for (let k = 0; k < 8; k++) {
+        const [r, half] = [b.r - k * 0.94 * PITCH, rad(132 - 6 * k)]
+        const ring = oval(cx, cy, r, r)
+        trace(m, (t) => ring(crown + (m === 0 ? -1 : 1) * half * (1 - 2 * t)), { wide: [2.8, 3.5], long: 10 - 0.5 * k, gap: 1.04, wet: (u) => (u > 0.9 ? 0.6 : 1), lay: [0.08 * k, 0.5 + 0.08 * k] })
+      }
+      const hollow = oval(cx, cy, 0.34 * b.r, 0.34 * b.r)
+      trace(m, (t) => hollow(crown + rad(70) * (1 - 2 * t)), { wide: [2, 2.5], long: 7, gap: 1.5, wet: 0.3, lay: [0.7, 1] })
+      // its cheek: the head's round under this ear, a broken hair line (not in the ear's box)
+      const [skull, arc] = [oval(SKULL.at[0], SKULL.at[1], SKULL.r[0], SKULL.r[1]), m === 0 ? SKULL.far : SKULL.near]
+      trace(m, (t) => skull(rad(arc[0] + (arc[1] - arc[0]) * t)), { wide: [2.2, 2.8], long: 11, gap: 1.3, wet: (u) => 0.7 - 0.5 * u, lay: [0.6, 1], own: false, ease: 0.6 })
+    } else if (b.size) {
+      // an eye patch: an egg, its heavy end hanging outward, as rims inside one another from its outline in; the innermost leaves a small eye of open ground
+      for (let k = 0; k < 6; k++) {
+        const scale = 1 - (k * 0.92 * PITCH) / (b.size[1] / 2)
+        if (scale < 0.16) break
+        const ring = oval(cx - 0.005 * k * Math.cos(rad(b.dir!)), cy - 0.005 * k * Math.sin(rad(b.dir!)), (b.size[0] / 2) * scale, (b.size[1] / 2) * scale, rad(b.dir!), 0.4)
+        trace(m, (t) => ring(Math.PI + (m === 2 ? -1 : 1) * 2 * Math.PI * t), { wide: [2.6, 3.3], long: 9.5 - k, gap: 1.05, wet: (u) => (k === 0 && u > 0.9 ? 0.4 : 1), lay: [0.12 * k, 0.5 + 0.12 * k] })
+      }
+    } else if (m === 4) {
+      // the nose: a rounded wedge, four short rows that narrow downward; and the bridge: two hair lines rising from it between the patches
+      for (const [half, dy] of [[0.066, 0.028], [0.06, 0.009], [0.044, -0.01], [0.022, -0.029]]) trace(m, (t) => [cx - half + 2 * half * t, cy + dy - 0.012 * Math.sin(Math.PI * t) * (dy > 0 ? -1 : 0)], { wide: [2.6, 3.2], long: 9, gap: 1.02, wet: 1, lay: [0, 0.6], ease: 0.3 })
+      for (const [x0, x1] of [[-0.024, -0.034], [0.022, 0.04]]) trace(m, (t) => [cx + x0 + (x1 - x0) * t * t, cy + 0.055 + 0.13 * t], { wide: [2, 2.4], long: 9, gap: 1.2, wet: (u) => 0.4 - 0.3 * u, lay: [0.6, 1], ease: 0.5 })
+    } else {
+      // the mouth: the lip's line down from the nose, a cup to each side of its foot, and the muzzle's round foot as a broken hair line from cheek to cheek
+      trace(m, (t) => [cx, cy + 0.066 - 0.06 * t], { wide: [2.3, 2.7], long: 5, gap: 1.02, wet: 0.9, lay: [0, 0.2], ease: 0.3 })
+      for (const side of [-1, 1]) trace(m, (t) => [cx + side * 0.046 * (1 - Math.cos(Math.PI * t)), cy + 0.008 - 0.036 * Math.sin(Math.PI * t)], { wide: [2.2, 2.6], long: 7, gap: 1.04, wet: 0.8, lay: [0.2, 0.5], ease: 0.3 })
+      const foot = oval(cx, cy + 0.09, 0.2, 0.185)
+      trace(m, (t) => foot(rad(198 + 144 * t)), { wide: [2, 2.5], long: 10, gap: 1.4, wet: 0.3, lay: [0.5, 1], ease: 0.6 })
     }
   })
   // a stroke: bristle tracks across its width; cover 95% where the brush lands (the first 35%); from there the tracks end one by one,
@@ -404,6 +445,27 @@ export function buildGourd(kit: Kit) {
       return { x: bez(u, 0), y: bez(u, 1), tx: tx / tl, ty: ty / tl }
     }
     ends.push([at(1).x, at(1).y])
+    // R41 revision (the reader: "the lower wrist/paw terminates in a starburst knot, not a clear anatomical transition"): the limb's own tracks narrow to a wrist of
+    // hair lines (`thin`) and run to its end; the paw lies past that end, the limb's way: an oval pad (rims inside one another, as an eye patch is laid, so its edge
+    // is a line and its flecks travel round it) wider than the wrist, and four toes before it: each a small dab of three short flecks lying nearly the limb's way,
+    // ground between each and its neighbour and between it and the pad. No fleck stands out from the pad as a ray. Pad and toes ride the limb's end as one piece
+    // (`way`: they sway with it; `flat`: one depth; little travel of their own)
+    if (st.paw) {
+      const e = at(1)
+      const [ra, rb, way] = [st.paw[0] * H, st.paw[1] * H, Math.atan2(e.ty, e.tx)]
+      const [px, py] = [e.x + e.tx * 0.9 * ra, e.y + e.ty * 0.9 * ra]
+      for (let k = 0; k * 3.1 < rb - 2; k++) {
+        const scale = 1 - (k * 3.1) / rb
+        const ring = oval(px, py, ra * scale, rb * scale, way, 0.12)
+        trace(m, (t) => ring(2 * Math.PI * t), { wide: [2.5, 3.1], long: 8.5 - k, gap: 1.03, wet: 1, lay: [0.93, 0.97], ease: 0.35, mm: true, s: 1, flat: true, way })
+      }
+      put(m, px, py, 0.97, 3, 7, way, 1, 1, { flat: true, ease: 0.2, way })
+      for (const deg of [-58, -20, 20, 58]) {
+        const [a, c, s] = [way + rad(0.5 * deg), Math.cos(rad(deg)), Math.sin(rad(deg))]
+        const [tx, ty] = [px + e.tx * (ra + 0.062 * H) * c - e.ty * (rb + 0.03 * H) * s, py + e.ty * (ra + 0.062 * H) * c + e.tx * (rb + 0.03 * H) * s]
+        for (const side of [-1, 0, 1]) put(m, tx - Math.sin(a) * side * 2.3, ty + Math.cos(a) * side * 2.3, 0.99, 2.6, side ? 5.2 : 6.6, a, 0.95, 1, { flat: true, ease: 0.22, way })
+      }
+    }
     cuts.push(Array.from({ length: 25 }, (_, i) => { const s = 0.02 + 0.04 * i; const [q, half] = [at(s), ((st.wide * H) / 2) * (1 - st.thin * (st.up ? s : smooth(0.4, 1, s))) * 1.12]; return [q.x + q.ty * half, q.y - q.tx * half, q.x - q.ty * half, q.y + q.tx * half] }))
     // (six of the tracks, five in the tail that narrows to the mouth, a track or more between any two: they stay apart to the end)
     const hairs = new Set(Array.from({ length: st.up ? 5 : 6 }, (_, h) => Math.round(((h + 0.5) * (st.tracks - 1)) / (st.up ? 5 : 6))))
@@ -412,19 +474,22 @@ export function buildGourd(kit: Kit) {
       const hair = hairs.has(j)
       const end = hair ? 1 : 0.38 + 0.3 * (1 - Math.abs(a)) ** 0.8 + 0.06 * (rnd() - 0.5)
       // (each bristle runs dry at its own place: the wet edge is ragged, never a line across the stroke)
-      const dryAt = 0.34 + 0.2 * rnd()
-      for (let s = 0.05 * a * a + 0.03 * rnd(); s < end; ) {
+      const dryAt = (st.dry ?? 0.34) + 0.2 * rnd()
+      for (let s = (st.round ?? 0.05) * a * a + 0.03 * rnd(); s < end; ) {
         const wet = 1 - smooth(dryAt - 0.1, dryAt + 0.1, s)
-        const wide = (wet > 0.5 ? 3.2 + 0.8 * rnd() : hair && s > 0.7 ? 2 + 0.3 * rnd() : 2 + 0.9 * rnd()) * (!hair && s > end - 0.06 ? 0.7 : 1)
+        const wide = (wet > 0.5 ? 2.3 + 0.7 * rnd() : hair && s > 0.7 ? 2 + 0.3 * rnd() : 2 + 0.9 * rnd()) * (!hair && s > end - 0.06 ? 0.7 : 1)
         const long = wide * (wet > 0.5 ? 3 + 3 * rnd() : 4.5 + 1.5 * rnd())
         const half = ((st.wide * H) / 2) * (1 - st.thin * (st.up ? s : smooth(0.4, 1, s))) * (hair ? 1 + 0.12 * s : 1)
-        for (let layer = 0; layer < (wet > 0.5 ? 2 : 1); layer++) {
+        for (let layer = 0; layer < 1; layer++) { // (R41: one layer where the brush lands, two before: the wet land is marks with ground between them)
           const q = at(s + (layer * 0.3 * long) / L)
           const across = (a + (rnd() - 0.5) * ((hair && s > 0.6 ? 0.15 : 0.6) / st.tracks) + layer / st.tracks) * half
-          put(m, q.x - q.ty * across, q.y + q.tx * across, st.up ? 1 - s : s, wide, long, Math.atan2(q.ty, q.tx) + 0.06 * (rnd() - 0.5), Math.max(0, wet - 0.25 * rnd() * (1 - wet)), s)
+          const [sx, sy, wetness] = [q.x - q.ty * across, q.y + q.tx * across, Math.max(0, wet - 0.25 * rnd() * (1 - wet))]
+          // (R41, the paws) no mark of the stroke lies in its pad or past it. Round the pad the wrist is ground: no mark's end within `wrist` of it, wherever on the stroke
+          // the mark lies (the raised paw's stroke turns back on itself: its wet landing, the chest, lay against the pad). Only the hair lines cross it: the limb arriving
+          put(m, sx, sy, st.up ? 1 - s : s, wide, long, Math.atan2(q.ty, q.tx) + 0.06 * (rnd() - 0.5), wetness, s)
         }
         // (a dry line holds together; a bristle that is about to end breaks here and there; the six hair lines run whole)
-        s += (long * (wet > 0.5 ? 0.6 : 0.74 + (!hair && rnd() < 0.1 + 0.25 * s ? 0.9 * rnd() : 0))) / L
+        s += (long * (wet > 0.5 ? 0.94 : 0.74 + (!hair && rnd() < 0.1 + 0.25 * s ? 0.9 * rnd() : 0))) / L
       }
     }
   })
@@ -434,51 +499,64 @@ export function buildGourd(kit: Kit) {
     put(10, from[0] + dx * H, from[1] + dy * H, when / 2150, wide * H, wide * H, 0, -1, 1)
   }
   const N = aA.length / 4
+  {
+    // R41 item 3: the seats far to near (the vertex stage's own depth at rest), so that with no depth written a nearer fleck is laid over a farther one
+    const depthOf = (i: number) => {
+      const [px, py, m, s, dry] = [aA[i * 4], aA[i * 4 + 1], aA[i * 4 + 3], aC[i * 4 + 3], aA[i * 4 + 3] === 10 ? 1 : 1 - Math.max(aB[i * 4 + 3], 0)]
+      const hq = ((px - HC[0]) / (0.7 * H)) ** 2 + ((py - HC[1]) / (0.7 * H)) ** 2
+      const z = m < 6 ? 36 * Math.sqrt(Math.max(0, 1 - hq)) - 14 + (m < 2 ? -8 : m === 4 ? 8 : 0) : m === 6 ? -48 + 14 * Math.sin(Math.PI * s) : m === 7 ? 36 + 16 * s : m === 8 ? 6 + 12 * Math.sin(Math.PI * s) : m === 9 ? 18 * (1 - s) - 16 * Math.sin(Math.PI * s) : 0
+      return z + (aC[i * 4 + 2] - 0.5) * (m === 10 ? 70 : 14 + 12 * dry) + 4 * (1 - dry)
+    }
+    const order = Array.from({ length: N }, (_, i) => i).sort((a, b) => depthOf(a) - depthOf(b))
+    for (const [list, n] of [[aA, 4], [aB, 4], [aC, 4], [aD, 2]] as const) { const was = [...list]; order.forEach((from, to) => { for (let k = 0; k < n; k++) list[to * n + k] = was[from * n + k] }) }
+  }
+  /** R41 (r41-design.md 4.1): how much of the face's ellipse (1.12 by 1 H) and of the figure's hull carries no particle, on a 2 mm grid of the seats at rest */
+  const open = (() => {
+    const cell = 2
+    const covered = new Set<string>()
+    for (let i = 0; i < N; i++) {
+      if (aA[i * 4 + 3] === 10) continue
+      const [px, py, half, a] = [aA[i * 4], aA[i * 4 + 1], aB[i * 4 + 1], aB[i * 4 + 2]]
+      for (let t = -1; t <= 1; t += 0.25) for (const side of [-0.5, 0, 0.5]) covered.add(`${Math.round((px + Math.cos(a) * half * t - Math.sin(a) * aB[i * 4] * side) / cell)}|${Math.round((py + Math.sin(a) * half * t + Math.cos(a) * aB[i * 4] * side) / cell)}`)
+    }
+    const pts = Array.from({ length: N }, (_, i): [number, number] => [aA[i * 4], aA[i * 4 + 1]]).filter((_, i) => aA[i * 4 + 3] !== 10).sort((p, q) => p[0] - q[0] || p[1] - q[1])
+    const turn = (o: number[], p: number[], q: number[]) => (p[0] - o[0]) * (q[1] - o[1]) - (p[1] - o[1]) * (q[0] - o[0])
+    const chain = (list: [number, number][]) => { const out: [number, number][] = []; for (const q of list) { while (out.length > 1 && turn(out[out.length - 2], out[out.length - 1], q) <= 0) out.pop(); out.push(q) } return out.slice(0, -1) }
+    const hull = [...chain(pts), ...chain([...pts].reverse())]
+    const inHull = (q: number[]) => hull.every((p, i) => turn(p, hull[(i + 1) % hull.length], q) >= 0)
+    let [face, faceOn, all, allOn] = [0, 0, 0, 0]
+    const [x0, x1, y0, y1] = [Math.min(...pts.map((p) => p[0])), Math.max(...pts.map((p) => p[0])), Math.min(...pts.map((p) => p[1])), Math.max(...pts.map((p) => p[1]))]
+    for (let x = x0; x <= x1; x += cell) for (let y = y0; y <= y1; y += cell) {
+      const on = covered.has(`${Math.round(x / cell)}|${Math.round(y / cell)}`) ? 1 : 0
+      if (inHull([x, y])) { all++; allOn += on }
+      if (Math.hypot((x - HC[0] + 0.03 * H) / (0.56 * H), (y - HC[1] + 0.12 * H) / (0.5 * H)) < 1) { face++; faceOn += on }
+    }
+    return { face: Math.round((1 - faceOn / Math.max(1, face)) * 1000) / 1000, hull: Math.round((1 - allOn / Math.max(1, all)) * 1000) / 1000 }
+  })()
   const geo = new THREE.InstancedBufferGeometry()
   {
     const plane = new THREE.PlaneGeometry(1, 1)
     geo.setIndex(plane.index)
     geo.setAttribute('position', plane.attributes.position)
     for (const [name, list] of [['aA', aA], ['aB', aB], ['aC', aC]] as const) geo.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(list), 4))
+    geo.setAttribute('aD', new THREE.InstancedBufferAttribute(new Float32Array(aD), 2))
     geo.instanceCount = N
   }
   // night: the wet cores `rain` carried 30% toward `jade`, the hair lines `jade`, spatter `jade` at 0.7 over the ground; day: every particle `ink`
   const night = kit.look?.theme === 'dark'
   const mixHex = (a: string, b: string, k: number) => new THREE.Vector3(...rgb(a).map((v, i) => v + (rgb(b)[i] - v) * k))
   const LIT: Ink = { fam: 5, weight: 0, col: rgb(night ? pal.jade : pal.ink) }
-  const clocks = { uAt: { value: 0 }, uClock: { value: 0 }, uHover: { value: 0 }, uShake: { value: new THREE.Vector2() }, uLife: { value: 0 }, uRow: { value: 0 } }
+  const clocks = { uAt: { value: 0 }, uClock: { value: 0 }, uTurn: { value: 0 }, uShake: { value: new THREE.Vector2() }, uLife: { value: 0 }, uRowNow: { value: 0 }, uSlow: { value: new THREE.Vector2() } }
   const shards = kit.mesh(geo, LIT, mouth, { id: -kit.newId(), cast: false })
   // (a bristle's mark, not a brick: its two ends taper; `mirKeep`: the figure has a mirror image in the pool, unlike the other marks)
+  // (R41 item 3, the owner: "Remove solid fills, backing silhouettes, opaque sprite rectangles, and any depth-writing surfaces that conceal overlapping flecks": three
+  // discards stood here, each against an unseen solid: the far ear's core, the arm's core and the head's ellipsoid. They are deleted: a particle is hidden only by what
+  // stands nearer the lens in the room. The far marks still sink toward the ground they stand before; the back, the farthest, most. Both eye patches keep their tone)
   const figureHead = MARK_HEAD + /* glsl */ `
-    in vec3 vHeadPoint;
-    flat in vec3 vHeadEye;
-    flat in vec3 vEarCentre;
-    flat in vec3 vArmCentre;
-    flat in int vMark;
-    uniform float uAt;
-    // The blank edge belongs to the whole brush footprint, including the small gaps
-    // between its bristles. A farther mark must end there even inside one of those gaps.
-    bool brushCoversRay(vec3 centre, vec2 axis, vec2 radius) {
-      vec3 ray = vHeadEye - vHeadPoint;
-      float t = (centre.z - vHeadPoint.z) / ray.z;
-      if (t < 0.0 || t > 1.0) return false;
-      vec2 q = (vHeadPoint.xy + t * ray.xy - centre.xy) * vec2(0.54, 0.51);
-      vec2 brush = vec2(dot(q, axis), dot(q, vec2(-axis.y, axis.x))) / radius;
-      return dot(brush, brush) < 1.0;
-    }`
+    flat in int vMark;`
   const figureBody = MARK_BODY + /* glsl */ `
-    if (vMark == 6 && uAt >= 2000.0 &&
-        brushCoversRay(vEarCentre, vec2(0.766, -0.643), vec2(0.26, 0.20))) discard;
-    if (vMark == 2 &&
-        brushCoversRay(vArmCentre, vec2(0.80, -0.60), vec2(0.175, 0.077))) discard;
-    if (vMark == 6 && uAt >= 1500.0) {
-      vec3 ray = vHeadEye - vHeadPoint;
-      float t = clamp(-dot(vHeadPoint, ray) / dot(ray, ray), 0.0, 1.0);
-      vec3 closest = vHeadPoint + t * ray;
-      if (dot(closest, closest) < smoothstep(1500.0, 1800.0, uAt)) discard;
-    }
-    // The dry tips of the foreground arm cross the diluted right eye patch.
-    float wash = vMark == 6 ? 0.88 : vMark == 2 ? 0.88 : smoothstep(0.12, 0.85, -vZ) * 0.64;
+    // (R41 revision: an ear keeps most of its tone as the head turns it back: the two ears are the animal's first cue, and one of a pair went pale)
+    float wash = vMark == 6 ? 0.6 : smoothstep(0.12, 0.85, -vZ) * (vMark < 2 ? 0.26 : 0.64);
     col = mix(col, uFar, wash);`
   const figureMat = kit.mat(LIT, shards.userData.id as number, THREE.DoubleSide, figureBody, new THREE.Vector4(), figureHead, {
     uHair: { value: new THREE.Vector3(...LIT.col) }, uCore: { value: night ? mixHex(pal.rain, pal.jade, 0.3) : new THREE.Vector3(...LIT.col) }, uSpat: { value: night ? mixHex(pal.bed, pal.jade, 0.7) : new THREE.Vector3(...LIT.col) }, ...clocks,
@@ -486,6 +564,10 @@ export function buildGourd(kit: Kit) {
     uNear: { value: night ? mixHex(pal.jade, pal.rain, 1) : new THREE.Vector3(...LIT.col) }, uFar: { value: night ? mixHex(pal.bed, pal.jade, 0.4) : mixHex(pal.ink, pal.top, 0.6) },
   })
   figureMat.vertexShader = figureVert()
+  // R41 item 3: the figure writes no depth: one fleck never hides another by a depth it wrote. The seats are laid far to near (sorted so at the build), and the figure is
+  // drawn after everything else of the room, whose own depth still hides it where that stands nearer
+  figureMat.depthWrite = false
+  shards.renderOrder = 10
   shards.material = figureMat
   shards.layers.set(2) // drawn, but in no shadow pass (as the steam)
   shards.frustumCulled = false
@@ -500,7 +582,9 @@ export function buildGourd(kit: Kit) {
   /** run 22: the particles' own clock, s: it runs through a hover (`clock` stands there); the hovered row's place in the list (-1 the first, 1 the last) and where the head is on its way to it */
   let life = 0
   let row = 0
-  let rowNow = 0
+  /** R41: what the stage's `setAskLook` asks (null: nothing: a hovered row or rest), and the head's attention as it stands: its turn and its row with their speeds, and the slower pair behind them */
+  let looked: { turn: number; row: number } | null = null
+  const att = { turn: 0, turnV: 0, row: 0, rowV: 0, turnS: 0, rowS: 0 }
   let writing = false
   let lastNow: number | null = null
   /** reduced motion: laid, still */
@@ -519,19 +603,36 @@ export function buildGourd(kit: Kit) {
     const laid = ms >= FIGURE.ready
     if (!laid) clock = 0
     else if (now !== null && held === null && !hovered) clock += dt / 1000
-    // a hovered row: the head is there in 400 ms
-    hover = now === null ? (hovered ? 1 : 0) : hover + ((hovered ? 1 : 0) - hover) * (1 - Math.exp(-dt / 130))
+    // R41 (r41-design.md 4.4), attention: the head's turn and its tilt to the row are springs that keep their velocity: a new target changes the target only, so crossing
+    // several rows is one sweep and leaving half way through a turn eases home. Toward a question 9 rad/s at damping 0.8 (one overshoot under 2%, settled near 500 ms);
+    // back to rest 6.5 rad/s, critically damped (a turn in flight peaks within 80 ms and is home near 750 ms). Steps of 4 ms: the same path at any frame rate.
+    // Behind them a slower pair (150 ms): each particle follows the head between the two by its own chance. Still (reduced motion): one cut to the target.
+    const want = looked ?? (hovered ? { turn: 1, row } : null)
+    const to = { turn: want ? want.turn : 0, row: want ? want.row : att.row }
+    if (now === null) Object.assign(att, { turn: to.turn, row: to.row, turnV: 0, rowV: 0, turnS: to.turn, rowS: to.row })
+    else for (let left = dt; left > 0; left -= 4) {
+      const h = Math.min(4, left) / 1000
+      const [w, z] = want ? [9, 0.8] : [6.5, 1]
+      att.turnV += (w * w * (to.turn - att.turn) - 2 * z * w * att.turnV) * h
+      att.turn += att.turnV * h
+      att.rowV += (81 * (to.row - att.row) - 18 * att.rowV) * h
+      att.row += att.rowV * h
+      const k = 1 - Math.exp(-h / 0.15)
+      att.turnS += (att.turn - att.turnS) * k
+      att.rowS += (att.row - att.rowS) * k
+    }
+    hover = att.turn
     // (it starts at 0 with each rise and stands through the close, so no particle jumps at either end; reduced motion: 0, formed and still)
     if (ms <= 0) life = 0
     else if (now !== null && laid) life += dt / 1000
-    rowNow = now === null ? row : rowNow + (row - rowNow) * (1 - Math.exp(-dt / 130))
     clocks.uLife.value = still ? 0 : (held ?? life)
-    clocks.uRow.value = rowNow
+    clocks.uRowNow.value = att.row
+    clocks.uSlow.value.set(laid ? att.turnS : 0, att.rowS)
     const sk = shake && now !== null ? (now - shake.t0) / (shake.kind === 'cloud' ? FIGURE.cloud : FIGURE.scatter) : 2
     if (sk >= 1) shake = null
     clocks.uAt.value = ms
     clocks.uClock.value = now === null ? 0 : (held ?? clock)
-    clocks.uHover.value = laid ? hover : 0
+    clocks.uTurn.value = laid ? hover : 0
     clocks.uShake.value.set(shake ? (shake.kind === 'cloud' ? 2 : 1) : 0, shake ? sk : 0)
   }
   /** a point of the head (mm from the mouth) as the head lies now: the vertex stage's own turn toward a hovered row (the 2 degree drift apart) */
@@ -561,7 +662,7 @@ export function buildGourd(kit: Kit) {
       const b = span[m]
       const xf = (p: number[]) => (m < BLOTS.length ? headXf(p[0], p[1], m) : p)
       const [c, lo, hi] = [xf([b.sx / b.n, b.sy / b.n]), xf(b.min), xf(b.max)]
-      return { name, cuts: (cuts[m - BLOTS.length] ?? []).map((c) => [world(c), world(c.slice(2))]), at: world(c), min: world([Math.min(lo[0], hi[0]), Math.min(lo[1], hi[1])]), max: world([Math.max(lo[0], hi[0]), Math.max(lo[1], hi[1])]), particles: b.n }
+      return { name, cuts: (cuts[m - BLOTS.length] ?? []).map((c) => [world(c), world(c.slice(2))]), at: world(c), min: world([Math.min(lo[0], hi[0]), Math.min(lo[1], hi[1])]), max: world([Math.max(lo[0], hi[0]), Math.max(lo[1], hi[1])]), particles: b.n + b.more }
     }),
     /** the hold's clock, s (the four poses are gone: `pose` stands for the scripts that read it) */
     pose: 'form' as const,
@@ -588,9 +689,15 @@ export function buildGourd(kit: Kit) {
     halo: () => smooth(FIGURE.ready - FIGURE.halo, FIGURE.ready, at) * (writing ? 1.15 : 1),
     /** a question row is hovered: the head goes to it in 400 ms; `at`: the row's place in the list, -1 the first to 1 the last (the head turns down or up to it) */
     hover(on: boolean, at = 0) { hovered = on; if (on) row = Math.min(1, Math.max(-1, at)) },
+    /** R41 (contract.ts `setAskLook`): what the head attends: how far it turns toward it (0..1) and the row's place (-1 the list's top, 1 its foot); null: a hovered row, or rest */
+    look(at: { turn: number; row: number } | null) { looked = at },
+    /** the head's attention as it stands: its turn and row, their speeds (a second), and whether it has a target */
+    get attention() { return { turn: att.turn, row: att.row, turnV: att.turnV, rowV: att.rowV, target: looked !== null || hovered } },
+    /** R41: the share of the face's ellipse and of the figure's hull that carries no particle */
+    open,
     /** the answer is being written in: the halo lifts */
     writing(on: boolean) { writing = on },
-    counts: { fragments: N, motes: 0, spatter: SPATTER.length, rung: RUNG, byMark: span.map((b) => b.n), /** the particles seated inside the face (an ellipse 1.12 by 1 H) that are not a patch's, the nose's or the mouth's */ inFace: Array.from({ length: N }, (_, i) => i).filter((i) => (aA[i * 4 + 3] < 2 || aA[i * 4 + 3] > 5) && Math.hypot((aA[i * 4] - HC[0] + 0.03 * H) / (0.56 * H), (aA[i * 4 + 1] - HC[1] + 0.12 * H) / (0.5 * H)) < 1).length },
+    counts: { fragments: N, motes: 0, spatter: SPATTER.length, rung: RUNG, byMark: span.map((b) => b.n + b.more), /** the particles seated inside the face (an ellipse 1.12 by 1 H) that are not a patch's, the nose's or the mouth's */ inFace: Array.from({ length: N }, (_, i) => i).filter((i) => (aA[i * 4 + 3] < 2 || aA[i * 4 + 3] > 5) && Math.hypot((aA[i * 4] - HC[0] + 0.03 * H) / (0.56 * H), (aA[i * 4 + 1] - HC[1] + 0.12 * H) / (0.5 * H)) < 1).length },
     place,
     /** a question chosen: the body's strokes are laid again from the gourd up (500 ms); the unavailable row: every stroke breaks into spatter and is laid again (600 ms). Reduced motion: neither */
     shake(kind: 'scatter' | 'cloud', now: number) { if (!still) shake = { t0: now, kind } },

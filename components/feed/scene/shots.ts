@@ -106,14 +106,15 @@ export const SHOTS: Record<ShotName, Shot> = {
  * its height; the figure (`figureH` mm over the mouth) ends `top` u under the frame's top: 225, not 150, so the player
  * (nearer the lens at this yaw) stands whole over the frame's foot.
  */
-export const ASK_VIEW = { yaw: 15, pitch: 3, x: 0.6, y: 0.72, top: 225 }
-export function askPose(seed: Shot, mouth: V3, figureH: number, w: number): Shot {
+/** R41 (r41-design.md section 3.2, ASK-R): `rainTop`: while the awning stands ASK draws back along the same yaw, pitch and x until the figure ends 316u under the frame's top (300 seeded: at 1366 by 768 the roof's left end then still touched the bar's second row): the roof lies whole between the bar and the figure's ears. */
+export const ASK_VIEW = { yaw: 15, pitch: 3, x: 0.6, y: 0.72, top: 225, rainTop: 316 }
+export function askPose(seed: Shot, mouth: V3, figureH: number, w: number, top: number = ASK_VIEW.top): Shot {
   const [yaw, pitch] = [(ASK_VIEW.yaw * Math.PI) / 180, (ASK_VIEW.pitch * Math.PI) / 180]
   const fwd: V3 = [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)]
   const right = unit(cross(fwd, [0, 1, 0]))
   const up = cross(right, fwd)
   // u a mm at the mouth's depth, and that depth
-  const scale = (ASK_VIEW.y * BLOCK.h - ASK_VIEW.top) / figureH
+  const scale = (ASK_VIEW.y * BLOCK.h - top) / figureH
   const dist = 540 / Math.tan((seed.fov * Math.PI) / 360) / scale
   const c = add(add(add(mouth, fwd, -dist), right, -((ASK_VIEW.x - 0.5) * Math.min(w, 2400)) / scale), up, ((ASK_VIEW.y - 0.5) * BLOCK.h) / scale)
   return { ...seed, c, t: add(c, fwd, dist) }

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -65,16 +66,74 @@ describe('direction 04: one pointer, quiet pages and literal answers', () => {
     expect(html).toContain('plate-phone-dark.png')
     expect(html).toContain('plate-summary-light.png')
   })
-  it('reveals complete words in order, ending at exactly 900ms', () => {
+  it('schedules whole words over 900ms after the R41 field expands for 520ms', () => {
     for (const project of [undefined, ...PROJECTS]) {
-      const html = render(createElement(AskRows, { slug: project?.slug, active: 0 }))
+      const html = render(createElement(AskRows, { slug: project?.slug, active: 0, projected: true }))
+      const questions = pressedQuestions(project)
       const answers = [...html.matchAll(/<div class="notes-answer"[^>]*>([\s\S]*?)<\/div>/g)]
-      expect(answers).toHaveLength(pressedQuestions(project).length)
-      for (const [, answer] of answers) {
-        const times = [...answer.matchAll(/animation-delay:([-.\d]+)ms/g)].map(match => Number(match[1]) + 900)
+      expect(answers).toHaveLength(questions.length)
+      answers.forEach(([, answer], index) => {
+        const words = [...answer.matchAll(/<span data-answer-word="true" style="animation-delay:([-.\d]+)ms">([^<]*)<\/span>/g)]
+        const expected = questions[index].fields.flatMap(field => field.text.match(/\S+/g) ?? [])
+        expect(words.map(([, , word]) => word)).toEqual(expected.map(word => render(createElement('span', null, word)).slice(6, -7)))
+        const times = words.map(([, delay]) => Number(delay) + 900)
         expect(times.length).toBeGreaterThan(0)
-        expect(times.at(-1)).toBe(900)
-        times.forEach((time, i) => expect(time).toBeCloseTo(900 * (i + 1) / times.length))
+        expect(times[0]).toBeGreaterThan(520)
+        expect(times.at(-1)).toBe(1420)
+        times.forEach((time, i) => expect(time).toBeCloseTo(520 + 900 * (i + 1) / times.length))
+      })
+    }
+  })
+  it('lets explicit ASK controls and answer links bypass reveal skipping in both input paths', () => {
+    const stage = readFileSync('components/feed/stage/needle-stage.tsx', 'utf8')
+    const skip = stage.slice(stage.indexOf('const skip ='), stage.indexOf('const go ='))
+    const bypass = "if (stateRef.current.shot === 'ASK' && target instanceof Element && target.closest('button, a[href]')) return false"
+    expect(skip).toContain('const skip = (target: EventTarget | null = null) =>')
+    expect(skip).toContain(bypass)
+    expect(skip.indexOf(bypass)).toBeLessThan(skip.indexOf('dataset.answerWriting'))
+    for (const [start, end] of [['const key = (event:', 'const wheel ='], ['const click = (event:', "window.addEventListener('keydown'"]]) {
+      const handler = stage.slice(stage.indexOf(start), stage.indexOf(end))
+      expect(handler).toContain('skip(event.target)) { event.preventDefault(); event.stopImmediatePropagation()')
+    }
+    const question = stage.slice(stage.indexOf("if (name === 'question')"), stage.indexOf("if (name === 'bar')"))
+    expect(question).toContain('clearTimeout(answerTimer); scene?.setAnswering?.(false)')
+    expect(question).toContain('const writing = !rm && next.question !== null && n !== count')
+  })
+  it('replaces projected questions with a labelled complete answer and a return, retaining the plain accordion', () => {
+    for (const project of [undefined, ...PROJECTS]) {
+      const questions = pressedQuestions(project)
+      for (const projected of [false, true]) {
+        const closed = render(createElement(AskRows, { slug: project?.slug, active: -1, projected }))
+        expect(closed).not.toContain('data-ask-return')
+        expect(closed.match(/<button[^>]*data-question=/g)).toHaveLength(questions.length + 1)
+        for (let active = 0; active <= questions.length; active++) {
+          const html = render(createElement(AskRows, { slug: project?.slug, active, projected }))
+          const sections = [...html.matchAll(/<section ([^>]+)>([\s\S]*?)<\/section>/g)]
+          expect(sections).toHaveLength(questions.length + 1)
+          sections.forEach(([, attributes, body], index) => {
+            expect(attributes.includes('hidden=""')).toBe(projected && index !== active)
+            const button = body.match(/<button[^>]*>/)![0]
+            expect(button.includes('hidden=""')).toBe(projected && index === active)
+          })
+          expect(html.includes('data-ask-return="true"')).toBe(projected)
+          expect(html.includes('data-answer-heading="true" tabindex="-1"')).toBe(projected)
+          const answer = sections[active][2]
+          if (active === questions.length) {
+            expect(answer).toContain('NOT AVAILABLE YET')
+            continue
+          }
+          const region = answer.match(/<div class="notes-answer"[^>]+>/)![0]
+          expect(region).not.toContain('hidden=""')
+          expect(region).toContain('role="region"')
+          const label = region.match(/aria-labelledby="([^"]+)"/)![1]
+          expect(answer).toContain(`<${projected ? 'h2' : 'button type="button"'} id="${label}"`)
+          const plain = answer.replace(/<span data-answer-word="true" style="[^"]*">([^<]*)<\/span>/g, '$1')
+          for (const field of questions[active].fields) {
+            const text = render(createElement('span', null, field.text)).slice(6, -7)
+            expect(plain).toContain(render(createElement(field.href ? 'a' : 'span', { ...(field.href ? { href: field.href } : {}), 'data-fact': field.fact }, field.text)))
+            expect(plain).toContain(text)
+          }
+        }
       }
     }
   })

@@ -5,7 +5,8 @@ import type { AnchorBox, Anchors, FeedScene, FeedSceneOptions, FeedState, SceneO
 
 import { inkSwitch } from './bakeoff'
 import { jadeSwitch } from './jade'
-import { FOV_DEG, FRAME_U, PITCH_DEG, SHEET_U, YAW_DEG, add } from './camera'
+import { FOV_DEG, FRAME_U, PITCH_DEG, SHEET_U, YAW_DEG, add, cross, dot, unit } from './camera'
+import { ASK_FIELD } from './cast'
 import type { V3 } from './camera'
 import { PROJECTS } from '@/lib/projects/catalog'
 import { dealGap, sleeveStagger, FAN_CAPACITY, type FanVariant } from './record-layout'
@@ -31,7 +32,7 @@ import type { Clip } from './motion'
 import { createPasses, FLOOR_WASH, KEY_WALL } from './passes'
 import { pickSleeve } from './pick'
 import { BLUR, PANEL, SPRIG_AT, WALL, buildScreen } from './screen'
-import { BLOCK, CRATE_VIEW, NAME_CLEAR, P, PLATES, RAIN_POSES, TEA_POSE, VIEW_MS, ZONES, askPose, contactPose, cratePose, cutFor, fitPose, isShot, shotPose, zoneOf } from './shots'
+import { ASK_VIEW, BLOCK, CRATE_VIEW, NAME_CLEAR, P, PLATES, RAIN_POSES, TEA_POSE, VIEW_MS, ZONES, askPose, contactPose, cratePose, cutFor, fitPose, isShot, shotPose, zoneOf } from './shots'
 import type { Shot, ShotName, Zone } from './shots'
 import { SINGLE } from './single'
 import { FAR_LAMPS, SCREEN } from './light'
@@ -696,13 +697,19 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     // (r27: so does every view: the pull-back is MAIN's alone. A view keeps its subject's size and place whatever the weather, and the awning, a long thing,
     // stays drawn and leaves the frame by its sides or its top (amendment 09 §7 (b)). Until now the sleeve view, the tea view, ASK and CONTACT opened in rain
     // drawn back to hold the whole awning: CONTACT showed the whole table and no card slot)
+    // (R41, r41-design.md section 3.2: ASK draws back too, on its own axis: in its dry pose the roof would lie behind the bar's words)
+    if (weather && name === 'ASK' && size.u) return memo(`ASK|rain|${frameW()}`, () => askPose(shotPose(name), gourd.mouth, FIGURE.h, frameW(), ASK_VIEW.rainTop))
     if (!weather || awningIn(name) !== 'object' || name !== 'MAIN' || !size.u) return a
     const [w, foot] = [frameW(), footRows()]
     const zone = zoneOf(name, narrow())
     const said = (keepOut ?? []).map((r) => [r.left / size.u, r.top / size.u, r.right / size.u, r.bottom / size.u])
     // the name block or the title: the stage's rects that stand in the shot's text zone, under the top band
     const text = said.filter((r) => (r[1] + r[3]) / 2 > 100 && (r[0] + r[2]) / 2 < zone[2] && (r[1] + r[3]) / 2 < zone[3])
-    const left = Math.ceil(keepOut ? Math.max(0, ...text.map((r) => r[2])) : zone[2]) + NAME_CLEAR + 4
+    // (R41, r41-design.md section 3.2: nor may a pillar stand within 48c of the signature, which stands on the waterline now, under the shot's old text zone: the stage's rects
+    // that begin left of 448c, or 420c until it has said; at 1024 by 768 the left pillar stood 19 px inside the name)
+    const cu = Math.min(1, 1 / size.u)
+    const sig = said.filter((r) => (r[1] + r[3]) / 2 > 100 && r[0] < 448 * cu)
+    const left = Math.max(Math.ceil(keepOut ? Math.max(0, ...text.map((r) => r[2])) : zone[2]) + NAME_CLEAR + 4, Math.ceil((sig.length ? Math.max(...sig.map((r) => r[2])) : 420 * cu) + 48 * cu))
     const band = said.filter((r) => r[1] < 100)
     const top = Math.max(safeTop(), Math.ceil(keepOut && band.length ? Math.max(...band.map((r) => r[3])) : narrow() ? 150 : 100) + 16)
     const from = (!narrow() && RAIN_POSES[name]) || a
@@ -975,6 +982,8 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       // round 4a (amendment 02 §B7): where the stage has said its lettering stands; until it has, the shot's text zone
       zones: keepOut ? keepOut.map((r): Box => [(r.left - left) / size.u, r.top / size.u, (r.right - left) / size.u, r.bottom / size.u]) : [zoneBlock(zoneOf(shot, narrow()))],
       awn: awnNow(),
+      quiet: quietBoxes(boxU),
+      clear: fld.open > 0 && shot === 'ASK' ? [fieldBox(fld.state === 'answer' ? 'answer' : 'questions', 16)].filter((b): b is AnchorBox => !!b).map((b): Box => [(b.left - left) / size.u, b.top / size.u, (b.right - left) / size.u, b.bottom / size.u]) : [],
       plinth: boxU(corners({ min: [deck.box.min[0], TOP_Y, deck.box.min[2]], max: [deck.box.max[0], PLATTER.top - PLATTER.h, deck.box.max[2]] }), 0),
       disc: boxU([-1, 1].flatMap((i) => [-1, 1].map((j): V3 => [at.x + i * RECORD.r, top, at.z + j * RECORD.r])), 0),
     }
@@ -1234,7 +1243,9 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     // (amendment 09 §3: one soft halo 0.3 H beyond the marks at 0.2 of the core: a round about the head's six and one about the body's strokes.
     // By day nothing glows: the first round is where the wall's leaf shadows thin, and it is the whole figure's)
     if (look?.theme !== 'dark') return [ring([w[0] - 0.35 * gourd.H, w[1] - 0.25 * gourd.H, w[2]], 1.9 * gourd.H), [0, 0, 1, 0]]
-    return [ring([(h.min[0] + h.max[0]) / 2, (h.min[1] + h.max[1]) / 2, (h.min[2] + h.max[2]) / 2], 0.54 * gourd.H), ring(w, 0.98 * gourd.H)]
+    // (R41 item 3, the owner: "Remove solid fills, backing silhouettes": by night no halo is laid behind the head or the chest: the figure is its particles alone, on the screen as it stands)
+    void h
+    return [[0, 0, 1, 0], [0, 0, 1, 0]]
   }
   let subject: [number, number, number] | null = null
   /** captures (amendment 07 §3's mask tests): the figure's thrown light held at a level (null: its own) */
@@ -1264,10 +1275,13 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     passes.setFocus(focusHeld ?? focus, -v.set(GOURD.x, TOP_Y + GOURD.h / 2, GOURD.z).applyMatrix4(camera.matrixWorldInverse).z / 1000, card.id,
       [gFoot.x / size.w, 1 - (gFoot.y - FOCUS_AT.mid * gH) / size.h, (FOCUS_AT.rx * gH) / size.w, (FOCUS_AT.ry * gH) / size.h],
       heel && [(heel[0].x + heel[1].x) / 2 / size.w, 1 - (heel[0].y + heel[1].y) / 2 / size.h, (0.725 * Math.abs(heel[1].x - heel[0].x) + 40 * size.u) / size.w, (0.725 * Math.abs(heel[1].y - heel[0].y) + 40 * size.u) / size.h]) // (0.725: the heel's line slants on the frame; an upright ellipse holds both its ends at 1.45 of its half spans)
+    // R41: the day water's tint (every view), and the field of light in ASK as it stands this frame
+    passes.setTint(1)
+    const fm = fieldMap()
+    passes.setField({ a: fm?.a, b: fm?.b, open: easeInOut(fld.open), answer: easeInOut(fld.ans), clock: reduced ? 0 : waterClock(), level: fm && fld.open > 0 ? 1 : 0, slot: [fld.slot[0], fld.slot[1], fld.on] })
     lantern.level(look?.theme === 'dark' && lampOn ? (lantern.shown || !over(shot) ? lampLevel : 0.6 * lampLevel) : 0)
     passes.setLight({
       subject,
-      mainWater: shot === 'MAIN',
       at: lantern.centre(),
       axis: lantern.axis(),
       arm: [deck.arm.localToWorld(v.set(0, 8, 10)).toArray(), deck.arm.localToWorld(v.set(0, 8, 190)).toArray()],
@@ -1303,6 +1317,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     if (lantern && look?.theme === 'dark') passes.setPool((lantern.glow.min[0] + lantern.glow.max[0]) / 2, (lantern.glow.min[2] + lantern.glow.max[2]) / 2, POOL, lantern.glow.min[1] - FLOOR_Y)
     // round 4c: a part of the awning came or went: the shadow mask and the glow are baked with it
     if (weather?.draw(weatherView)) bake = true
+    passes.setPanes(weather?.panes?.geometry ?? null, weather?.panes?.tau ?? 0) // R41: the awning's glass, as the frame just laid out has it
     if (weather) passes.setRings(weather.waves.drops, weather.waves.poles) // run 20: the rain's rings are waves of the water's own surface
     // amendment 07 §1(a): the brush line is laid anew when the lens or a part moved
     if (bake) passes.lines.set(layChains(), size.w, size.h, size.u, size.dpr)
@@ -1376,7 +1391,9 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     }
     // §A5: the weather's clock stands while a change is in flight; its rain and landings keep stepping
     // amendment 07 (review 17): and outside MAIN, so the visitor comes back to the weather he left
-    if (weather?.tick(now, weatherClock(shot, ready, busy, dt), dt)) dirty = true
+    // (R41, decision D6: a held state's passage plays in ASK as in MAIN: the awning is built or taken down before the visitor there; the cycle itself advances in MAIN only)
+    if (weather?.tick(now, weatherClock(shot, ready, busy, dt) || (shot === 'ASK' && ready && !busy && weather.passing ? dt : 0), dt)) dirty = true
+    if (fieldTick(dt)) dirty = true
     syncFit(true)
     const sway = weather?.sway ?? { mm: undefined, ms: 250 }
     if (screen && !reduced && !arriving && !quiet && (!ask || answering) && Math.abs(now - driftAt) >= (answering ? 125 : sway.ms)) {
@@ -1699,7 +1716,12 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       const angle = THREE.MathUtils.degToRad(SCREEN.yawDeg)
       const wallFoot = (x: number) => toCss(Math.cos(angle) * x - Math.sin(angle) * SCREEN.z, FLOOR_Y, Math.sin(angle) * x + Math.cos(angle) * SCREEN.z)
       const a = wallFoot(-1400), b = wallFoot(1400), x = 96 * size.u
-      objects.waterline = { x, y: a.y + (b.y - a.y) * (x - a.x) / (b.x - a.x || 1) }
+      const footAt = (at: number) => ({ x: at, y: a.y + (b.y - a.y) * (at - a.x) / (b.x - a.x || 1) })
+      objects.waterline = footAt(x)
+      // R41 (r41-design.md section 7): the same line under the signature's two ends, x 48c and 420c (c: the DOM's unit, min(u, 1px))
+      const c = Math.min(size.u, 1)
+      objects.waterlineA = footAt(48 * c)
+      objects.waterlineB = footAt(420 * c)
     }
     // each object's projected box as two more points (top-left, bottom-right), for the stage's DOM targets
     // direction 04 §8: the gourd, its mouth and the figure's box as it stands formed; `single` and `lamp` stay as aliases
@@ -1717,6 +1739,11 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       const css = boxCss(b.min, b.max)
       objects[`${name}Min`] = { x: css.left, y: css.top }
       objects[`${name}Max`] = { x: css.right, y: css.bottom }
+    }
+    // R41 (contract.ts): in ASK the two reading rectangles of the projected field as the lens stands (its rain pose included)
+    if (shot === 'ASK') for (const [name, which] of [['askText', 'questions'], ['askAnswer', 'answer']] as const) {
+      const b = fieldBox(which)
+      if (b) { objects[`${name}Min`] = { x: b.left, y: b.top }; objects[`${name}Max`] = { x: b.right, y: b.bottom } }
     }
     // amendment 01 §8: the awning as it stands (roof, valance and poles): its box; absent while none stands or the shot draws none
     if (weather && weather.info.awning > 0 && awnNow() === 'object') {
@@ -2121,7 +2148,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       /** round 4c: how this shot shows the awning */
       awning: weather ? awnNow() : null,
       /** amendment 12 section 3 (run 27): the awning's cloth: its lines (22 on the roof, 3 on the valance) and its sag, mm (`awning` above is a word, so these stand beside it) */
-      awningCloth: weather?.info.cloth ? { lines: weather.info.cloth.lines, sag: weather.info.cloth.sag } : null,
+      awningCloth: null,
       /**
        * round 5, for the capture script: while the awning stands, its canopy's points and its planes' points on the
        * canvas, CSS px (their hulls are its outline and the outline of its planes; null in a shot that does not show
@@ -2710,7 +2737,142 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
 
   /** direction 04 §8: the figure stands formed (the rise ended or was cut) */
   let askFormed = false
-  const askEvent = (phase: 'rise' | 'ready' | 'closed') => options.onEvent({ type: 'ask', phase })
+  const askEvent = (phase: 'rise' | 'ready' | 'closed' | 'lit') => options.onEvent({ type: 'ask', phase })
+
+  // -- R41 item 4: the field of light on the screen in ASK (cast.ts fieldPassFrag; contract.ts setAskField) -------------------------------
+  /**
+   * The field as it stands. `state`: what the stage asked for; `open`, `ans`: how far the light has opened and taken the answer's shape (0..1, linear: eased
+   * where they are drawn); the slot beside the active row: `slot` its top and foot in the field's plane now, `to` where it is going (null: no row), `vel`
+   * its speed, `on` how far it stands open; `told`: `lit` has been sent for this opening.
+   */
+  const fld = { state: 'closed' as 'closed' | 'questions' | 'answer', open: 0, ans: 0, slot: [0, 0] as [number, number], to: null as [number, number] | null, vel: 0, on: 0, told: true }
+  const [wallCos, wallSin] = [Math.cos((SCREEN.yawDeg * Math.PI) / 180), Math.sin((SCREEN.yawDeg * Math.PI) / 180)]
+  const wallOf = (p: V3): V3 => [wallCos * p[0] + wallSin * p[2], p[1], wallCos * p[2] - wallSin * p[0]]
+  let fieldFor = -1
+  let fieldLaid: { a: [number, number, number]; b: [number, number, number]; toWall(f: readonly number[]): [number, number] } | null = null
+  /**
+   * The field's own plane (cast.ts ASK_FIELD: u on the frame of the dry ASK pose, the gourd's mouth at `mouth`) laid on the wall, for this frame's width:
+   * three of its points are carried along the dry pose's rays to the wall; the plane is the affine map through them (the lens stands square to the wall
+   * but for its 3 degrees of pitch). `a`, `b`: a place of the wall to the plane (the pass's uFA, uFB); `toWall`: a point of the plane to the wall.
+   */
+  const fieldMap = () => {
+    if (!look || !size.u) return null
+    const w = frameW()
+    if (fieldFor === w) return fieldLaid
+    fieldFor = w
+    const pose = base('ASK')
+    const fwd = unit(add(pose.t, pose.c, -1))
+    const right = unit(cross(fwd, pose.up ?? [0, 1, 0]))
+    const up = cross(right, fwd)
+    const f = 540 / Math.tan((pose.fov * Math.PI) / 360)
+    const m = add(gourd.mouth, pose.c, -1)
+    const mouthU = [w / 2 + (f * dot(m, right)) / dot(m, fwd), 540 - (f * dot(m, up)) / dot(m, fwd)]
+    const hit = ([fx, fy]: readonly number[]): [number, number] => {
+      const d = add(add(add([0, 0, 0], fwd, f), right, mouthU[0] + fx - ASK_FIELD.mouth[0] - w / 2), up, 540 - (mouthU[1] + fy - ASK_FIELD.mouth[1]))
+      const [cw, dw] = [wallOf(pose.c), wallOf(d)]
+      const t = (SCREEN.z - cw[2]) / dw[2]
+      return [cw[0] + t * dw[0], cw[1] + t * dw[1]]
+    }
+    const [O, X, Y] = [[246, 178], [906, 178], [246, 874]]
+    const [o, x, y] = [hit(O), hit(X), hit(Y)]
+    const M = [(x[0] - o[0]) / (X[0] - O[0]), (y[0] - o[0]) / (Y[1] - O[1]), (x[1] - o[1]) / (X[0] - O[0]), (y[1] - o[1]) / (Y[1] - O[1])]
+    const det = M[0] * M[3] - M[1] * M[2]
+    const I = [M[3] / det, -M[1] / det, -M[2] / det, M[0] / det]
+    fieldLaid = {
+      a: [I[0], I[1], O[0] - I[0] * o[0] - I[1] * o[1]],
+      b: [I[2], I[3], O[1] - I[2] * o[0] - I[3] * o[1]],
+      toWall: ([fx, fy]) => [o[0] + M[0] * (fx - O[0]) + M[1] * (fy - O[1]), o[1] + M[2] * (fx - O[0]) + M[3] * (fy - O[1])],
+    }
+    return fieldLaid
+  }
+  /** a point of the field's plane on the frame as the lens stands now, CSS px */
+  const fieldCss = (f: readonly number[]) => {
+    const [wx, wy] = fieldMap()!.toWall(f)
+    return toCss(wallCos * wx - wallSin * SCREEN.z, wy, wallSin * wx + wallCos * SCREEN.z)
+  }
+  /** a CSS point of the canvas in the field's plane (along the lens's ray to the wall) */
+  const fieldAt = (x: number, y: number): [number, number] | null => {
+    const fm = fieldMap()
+    if (!fm || !size.w) return null
+    raycaster.setFromCamera(ndc.set((2 * x) / size.w - 1, 1 - (2 * y) / size.h), camera)
+    const [cw, dw] = [wallOf(raycaster.ray.origin.toArray()), wallOf(raycaster.ray.direction.toArray())]
+    if (dw[2] > -1e-6) return null
+    const t = (SCREEN.z - cw[2]) / dw[2]
+    const [wx, wy] = [cw[0] + t * dw[0], cw[1] + t * dw[1]]
+    return [fm.a[0] * wx + fm.a[1] * wy + fm.a[2], fm.b[0] * wx + fm.b[1] * wy + fm.b[2]]
+  }
+  /**
+   * The level rectangle inside a state's quiet core as the lens stands now, CSS px (contract.ts `askTextMin`/`Max`, `askAnswerMin`/`Max`): the text's
+   * rectangle of the field's plane, let out by `grow` u, on the frame; always finite and inside the canvas.
+   */
+  const fieldBox = (which: 'questions' | 'answer', grow = 0): AnchorBox | null => {
+    if (!fieldMap()) return null
+    const [l, t, r, b] = ASK_FIELD[which].text
+    const [tl, tr, br, bl] = [[l - grow, t - grow], [r + grow, t - grow], [r + grow, b + grow], [l - grow, b + grow]].map(fieldCss)
+    const within = (v: number, lo: number, hi: number) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : lo)
+    const left = within(grow ? Math.min(tl.x, bl.x) : Math.max(tl.x, bl.x), 8, size.w - 24)
+    const top = within(grow ? Math.min(tl.y, tr.y) : Math.max(tl.y, tr.y), 8, size.h - 24)
+    return { left, top, right: within(grow ? Math.max(tr.x, br.x) : Math.min(tr.x, br.x), left + 16, size.w - 8), bottom: within(grow ? Math.max(bl.y, br.y) : Math.min(bl.y, br.y), top + 16, size.h - 8) }
+  }
+  /** R41 item 5: where the night rain stays quiet (weather.ts `quiet`), block points: in MAIN the signature with its reflections on the waterline; in ASK the figure's head */
+  const quietBoxes = (boxU: (points: V3[], pad: number) => Box): Box[] => {
+    const left = size.w / 2 - (BLOCK.w / 2) * size.u
+    const out: Box[] = []
+    if (shot === 'MAIN') {
+      // (r41-design.md section 6: from 48c left of the signature's origin to 400c right of it, 100c over the waterline to 170c under it)
+      const [W, c] = [toCss(-wallSin * SCREEN.z, FLOOR_Y, wallCos * SCREEN.z).y, Math.min(size.u, 1)]
+      out.push([-left / size.u, (W - 100 * c) / size.u, (448 * c - left) / size.u, (W + 170 * c) / size.u])
+    }
+    if (shot === 'ASK' && gourd.at > 0) out.push(boxU(corners(gourd.head), 48))
+    return out
+  }
+  /** the field's own clock, once a frame: true while it moves (the frame is printed again) */
+  const fieldTick = (dt: number) => {
+    // the panda appears first: the light opens once the figure stands
+    const [openTo, ansTo, onTo] = [fld.state === 'closed' || !askFormed ? 0 : 1, fld.state === 'answer' ? 1 : 0, fld.to && fld.state !== 'closed' ? 1 : 0]
+    const sliding = !!fld.to && (Math.abs(fld.to[0] - fld.slot[0]) > 0.05 || Math.abs(fld.vel) > 0.5)
+    if (fld.open === openTo && fld.ans === ansTo && fld.on === onTo && !sliding) return false
+    const step = (v: number, to: number, ms: number) => (to > v ? Math.min(to, v + dt / ms) : Math.max(to, v - dt / ms))
+    fld.open = step(fld.open, openTo, openTo ? ASK_FIELD.ms.open : ASK_FIELD.ms.close)
+    fld.ans = step(fld.ans, ansTo, ASK_FIELD.ms.answer)
+    fld.on = step(fld.on, onTo, ASK_FIELD.ms.slot)
+    if (fld.to) {
+      // the slot goes to the active row on a critically damped spring (settled in about 240 ms): it keeps its speed from row to row. Steps of 4 ms: the same path at any frame rate
+      const omega = 19
+      for (let left = dt; left > 0; left -= 4) {
+        const h = Math.min(4, left) / 1000
+        fld.vel += (omega * omega * (fld.to[0] - fld.slot[0]) - 2 * omega * fld.vel) * h
+        fld.slot[0] += fld.vel * h
+      }
+      if (!(Math.abs(fld.to[0] - fld.slot[0]) > 0.05 || Math.abs(fld.vel) > 0.5)) { fld.slot[0] = fld.to[0]; fld.vel = 0 }
+      fld.slot[1] = fld.slot[0] + fld.to[1] - fld.to[0]
+    }
+    if (fld.open >= 1 && !fld.told) { fld.told = true; askEvent('lit') }
+    return true
+  }
+  const setField = (next: 'closed' | 'questions' | 'answer', opts?: { active?: AnchorBox | null; instant?: boolean }) => {
+    if (next !== 'closed' && next !== 'questions' && next !== 'answer') return
+    if (next !== 'closed' && fld.open < 1) fld.told = false
+    fld.state = next
+    if (opts && 'active' in opts) {
+      const r = opts.active
+      const [a, b] = r && [r.left, r.top, r.right, r.bottom].every(Number.isFinite) ? [fieldAt(r.left, r.top), fieldAt(r.left, r.bottom)] : [null, null]
+      if (a && b && b[1] > a[1]) {
+        // (a slot that was shut opens on its row: it slides only from a row to a row)
+        if (!fld.to || fld.on <= 0) { fld.slot = [a[1], b[1]]; fld.vel = 0 }
+        fld.to = [a[1], b[1]]
+      } else fld.to = null
+    }
+    if (reduced || opts?.instant || !ready) {
+      // one cut: the field, its shape and the slot as asked
+      fld.open = next === 'closed' ? 0 : 1
+      fld.ans = next === 'answer' ? 1 : 0
+      fld.on = fld.to && next !== 'closed' ? 1 : 0
+      if (fld.to) { fld.slot = [...fld.to]; fld.vel = 0 }
+      if (fld.open >= 1 && !fld.told) { fld.told = true; askEvent('lit') }
+    }
+    invalidate()
+  }
   /**
    * Direction 04 §8: open or close the gourd. Open: the stopper lifts (0 to 250 ms), the lantern dims to 40% (0 to 600),
    * the fragments leave the mouth (300 to 900) and take their places from the bottom up (900 to 1,900): `ready`. An
@@ -2742,6 +2904,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       : (k: number) => { lay(from * (1 - k)); if (k === 1) { askClip = false; askEvent('closed') } }
     if (on && changed) askEvent('rise')
     if (!on) askFormed = false
+    if (!on) setField('closed', { instant: reduced || !!opts?.instant || !ready })
     if (reduced || opts?.instant || !ready) { run(1); invalidate(true); return }
     device = { kind: 'gourd', back: !on }
     askClip = true
@@ -2784,6 +2947,19 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     setAskHover(row: number | null) {
       // (run 22: the row itself is passed: the head turns down or up to it; the rows are 0 to questionCount())
       gourd.hover(row !== null, row === null || questionCount() < 1 ? 0 : (2 * row) / questionCount() - 1)
+      invalidate()
+    },
+    /** R41 (contract.ts): the field of light behind the questions: closed, over the list, or opened for an answer; `active`: the hovered or focused row's rect */
+    setAskField: setField,
+    /** R41 (contract.ts): the point the figure attends, CSS px of the canvas: the head's spring takes a new target and keeps its speed; null: back to rest */
+    setAskLook(at: { x: number; y: number } | null) {
+      if (!at || !Number.isFinite(at.x) || !Number.isFinite(at.y)) { gourd.look(null); return invalidate() }
+      const h = gourd.head
+      const mid: V3 = [(h.min[0] + h.max[0]) / 2, (h.min[1] + h.max[1]) / 2, (h.min[2] + h.max[2]) / 2]
+      const [c, up] = [toCss(...mid), toCss(mid[0], mid[1] + gourd.H, mid[2])]
+      const H = Math.max(1, Math.abs(up.y - c.y))
+      // how far it turns toward the point (whole from two head heights aside), and down or up to it (-1 the list's top, 1 its foot: 2.2 head heights)
+      gourd.look({ turn: Math.min(1, Math.max(0, Math.abs(c.x - at.x) / (2 * H))), row: Math.min(1, Math.max(-1, (at.y - c.y) / (2.2 * H))) })
       invalidate()
     },
     /** amendment 01 §9: the answer is being written in: a wave of light climbs the figure every 900 ms */
@@ -2948,7 +3124,6 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       if (on) reading ??= buildTeaReading(look?.theme === 'dark', tea.potGroup)
       tea2 = !!on
       configureSmallParts()
-      weather?.setWoven(tea2)
       applySleeve(); applyShot()
       dirty = bake = true
       if (layout()) print()
@@ -3183,7 +3358,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       if (layout()) print() // synchronous: resizing the buffer clears it
     },
     anchors,
-    info: () => lazyUnder(info(), { /** amendment 09 section 8 "Back": the deal as it stands: each cover's worst corner against its box, CSS px (empty: none dealt) */ deal: dealError(), /** amendment 09 §5: the bamboo's shadows: the tall culms, the short groves (`wide`: in the field a wider frame adds; heights mm), the short culms and their sprays, their tone, and how often the bamboo's target has been printed */ bamboo: { tall: CULMS.length, groves: GROVES, short: SHORT.length, shortInV16: GROVES.filter((g) => !g.wide).reduce((n, g) => n + g.heights.length, 0), sprays: TWIGS.filter((t) => t.short).length, tone: SHORT_TONE, prints: passes.bamPrints() }, /** amendment 07 §1, captures: the disc's top on the frame (its centre, the ends of its world x and z radii, the end of the radius toward the lantern: CSS px) and the gourd's axis toward the lantern */ jade: (() => { const [c, y, L] = [deck.platter.position, PLATTER.top + RECORD.h, lantern.centre()]; const d = Math.hypot(L[0] - c.x, L[2] - c.z) || 1; const g = Math.hypot(L[0] - GOURD.x, L[2] - GOURD.z) || 1; return { centre: toCss(c.x, y, c.z), x: toCss(c.x + RECORD.r, y, c.z), z: toCss(c.x, y, c.z + RECORD.r), lantern: toCss(c.x + (RECORD.r * (L[0] - c.x)) / d, y, c.z + (RECORD.r * (L[2] - c.z)) / d), mat: PLATTER.r / RECORD.r, label: RECORD.label / RECORD.r, gourdAxis: [toCss(GOURD.x, TOP_Y + 20, GOURD.z), toCss(GOURD.x, TOP_Y + GOURD.h, GOURD.z)], gourdLantern: toCss(GOURD.x + (60 * (L[0] - GOURD.x)) / g, TOP_Y + 70, GOURD.z + (60 * (L[2] - GOURD.z)) / g), gourdMid: toCss(GOURD.x, TOP_Y + 70, GOURD.z), gourdBody: gourd.ids[0] + 1 } })(), /** amendment 07 §4, captures: the far lamps (their middle and the end of their radius on the frame, their level), the waterline under each, the two leaves afloat, the stems' lit leaves: CSS px */ field: (() => { const [cs, sn] = [Math.cos((SCREEN.yawDeg * Math.PI) / 180), Math.sin((SCREEN.yawDeg * Math.PI) / 180)]; const wall = (x: number, h: number) => toCss(cs * x - sn * SCREEN.z, FLOOR_Y + h, sn * x + cs * SCREEN.z); return { lamps: FAR_LAMPS.map(([x, h, r, k]) => ({ at: wall(x, h), edge: wall(x + r, h), foot: wall(x, 0), level: k })), leaves: AFLOAT.map(([x, z]) => toCss(x, FLOOR_Y, z)), stemsLit: [] as { x: number; y: number }[], wall: [-3000, -2000, -1000, 0, 1000, 2000, 3000].map((x) => ({ x, foot: wall(x, 0), up: wall(x, 500) })) } })(), figure: { halo: figureHalo(), count: gourd.count, ...gourd.counts, at: gourd.at, formed: askFormed, pose: gourd.pose, clock: gourd.clock, tones: look?.theme === 'dark' ? ['rain', 'jade'] : ['ink'], /** amendment 09 §3: the ten marks as they lie now, CSS px of the canvas */ marks: gourd.marks().map((m) => { const [c, a, b] = [toCss(...m.at), toCss(...m.min), toCss(...m.max)]; return { name: m.name, x: c.x, y: c.y, left: Math.min(a.x, b.x), top: Math.min(a.y, b.y), right: Math.max(a.x, b.x), bottom: Math.max(a.y, b.y), particles: m.particles, cuts: m.cuts.map(([p, q]) => { const [u, w] = [toCss(...p), toCss(...q)]; return [u.x, u.y, w.x, w.y] }) } }) }, lantern: { level: lampLevel, at: lantern.centre() }, crateDrawn: crate.caster?.visible ?? true, hidden: [...(['deck', 'gourd', 'tea'] as const).filter((k) => neighboursOut[k]), ...(lantern.shown ? [] : ['lantern'])], crateFront: vinyl.front, part: band, sleeve: { phase: shot !== 'SLEEVE' ? (sv.fly > 0 ? 'back' : 'none') : sv.fly < 1 ? 'fly' : sv.theta <= 0 ? 'cover' : !sv.home ? 'slide' : 'home', record: sleeveOut, insertHome: shot === 'SLEEVE' && sv.home, theta: sv.theta, back: sv.back, lead: vinyl.plan.p, quads: sleeveQuads(), /** amendment 09 §8: the cover's printed face at the lens, CSS px (top left, top right, bottom right, bottom left); null while it is not shown */ cover: sleeveView.shown ? sleeveView.corners().map((c) => toCss(c[0], c[1], c[2])) : null, /** the disc's top face where it is now: its middle and a point of its rim, CSS px */ disc: (() => { const g = vinyl.disc; if (!g) return null; g.updateWorldMatrix(true, false); const [c, e] = [g.localToWorld(new THREE.Vector3(0, RECORD.h, 0)), g.localToWorld(new THREE.Vector3(RECORD.r, RECORD.h, 0))]; return { centre: toCss(c.x, c.y, c.z), edge: toCss(e.x, e.y, e.z) } })(), marks: marks ? marks.dots + marks.quads : 0, discs: deck.records.filter((r) => r.group.visible).length, discIds: deck.records.map((r) => r.label.userData.id as number), armIds: [...deck.cartridge, deck.weight].map((m) => m.userData.id as number), platterIds: deck.platter.children.map((m) => m.userData.id as number), arc, boxU: { sleeve: [...sleeveView.boxU.sleeve], insert: [...sleeveView.boxU.insert] }, sheetHex: sleeveView.sheetHex, ids: sleeveView.ids }, /** owner direction 17 (run 18): the water is its own pass over the printed frame (`pass`). Tone W by night as measured in MAIN at V16 (along the far waterline, at the frame's foot; null by day), what makes rings as waves of the surface (two sleds, two leaves; no pole, no drop yet), no dash drawn for the lantern (its light is a path made by the ripples), the far lamps mirrored, no fade with depth */ water: { pass: true as const, W: look?.theme === 'dark' ? { far: '#13211C', foot: '#0F1915' } : null, rings: 4, lantern: 0, farLamps: FAR_LAMPS.length, fade: false as const }, tea: { /** run 23 (amendment 12 section 1): the pour's clearances, mm */ pour: tea?.pourInfo() ?? null, /** run 24: the tile's road: on or not, what was built (mm; the band's and the heap's dabs), the tile's rise (0..1), the lines kept a layer */ tile: null, carrier: tea2 && shot === 'TEA' ? ['cup', 'tray', 'pot', 'pile'][teaL.layer] : null, /** run 5: what the round is passing over, or has (its stroke is not drawn) */ wiping, phase: shot === 'TEA' ? (tv.grow >= 1 ? 'home' : 'grow') : tv.grow > 0 ? 'sink' : 'none', roundHome: shot === 'TEA' && (tea2 ? !reading?.moving : tv.grow >= 1) && !whip, boxU: { at: [...teaView.boxU.at], r: teaView.boxU.r }, fieldHex: teaView.fieldHexes[shot === 'TEA' ? teaL.layer : 0], /** amendment 09 §2 */ layer: shot === 'TEA' ? teaL.layer : 0, level: shot === 'TEA' ? Math.round((0.85 * teaL.panes / 3) * 1000) / 1000 : 0, bands: shot === 'TEA' ? Math.ceil(teaL.panes - 1e-6) : 0, panes: teaView.paneHexes, steam: teaView.steamOn, id: teaView.id, pitch: Math.round(pitchNow() * 100) / 100 }, contact: { on: contact, phase: !contact ? (card.shown && cd.fly > 0 ? 'return' : 'seated') : handed ? 'handed' : cd.fly > 0 ? 'flight' : cd.out > 1 ? 'pop' : shot === 'CONTACT' && !card.shown ? 'move' : 'latch', from: contactFrom, box: restBox(), stay, cart: CART, segments: { radial: gourd.built.radial, profile: gourd.built.profile }, glyphCell: gourd.built.glyphCell, cardId: card.id, /** run 21: the cheeks, the strut and the shade are drawn (from the touch-down) */ feet: card.state.strut } }),
+    info: () => lazyUnder(info(), { /** amendment 09 section 8 "Back": the deal as it stands: each cover's worst corner against its box, CSS px (empty: none dealt) */ deal: dealError(), /** amendment 09 §5: the bamboo's shadows: the tall culms, the short groves (`wide`: in the field a wider frame adds; heights mm), the short culms and their sprays, their tone, and how often the bamboo's target has been printed */ bamboo: { tall: CULMS.length, groves: GROVES, short: SHORT.length, shortInV16: GROVES.filter((g) => !g.wide).reduce((n, g) => n + g.heights.length, 0), sprays: TWIGS.filter((t) => t.short).length, tone: SHORT_TONE, prints: passes.bamPrints() }, /** amendment 07 §1, captures: the disc's top on the frame (its centre, the ends of its world x and z radii, the end of the radius toward the lantern: CSS px) and the gourd's axis toward the lantern */ jade: (() => { const [c, y, L] = [deck.platter.position, PLATTER.top + RECORD.h, lantern.centre()]; const d = Math.hypot(L[0] - c.x, L[2] - c.z) || 1; const g = Math.hypot(L[0] - GOURD.x, L[2] - GOURD.z) || 1; return { centre: toCss(c.x, y, c.z), x: toCss(c.x + RECORD.r, y, c.z), z: toCss(c.x, y, c.z + RECORD.r), lantern: toCss(c.x + (RECORD.r * (L[0] - c.x)) / d, y, c.z + (RECORD.r * (L[2] - c.z)) / d), mat: PLATTER.r / RECORD.r, label: RECORD.label / RECORD.r, gourdAxis: [toCss(GOURD.x, TOP_Y + 20, GOURD.z), toCss(GOURD.x, TOP_Y + GOURD.h, GOURD.z)], gourdLantern: toCss(GOURD.x + (60 * (L[0] - GOURD.x)) / g, TOP_Y + 70, GOURD.z + (60 * (L[2] - GOURD.z)) / g), gourdMid: toCss(GOURD.x, TOP_Y + 70, GOURD.z), gourdBody: gourd.ids[0] + 1 } })(), /** amendment 07 §4, captures: the far lamps (their middle and the end of their radius on the frame, their level), the waterline under each, the two leaves afloat, the stems' lit leaves: CSS px */ field: (() => { const [cs, sn] = [Math.cos((SCREEN.yawDeg * Math.PI) / 180), Math.sin((SCREEN.yawDeg * Math.PI) / 180)]; const wall = (x: number, h: number) => toCss(cs * x - sn * SCREEN.z, FLOOR_Y + h, sn * x + cs * SCREEN.z); return { lamps: FAR_LAMPS.map(([x, h, r, k]) => ({ at: wall(x, h), edge: wall(x + r, h), foot: wall(x, 0), level: k })), leaves: AFLOAT.map(([x, z]) => toCss(x, FLOOR_Y, z)), stemsLit: [] as { x: number; y: number }[], wall: [-3000, -2000, -1000, 0, 1000, 2000, 3000].map((x) => ({ x, foot: wall(x, 0), up: wall(x, 500) })) } })(), /** R41: the field of light in ASK as it stands: its state, how far it has opened and taken the answer's shape, the slot (how far open; its row in the field's plane) */ askField: { state: fld.state, open: fld.open, answer: fld.ans, slot: fld.on, row: fld.to, lit: fld.told && fld.open >= 1 }, figure: { halo: figureHalo(), /** R41 item 3: nothing hides a particle but what stands nearer the lens in the room: no unseen solid, no depth written by the figure; `open`: the share of the face's ellipse and of the figure's hull that carries no particle */ occluders: 0, depthWrite: false, open: gourd.open, attention: gourd.attention, count: gourd.count, ...gourd.counts, at: gourd.at, formed: askFormed, pose: gourd.pose, clock: gourd.clock, tones: look?.theme === 'dark' ? ['rain', 'jade'] : ['ink'], /** amendment 09 §3: the ten marks as they lie now, CSS px of the canvas */ marks: gourd.marks().map((m) => { const [c, a, b] = [toCss(...m.at), toCss(...m.min), toCss(...m.max)]; return { name: m.name, x: c.x, y: c.y, left: Math.min(a.x, b.x), top: Math.min(a.y, b.y), right: Math.max(a.x, b.x), bottom: Math.max(a.y, b.y), particles: m.particles, cuts: m.cuts.map(([p, q]) => { const [u, w] = [toCss(...p), toCss(...q)]; return [u.x, u.y, w.x, w.y] }) } }) }, lantern: { level: lampLevel, at: lantern.centre() }, crateDrawn: crate.caster?.visible ?? true, hidden: [...(['deck', 'gourd', 'tea'] as const).filter((k) => neighboursOut[k]), ...(lantern.shown ? [] : ['lantern'])], crateFront: vinyl.front, part: band, sleeve: { phase: shot !== 'SLEEVE' ? (sv.fly > 0 ? 'back' : 'none') : sv.fly < 1 ? 'fly' : sv.theta <= 0 ? 'cover' : !sv.home ? 'slide' : 'home', record: sleeveOut, insertHome: shot === 'SLEEVE' && sv.home, theta: sv.theta, back: sv.back, lead: vinyl.plan.p, quads: sleeveQuads(), /** amendment 09 §8: the cover's printed face at the lens, CSS px (top left, top right, bottom right, bottom left); null while it is not shown */ cover: sleeveView.shown ? sleeveView.corners().map((c) => toCss(c[0], c[1], c[2])) : null, /** the disc's top face where it is now: its middle and a point of its rim, CSS px */ disc: (() => { const g = vinyl.disc; if (!g) return null; g.updateWorldMatrix(true, false); const [c, e] = [g.localToWorld(new THREE.Vector3(0, RECORD.h, 0)), g.localToWorld(new THREE.Vector3(RECORD.r, RECORD.h, 0))]; return { centre: toCss(c.x, c.y, c.z), edge: toCss(e.x, e.y, e.z) } })(), marks: marks ? marks.dots + marks.quads : 0, discs: deck.records.filter((r) => r.group.visible).length, discIds: deck.records.map((r) => r.label.userData.id as number), armIds: [...deck.cartridge, deck.weight].map((m) => m.userData.id as number), platterIds: deck.platter.children.map((m) => m.userData.id as number), arc, boxU: { sleeve: [...sleeveView.boxU.sleeve], insert: [...sleeveView.boxU.insert] }, sheetHex: sleeveView.sheetHex, ids: sleeveView.ids }, /** owner direction 17 (run 18): the water is its own pass over the printed frame (`pass`). Tone W by night as measured in MAIN at V16 (along the far waterline, at the frame's foot; null by day), what makes rings as waves of the surface (two sleds, two leaves; no pole, no drop yet), no dash drawn for the lantern (its light is a path made by the ripples), the far lamps mirrored, no fade with depth */ water: { pass: true as const, W: look?.theme === 'dark' ? { far: '#13211C', foot: '#0F1915' } : null, rings: 4, lantern: 0, farLamps: FAR_LAMPS.length, fade: false as const }, tea: { /** run 23 (amendment 12 section 1): the pour's clearances, mm */ pour: tea?.pourInfo() ?? null, /** run 24: the tile's road: on or not, what was built (mm; the band's and the heap's dabs), the tile's rise (0..1), the lines kept a layer */ tile: null, carrier: tea2 && shot === 'TEA' ? ['cup', 'tray', 'pot', 'pile'][teaL.layer] : null, /** run 5: what the round is passing over, or has (its stroke is not drawn) */ wiping, phase: shot === 'TEA' ? (tv.grow >= 1 ? 'home' : 'grow') : tv.grow > 0 ? 'sink' : 'none', roundHome: shot === 'TEA' && (tea2 ? !reading?.moving : tv.grow >= 1) && !whip, boxU: { at: [...teaView.boxU.at], r: teaView.boxU.r }, fieldHex: teaView.fieldHexes[shot === 'TEA' ? teaL.layer : 0], /** amendment 09 §2 */ layer: shot === 'TEA' ? teaL.layer : 0, level: shot === 'TEA' ? Math.round((0.85 * teaL.panes / 3) * 1000) / 1000 : 0, bands: shot === 'TEA' ? Math.ceil(teaL.panes - 1e-6) : 0, panes: teaView.paneHexes, steam: teaView.steamOn, id: teaView.id, pitch: Math.round(pitchNow() * 100) / 100 }, contact: { on: contact, phase: !contact ? (card.shown && cd.fly > 0 ? 'return' : 'seated') : handed ? 'handed' : cd.fly > 0 ? 'flight' : cd.out > 1 ? 'pop' : shot === 'CONTACT' && !card.shown ? 'move' : 'latch', from: contactFrom, box: restBox(), stay, cart: CART, segments: { radial: gourd.built.radial, profile: gourd.built.profile }, glyphCell: gourd.built.glyphCell, cardId: card.id, /** run 21: the cheeks, the strut and the shade are drawn (from the touch-down) */ feet: card.state.strut } }),
     /** amendment 01 §3, measurement only: draw the mirror image under the water or not, at once */
     mirror(on: boolean) {
       passes.setMirror(on)
@@ -3287,7 +3462,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
 }
 
 /** What a rebuilt scene is told again, in this order (`setTheme`): the last call of each. */
-const REPLAY = ['setTeaTile', 'setTeaLines', 'setState', 'setFan', 'setHighlight', 'setBand', 'setBar', 'setShot', 'setContact', 'setLeader', 'setAsk', 'setQuestion', 'setAnswering', 'setBlankBand', 'setMark', 'setPlayed', 'turnSleeve', 'setKeepOut', 'setHover'] as const
+const REPLAY = ['setTeaTile', 'setTeaLines', 'setState', 'setFan', 'setHighlight', 'setBand', 'setBar', 'setShot', 'setContact', 'setLeader', 'setAsk', 'setAskField', 'setQuestion', 'setAnswering', 'setBlankBand', 'setMark', 'setPlayed', 'turnSleeve', 'setKeepOut', 'setHover'] as const
 
 /**
  * The scene (direction.md §14). Ink look, direction 03 §12 `setTheme`: the same room by day or by night, re-toned
