@@ -1,46 +1,9 @@
-.notes .notes-name-block { --name-rule: var(--nd-row); position: relative; width: calc(360 * var(--c)); height: calc(256 * var(--c)); color: var(--nd-letter); background: var(--nd-topShade); }
-html[data-theme='light'] .notes .notes-name-block { --name-rule: var(--nd-rule); background: var(--nd-row); }
-.notes .notes-name-block::before, .notes .notes-name-block::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(var(--name-rule), var(--name-rule)) left top / calc(8 * var(--c)) var(--c) no-repeat, linear-gradient(var(--name-rule), var(--name-rule)) right top / calc(8 * var(--c)) var(--c) no-repeat, linear-gradient(var(--name-rule), var(--name-rule)) left bottom / calc(8 * var(--c)) var(--c) no-repeat, linear-gradient(var(--name-rule), var(--name-rule)) right bottom / calc(8 * var(--c)) var(--c) no-repeat; }
-.notes .notes-name-block::after { background-size: var(--c) calc(8 * var(--c)); }
-.notes .name-block-greeting { margin: 0; padding-left: calc(2 * var(--c)); font: 400 calc(18 * var(--c)) / calc(24 * var(--c)) 'autarchist-vf', sans-serif; white-space: nowrap; }
-.notes .name-block-strip { position: absolute; top: calc(32 * var(--c)); bottom: 0; width: calc(60 * var(--c)); background: var(--nd-sheet); color: var(--nd-ink); }
-.notes .name-block-han { display: block; margin: calc(8 * var(--c)) auto 0; writing-mode: vertical-rl; text-orientation: upright; font: 400 calc(44 * var(--c)) / calc(52 * var(--c)) var(--font-nd-xiaowei), serif; }
-.notes .name-block-stamp { position: absolute; left: calc(15 * var(--c)); bottom: calc(10 * var(--c)); width: calc(30 * var(--c)); height: calc(30 * var(--c)); border: calc(3 * var(--c)) solid var(--nd-warm); display: grid; place-items: center; }
-.notes .name-block-seal { color: var(--nd-ink); font: 400 calc(20 * var(--c)) / calc(20 * var(--c)) var(--font-nd-xiaowei), serif; }
-.notes .name-block-heading { position: absolute; left: calc(72 * var(--c)); top: calc(32 * var(--c)); width: calc(288 * var(--c)); }
-.notes .name-block-heading h1 { margin: 0; width: min-content; max-width: 100%; font: 500 calc(64 * var(--c)) / calc(58 * var(--c)) 'autarchist-vf', sans-serif; white-space: normal; }
-.notes .name-block-lantern { position: absolute; right: calc(6 * var(--c)); top: 0; width: calc(30 * var(--c)); height: calc(40 * var(--c)); fill: none; stroke: var(--nd-letter); stroke-width: 1; transform-origin: 50% 0; animation: name-lantern 7s ease-in-out infinite; }
-.notes .name-block-lantern ellipse { fill: var(--nd-warm); stroke: none; }
-.notes .name-block-lantern-core { fill: var(--nd-glow); stroke: none; }
-html[data-theme='light'] .notes .name-block-lantern-core { fill: var(--nd-warm); }
-.notes .name-block-rule { position: absolute; left: calc(72 * var(--c)); top: calc(156 * var(--c)); width: calc(288 * var(--c)); height: calc(3 * var(--c)); }
-.notes .name-block-rule-ink { display: block; position: relative; height: 100%; background: var(--nd-jade); overflow: hidden; transform-origin: left; }
-.notes .name-block-glint { display: block; width: calc(28 * var(--c)); height: 100%; background: var(--nd-rain); transform: translateX(calc(-28 * var(--c))); animation: name-glint 12s linear infinite; }
-.notes .name-block-cup { position: absolute; right: 0; bottom: 0; width: calc(28 * var(--c)); height: calc(28 * var(--c)); fill: none; stroke: var(--nd-letter); stroke-width: 1.5; }
-.notes .name-block-wisp { stroke-dasharray: 24; stroke-dashoffset: -24; animation: name-wisp 9s linear infinite; }
-.notes .name-block-facts { position: absolute; left: calc(72 * var(--c)); right: 0; top: calc(164 * var(--c)); margin: 0; display: grid; grid-template-columns: calc(40 * var(--c)) 1fr; grid-template-rows: calc(24 * var(--c)) calc(16 * var(--c)) calc(52 * var(--c)); }
-.notes .name-block-facts dt { align-self: center; font: 500 calc(12 * var(--c)) / 1 var(--font-mono), monospace; letter-spacing: .08em; }
-.notes .name-block-facts dd { margin: 0; }
-.notes .name-block-role { font: 400 calc(22 * var(--c)) / calc(24 * var(--c)) 'autarchist-vf', sans-serif; white-space: nowrap; }
-.notes .name-block-skills-label, .notes .name-block-skills { grid-column: 1 / -1; }
-.notes .name-block-skills { overflow: clip; display: grid; grid-template-columns: repeat(2, calc(140 * var(--c))); gap: calc(4 * var(--c)) calc(8 * var(--c)); }
-.notes .name-block-skills > span { position: relative; display: flex; align-items: center; padding: 0 calc(6 * var(--c)); height: calc(24 * var(--c)); font: 400 max(11px, calc(15 * var(--c))) / 1 'autarchist-vf', sans-serif; white-space: nowrap; }
-.notes .name-block-skills svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: var(--name-rule); stroke-width: 1; pointer-events: none; }
-.notes .needle-name { top: max(calc(164 * var(--c)), calc(var(--band-height) + 20 * var(--c))); width: calc(360 * var(--c)); }
-.notes .notes-name-block[data-still='true'] * { animation-play-state: paused; }
-@media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
-  .needle-name .notes-name-block[data-name-intro='pending'] { opacity: 0; }
-  .needle-name .notes-name-block[data-name-intro='shown'] { animation: name-arrive 220ms ease-out; }
-}
-@keyframes name-arrive { from { opacity: 0; } to { opacity: 1; } }
-@keyframes name-lantern { 0%, 100% { transform: rotate(-1.5deg); } 50% { transform: rotate(1.5deg); } }
-@keyframes name-glint { 0%, 92.5% { transform: translateX(calc(-28 * var(--c))); } 100% { transform: translateX(calc(288 * var(--c))); } }
-@keyframes name-wisp { 0%, 82.2% { stroke-dashoffset: 24; } 91.1% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: -24; } }
-@media (prefers-reduced-motion: reduce) {
-  .notes .notes-name-block * { animation: none !important; }
-}
-@media (max-width: 767px) {
-  .notes .notes-name-block { --c: min(1px, (100vw - 40px) / 360); }
-  .notes .notes-summary-name { position: static; width: 100%; }
-  .notes .notes-summary-name .notes-renderer-failure { position: static; margin-top: 24px; }
-}
+.notes .notes-name-block { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: max(12px, calc(20 * var(--c))); width: fit-content; max-width: 100%; padding: max(12px, calc(20 * var(--c))) max(14px, calc(24 * var(--c))); color: var(--nd-letter); background: var(--nd-topShade); }
+html[data-theme='light'] .notes .notes-name-block { background: var(--nd-row); }
+.notes .name-block-han { font: 400 max(44px, calc(64 * var(--c))) / 1 var(--font-nd-xiaowei), serif; }
+.notes .name-block-heading h1 { margin: 0; font: 500 max(32px, calc(40 * var(--c))) / 1.1 'autarchist-vf', sans-serif; white-space: nowrap; }
+.notes .name-block-role { margin: max(4px, calc(6 * var(--c))) 0 0; font: 400 max(16px, calc(20 * var(--c))) / 1.3 'autarchist-vf', sans-serif; white-space: nowrap; }
+.notes .needle-name { top: max(calc(164 * var(--c)), calc(var(--band-height) + 20 * var(--c))); width: max-content; max-width: calc(100% - 96 * var(--c)); }
+/* The shared plate supplies its own ground, not a second summary panel. */
+.notes .notes-summary .notes-summary-name { width: fit-content; max-width: 100%; padding: 0; background: none; }
+.notes .notes-summary-name .notes-renderer-failure { position: static; width: fit-content; margin: max(20px, calc(24 * var(--c))) 0 0; padding: max(12px, calc(16 * var(--c))); background: var(--summary-sheet); }

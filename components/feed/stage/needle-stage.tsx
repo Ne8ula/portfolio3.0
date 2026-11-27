@@ -416,11 +416,6 @@ export function NeedleStage({ catalogue = PROJECTS, mapHref = siteHref }: { cata
       frame = 0
       if (disposed || document.hidden || notesIndex !== null) return
       if (scene && root.current) {
-        const lantern = root.current.querySelector<SVGElement>('.name-block-lantern')
-        if (lantern && scene.lanternAngle) {
-          lantern.style.animation = 'none'
-          lantern.style.transform = `rotate(${rm ? 0 : scene.lanternAngle()}rad)`
-        }
         const anchors = scene.anchors(), u = Math.min(innerHeight / 1080, innerWidth / 1500), c = Math.min(u, 1)
         const objects = scene.objects?.()
         for (const [selector, name] of [['[data-gourd-hit]', 'gourd'], ['[data-slot-hit]', 'gourd'], ['[data-tea-hit]', 'cup'], ['[data-crate-hit]', 'crate']]) {
@@ -502,8 +497,7 @@ export function NeedleStage({ catalogue = PROJECTS, mapHref = siteHref }: { cata
         const line = root.current.querySelector<SVGLineElement>('[data-stylus-leader]')
         if (line && tip && row) { line.setAttribute('x1', String(tip.x)); line.setAttribute('y1', String(tip.y)); line.setAttribute('x2', String(row.right)); line.setAttribute('y2', String((row.top + row.bottom) / 2)) }
       }
-      // MAIN's small lantern reads the scene's angle, never an independent sway clock.
-      if (scene && (scene.busy?.() || performance.now() < layoutUntil || !rm && stateRef.current.shot === 'MAIN' && !root.current?.hasAttribute('data-contact-open'))) frame = requestAnimationFrame(tick)
+      if (scene && (scene.busy?.() || performance.now() < layoutUntil)) frame = requestAnimationFrame(tick)
     }
     const layoutObserver = new MutationObserver(wakeLayout)
     if (root.current) layoutObserver.observe(root.current, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['data-shot', 'data-ready', 'data-busy', 'data-home', 'data-ask-phase', 'data-contact-open', 'hidden', 'inert', 'aria-selected', 'aria-pressed'] })

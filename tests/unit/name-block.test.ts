@@ -2,41 +2,47 @@ import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import { HeaderB } from '@/components/notes/chrome'
 import { NameBlock } from '@/components/notes/name-block'
-import { LABELS } from '@/components/feed/stage/labels'
+import { SummarySheet } from '@/components/notes/summary-sheet'
 import { PROFILE } from '@/lib/portfolio/profile'
 
-describe('direction 18 name block', () => {
-  it('keeps the name in one h1 text node and every profile string whole', () => {
-    const html = renderToStaticMarkup(createElement(NameBlock))
-    expect(html).toContain(`<h1 data-fact="profile.name">${PROFILE.name}</h1>`)
-    const facts = [...html.matchAll(/data-fact="([^"]+)"[^>]*>([^<]+)</g)].map(([, key, text]) => [key, text])
-    expect(facts).toEqual([
-      ['profile.chineseName', PROFILE.chineseName], ['profile.name', PROFILE.name],
-      ['profile.targetRole', PROFILE.targetRole], ...PROFILE.capabilities.map((text, i) => [`profile.capabilities.${i}`, text]),
+const plate = () => renderToStaticMarkup(createElement(NameBlock))
+
+describe('shared three-string identity plate', () => {
+  it('shows only the surname, whole name heading and whole role', () => {
+    const html = plate()
+    expect([...html.matchAll(/>([^<>]+)</g)].map(([, text]) => text)).toEqual([
+      '熊', 'Alex Xiong', 'Creative Technologist',
     ])
-    expect(html.match(/<h1/g)).toHaveLength(1)
-    expect(html).not.toMatch(/<canvas|<img|data-form="arm"/)
-    expect(html.match(/aria-hidden="true"/g)).toHaveLength(7)
-    expect(html.indexOf('name-block-greeting')).toBeLessThan(html.indexOf('name-block-strip'))
-    expect(html).toContain('name-block-seal')
-    expect(html.match(/data-fact="profile.capabilities\./g)).toHaveLength(PROFILE.capabilities.length)
+    expect(html).toContain(`<h1 data-fact="profile.name">${PROFILE.name}</h1>`)
+    expect(html.match(/<h1\b/g)).toHaveLength(1)
+    expect([...html.matchAll(/data-fact="([^"]+)"[^>]*>([^<]+)</g)].map(([, key, text]) => [key, text])).toEqual([
+      ['profile.name', PROFILE.name], ['profile.targetRole', PROFILE.targetRole],
+    ])
+    expect(html).not.toMatch(/<svg|<canvas|<img|<dl|aria-hidden|data-name-intro/)
   })
-  it('declares the amendment 14 box and opaque ground', () => {
+
+  it('tags the Chinese surname as an excerpt, never as the full name fact', () => {
+    expect(plate()).toContain(`lang="zh-Hans" data-fact-excerpt="profile.chineseName">${PROFILE.chineseName[0]}</span>`)
+    expect(plate()).not.toContain('data-fact="profile.chineseName"')
+    expect(PROFILE.chineseName).toBe('熊浩辰')
+  })
+
+  it('shares the plate between the desk header, summary and renderer fallback', () => {
+    expect(renderToStaticMarkup(createElement(HeaderB, { main: true }))).toBe(plate())
+    for (const rendererFailure of [false, true]) {
+      const html = renderToStaticMarkup(createElement(SummarySheet, { rendererFailure }))
+      expect(html.split(plate())).toHaveLength(2)
+      expect(html.includes('THE DECK NEEDS WEBGL')).toBe(rendererFailure)
+    }
+    expect(renderToStaticMarkup(createElement(HeaderB))).toContain(`data-fact="profile.chineseName"`)
+  })
+
+  it('needs no arrival, idle animation or browser listeners to show its text', () => {
+    const source = readFileSync('components/notes/name-block.tsx', 'utf8')
     const css = readFileSync('components/notes/name-block.css', 'utf8')
-    const box = css.slice(0, css.indexOf('}'))
-    expect(box).toContain('width: calc(360 * var(--c))')
-    expect(box).toContain('height: calc(256 * var(--c))')
-    expect(box).toContain('background: var(--nd-topShade)')
-    expect(css).toContain("html[data-theme='light'] .notes .notes-name-block { --name-rule: var(--nd-rule); background: var(--nd-row); }")
-    expect(css).toContain('width: min-content; max-width: 100%')
-    expect(css).toContain('top: max(calc(164 * var(--c))')
-    expect(css).not.toContain('border-bottom')
-    expect(renderToStaticMarkup(createElement(NameBlock))).toContain('<span class="name-block-stamp" aria-hidden="true"><span class="name-block-seal" lang="zh-Hans">渝</span></span>')
-  })
-  it('uses line A as interface text, never as a profile fact', () => {
-    expect(LABELS.welcome).toBe('Hi! Welcome to my project player.')
-    const html = renderToStaticMarkup(createElement(NameBlock))
-    expect(html).toContain(`<p class="name-block-greeting">${LABELS.welcome}</p>`)
+    expect(source).not.toMatch(/useLayoutEffect|useEffect|addEventListener|MutationObserver|writeWords|\.animate\(/)
+    expect(css).not.toMatch(/@keyframes|animation\s*:|opacity\s*:/)
   })
 })
