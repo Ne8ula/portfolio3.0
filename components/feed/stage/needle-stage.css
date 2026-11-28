@@ -103,9 +103,38 @@ html[data-theme='dark'] [data-arrive-theme='light'], html[data-theme='light'] [d
   .needle-stage .notes-plate { position: relative; inset: auto; }
 }
 
-.needle-hover { display: block; margin-top: calc(24 * var(--c)); }
+.needle-key-hit { position: absolute; z-index: 2; display: none; pointer-events: none; }
+[data-main-target]:focus-visible { outline: 2px solid var(--nd-jade); outline-offset: 4px; }
+/* Physical bounds, not activation padding; paired inks stay visible on either lit material. */
+.needle-stage[data-shot='MAIN'] [data-main-target]:focus-visible { outline: none; }
+.needle-stage[data-shot='MAIN'] [data-main-target]:focus-visible::before,
+.needle-stage[data-shot='MAIN'] [data-main-target]:focus-visible::after {
+  --focus-inset: 2px; --focus-stroke: 4px; --focus-leg: min(10px, calc(50% - 3px));
+  content: ''; position: absolute; pointer-events: none; color: var(--nd-ink);
+  left: var(--focus-x, 50%); top: var(--focus-y, 50%); transform: translate(-50%, -50%);
+  width: calc(var(--focus-width) - var(--focus-inset)); height: calc(var(--focus-height) - var(--focus-inset));
+  background:
+    linear-gradient(currentColor 0 0) left top / var(--focus-leg) var(--focus-stroke) no-repeat,
+    linear-gradient(currentColor 0 0) left top / var(--focus-stroke) var(--focus-leg) no-repeat,
+    linear-gradient(currentColor 0 0) right top / var(--focus-leg) var(--focus-stroke) no-repeat,
+    linear-gradient(currentColor 0 0) right top / var(--focus-stroke) var(--focus-leg) no-repeat,
+    linear-gradient(currentColor 0 0) left bottom / var(--focus-leg) var(--focus-stroke) no-repeat,
+    linear-gradient(currentColor 0 0) left bottom / var(--focus-stroke) var(--focus-leg) no-repeat,
+    linear-gradient(currentColor 0 0) right bottom / var(--focus-leg) var(--focus-stroke) no-repeat,
+    linear-gradient(currentColor 0 0) right bottom / var(--focus-stroke) var(--focus-leg) no-repeat;
+}
+.needle-stage[data-shot='MAIN'] [data-main-target]:focus-visible::after {
+  --focus-inset: 4px; --focus-stroke: 2px; --focus-leg: min(8px, calc(50% - 3px)); color: var(--nd-sheet);
+}
+@media (forced-colors: active) {
+  .needle-stage[data-shot='MAIN'] [data-main-target]:focus-visible { outline: 2px solid Highlight; outline-offset: -2px; }
+  .needle-stage[data-shot='MAIN'] [data-main-target]:focus-visible::before,
+  .needle-stage[data-shot='MAIN'] [data-main-target]:focus-visible::after { display: none; }
+}
+.notes[data-contact-open] :is(.needle-key-hit, .needle-gourd-hit) { visibility: hidden; }
 
 .needle-gourd-hit { position: absolute; z-index: 2; display: none; min-width: 44px; min-height: 44px; }
+.needle-stage[data-shot='MAIN'] .needle-gourd-hit { z-index: 5; }
 
 .needle-slot-hit { display: none; position: absolute; z-index: 4; padding: 0; border: 0; background: none; cursor: pointer; }
 .needle-slot-hit > span { display: none; position: absolute; left: 100%; top: 0; margin-left: 12px; padding: 6px 10px; background: var(--nd-bed); color: var(--nd-letter); white-space: nowrap; }

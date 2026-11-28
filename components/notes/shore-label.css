@@ -1,0 +1,4 @@
+.shore-label { position: absolute; right: calc(48 * var(--c)); top: 50vh; width: max-content; transform: scaleX(var(--shore-width, 1)); transform-origin: 0 0; color: var(--nd-letter); pointer-events: none; white-space: pre; font: 500 var(--shore-size, calc(40 * var(--c))) / 1.1 'autarchist-vf', sans-serif; }
+.shore-label-action { font-size: var(--shore-action-size, .5em); font-weight: 400; }
+.shore-label [data-baseline] { display: inline-block; width: 0; height: 0; vertical-align: baseline; }
+.notes[data-contact-open] .shore-label { display: none; }

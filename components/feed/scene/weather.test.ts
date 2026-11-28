@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 
 import * as THREE from 'three'
 
+import { FLOOR_Y } from './desk'
 import { INK_DARK } from './inks'
 import { ROOF, ROOF_SEQ, buildRoof, roofPlan, roofPose } from './roof'
 import { LASTS, createWeather, hull, inHull, weatherClock } from './weather'
@@ -67,7 +68,6 @@ const view = (): WeatherView => ({
   plinth: [0, 0, 0, 0],
   disc: [0, 0, 0, 0],
 })
-void view // (amendment 01 §7: `tick` no longer asks for the lens; `draw` does)
 const run = (reduced = false) => {
   const sent: [string, boolean, number][] = []
   let now = 0
@@ -146,6 +146,56 @@ const run = (reduced = false) => {
   w.set('auto', true)
   assert.deepEqual([w.info.state, w.info.awning, w.info.held], ['CLEAR', 0, false])
   assert.deepEqual(sent.map((s) => s[0]), ['RAIN', 'CLEAR'])
+}
+{
+  // R42 (briefs/r42-rain-contact.md): where a ring is a wave of the water, a quiet box over the whole frame keeps no drop off the water; and with a shore's water
+  // given, a drop a turn comes down inside it, stronger where the pass draws a far ring fainter (four times at most), the others as they were
+  const depth = (2000 * (1000 - FLOOR_Y)) / 520 // (so the place stands 520u under the frame's principal point: in the frame)
+  const quad: [number, number, number][] = [[-300, FLOOR_Y, 1900 - depth], [-100, FLOOR_Y, 1900 - depth], [-100, FLOOR_Y, 2100 - depth], [-300, FLOOR_Y, 2100 - depth]]
+  const rings = (shore: boolean) => {
+    const w = createWeather({ scene: new THREE.Scene(), pal: INK_DARK, reduced: false, foot: [], emit: () => {}, waves: true })
+    w.set('rain', true)
+    const seen = new Map<string, number[]>()
+    for (let now = 0; now < 6000; now += 1000 / 60) {
+      w.tick(now, 0, 1000 / 60)
+      w.draw(() => ({ ...view(), awn: 'none', quiet: [[-1e5, -1e5, 1e5, 1e5]], px: 0.2, ...(shore ? { shore: [[quad]] } : {}) }))
+      for (const d of w.waves.drops) seen.set(`${d[0]},${d[1]}`, d)
+    }
+    return [...seen.values()]
+  }
+  const [plain, aimed] = [rings(false), rings(true)]
+  const inQuad = (d: number[]) => d[0] > -300 && d[0] < -100 && d[1] > 1900 - depth && d[1] < 2100 - depth
+  assert.ok(plain.length > 8 && plain.every((d) => d[3] === 1), `rings under a quiet box: ${plain.length}`)
+  const strong = aimed.filter((d) => d[3] > 1)
+  assert.ok(strong.length >= 3 && strong.every((d) => inQuad(d) && d[3] === 4), `a shore's drops: ${strong.length}`)
+  assert.ok(aimed.filter((d) => d[3] === 1).length > 8)
+  console.log(`weather.test.ts: the shore's drops (${strong.length} in 6 s, each inside its water): ok`)
+}
+{
+  // R42 (briefs/r42-ring-origin.md): a drop keeps its place in the world for its life, whatever the shore's water is said to be from one frame to the next (a
+  // label that changes under the pointer every 220 ms, or none). Each ring, told by the ms of the clock it landed at, is one place in every frame that holds it
+  const depth = (2000 * (1000 - FLOOR_Y)) / 520
+  const quadAt = (x: number): [number, number, number][] => [[x, FLOOR_Y, 1900 - depth], [x + 200, FLOOR_Y, 1900 - depth], [x + 200, FLOOR_Y, 2100 - depth], [x, FLOOR_Y, 2100 - depth]]
+  const w = createWeather({ scene: new THREE.Scene(), pal: INK_DARK, reduced: false, foot: [], emit: () => {}, waves: true })
+  w.set('rain', true)
+  const places = new Map<string, string>()
+  const moved = new Set<string>()
+  const aimed = new Set<string>()
+  for (let n = 0; n < 720; n++) {
+    const now = (n * 1000) / 60
+    w.tick(now, 0, 1000 / 60)
+    const shore = [[[quadAt(-300)]], [[quadAt(100)]], null][Math.floor(n / 13) % 3]
+    w.draw(() => ({ ...view(), awn: 'none', px: 0.2, ...(shore ? { shore } : {}) }))
+    for (const [x, z, age, k] of w.waves.drops) {
+      const id = `${Math.round((now - age * 1000) * 100)}/${k}`
+      if (places.has(id) && places.get(id) !== `${x},${z}`) moved.add(id)
+      places.set(id, `${x},${z}`)
+      if (k > 1) aimed.add(id)
+    }
+  }
+  assert.ok(aimed.size >= 4, `the shore's drops while its water changes: ${aimed.size}`)
+  assert.equal(moved.size, 0, `rings that left their landing: ${[...moved].join(' ')}`)
+  console.log(`weather.test.ts: ${places.size} rings in 12 s of changing shore water (${aimed.size} of them the shore's), each at one place for its life: ok`)
 }
 if (roofFail) {
   console.log('weather.test.ts: every case after the roof block passed; the roof block fails:')

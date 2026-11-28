@@ -1130,7 +1130,12 @@ void main() {
  * little to mirror (by day) a facet turned to the lens shows the water's depth and one turned away the wall's light.
  */
 const WATER2 = true
-const water2Main = (theme: InkTheme): string => /* glsl */ `
+// R42 (briefs/r42-ring-origin.md, a source refactor: the generated pass is the same text, byte for byte): the pass is written in three named sections, joined
+// in `waterPassFrag`. WATER2_DECL: what stands before `main`. `water2Surface`: `main` from its first line to the COMPOSITION POINT, where the surface as it
+// lies and the bent ray are known and nothing has been read through them yet; in scope there: p, uv, f, M0, e, far, P, pw, dw, nd, ratio, pxr, mm, amp, s and
+// `a`, the bent ray's turn. `water2Mirror`: what the water's pass draws from that point. shore.ts goes on from the same point with its own end
+// (`waterSurfaceFrag`): it shares the first two sections whole, and searches this text for nothing.
+const WATER2_DECL = /* glsl */ `
 uniform vec4 uDrop[8]; // rain: a drop's ring: where it fell (x, z, world mm), its age in seconds (under 0: none), its strength
 uniform vec3 uPole[4]; // the awning's poles: each foot (x, z, world mm) and 1 while it stands in the water
 // the surface's waves: bearing (x along the wall, y toward the lens: unit), length mm, slope; and how fast each travels, mm a second
@@ -1165,7 +1170,8 @@ float lightOn(vec3 l, float a, vec3 dw, vec2 G, vec2 vdir, float kap, float whol
   float sheen = 0.25 * exp(-m0 * m0 / (2.0 * sx * sx) - y0 * y0 / 0.0144);
   return lit + sheen * (1.0 - lit);
 }
-void main() {
+`
+const water2Surface = (): string => /* glsl */ `void main() {
   vec2 p = gl_FragCoord.xy;
   vec3 d = rayOf(p);
   float f = 0.25 * (wetAt(p + vec2(-0.25, -0.25)) + wetAt(p + vec2(0.25, -0.25)) + wetAt(p + vec2(-0.25, 0.25)) + wetAt(p + vec2(0.25, 0.25)));
@@ -1241,7 +1247,8 @@ void main() {
   vec3 n0 = normalize(vec3(-s.x, 1.0, -s.y));
   vec3 dr = reflect(dw, n0) - vec3(dw.x, -dw.y, dw.z);
   vec3 a = vec3(dr.x, -dr.y, dr.z);
-  vec2 off = ratio * pxr * vec2(dot(a, toWall(normalize(uRayX))), dot(a, toWall(normalize(uRayY))));
+`
+const water2Mirror = (theme: InkTheme): string => /* glsl */ `  vec2 off = ratio * pxr * vec2(dot(a, toWall(normalize(uRayX))), dot(a, toWall(normalize(uRayY))));
   off.x *= 1.4;
   off *= min(1.0, 48.0 * uU / max(length(off), 1e-3));
   // softer with distance from the thing mirrored, least in a calm patch: five taps down the frame, each a little aside
@@ -1307,8 +1314,12 @@ void main() {
 `
 /** The water's pass: run 20's surface, or (WATER2 false) run 18's beside it: the marked parts of that one are its own, the rest is shared. */
 export const waterPassFrag = (pal: Palette, theme: InkTheme, floorY: number, jade: JadeSwitch = '0'): string => {
-  const w1 = water1(pal, theme, floorY, jade)
-  if (!WATER2) return w1
-  const shared = w1.replace(/\/\/ W1\[[\s\S]*?\/\/ W1\]\n/g, '')
-  return shared.slice(0, shared.indexOf('void main() {')) + water2Main(theme)
+  if (!WATER2) return water1(pal, theme, floorY, jade)
+  const { head, surface } = waterSurfaceFrag(pal, theme, floorY, jade)
+  return head + surface + water2Mirror(theme)
+}
+/** R42: the water's pass up to its composition point (above): `head`, all that stands before `main`; `surface`, `main` from its first line to that point, left open for the caller's own end. */
+export const waterSurfaceFrag = (pal: Palette, theme: InkTheme, floorY: number, jade: JadeSwitch = '0'): { head: string; surface: string } => {
+  const shared = water1(pal, theme, floorY, jade).replace(/\/\/ W1\[[\s\S]*?\/\/ W1\]\n/g, '')
+  return { head: shared.slice(0, shared.indexOf('void main() {')) + WATER2_DECL, surface: water2Surface() }
 }

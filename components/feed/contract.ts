@@ -25,7 +25,8 @@ export type SceneEvent =
   /** Direction 02 amendment 01 §A5, §A7: the weather's state and whether it is held, on every change. */
   | { type: 'weather'; state: WeatherState | WeatherPhase; held: boolean }
   /** Direction 04 §8: the gourd's figure: `rise` when `setAsk(true)` starts it, `ready` when it stands (1,900 ms later, or at once on an instant call), `closed` when it has drained (600 ms after `setAsk(false)`). */
-  /** R41 (r41-design.md section 7): also `lit`, sent once the projected field stands open on the screen (`setAskField('questions')` or `'answer'` from closed: 700 ms after the call, at once when instant or under reduced motion): the stage shows the questions by it. */
+  /** R41 (r41-design.md section 7): also `lit`, sent once the projected field stands open on the screen (`setAskField('questions')` or `'answer'` from closed): the stage shows the questions by it. */
+  /** R42: the light is a switch, not an opening: the wall is its ordinary self until the figure stands and 200 ms more; then one frame carries the whole beam and every shadow, and `lit` is sent in that frame's own task, before it is printed (at once when instant or under reduced motion). No frame shows a part of it. */
   | { type: 'ask'; phase: 'rise' | 'ready' | 'closed' | 'lit' }
   /** Direction 04 amendment 04 §2: the contact card: `open` at `setContact(true)`, `handoff` in the frame the mesh stands on the DOM card's box with flat faces and is no longer drawn (1,700 ms; at once when instant), `closed` when the card is seated again and the lens is back. */
   | { type: 'contact'; phase: 'open' | 'handoff' | 'closed' }
@@ -175,6 +176,17 @@ export type FeedScene = {
    * `askAnswerMin`/`Max`. The scene closes the field itself when ASK is left.
    */
   setAskField?(state: 'closed' | 'questions' | 'answer', options?: { active?: AnchorBox | null; instant?: boolean }): void;
+  /**
+   * R42: the stage's lettering at the shore, mirrored in the water. `ink`: a transparent canvas holding the inscription's mirror image as it lies on calm water:
+   * unwarped, already upside down, the stage's own colours and strengths (its alpha is its cover). `box`: where that canvas lies on the frame, CSS px of the
+   * scene's canvas (its top edge on the shore). The scene lays it on the water as the water lies: read at each water pixel where the bent surface sends the
+   * mirrored ray (the water pass's own waves, clock, rings and lens), pinned at the shore and moving more toward the lens; a mirrored thing nearer than the
+   * screen and whatever stands in the water hide it. `slot`: 'han' (熊), 'name', 'label' (the right shore).
+   * To move it (the lens travelled, a resize): call again with the SAME canvas and the new box: nothing is uploaded. To change what is written, its metrics or
+   * its colours (content, fonts, theme): pass a FRESH canvas: it is uploaded once and the one before is released. `null` removes the slot at once (the box is
+   * ignored). Each call asks for one frame; the scene starts no loop for it. A change of theme rebuilds the scene and keeps the three as last given.
+   */
+  setShoreInk?(slot: 'han' | 'name' | 'label', ink: HTMLCanvasElement | null, box: AnchorBox): void;
   /**
    * R41 (r41-design.md section 7): the point the figure attends, CSS px of the canvas (the hovered or focused row's middle; an open answer's middle); null:
    * rest. The head's turn is a spring that keeps its velocity: a new point changes the target only. Reduced motion: the turn is one cut. A point wins over

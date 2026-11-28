@@ -8,19 +8,4 @@
 .signature-upright [data-baseline] { display: inline-block; width: 0; height: 0; vertical-align: baseline; }
 .signature-seal { position: absolute; top: calc(-29 * var(--c)); left: calc(285 * var(--c)); display: grid; place-items: center; width: max(24px, calc(28 * var(--c))); height: max(24px, calc(28 * var(--c))); border: max(1px, calc(2 * var(--c))) solid currentColor; outline: 1px solid currentColor; outline-offset: -4px; color: var(--nd-warm); font: 400 max(17px, calc(19 * var(--c))) / 1 var(--font-nd-xiaowei), serif; }
 :where(html:not([data-theme='light'])) .signature-seal { color: var(--nd-glow); }
-.signature-reflection { position: absolute; top: 0; left: 0; width: 100%; height: calc(170 * var(--c)); }
-.signature-reflection > svg { position: absolute; top: 0; }
-.signature-contact-han { font: 400 82px var(--font-nd-xiaowei), serif; opacity: .74; }
-.signature-contact-name { font: 500 40px 'autarchist-vf', sans-serif; }
-.signature-mirror-han { left: calc(-22 * var(--c)); width: calc(128 * var(--c)); height: calc(160 * var(--c)); }
-.signature-reflection > .signature-mirror-name { top: var(--signature-name-shore, 0px); left: var(--signature-name-x); width: calc(234 * var(--c)); height: calc(51 * var(--c)); opacity: .62; }
-:where(html[data-theme='light']) .signature-mirror-name { opacity: .52; }
-/* SVG user units already scale with c; only three ink groups drift, not their individual marks. */
-.signature-ink-drift { animation: signature-ink-drift 9s ease-in-out infinite alternate; }
-.signature-ink-gather { --ink-drift: 2px; animation-delay: -2.3s; }
-.signature-ink-lower { --ink-drift: -2px; animation-duration: 12s; animation-delay: -6.1s; }
-.signature-ink-english { --ink-drift: 1.4px; animation-duration: 10s; animation-delay: -4.7s; }
-@keyframes signature-ink-drift { from { transform: translateX(0); } to { transform: translateX(var(--ink-drift)); } }
-@media (prefers-reduced-motion: reduce) { .signature-ink-drift { animation: none !important; } }
-[data-page-hidden='true'] .signature-ink-drift { animation-play-state: paused !important; }
-@media (forced-colors: active) { .signature-reflection { display: none; } .signature-seal { color: CanvasText; border-color: CanvasText; outline-color: CanvasText; } }
+@media (forced-colors: active) { .signature-seal { color: CanvasText; border-color: CanvasText; outline-color: CanvasText; } }

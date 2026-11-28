@@ -20,24 +20,58 @@
 .notes-ask-rows[data-projected='true'] .notes-answer { padding: 0; font-size: max(14px, calc(19 * var(--c))); line-height: 1.5; }
 .notes-ask-rows[data-projected='true'] [data-answer-heading] { display: flex; align-items: center; gap: calc(16 * var(--c)); margin: 0 0 calc(16 * var(--c)); min-height: 44px; font: 450 max(19px, calc(28 * var(--c))) / 1.2 'autarchist-vf', sans-serif; }
 .notes-ask-rows[data-projected='true'] .notes-answer-han { flex: none; margin: 0; }
-.notes-ask-rows[data-projected='true'] .notes-answer p { margin: 0 0 calc(6 * var(--c)); }
+.notes-ask-rows[data-projected='true'] .notes-answer p { margin: 0 0 calc(6 * var(--c)); font-size: inherit; }
 .notes-ask-rows[data-projected='true'] .notes-answer p:first-of-type { margin-bottom: calc(16 * var(--c)); }
 .notes-ask-rows[data-projected='true'] .notes-answer p:last-child { margin-bottom: 0; }
 .notes-ask-rows[data-projected='true'] .notes-ask-own { margin: calc(16 * var(--c)) 0 0; }
-.notes-ask-rows[data-projected='true'] [data-ask-return] { min-height: 44px; margin-top: calc(16 * var(--c)); }
-.notes-ask-rows :is(button, a, [data-answer-heading]):focus-visible { outline: 2px solid var(--nd-jade); outline-offset: 4px; }
+.notes-answer-controls { display: flex; flex: none; gap: 8px; align-items: stretch; margin-top: calc(16 * var(--c)); }
+.notes-answer-controls [data-ask-return] { min-height: 44px; flex: 1; text-align: left; white-space: normal; }
+.notes-answer-controls [data-answer-more] { flex: none; white-space: nowrap; min-height: 44px; justify-content: center; text-align: center; text-decoration: underline; text-underline-offset: 3px; }
+/* Keep the footer's size steady when the cue clears, including under text zoom. */
+.notes-answer-controls [data-more='false'] { visibility: hidden; }
+.notes-ask-rows :is(button, a, [data-answer-heading], [data-answer-scroll]):focus-visible { outline: 2px solid var(--nd-jade); outline-offset: 4px; }
+.notes-ask-rows[data-projected='true'] :is([data-answer-heading], [data-answer-scroll]):focus-visible { outline-offset: -2px; }
+@media (min-width: 768px) {
+  .needle-stage[data-shot='ASK'][data-fallback='false'] .needle-column { display: flex; flex-direction: column; }
+  .notes-ask-rows[data-projected='true'] { min-height: 0; }
+  .notes-ask-rows[data-projected='true'][data-reading='true'], .notes-ask-rows[data-projected='true'] .notes-ask-row[data-open='true'] { display: flex; flex-direction: column; min-height: 0; }
+  .notes-ask-rows[data-projected='true'] [data-answer-scroll] { min-height: 0; overflow: auto; overscroll-behavior: contain; touch-action: pan-y pinch-zoom; scrollbar-width: thin; scrollbar-color: var(--nd-jade) var(--nd-rule); overflow-wrap: anywhere; }
+}
+/* Let row spacing yield to the projected core, never the separate return or its hit area. */
+@media (min-width: 1101px) {
+  .needle-stage[data-shot='ASK'][data-fallback='false'] .needle-column:has([data-reading='false']) { gap: 8px; }
+  .needle-stage[data-shot='ASK'][data-fallback='false'] .needle-column > button { flex: none; }
+  .notes-ask-rows[data-projected='true'][data-reading='false'] { display: flex; flex-direction: column; overflow: auto; overscroll-behavior: contain; touch-action: pan-y pinch-zoom; scrollbar-width: thin; scrollbar-color: var(--nd-jade) var(--nd-rule); }
+  .notes-ask-rows[data-projected='true'][data-reading='false'] .notes-ask-row { flex: 0 1 calc(60 * var(--c)); }
+  .notes-ask-rows[data-projected='true'][data-reading='false'] .notes-ask-row > button { height: 100%; min-height: 44px; }
+  .notes-ask-rows[data-projected='true'][data-reading='false'] .notes-han { line-height: 1; }
+  .notes-ask-rows[data-projected='true'][data-reading='false'] .notes-ask-own { flex: none; }
+  .notes-ask-rows[data-projected='true'][data-reading='false'] button:focus-visible { outline-offset: -2px; }
+}
 /* The narrow camera's quiet core is smaller than the list; scroll inside it, not over the lantern. */
 @media (min-width: 768px) and (max-width: 1100px) {
   .needle-stage[data-shot='ASK'][data-fallback='false'] .needle-column { display: flex; flex-direction: column; padding: 6px; gap: 4px; }
   .notes-ask-rows[data-projected='true'] { min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--nd-jade) var(--nd-rule); }
-  .notes-ask-rows[data-projected='true'][data-reading='true'] { display: flex; flex-direction: column; overflow: visible; }
-  .notes-ask-rows[data-projected='true'] .notes-ask-row[data-open='true'] { min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--nd-jade) var(--nd-rule); }
-  .notes-ask-rows[data-projected='true'] .notes-ask-row > button { font-size: 16px; line-height: 1.3; gap: 8px; padding-block: 4px; }
+  .notes-ask-rows[data-projected='true'][data-reading='true'] { overflow: visible; }
+  .notes-ask-rows[data-projected='true'] .notes-ask-row > button { min-height: 32px; font-size: 16px; line-height: 1.3; gap: 8px; padding-block: 0; }
   .notes-ask-rows[data-projected='true'] .notes-ask-row > button > .notes-han { font-size: 24px; flex-basis: 1em; }
+  .notes-ask-rows[data-projected='true'][data-reading='false'] .notes-ask-own { margin: 0; }
+  .notes-ask-rows[data-projected='true'] .notes-ask-own > button { display: block; min-height: 28px; }
   .notes-ask-rows[data-projected='true'] [data-answer-heading] { font-size: 18px; gap: 8px; }
   .notes-ask-rows[data-projected='true'] .notes-answer { overflow-wrap: anywhere; }
-  .notes-ask-rows[data-projected='true'] [data-ask-return], .needle-stage[data-shot='ASK'][data-fallback='false'] .needle-column > button { flex: none; min-height: 44px; margin-top: 4px; white-space: normal; text-align: left; }
+  .notes-answer-controls { margin-top: 4px; }
+  .needle-stage[data-shot='ASK'][data-fallback='false'] .needle-column > button { flex: none; min-height: 44px; white-space: normal; text-align: left; }
+  .needle-stage[data-shot='ASK'][data-fallback='false'] .needle-column > button { min-height: 32px; margin-top: 0; }
   .notes-ask-rows[data-projected='true'] :is(button, a, [data-answer-heading]):focus-visible { outline-offset: -2px; }
+}
+/* Keep all five global questions and both controls inside the portrait rain core. */
+@media (min-width: 768px) and (max-width: 850px) {
+  .needle-stage[data-shot='ASK'][data-fallback='false'] .needle-column { padding: 4px; }
+  .notes-ask-rows[data-projected='true'] [data-answer-heading] { min-height: 32px; margin-bottom: 4px; }
+  .notes-ask-rows[data-projected='true'] .notes-ask-row > button { min-height: 24px; font-size: 14px; line-height: 1.25; gap: 6px; }
+  .notes-ask-rows[data-projected='true'] .notes-ask-row > button > .notes-han { font-size: 20px; line-height: 1; }
+  .notes-ask-rows[data-projected='true'] .notes-ask-own > button { min-height: 24px; }
+  .needle-stage[data-shot='ASK'][data-fallback='false'] .needle-column > button { min-height: 28px; }
 }
 @media (max-width: 767px) { .notes-ask { left: 20px; top: var(--band-height); width: calc(100% - 40px); max-height: calc(100svh - var(--band-height) - 20px); } .needle-stage[data-shot='ASK'] .needle-column { width: auto; max-height: none; background: var(--nd-bed); } }
 
@@ -45,4 +79,8 @@
 /* Words settle only after the field's 520ms expansion. */
 @keyframes answer-word { from { visibility: hidden; } to { visibility: visible; } }
 .needle-stage[data-answer-writing='true'] .notes-answer:not([hidden]) [data-answer-word] { animation: answer-word 900ms step-end both; }
+@media (forced-colors: active) {
+  .notes-ask-rows[data-projected='true'] { color: CanvasText; background: Canvas; }
+  .notes-answer-controls button { border: 1px solid ButtonText; }
+}
 @media (prefers-reduced-motion: reduce) { .needle-stage[data-answer-writing='true'] .notes-answer:not([hidden]) [data-answer-word] { animation: none; } }

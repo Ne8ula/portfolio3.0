@@ -72,6 +72,12 @@ const RAIN_DAY = {
   // rings: 14 to 22 alive, to 45 mm, from `on`:1 to nothing, no two crossing, a second 150 ms later on every fifth
   ring: { r: 45, ms: 650, on: 1.2 },
   splash: { r: 18, ms: 220, share: 0.6 },
+  /**
+   * R42 (briefs/r42-rain-contact.md: "give part of the actual rainfall distribution shoreline coverage in world space"): of the ring drops that are waves, one
+   * a turn at each shore comes down in the water an inscription is mirrored in (`WeatherView.shore`): the same drop, clock and ring as any other. `most`: the
+   * water's pass draws a far ring fainter (`ringShare`: a sixth of it at MAIN's shore on a laptop); such a drop's ring is that much stronger, by this at most.
+   */
+  shore: { most: 4 },
   roof: { n: 20 },
   pad: 16,
   /** the whole rain comes on in this many ms (far, then mid at 600, near at 1,200) and stops in `stop` */
@@ -115,11 +121,18 @@ export type WeatherView = {
   /** R41 (r41-design.md section 6), block points: `quiet`: no mid or near streak, ring or splash inside, and a far streak dimmed (the signature with its reflections, the figure's head); `clear`: no streak of any layer (ASK's reading field) */
   quiet?: Box[]
   clear?: Box[]
+  /** R42: the water the shore's inscriptions are mirrored in, a group a shore (the left's, the right's): each a quad on the water, mm: its two points at the shore, then the two at its foot (the foot's last under the shore's first) */
+  shore?: V3[][][]
+  /** R42: device px a u (the water's pass measures a ring against a px of the frame) */
+  px?: number
   /** how this shot shows the awning: the object; its plan on the floor (an overhead lens); or not at all (a track shot: it would hang behind the text column) */
   awn: 'object' | 'plan' | 'none'
   plinth: Box
   disc: Box
 }
+
+/** R42: a ring drop's landing: its place in the world (mm), its place and fall on the frame, the rain clock's ms it lands at; `two`: a second ring follows; `aimed`: a shore's drop; `k`: its ring's strength */
+type Landing = { a: V3; top: boolean; q: P2; len: number; start: number; at: number; two: boolean; aimed: boolean; k: number }
 
 const inBox = (q: P2, b: Box, pad = 0) => q[0] > b[0] - pad && q[0] < b[2] + pad && q[1] > b[1] - pad && q[1] < b[3] + pad
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k
@@ -294,6 +307,14 @@ void main() {
   const waves = { drops: [] as number[][], poles: [] as number[][] }
   /** how long a drop's wave lives, ms (light.ts `dropK` has the same 1.3 s) */
   const WAVE_MS = 1300
+  /**
+   * R42 (briefs/r42-ring-origin.md: "Once a drop lands, keep its world position for its lifetime"): each ring drop's landing as it was given when the drop began
+   * to fall, by the drop's number (null: it found no place), and the lens, frame and roof it was given under (`heldFor`). The rain is laid out anew every frame;
+   * a drop's place is not: asked again each frame it followed whatever had changed under it (the shore's water with the label under the pointer, the lettering's
+   * rects), and a ring already spreading stood somewhere else in the next frame. Its streak, its ring and its wave in the water's pass are all read from here.
+   */
+  const held = new Map<number, Landing | null>()
+  let heldFor = ''
   let nQuads = 0
 
   const send = () => {
@@ -430,8 +451,9 @@ void main() {
   const X: V3 = [1, 0, 0]
   const Z: V3 = [0, 0, 1]
   /** a ring on the water at `a`, `age` ms after its drop landed: out to 45 mm in 650 ms, from 1.8:1 mixing into the water as it grows */
-  const poolRing = (v: WeatherView, a: V3, age: number, wave = true) => {
-    if (o.waves && wave && age >= 0 && age < WAVE_MS && waves.drops.length < 8) waves.drops.push([a[0], a[2], age / 1000])
+  // (R42: `strong`: the ring's strength, the pass's `uDrop.w`: 1 but for a shore's drop)
+  const poolRing = (v: WeatherView, a: V3, age: number, wave = true, strong = 1) => {
+    if (o.waves && wave && age >= 0 && age < WAVE_MS && waves.drops.length < 8) waves.drops.push([a[0], a[2], age / 1000, strong])
     if (age < 0 || age >= RAIN.ring.ms) return
     const k = age / RAIN.ring.ms
     if (!o.waves) ringAt(v, [a[0], FLOOR_Y + 1.5, a[2]], X, Z, RAIN.ring.r * (1 - (1 - k) * (1 - k)), blend(TONE.ring, BED, k))
@@ -561,27 +583,58 @@ void main() {
     // The ring drops (run 5, amendment 02 §2: 14 to 22 rings alive, no two crossing: "a new ring waits or lands elsewhere"). Each comes down on open water
     // the lens sees (in the frame, off the table, the awning's outline and the lettering), at the first of sixteen places where its ring meets no ring that
     // is alive with it. They are placed in the order they start to fall, from two whole turns back, so a frame's answer does not hang on where the count began.
-    type Drop = ReturnType<typeof land> & { at: number; two: boolean }
-    const drops = new Map<number, Drop>()
+    const drops = new Map<number, Landing>()
+    /** how much of a drop's ring the water's pass draws at `p` (light.ts water2Surface: `rd * smoothstep(2.0, 5.0, 24.0 / mm)`, `mm` the water under one device px down the frame): all of it near the lens, less far off */
+    const ringShare = (p: V3) => ramp(2, 5, (24 * (v.px ?? 1) * Math.max((v.cam[1] - p[1]) / Math.hypot(p[0] - v.cam[0], p[1] - v.cam[1], p[2] - v.cam[2]), 0.08)) / mmPerU(v, p))
     {
       const [R, P] = [RAIN.mid.rings, RAIN.mid.period]
       const last = Math.floor((now / P) * R)
-      for (let d = (Math.floor(last / R) - 2) * R; d <= last; d++) {
+      const from = (Math.floor(last / R) - 2) * R
+      // R42 (`held`): the places given stand while the lens, the frame and the roof do (under another lens a place of the frame is another place of the world: all
+      // are asked again, as every frame asked before); a drop that has left the count is forgotten
+      const lens = [v.cam, v.fwd, v.f, v.px, v.frame.x0, v.frame.x1, v.frame.h, v.awn, roofed].join()
+      if (lens !== heldFor) held.clear()
+      heldFor = lens
+      for (const d of held.keys()) if (d < from) held.delete(d)
+      for (let d = from; d <= last; d++) {
         // drop d starts at d P / R: streak i's cycle `cyc` (`when`: its turn is i / R)
         const i = (((-d) % R) + R) % R
         const cyc = (d + i) / R
         if (hash(i, 0, 9) >= share.mid) continue
+        const kept = held.get(d)
+        if (kept !== undefined) {
+          if (kept) drops.set(d, kept)
+          continue
+        }
+        held.set(d, null)
+        // R42: the shores' drops: the first two streaks are the first shore's, the next two the second's; each is a wave every other turn (below), and that
+        // turn it comes down in its shore's water: so each shore has one a turn, in its inscriptions by turns
+        const aim = o.waves && d % 2 === 0 ? v.shore?.[i >> 1] : undefined
         for (let k = 0; k < 16; k++) {
-          const xs = lerp(v.frame.x0 + 20, v.frame.x1 - 20, hash(i, cyc, 40 + k))
-          const p = seen(xs, lerp(RAIN.far.z[0], RAIN.mid.z[1], hash(i, cyc, 60 + k)), FLOOR_Y)
+          let xs = lerp(v.frame.x0 + 20, v.frame.x1 - 20, hash(i, cyc, 40 + k))
+          let p = aim?.length ? null : seen(xs, lerp(RAIN.far.z[0], RAIN.mid.z[1], hash(i, cyc, 60 + k)), FLOOR_Y)
+          if (aim?.length) {
+            // (a place of the quad, in the world; eight tries in one inscription's water, then the shore's other)
+            const [a, b, c, e] = aim[(Math.floor(cyc / 2) + i + (k >> 3)) % aim.length]
+            const [s, t] = [hash(i, cyc, 40 + k), hash(i, cyc, 60 + k)]
+            const at: V3 = [lerp(lerp(a[0], b[0], s), lerp(e[0], c[0], s), t), FLOOR_Y, lerp(lerp(a[2], b[2], s), lerp(e[2], c[2], s), t)]
+            if (depth(v, at) > v.near) [xs, p] = [v.proj(at)[0], at]
+          }
           if (!p || onTop(p[0], p[2]) || stopped(p) || tips.some((t) => Math.hypot(t.tip[0] - p[0], t.tip[2] - p[2]) < 2 * RAIN.ring.r)) continue
           const f = land('mid', xs, p, false, i, cyc)
           const pad = RAIN.ring.r / mmPerU(v, p) + 2
-          if (!inFrame(v, f.q, pad) || (dry.length > 2 && inHull(f.q, dry, pad)) || v.keep.some((b) => inBox(f.q, b, pad)) || zones.some((b) => inBox(f.q, b, 40))) continue
-          const drop = { ...f, at: (d * P) / R + (f.start * 1000) / RAIN.mid.speed, two: i % 5 === 0 }
+          // R42: where a ring is a wave of the water's own surface the landing is asked only what is there in the world: open water the lens sees, off the
+          // table, the roof, the desk's boxes and the awning's outline. The lettering's rects let out, and the quiet boxes, are rules for marks on the frame:
+          // they cut the streak that falls to this place (`outside`, below) and they kept every ring out of the water under the signature, 170c deep.
+          // Only a place inside lettering itself is refused. A ring drawn as a line (no `waves`) keeps the rule it had
+          const lettered = o.waves ? [...v.zones, ...clear].some((b) => inBox(f.q, b)) : zones.some((b) => inBox(f.q, b, 40))
+          if (!inFrame(v, f.q, pad) || (dry.length > 2 && inHull(f.q, dry, pad)) || v.keep.some((b) => inBox(f.q, b, pad)) || lettered) continue
+          const drop = { ...f, at: (d * P) / R + (f.start * 1000) / RAIN.mid.speed, two: i % 5 === 0, aimed: !!aim?.length, k: aim?.length ? Math.min(RAIN.shore.most, 1 / Math.max(ringShare(p), 1e-3)) : 1 }
           let free = true
-          for (const e of drops.values()) if (drop.at < e.at + life(e) && e.at < drop.at + life(drop) && Math.hypot(e.a[0] - p[0], e.a[2] - p[2]) < 2 * RAIN.ring.r) { free = false; break }
+          // (R42: against every place that stands, `held`: a drop whose streak joins the rain late is placed among drops that began after it)
+          for (const e of held.values()) if (e && drop.at < e.at + life(e) && e.at < drop.at + life(drop) && Math.hypot(e.a[0] - p[0], e.a[2] - p[2]) < 2 * RAIN.ring.r) { free = false; break }
           if (!free) continue
+          held.set(d, drop)
           drops.set(d, drop)
           break
         }
@@ -702,8 +755,11 @@ void main() {
     }
     // each ring drop's ring, and a second 150 ms later on every fifth
     // (run 20: as waves, every other drop: a handful alive at a time, and none comes or goes in the middle of its life)
-    for (const [d, e] of drops) {
-      poolRing(v, e.a, now - e.at, d % 2 === 0)
+    // (R42: the shores' drops first: of the pass's eight rings theirs stand from the moment they land. The pass is given more than eight at times, and the
+    // last to come waits for a place)
+    for (const first of [true, false]) for (const [d, e] of drops) {
+      if (e.aimed !== first) continue
+      poolRing(v, e.a, now - e.at, d % 2 === 0, e.k)
       if (e.two) poolRing(v, e.a, now - e.at - 150, false)
     }
     if (!roofed || v.awn !== 'object') return

@@ -14,6 +14,7 @@ import type { JadeSwitch } from './jade'
 import { LANTERN } from './lantern'
 import { SCREEN, TWIG_VERT, bamPassFrag, lightMaskFrag, lightPrintFrag, waterPassFrag } from './light'
 import { createLines } from './lines'
+import { SHORE_REACH, shoreInkFrag } from './shore'
 import { DRY, PRINT_FRAG, PRINT_VERT, SLITS, SS, STROKES, WALL_MEASURE_FRAG, inkPrintFrag } from './shaders'
 
 /** Toward the key light (§5): upper left front. Shadows fall to +X and -Z. */
@@ -315,8 +316,11 @@ void main() {
     new THREE.ShaderMaterial({ vertexShader: PRINT_VERT, fragmentShader, uniforms, depthTest: false, depthWrite: false, transparent: true, blending: THREE.NormalBlending })
   const uTint = { value: 1 }
   const tintMat = d04 && look && !dark ? castMat(tintPassFrag(look.pal, look.theme, FLOOR_Y), { ...printMat.uniforms, uTint }) : null
-  const field = { uFA: { value: new THREE.Vector3() }, uFB: { value: new THREE.Vector3() }, uFld: { value: new THREE.Vector4() }, uSlot: { value: new THREE.Vector4() } }
+  const field = { uFA: { value: new THREE.Vector3() }, uFB: { value: new THREE.Vector3() }, uFld: { value: new THREE.Vector4() }, uSlot: { value: new THREE.Vector4() }, tFig: { value: null as THREE.Texture | null }, uFigBox: { value: new THREE.Vector4(0, 0, 1, 1) }, uFigAt: { value: new THREE.Vector2() } }
   const fieldMat = d04 && look ? castMat(fieldPassFrag(look.pal, look.theme, FLOOR_Y), { ...printMat.uniforms, ...field }) : null
+  // R42 (shore.ts): the stage's inscriptions mirrored in the water: the water pass's own surface, reading the ink's masks; blended over the water after it
+  const shore = { tex: [null, null, null] as (THREE.CanvasTexture | null)[], src: [null, null, null] as (HTMLCanvasElement | null)[], uInkBox: { value: Array.from({ length: 3 }, () => new THREE.Vector4()) }, tInk: [0, 1, 2].map(() => ({ value: null as THREE.Texture | null })) }
+  const shoreMat = waterMat && look ? castMat(shoreInkFrag(look.pal, look.theme, FLOOR_Y, look.jade), { ...waterMat.uniforms, uInkBox: shore.uInkBox, tInk0: shore.tInk[0], tInk1: shore.tInk[1], tInk2: shore.tInk[2] }) : null
   const uTau = { value: 0 }
   const paneMat = d04 && look
     ? new THREE.ShaderMaterial({ vertexShader: PANE_VERT, fragmentShader: panePassFrag(look.pal, look.theme), uniforms: { tND: shared.tND, uRes: shared.uRes, uTau }, depthTest: false, depthWrite: false, transparent: true, blending: THREE.NormalBlending, side: THREE.DoubleSide })
@@ -339,7 +343,7 @@ void main() {
     quad.material = printMat
     renderer.compile(fsScene, fsCam)
     if (waterMat) { quad.material = waterMat; renderer.compile(fsScene, fsCam); quad.material = printMat }
-    for (const m of [tintMat, fieldMat]) if (m) { quad.material = m; renderer.compile(fsScene, fsCam); quad.material = printMat }
+    for (const m of [tintMat, fieldMat, shoreMat]) if (m) { quad.material = m; renderer.compile(fsScene, fsCam); quad.material = printMat }
   }
   // (the focus pass's three, each a few lines: with the others, so contact's dolly links nothing)
   if (focusDown && focusBlur && focusMix && rtSoft) {
@@ -495,6 +499,7 @@ void main() {
     if (masked) maskMat ??= fsMat(lightMaskFrag(look.pal, look.theme, FLOOR_Y), printMat.uniforms)
     fullscreen((masked && maskMat) || printMat, null)
     renderer.setScissorTest(false)
+    let watered = false
     if (waterMat && !masked) {
       // 4a. owner direction 17: the water, from the frame as printed. A part's print (the turning platter's box) leaves the copy as it stands: the
       // water is drawn whole from it again, so it moves with the platter's turns and no print is spent on it
@@ -509,6 +514,7 @@ void main() {
         renderer.copyFramebufferToTexture(mirrored)
       }
       if (!part || fits) {
+        watered = true
         quad.material = waterMat
         renderer.setRenderTarget(null)
         renderer.autoClear = false
@@ -522,6 +528,21 @@ void main() {
       renderer.setRenderTarget(null)
       renderer.autoClear = false
       if (tintMat && uTint.value > 0 && waterMat) { quad.material = tintMat; renderer.render(fsScene, fsCam) }
+      // R42: the shore's ink, wherever the water was just drawn (the water is drawn whole with every frame, a part's included, so the ink is laid on it once);
+      // only over the inscriptions' rectangles let out by the surface's reach
+      if (shoreMat && watered && shore.tex.some(Boolean)) {
+        const live = shore.uInkBox.value.filter((b) => b.z > b.x)
+        const reach = (SHORE_REACH + 8) * (u.uU.value as number)
+        const [x0, y0, x1, y1] = [Math.max(0, Math.floor(Math.min(...live.map((b) => b.x)) - reach)), Math.max(0, Math.floor(Math.min(...live.map((b) => b.y)) - reach)), Math.min(W, Math.ceil(Math.max(...live.map((b) => b.z)) + reach)), Math.min(H, Math.ceil(Math.max(...live.map((b) => b.w)) + reach))]
+        if (live.length && x1 > x0 && y1 > y0) {
+          const px = renderer.getPixelRatio()
+          renderer.setScissorTest(true)
+          renderer.setScissor(x0 / px, y0 / px, (x1 - x0) / px, (y1 - y0) / px)
+          quad.material = shoreMat
+          renderer.render(fsScene, fsCam)
+          renderer.setScissorTest(false)
+        }
+      }
       if (panes?.visible && paneMat) renderer.render(paneScene, camera)
       if (fieldMat && field.uFld.value.w > 0) { quad.material = fieldMat; renderer.render(fsScene, fsCam) }
       renderer.autoClear = true
@@ -608,13 +629,41 @@ void main() {
   const setTint = (k: number) => { uTint.value = k }
   /**
    * R41, the field of light in ASK (cast.ts fieldPassFrag). `a`, `b`: a place of the wall (x along it, world y, 1) to the field's plane; `open`, `answer`
-   * 0..1; `clock` s; `level` 0: not drawn; `slot`: the active row's top and foot in the field's plane and how far the slot stands open.
+   * 0..1 (`open` is the light: a switch); `clock` s; `level`: how much of the pass is laid, 0..1 (0: not drawn; with `open` at 0 it is the two unlit sources alone); `slot`: the active row's top and foot in the field's plane and how far the slot stands open.
    */
-  const setField = (v: { a?: [number, number, number]; b?: [number, number, number]; open: number; answer: number; clock: number; level: number; slot: [number, number, number] }) => {
+  const setField = (v: { a?: [number, number, number]; b?: [number, number, number]; open: number; answer: number; clock: number; level: number; slot: [number, number, number]; fig?: { texture: THREE.Texture; box: [number, number, number, number]; z: number; level: number } }) => {
+    // (R42: the seated figure's shade: its mask, its room in the world, the plane it stands in and how much of it is laid)
+    if (v.fig) { field.tFig.value = v.fig.texture; field.uFigBox.value.set(...v.fig.box); field.uFigAt.value.set(v.fig.z, v.fig.level) }
     if (v.a) field.uFA.value.set(...v.a)
     if (v.b) field.uFB.value.set(...v.b)
     field.uFld.value.set(v.open, v.answer, v.clock, fieldMat ? v.level : 0)
     field.uSlot.value.set(v.slot[0], v.slot[1], v.slot[2], 0)
+  }
+  /**
+   * R42 (contract.ts setShoreInk): inscription `slot` (0 the han, 1 the name, 2 the label) as the stage painted it, and its rectangle on the frame, device px from
+   * the bottom left (left, foot, right, top). The canvas is uploaded once: the same canvas again moves the rectangle only. Another canvas replaces the upload (the
+   * one before is disposed); null removes it at once.
+   */
+  const setShoreInk = (slot: number, canvas: HTMLCanvasElement | null, box?: [number, number, number, number]) => {
+    if (slot < 0 || slot > 2 || !shoreMat) return
+    if (!canvas || !box) {
+      shore.tex[slot]?.dispose()
+      shore.tex[slot] = shore.src[slot] = shore.tInk[slot].value = null
+      shore.uInkBox.value[slot].set(0, 0, 0, 0)
+      return
+    }
+    if (shore.src[slot] !== canvas) {
+      shore.tex[slot]?.dispose()
+      const t = new THREE.CanvasTexture(canvas)
+      // (its colour times its cover: a glyph's edge filters to its own colour and never toward the clear canvas's black; the tokens' own numbers, as the passes print them)
+      t.premultiplyAlpha = true
+      t.colorSpace = THREE.NoColorSpace
+      t.generateMipmaps = false
+      t.minFilter = t.magFilter = THREE.LinearFilter
+      shore.tex[slot] = shore.tInk[slot].value = t
+      shore.src[slot] = canvas
+    }
+    shore.uInkBox.value[slot].set(...box)
   }
   /** R41, the awning's panes: a geometry of quads in the world (position, uv, `aPane`: 0 ring or 1 inner, the ms it comes on); `tau`: ms into the build; null: none */
   const setPanes = (geometry: THREE.BufferGeometry | null, tau = 0) => {
@@ -624,9 +673,9 @@ void main() {
   }
   /** owner direction 17: the water's clock alone, s (a part's print moves the water without the light being laid again: the print pass itself reads no clock but the bamboo's own) */
   const setClock = (t: number) => { if (waterMat) printMat.uniforms.uLk.value.y = t }
-  /** run 20: the rings the rain makes on the water, as weather.ts lays them out: eight drops at most (x, z, age s), the poles' feet that stand in it (x, z) */
+  /** run 20: the rings the rain makes on the water, as weather.ts lays them out: eight drops at most (x, z, age s; R42: and its strength, 1 unless given), the poles' feet that stand in it (x, z) */
   const setRings = (drops: number[][], poles: number[][]) => {
-    uDrop.value.forEach((v, i) => (drops[i] ? v.set(drops[i][0], drops[i][1], drops[i][2], 1) : v.set(0, 0, -1, 0)))
+    uDrop.value.forEach((v, i) => (drops[i] ? v.set(drops[i][0], drops[i][1], drops[i][2], drops[i][3] ?? 1) : v.set(0, 0, -1, 0)))
     uPole.value.forEach((v, i) => (poles[i] ? v.set(poles[i][0], poles[i][1], 1) : v.set(0, 0, 0)))
   }
   /** Amendment 01 §3: draw the mirror image under the water (false: the Fallback's switch, and the harness's `?mirror=0`). */
@@ -777,6 +826,8 @@ void main() {
     waterMat?.dispose()
     tintMat?.dispose()
     fieldMat?.dispose()
+    shoreMat?.dispose()
+    shore.tex.forEach((t) => t?.dispose())
     paneMat?.dispose()
     rtSoft?.forEach((t) => t.dispose())
     rtWarm.dispose()
@@ -810,5 +861,5 @@ void main() {
     }
     return { w, h, data }
   }
-  return { idMask, render, linked, warm, compileAll, setFocus, setClock, setRings, setTint, setField, setPanes, bamPrints: () => bamPrints, setEdge, lines, setLight, setSmall, setTea, setMirror, d04, setStrokes, setDry, setStage, setLamp, setHot, setInk, setBreaks, setOnly, setFlat, setWall, setPool, measureWall, uniformNames, dispose }
+  return { idMask, render, linked, warm, compileAll, setFocus, setClock, setRings, setTint, setField, setShoreInk, setPanes, bamPrints: () => bamPrints, setEdge, lines, setLight, setSmall, setTea, setMirror, d04, setStrokes, setDry, setStage, setLamp, setHot, setInk, setBreaks, setOnly, setFlat, setWall, setPool, measureWall, uniformNames, dispose }
 }
