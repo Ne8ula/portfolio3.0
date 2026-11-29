@@ -65,6 +65,10 @@ export const CUP_INSIDE: number[][] = [
 ]
 /** the handle: half a round over the lid, lug to lug, in the plane of the spout (its radius, its middle's height over the tray) */
 export const BAIL = { r: 36 * S, y: 78 * S }
+/** R44 (amendment 16b section 5): the two lugs on the shoulder, pierced rings 10 mm tall in the handle's plane: how far from the axis each stands and its hole's middle over the tray; the handle hooks through them */
+export const LUG = { x: 38.6 * S, y: 76.4 * S + 2.6 }
+/** and the spout's mouth: cut this far off square (its lower lip reaches further), rad */
+const CUT = 25 * RAD
 /** a section's radius at a height (its stations rise) */
 export const sectionAt = (section: number[][], h: number) => {
   for (let i = 1; i < section.length; i++) if (h <= section[i][1]) { const [[r0, h0], [r1, h1]] = [section[i - 1], section[i]]; return r0 + (r1 - r0) * Math.min(1, Math.max(0, (h - h0) / (h1 - h0))) }
@@ -195,17 +199,22 @@ export function buildTea(kit: Kit, yawDeg: number, lamp: V3 = [325, 1050, 30]) {
   const [neckPos, at3, mid3] = [neckGeo.getAttribute('position'), new THREE.Vector3(), new THREE.Vector3()]
   for (let i = 0; i <= 28; i++) {
     neck.getPointAt(i / 28, mid3)
-    for (let j = 0; j <= 24; j++) { at3.fromBufferAttribute(neckPos, i * 25 + j).sub(mid3).multiplyScalar((6 + 4.5 * (1 - i / 28) ** 1.4) * S).add(mid3); neckPos.setXYZ(i * 25 + j, at3.x, at3.y, at3.z) }
+    for (let j = 0; j <= 24; j++) { at3.fromBufferAttribute(neckPos, i * 25 + j).sub(mid3).multiplyScalar((6 + 3.6 * (1 - i / 28) ** 1.4) * S); const cut = -Math.tan(CUT) * (at3.x * Math.cos(lean) + at3.y * Math.sin(lean)) * Math.max(0, (i - 24) / 4); at3.add(mid3); neckPos.setXYZ(i * 25 + j, at3.x - cut * Math.sin(lean), at3.y + cut * Math.cos(lean), at3.z) }
   }
   own(mesh(neckGeo, BODY, [0, 0, 0], { id: potId, parent: pot }), BODY, potAt, iron, ironShade, '', THREE.FrontSide)
-  // two lugs on the shoulder, under the handle's ends
-  for (const side of [-1, 1]) own(mesh(new THREE.TorusGeometry(3.4 * S, 1.4 * S, 10, 20, Math.PI), BODY, [side * 38.6 * S, 76.4 * S, 0], { id: potId, parent: pot }), BODY, potAt, iron, ironShade, '', THREE.FrontSide)
+  // (R44, 16b section 5: a taper of 1.6 to 1; the mouth cut 25 degrees off square and open: its wall's rim, 1.75 mm, round the ink inside)
+  const rim = own(mesh(new THREE.RingGeometry(4.87 * S, 6 * S, 32).rotateX(-Math.PI / 2), BODY, [tipL[0], tipL[1], 0], { id: potId, parent: pot }), BODY, potAt, iron, ironShade, '')
+  rim.rotation.z = lean - CUT
+  rim.scale.x = 1 / Math.cos(CUT)
+  // two lugs on the shoulder: pierced rings, the handle's ends hooked through them (tea-reading.ts)
+  for (const side of [-1, 1]) own(mesh(new THREE.TorusGeometry(3.4 * S, 1.35 * S, 12, 28), BODY, [side * LUG.x, LUG.y, 0], { id: potId, parent: pot }), BODY, potAt, iron, ironShade, '', THREE.FrontSide)
   // the spout's mouth, ink
   kit.brush.tag = { name: 'kettle', group: 2 }
   kit.brush.warp = 1
   kit.brush.round = 0
-  const mouth = mesh(new THREE.CircleGeometry(4.6 * S, 24).rotateX(-Math.PI / 2), INK, [tipL[0] - 0.3 * Math.sin(lean), tipL[1] + 0.3 * Math.cos(lean), 0], { id: potId, parent: pot })
-  mouth.rotation.z = lean
+  const mouth = mesh(new THREE.CircleGeometry(4.87 * S, 32).rotateX(-Math.PI / 2), INK, [tipL[0] - 0.3 * Math.sin(lean - CUT), tipL[1] + 0.3 * Math.cos(lean - CUT), 0], { id: potId, parent: pot })
+  mouth.rotation.z = lean - CUT
+  mouth.scale.x = 1 / Math.cos(CUT)
   mouth.name = 'dark'
   // round 6: the bail is whole (amendment 06 §1 changes amendment 04 §4.3: MAIN has two dry breaks at most, both on the floor)
   kit.brush.tag = { name: 'kettle', group: 2, thick: 14 * S }

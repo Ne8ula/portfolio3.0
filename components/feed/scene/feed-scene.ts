@@ -632,7 +632,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
    * table's right end is centred in what lies right of the cup (the end `end` u or more inside the frame), and what it
    * holds (the post's top to the sleds' feet) is centred between the bar and the frame's foot.
    */
-  const teaPose = (w: number): Shot => tea2 ? { ...shotPose('TEA'), ...readingPose(teaL.layer) } : memo(`TEA|${w}`, () => {
+  const teaPose = (w: number): Shot => tea2 ? { ...shotPose('TEA'), ...readingPose(teaL.layer, w) } : memo(`TEA|${w}`, () => {
     const a = base('MAIN')
     if (!tea || !desk.boxes) return a
     const p = (TEA_POSE.pitch * Math.PI) / 180
@@ -1327,6 +1327,12 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
   const FOCUS_AT = { mid: 0.44, rx: 0.36, ry: 0.62 }
   /** captures (amendment 09 §6's edge test): the focus pass held at a strength (null: its own) */
   let focusHeld: number | null = null
+  /**
+   * R44 third run (amendment 16b section 3): in the tea view the room, the table and the water behind the tea set go soft by the same pass at the same
+   * setting, about the tray's own depth; the tea set is the reading's drawing, laid over the frame after the pass, and stays sharp. null: as the view
+   * stands (whole in the tea view, none out of it); a number while a flight to or from MAIN drives it.
+   */
+  let teaFocus: number | null = null
   /** amendment 01 §9: the figure's two halos on the frame (centre and radius, device px from the bottom-left; level): 0.9 H round the head, 0.3 H at the waist */
   const figureHalo = (): [number[], number[]] => {
     const level = gourd.at > 0 ? gourd.halo() : 0
@@ -1370,7 +1376,9 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     const gH = Math.max(1, gFoot.y - gTop.y)
     // (amendment 11 section 1: and the surface within 40u of the cartridge's heel, once it is set down: a second patch, sharp at any depth)
     const heel = stay && card.shown && cd.fly >= 1 ? card.probes().heel.slice(0, 2).map((q) => toCss(...q)) : null
-    passes.setFocus(focusHeld ?? focus, -v.set(GOURD.x, TOP_Y + GOURD.h / 2, GOURD.z).applyMatrix4(camera.matrixWorldInverse).z / 1000, card.id,
+    const teaSoft = tea2 && shot !== 'CONTACT' ? teaFocus ?? (shot === 'TEA' ? 1 : 0) : 0
+    if (teaSoft > 0) passes.setFocus(focusHeld ?? teaSoft, -v.set(...((tea?.tray.max ?? [0, 0, 0]).map((m, i) => (m + (tea?.tray.min[i] ?? 0)) / 2) as V3)).applyMatrix4(camera.matrixWorldInverse).z / 1000)
+    else passes.setFocus(focusHeld ?? focus, -v.set(GOURD.x, TOP_Y + GOURD.h / 2, GOURD.z).applyMatrix4(camera.matrixWorldInverse).z / 1000, card.id,
       [gFoot.x / size.w, 1 - (gFoot.y - FOCUS_AT.mid * gH) / size.h, (FOCUS_AT.rx * gH) / size.w, (FOCUS_AT.ry * gH) / size.h],
       heel && [(heel[0].x + heel[1].x) / 2 / size.w, 1 - (heel[0].y + heel[1].y) / 2 / size.h, (0.725 * Math.abs(heel[1].x - heel[0].x) + 40 * size.u) / size.w, (0.725 * Math.abs(heel[1].y - heel[0].y) + 40 * size.u) / size.h]) // (0.725: the heel's line slants on the frame; an upright ellipse holds both its ends at 1.45 of its half spans)
     // R41: the day water's tint (every view), and the field of light in ASK as it stands this frame
@@ -2578,6 +2586,8 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       // (a passage to a passage: the lens leaves 300 ms into the gust, travels with its head and lands 200 ms before the last word)
       else whip = travel(origin, target, easeInOut(k01((ms - delay - 300) / (duration - delay - 600))))
       fly.move(landed ? k : Math.min(.9999, Math.max(1e-4, (ms - delay) / (duration - delay))))
+      // (16b section 3: the room goes soft as the lens comes to the tea set, 630 to 1,230, and sharp again in the return's first 600)
+      teaFocus = landed ? null : opening ? easeInOut(k01((ms - 630) / 600)) : layer === null ? 1 - easeInOut(k01(ms / 600)) : 1
       // the tea: a sip falls a third from 500 to 1,100; PREVIOUS pours a third back as the kettle nods; the drain empties the cup first
       const poured = sip && !drain ? k01((ms - 500) / 600) : previous ? k01((ms - 300) / 600) : drain ? k01(ms / 600) : k01(ms / (duration * .74))
       teaL.panes = panes + (nextPanes - panes) * easeInOut(poured)
