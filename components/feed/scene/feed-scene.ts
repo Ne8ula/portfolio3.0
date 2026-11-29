@@ -48,7 +48,7 @@ import { COVER_BOX, coverBoxAt, discBoxAt } from './cover-box'
 import { SLEEVE_VIEW, buildSleeveView } from './sleeve-view'
 import { buildTea } from './tea'
 import { TEA_VIEW, buildTeaView } from './tea-view'
-import { buildTeaReading, readingPose, type ReadingLayer } from './tea-reading'
+import { buildTeaReading, readingFaces, readingPose, type ReadingLayer } from './tea-reading'
 import { DRAW, DRAW_MS, FAN, LIFT, RING, TURN, createVinyl } from './vinyl'
 import { createWeather, hull, inHull, weatherClock } from './weather'
 import type { Box, WeatherView } from './weather'
@@ -342,18 +342,21 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
    * the other is made in an idle turn (`twin`), as this one stands.
    */
   const readingPair = (potGroup: THREE.Group) => {
-    const made: Partial<Record<InkTheme, ReturnType<typeof buildTeaReading>>> = { [look.theme]: buildTeaReading(look.theme === 'dark', potGroup) }
+    const made: Partial<Record<InkTheme, ReturnType<typeof buildTeaReading>>> = { [look.theme]: buildTeaReading(look.theme === 'dark', potGroup, look.han, () => invalidate()) }
     let layer: ReadingLayer = 3
     let fill: number | null = null
     const all = () => Object.values(made)
     return {
       level(f: number) { fill = f; for (const r of all()) r.level(f) },
       settle(l: ReadingLayer) { layer = l; for (const r of all()) r.settle(l) },
-      transfer(l: ReadingLayer, changingPassage: boolean, opening: boolean) { layer = l; const steps = all().map((r) => r.transfer(l, changingPassage, opening)); return (progress: number) => { for (const s of steps) s(progress) } },
+      /** R44: the flight from one passage to another (3: the pile), in both themes (tea-reading.ts `flight`): how long it is, and the reading `k` of the way through it */
+      flight(from: ReadingLayer, to: ReadingLayer) { layer = to; const flights = all().map((r) => r.flight(from, to)); return { ms: flights[0].ms, move(k: number) { layer = k <= 0 ? from : to; for (const f of flights) f.move(k) } } },
+      /** R44: the settled passage's landings, mm in the room (none in flight or on the pile) */
+      landings() { return made[look.theme]?.landings() ?? [] },
       draw(r: THREE.WebGLRenderer, c: THREE.PerspectiveCamera) { made[look.theme]?.draw(r, c) },
       /** the words of the theme that stands, over a change of theme's drawing (tea-reading.ts `letters`) */
       letters(r: THREE.WebGLRenderer, c: THREE.PerspectiveCamera, tone: Rgb, deep: boolean, cover: number) { made[look.theme]?.letters(r, c, tone, deep, cover) },
-      twin() { for (const t of ['dark', 'light'] as const) if (!made[t]) { const r = (made[t] = buildTeaReading(t === 'dark', potGroup)); r.settle(layer); if (fill !== null) r.level(fill) } },
+      twin() { for (const t of ['dark', 'light'] as const) if (!made[t]) { const r = (made[t] = buildTeaReading(t === 'dark', potGroup, look.han, () => invalidate())); r.settle(layer); if (fill !== null) r.level(fill) } },
       retone() { this.twin() },
       /** only one theme's is made yet (the idle turns make the other: `idle`) */
       get lone() { return !made.dark || !made.light },
@@ -362,6 +365,14 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     }
   }
   let reading: ReturnType<typeof readingPair> | null = null
+  /** R44: the settled passage's landings on the frame (`tea().landings`): the box round each landing's ink and its x-height, CSS px of the canvas; none in flight, on the pile or off the reading's road */
+  const teaLandings = () => (shot === 'TEA' && tea2 && reading && !whip ? reading.landings() : []).map((l) => {
+    const [q, t] = [l.corners.map((p) => toCss(...p)), l.tall.map((p) => toCss(...p))]
+    const [x, y] = [Math.min(...q.map((c) => c.x)), Math.min(...q.map((c) => c.y))]
+    return { key: l.key, lines: l.lines, box: [x, y, Math.max(...q.map((c) => c.x)) - x, Math.max(...q.map((c) => c.y)) - y] as [number, number, number, number], xHeight: Math.hypot(t[0].x - t[1].x, t[0].y - t[1].y) }
+  })
+  /** R44 (amendment 16 section 4): the reading's faces, asked of the document as the scene is made; the desk is not said ready before they are proved (or four seconds have gone) */
+  const teaFaces = readingFaces(options.look?.hanFont)
   const fillTea = (tip: number, fill: number) => {
     if (tea2) { tea?.noDisc(); reading?.level(fill) }
     else tea?.pour(tip, fill)
@@ -1411,7 +1422,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     // with the page left free (the first desk comes that much later: the rule above no longer holds for a first build). `again`: a scene built anew over
     // a canvas that shows one keeps the rule above, and makes the rest by its idle turns)
     const linked = ready || passes.linked()
-    const held = !ready && (!linked || (again ? byTick && prep.stage >= 0 && prep.stage < 4 : !prep.whole()))
+    const held = !ready && (!linked || !teaFaces.settled || (again ? byTick && prep.stage >= 0 && prep.stage < 4 : !prep.whole()))
     if (held && performance.now() - made < 20000) {
       dirty = true
       if (linked && !again && prep.first()) return schedule()
@@ -2499,11 +2510,44 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     whip = null
     repoint = true
   }
+  /**
+   * R44 (amendment 16 section 3): the flight under way. The lens, the tea's level, the leaves and every fleck are a function of `k` alone (0: the passage
+   * it left .. 1: the one it flies to), so the opposite input turns it where it is: `k` runs on to a stop inside 200 ms and goes back the way it came.
+   * `from`: undefined where it did not leave a passage or MAIN (the sleeve view): such a flight is not turned. `v`: `k` a ms, as last driven.
+   */
+  let teaFlight: { from: ReadingLayer | null | undefined; to: ReadingLayer | null; k: number; aim: 0 | 1; v: number; at: number; ms: number; step(k: number, landed: boolean): void } | null = null
   /** A single replaceable clip owns the lens, liquid height, and flecks. */
   function turnReading(layer: ReadingLayer | null, instant: boolean) {
     if (!reading) return
-    const opening = shot !== 'TEA' && layer !== null
-    const changingPassage = shot === 'TEA' && teaL.layer < 3 && layer !== null && layer < 3 && teaL.layer !== layer
+    const flown = teaFlight
+    const drive = (f: NonNullable<typeof teaFlight>, k: number, landed: boolean) => {
+      const now = performance.now()
+      if (now > f.at) f.v = Math.max(-1 / 300, Math.min(1 / 300, (k - f.k) / (now - f.at)))
+      f.at = now; f.k = k
+      if (landed) teaFlight = null
+      f.step(k, landed)
+    }
+    if (flown && !instant && layer === (flown.aim ? flown.from : flown.to)) {
+      // the opposite input in flight: nothing is cut. It runs on for 200 ms, its speed falling to nothing, and flies back for the share it had flown
+      // (300 ms at least); the same input again turns it once more
+      const f = flown, aim = f.aim ? 0 : 1, [k0, v0] = [f.k, f.v]
+      const peak = Math.min(.999, Math.max(.001, k0 + v0 * 100))
+      const back = Math.max(300, Math.abs(aim - peak) * f.ms)
+      timeline.drop('reading')
+      f.aim = aim
+      shot = layer === null ? 'MAIN' : 'TEA'; trial = null; teaL.wordsAt = 0; teaL.layer = layer ?? 0
+      focus = 0; tv.grow = 0; applyShot()
+      timeline.add(performance.now(), [{ at: 0, dur: 200 + back, group: 'cut', key: 'reading', cast: true, run: (e) => {
+        const t = e * (200 + back)
+        drive(f, e >= 1 ? aim : t < 200 ? Math.min(.999, Math.max(.001, k0 + v0 * (t - (t * t) / 400))) : peak + (aim - peak) * easeInOut((t - 200) / back), e >= 1)
+      } }])
+      syncBusy(); schedule()
+      return
+    }
+    // any other input lands the change
+    if (flown) { timeline.drop('reading'); drive(flown, flown.aim, true) }
+    const from: ReadingLayer | null = shot === 'TEA' ? teaL.layer : null
+    const opening = from === null && layer !== null
     const leavingSleeve = shot === 'SLEEVE'
     const origin = poseNow(), panes = teaL.panes
     const destination = layer === null ? 'MAIN' : 'TEA'
@@ -2511,41 +2555,42 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     timeline.drop('reading')
     shot = destination; trial = null; teaL.wordsAt = 0; teaL.layer = layer ?? 0
     if (leavingSleeve) applySleeve(false)
-    const target = rest(destination), move = reading.transfer(layer ?? 3, changingPassage, opening)
+    const target = rest(destination), fly = reading.flight(from ?? 3, layer ?? 3)
     const pile = opening ? { ...target, ...readingPose('pile') } : null
-    const duration = opening ? 2880 : layer === null ? 1080 : 1460
-    const cameraMs = layer === null ? 970 : 850
-    const delay = opening ? 680 : layer === null ? 0 : changingPassage ? 95 : 215
+    // the drain empties the cup first (600 ms), then the in-draught; the opening goes by the pile, and its gust is a sip's drawn out
+    const drain = layer === 3 && from !== null && from < 3
+    const sip = !opening && layer !== null && from !== null && layer > from, previous = layer !== null && from !== null && layer < from
+    const delay = opening ? 680 : drain ? 600 : 0
+    const duration = opening ? delay + Math.round(fly.ms * 1.28) : layer === null ? fly.ms + 80 : delay + fly.ms
     const lerp3 = (a: V3, b: V3, t: number): V3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
     const travel = (a: Shot, b: Shot, t: number): Shot => ({ ...b, c: lerp3(a.c, b.c, t), t: lerp3(a.t, b.t, t), fov: a.fov + (b.fov - a.fov) * t })
+    const k01 = (x: number) => Math.min(1, Math.max(0, x))
     focus = 0; tv.grow = 0; applyShot()
-    const step = (k: number) => {
+    const step = (k: number, landed: boolean) => {
       const ms = k * duration
-      if (pile && ms < 540) whip = travel(origin, pile, easeInOut(ms / 540))
+      if (landed) whip = null
+      else if (pile && ms < 540) whip = travel(origin, pile, easeInOut(ms / 540))
       else if (pile && ms < 630) whip = pile
-      else if (pile) {
-        // Keep pushing toward the cup while the lifted leaves split and catch up.
-        whip = ms >= 2700 ? null : travel(pile, target, easeInOut((ms - 630) / 2070))
-      }
-      else if (changingPassage) {
-        // A short initial move keeps the departing inscription in the shot.
-        // The longer sweep overlaps it, so the lens never stops between them.
-        const lead = .135 * easeInOut(Math.min(1, ms / 530))
-        const sweep = .865 * easeInOut(Math.min(1, Math.max(0, (ms - 440) / 700)))
-        whip = ms >= 1140 ? null : travel(origin, target, lead + sweep)
-      }
-      else {
-        whip = ms >= cameraMs ? null : travel(origin, target, easeInOut(ms / cameraMs))
-      }
-      if (k === 1 || ms >= delay) move(k === 1 ? 1 : (ms - delay) / (duration - delay))
-      teaL.panes = panes + (nextPanes - panes) * easeInOut(Math.min(1, ms / (duration * .74)))
+      // (the opening: the lens keeps pushing toward the cup while the lifted leaves fly, and lands 200 ms before the last word)
+      else if (pile) whip = travel(pile, target, easeInOut(k01((ms - 630) / (duration - 930))))
+      // (to MAIN: the lens alone, as built)
+      else if (layer === null) whip = travel(origin, target, easeInOut(k01(ms / 970)))
+      // (a passage to a passage: the lens leaves 300 ms into the gust, travels with its head and lands 200 ms before the last word)
+      else whip = travel(origin, target, easeInOut(k01((ms - delay - 300) / (duration - delay - 600))))
+      fly.move(landed ? k : Math.min(.9999, Math.max(1e-4, (ms - delay) / (duration - delay))))
+      // the tea: a sip falls a third from 500 to 1,100; PREVIOUS pours a third back as the kettle nods; the drain empties the cup first
+      const poured = sip && !drain ? k01((ms - 500) / 600) : previous ? k01((ms - 300) / 600) : drain ? k01(ms / 600) : k01(ms / (duration * .74))
+      teaL.panes = panes + (nextPanes - panes) * easeInOut(poured)
       fillTea(0, teaL.panes / 3)
+      if (previous) tea?.nod(landed ? 0 : Math.sin(Math.PI * k01((ms - 450) / 500)) ** 2)
       layout(true)
-      if (k === 1) endCut()
+      if (landed) endCut()
     }
-    if (instant) { step(1); dirty = bake = true; print(); syncBusy(); return }
-    cutting = true; step(0)
-    timeline.add(performance.now(), [{ at: 0, dur: duration, group: 'cut', key: 'reading', cast: true, run: step }])
+    const f: NonNullable<typeof teaFlight> = { from: leavingSleeve ? undefined : from, to: layer, k: 0, aim: 1, v: 1 / duration, at: performance.now(), ms: duration, step }
+    if (instant) { step(1, true); dirty = bake = true; print(); syncBusy(); return }
+    teaFlight = f
+    cutting = true; step(0, false)
+    timeline.add(performance.now(), [{ at: 0, dur: duration, group: 'cut', key: 'reading', cast: true, run: (e) => drive(f, e, e >= 1) }])
     syncBusy(); schedule()
   }
   /** Jump whatever is in flight to its end (a skip, an instant cut). */
@@ -3665,7 +3710,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       }
       syncBusy(); schedule()
     },
-    tea: () => ({ layer: shot === 'TEA' ? teaL.layer : 0, level: shot === 'TEA' ? Math.round((0.85 * teaL.panes / 3) * 1000) / 1000 : 0, bands: shot === 'TEA' ? Math.ceil(teaL.panes - 1e-6) : 0, fieldHex: saidNow().fieldHexes[shot === 'TEA' ? teaL.layer : 0], fieldHexes: teaView.fieldHexes, fieldRadius: TEA_VIEW.field * size.u }),
+    tea: () => ({ layer: shot === 'TEA' ? teaL.layer : 0, level: shot === 'TEA' ? Math.round((0.85 * teaL.panes / 3) * 1000) / 1000 : 0, bands: shot === 'TEA' ? Math.ceil(teaL.panes - 1e-6) : 0, fieldHex: saidNow().fieldHexes[shot === 'TEA' ? teaL.layer : 0], fieldHexes: teaView.fieldHexes, fieldRadius: TEA_VIEW.field * size.u, landings: teaLandings() }),
     setContact,
     setCartridgeKey,
     cartridge: () => {

@@ -313,7 +313,8 @@ export type FeedScene = {
    * unfinished transfer. An instant request and reduced motion settle synchronously. */
   setTeaLayer?(layer: 0 | 1 | 2 | 3, options?: { instant?: boolean }): void;
   /** Active layer and remaining liquid. The field measurements serve the legacy round view. */
-  tea?(): { layer: 0 | 1 | 2 | 3; level: number; bands: number; fieldHex: string; fieldHexes: [string, string, string, string]; fieldRadius: number };
+  /** `landings` (R44, direction 04 amendment 16): the settled passage's landings in reading order, each one string of the fact files or one sentence of an about paragraph: `key` is the DOM transcript's `data-fact` (two sentences of a paragraph: two landings, one key), `lines` as broken, `box` x, y, width and height round its ink and `xHeight`, CSS px of the canvas. Empty in flight and at the drain. */
+  tea?(): { layer: 0 | 1 | 2 | 3; level: number; bands: number; fieldHex: string; fieldHexes: [string, string, string, string]; fieldRadius: number; landings: { key: string; lines: string[]; box: [number, number, number, number]; xHeight: number }[] };
   /** Historical switch name. True selects the fixed tea set and its world-space lettering.
    * False selects the comparison view with the cup lifted to the lens. */
   setTeaTile?(on: boolean): void;
