@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { THEMES, SIZES, section, withPage, frame, done, absent, wanted, sharp } = require('./lib.cjs');
+const { THEMES, SIZES, section, withPage, frame, done, absent, wanted, sharp, load } = require('./lib.cjs');
 const { enter } = require('./stage.cjs');
 const { teaReady } = require('./direction13.cjs');
 const sizes = { V16: SIZES.V16, V21: SIZES.V21, V32: SIZES.V32, 1366: [1366, 768] };
@@ -106,7 +106,9 @@ async function capture(run, browser) {
       await withPage(run, browser, 'V16', theme, {}, async page => {
         await page.setViewportSize({ width: sizes[size][0], height: sizes[size][1] });
         await page.addInitScript(observeIdle);
-        await enter(run, page, '/?about=1');
+        // enter() forces a weather redraw after ready, contaminating the idle window.
+        await load(run, page, '/?about=1');
+        await page.waitForSelector('[data-nd-stage][data-ready="true"]', { timeout: 120000 });
         if (!await hasLandings(run, page, group.map(s => s.id))) { unavailable = true; return; }
         for (const spec of group) {
           await select(page, spec.layer);
@@ -173,6 +175,8 @@ async function capture(run, browser) {
       await select(page, id === 'SEQ-tea-prev' ? 1 : 0);
       await page.locator('[data-tea-select][aria-current="step"]').focus();
       await page.clock.install(); await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 100));
+      // Drain frames requested on the real clock before starting a held-clock flight.
+      await page.clock.runFor(300);
       const take = async name => {
         const file = `${id}-${name}-V16-${theme}.png`, { meta } = await frame(run, page, file, { timed: true, sequence: true });
         images.push(file); run.extras.push({ file, of: id, ...meta, nominalMs: /^\d+$/.test(name) ? Number(name) : null, state: await page.evaluate(() => ({ tea: window.__nd.scene.tea(), frames: window.__nd.scene.frames() })) });
