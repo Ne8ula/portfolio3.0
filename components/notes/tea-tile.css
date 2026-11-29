@@ -1,14 +1,12 @@
 .notes .needle-tea:has(.tea-reading) { inset: 0; visibility: visible; pointer-events: none; }
 .tea-reading-controls { position: absolute; left: max(24px, calc(48 * var(--c))); bottom: max(20px, calc(32 * var(--c))); display: grid; grid-template-columns: auto auto; align-items: center; gap: 8px max(16px, calc(24 * var(--c))); color: var(--nd-letter); pointer-events: auto; }
 .tea-reading-pages, .tea-reading-actions { display: flex; align-items: center; gap: max(8px, calc(12 * var(--c))); }
-.tea-reading-controls :is(button, a) { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 44px; min-height: 44px; padding: 8px 12px; border: 0; border-radius: 0; background: var(--nd-bed); color: inherit; font: 500 max(12px, calc(15 * var(--c))) / 1.3 var(--font-mono), monospace; text-decoration: none; white-space: nowrap; cursor: pointer; }
+.tea-reading-controls :is(button, a) { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 44px; min-height: 44px; padding: 8px 12px; border: 0; border-radius: 0; background: var(--nd-bed); color: inherit; font: 500 max(12px, calc(12 * var(--c))) / 1.3 var(--font-mono), monospace; letter-spacing: .08em; text-transform: uppercase; text-decoration: none; white-space: nowrap; cursor: pointer; }
 .tea-reading-pages button { border-bottom: 2px solid var(--nd-rule); }
-.tea-reading-pages button > span:first-child { font: 400 max(22px, calc(28 * var(--c))) / 1 var(--font-nd-xiaowei), serif; }
+.tea-reading-pages button > span:first-child { font: 400 max(22px, calc(28 * var(--c))) / 1 var(--font-nd-xiaowei), serif; letter-spacing: 0; }
 .tea-reading-pages [aria-current='step'] { border-color: var(--nd-jade); color: var(--nd-jade); }
 .tea-reading-controls :is(button, a):focus-visible { outline: 2px solid var(--nd-jade); outline-offset: 3px; }
 .tea-reading-controls :is(button, a):hover { color: var(--nd-jade); }
-.tea-reading-controls button:disabled { color: var(--nd-letter); text-decoration: line-through; cursor: not-allowed; }
 .tea-reading-controls [data-tea-sip], .tea-reading[data-layer='4'] [data-tea-return] { border: 1px solid var(--nd-jade); }
-.tea-reading-hint { grid-column: 1 / -1; width: fit-content; margin: 0; padding: 4px 8px; background: var(--nd-bed); font: 500 max(11px, calc(12 * var(--c))) / 1.4 var(--font-mono), monospace; letter-spacing: .04em; }
 @media (max-width: 1100px) { .tea-reading-controls { grid-template-columns: auto; } .tea-reading-actions { flex-wrap: wrap; } }
 @media (forced-colors: active) { .tea-reading-controls :is(button, a) { border: 1px solid ButtonText; } .tea-reading-pages [aria-current='step'] { outline: 2px solid Highlight; } }

@@ -8,7 +8,7 @@ import { PROFILE } from '@/lib/portfolio/profile'
 const render = (layer: 0 | 1 | 2 | 3 = 0, home = true) => renderToStaticMarkup(createElement(TeaReading, { layer, home, onLayer: () => {}, onReturn: () => {} }))
 const decode = (text: string) => text.replaceAll('&#x27;', "'").replaceAll('&amp;', '&').replaceAll('&quot;', '"')
 
-describe('R40 object reading transcript and controls', () => {
+describe('R44 object reading transcript and controls', () => {
   it('keeps each whole approved fact once in the assistive transcript', () => {
     const facts = [...render().matchAll(/data-fact="([^"]+)"[^>]*>([^<]*)</g)].map(([, key, value]) => [key, decode(value)])
     expect(facts).toEqual([
@@ -30,13 +30,12 @@ describe('R40 object reading transcript and controls', () => {
     for (const layer of [0, 1, 2] as const) {
       const html = render(layer, home)
       expect(html).not.toContain('data-tea-return')
-      expect(html).not.toContain('Back to the desk')
-      expect(html).toContain('<p class="tea-reading-hint">Scroll to sip.</p>')
+      expect(html).not.toContain('BACK TO THE DESK')
       expect(html).toContain('data-tea-sip=')
     }
     const html = render(3, home)
     expect(html).toContain(`data-home="${home}"`)
-    const returns = html.match(/<button\b[^>]*\bdata-tea-return\b[^>]*>Back to the desk<\/button>/g)
+    const returns = html.match(/<button\b[^>]*\bdata-tea-return\b[^>]*>BACK TO THE DESK<\/button>/g)
     expect(returns).toHaveLength(1)
     expect(returns![0]).toContain('type="button"')
     expect(returns![0]).not.toMatch(/\sdisabled\b|aria-disabled="true"|tabindex="-1"/)
@@ -44,41 +43,53 @@ describe('R40 object reading transcript and controls', () => {
     expect(html).not.toMatch(/tabindex="-1"|visibility:hidden|matrix3d\(|<canvas|<img/)
     expect(html).toContain('href="/about"')
   })
-  it('confirms emptiness only on the settled signal, including reverse/forward retargets', () => {
-    for (const [layer, home] of [[3, false], [2, false], [3, false], [3, true], [1, false], [3, false], [3, true]] as const) {
+  it('confirms emptiness only in the settled transcript, without visible hints', () => {
+    for (const [layer, home] of [[0, false], [0, true], [3, false], [2, false], [3, false], [3, true], [1, false], [3, false], [3, true]] as const) {
       const html = render(layer, home)
       const transcript = html.match(/<section(?![^>]*\bhidden)[^>]*>([\s\S]*?)<\/section>/)![1]
-      const hint = html.match(/<p class="tea-reading-hint">([^<]+)<\/p>/)![1]
+      expect(html).not.toMatch(/tea-reading-hint|Scroll to sip|↑ to restore/)
       if (layer === 3) {
         expect(transcript).toContain(home ? 'Empty cup. Return' : 'Draining… Return')
-        expect(hint).toBe(home ? 'Empty cup · ↑ to restore' : 'Draining… · ↑ to restore')
         expect(html).toContain('data-tea-return')
         if (!home) expect(html).not.toContain('Empty cup')
       } else {
         expect(transcript).not.toMatch(/Empty cup|Draining/)
-        expect(hint).toBe('Scroll to sip.')
         expect(html).not.toContain('data-tea-return')
       }
     }
   })
-  it('keeps the upper exit usable and distinct from the earlier scroll cue', () => {
+  it('keeps the upper exit and Escape usable', () => {
     const stage = readFileSync('components/feed/stage/needle-stage.tsx', 'utf8')
     expect(stage).toContain("tileLayer === 3 ? 'Back to the desk' : 'Desk'")
     expect(stage).toContain("if (link?.closest('.notes-way-back')) { event.preventDefault(); send('back'); return }")
     expect(stage).toContain("if (k === 'escape') { event.preventDefault(); event.stopImmediatePropagation(); back(); return }")
     expect(stage).toContain('home={teaHome && !busy}')
   })
-  it('offers named touch controls for all four surfaces and reverse', () => {
+  it.each([false, true])('offers four named surfaces and reverse only after the first (settled: %s)', home => {
     for (const label of ['Introduction · cup', 'Skills · tray', 'Now · teapot', 'Drain the cup']) expect(render()).toContain(`aria-label="${label}"`)
     for (const layer of [0, 1, 2, 3] as const) {
-      const html = render(layer, false)
+      const html = render(layer, home)
       const previous = html.match(/<button\b[^>]*\bdata-tea-previous\b[^>]*>↑ PREVIOUS<\/button>/)?.[0]
-      expect(previous).toBeDefined()
-      expect(previous).toContain('type="button"')
-      expect(/\sdisabled\b/.test(previous!)).toBe(layer === 0)
+      if (layer === 0) expect(html).not.toContain('data-tea-previous')
+      else {
+        expect(previous).toContain('type="button"')
+        expect(previous).not.toMatch(/\sdisabled\b|aria-disabled="true"|tabindex="-1"/)
+      }
       expect(html.match(/data-tea-sip=/g) ?? []).toHaveLength(layer < 3 ? 1 : 0)
     }
     expect(render().match(/data-tea-select=/g)).toHaveLength(4)
+  })
+  it('uses one label style without striking a missing previous control', () => {
+    const css = readFileSync('components/notes/tea-tile.css', 'utf8')
+    expect(css).toContain('font: 500 max(12px, calc(12 * var(--c))) / 1.3 var(--font-mono), monospace; letter-spacing: .08em; text-transform: uppercase;')
+    expect(css).toContain('font: 400 max(22px, calc(28 * var(--c))) / 1 var(--font-nd-xiaowei), serif;')
+    expect(css).not.toMatch(/tea-reading-hint|:disabled|line-through/)
+  })
+  it('lets the inert return cue override the light TEA ground color', () => {
+    const css = readFileSync('components/notes/record-bar.css', 'utf8')
+    expect(css).toContain(":where(html[data-theme='light']) .notes[data-shot='TEA'] .record-bar-return { width: fit-content; background: var(--nd-sheet); color: var(--nd-ink); }")
+    expect(css).toContain('.record-bar[data-inert-cue] .record-bar-return { color: var(--nd-jade); }')
+    expect(css.indexOf('.record-bar[data-inert-cue]')).toBeGreaterThan(css.indexOf(":where(html[data-theme='light'])"))
   })
   it('keeps the typed fixed-corner legacy export separate from the normal stage', () => {
     const html = renderToStaticMarkup(createElement(TeaTile, {

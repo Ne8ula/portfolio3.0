@@ -14,9 +14,33 @@ async function main() {
   assert.equal(fs.readdirSync(out).length, 0, 'scratch directory must be empty');
   const f = facts.readFacts();
   const run = { out, base: 'http://localhost:3000', only: null, errors: [], scans: {}, extras: [], items: new Map(), facts: f.strings, stage: 'present', unthemed: new Set(), l2: {} };
+  const tea = require('./amendment16.cjs');
+  tea.selfCheck();
+  lib.need(run, ...tea.ids);
+  assert.equal(await tea.hasLandings(run, { evaluate: async () => false }, tea.ids), false);
+  for (const id of tea.ids) {
+    assert.equal(run.items.get(id).status, 'absent');
+    assert.equal(run.items.get(id).why, tea.missingLandings);
+  }
   const browser = await lib.launch();
   try {
     const page = await lib.open(run, browser, 'V16', 'dark');
+    const teaCSS = fs.readFileSync(path.join(lib.root, 'components/notes/tea-tile.css'), 'utf8');
+    const barCSS = fs.readFileSync(path.join(lib.root, 'components/notes/record-bar.css'), 'utf8');
+    await page.setContent(`<html data-theme="light"><style>:root{--c:1px;--font-mono:'IBM Plex Mono';--font-nd-xiaowei:'ZCOOL XiaoWei';--nd-ink:#000;--nd-jade:#007755;--nd-sheet:#fff}.record-bar{color:#444}${teaCSS}${barCSS}</style><div class="notes" data-shot="TEA"><div class="record-bar"><span class="record-bar-return">DESK</span></div><div data-tea-reading><div class="tea-reading-controls"><nav class="tea-reading-pages">${['壹', '贰', '叁', '○'].map(n => `<button><span>${n}</span><span>CUP</span></button>`).join('')}</nav><div class="tea-reading-actions"><button>SIP ↓</button><a>READ AS A SHEET</a></div></div></div></div></html>`);
+    assert.equal(await tea.hasLandings(run, page, tea.ids), false);
+    const row = await page.evaluate(tea.readTea);
+    assert(row.labels.every(s => s.family.includes('IBM Plex Mono') && s.weight === '500' && s.size === 12 && s.spacing === .96 && s.transform === 'uppercase'));
+    assert(row.numerals.every(s => s.family.includes('XiaoWei') && s.weight === '400' && s.size === 28));
+    for (const theme of ['dark', 'light']) for (const view of ['TEA', 'CRATE', 'SLEEVE', 'ASK', 'CONTACT']) {
+      await page.evaluate(([theme, view]) => { document.documentElement.dataset.theme = theme; document.querySelector('.notes').dataset.shot = view; }, [theme, view]);
+      const word = page.locator('.record-bar-return'), before = await word.evaluate(n => ({ color: getComputedStyle(n).color, box: n.getBoundingClientRect().toJSON() }));
+      await page.locator('.record-bar').evaluate(n => n.setAttribute('data-inert-cue', ''));
+      assert.equal(await word.evaluate(n => getComputedStyle(n).color), 'rgb(0, 119, 85)', `${theme} ${view} inert return is jade`);
+      assert.deepEqual(await word.evaluate(n => n.getBoundingClientRect().toJSON()), before.box);
+      await page.locator('.record-bar').evaluate(n => n.removeAttribute('data-inert-cue'));
+      assert.equal(await word.evaluate(n => getComputedStyle(n).color), before.color);
+    }
     const valid = f.profileName;
     const { aboutChecks } = require('./gate.cjs');
     await page.setContent('<style>body{margin:0}.notes-topline{position:fixed;top:0;height:64px}.notes-page{min-height:100vh;display:flow-root}main{padding:80px 0 32px}.about-passage{background:rgb(30,30,30);min-height:500px}figure{margin:0}svg{width:100px;height:100px;stroke:white}</style><nav class="notes-topline">bar</nav><div class="notes-page"><main data-about-sheet>' + ['CUP · INTRODUCTION', 'BROAD TRAY · SKILLS', 'TEAPOT · NOW'].map((name, i) => `<section class="about-passage" data-tea-layer="${i + 1}"><figure class="about-vessel"><svg viewBox="0 0 100 100"><path d="M20 20L80 80" /></svg><figcaption>${name}</figcaption></figure></section>`).join('') + '</main></div>');

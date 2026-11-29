@@ -60,12 +60,11 @@ export function TeaReading({ layer, home, onLayer, onReturn }: TeaReadingProps) 
     <div className="tea-reading-controls">
       <nav className="tea-reading-pages" aria-label="Tea passages">{LAYERS.map(index => <button type="button" key={index} data-tea-select={index} aria-current={index === layer ? 'step' : undefined} aria-label={LABELS[index]} onClick={() => turn(index)}><span lang={index < 3 ? 'zh-Hans' : undefined} aria-hidden="true">{index === 3 ? '○' : NUMERALS[index]}</span><span>{['CUP', 'TRAY', 'POT', 'DRAIN'][index]}</span></button>)}</nav>
       <div className="tea-reading-actions">
-        <button type="button" data-tea-previous disabled={layer === 0} onClick={() => turn(current.current - 1)}>↑ PREVIOUS</button>
+        {layer > 0 && <button type="button" data-tea-previous onClick={() => turn(current.current - 1)}>↑ PREVIOUS</button>}
         {layer < 3 && <button type="button" data-tea-sip onClick={() => turn(current.current + 1)}>SIP ↓</button>}
-        {layer === 3 && <button type="button" data-tea-return onClick={onReturn}>Back to the desk</button>}
+        {layer === 3 && <button type="button" data-tea-return onClick={onReturn}>BACK TO THE DESK</button>}
         <a href="/about">READ AS A SHEET</a>
       </div>
-      <p className="tea-reading-hint">{layer === 3 ? (home ? 'Empty cup · ↑ to restore' : 'Draining… · ↑ to restore') : 'Scroll to sip.'}</p>
     </div>
   </div>
 }

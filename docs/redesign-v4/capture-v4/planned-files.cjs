@@ -2,6 +2,7 @@
 const { sequenceFiles } = require('./amendments.cjs');
 const themes = ['dark', 'light'], widths = ['V16', 'V21', 'V32'], views = ['CRATE', 'SLEEVE', 'TEA', 'ASK', 'CONTACT'];
 function files(id, slugs) {
+  const tea = require('./amendment16.cjs').files(id); if (tea) return tea;
   if (id.startsWith('SEQ-')) {
     const sequence = sequenceFiles(id); if (sequence) return sequence;
     if (id === 'SEQ-tea') return themes.flatMap(t => [...['MAIN','0500','ready-1','sip-0400','layer-2','layer-3','layer-4'].map(n => `SEQ-tea-${n}-V16-${t}.png`), `SEQ-tea-${t}.png`]);
@@ -27,7 +28,7 @@ function files(id, slugs) {
 }
 function selfCheck() {
   const assert = require('node:assert/strict');
-  for (const [id, count] of [['SEQ-tea',16],['SEQ-deal',6],['SEQ-projects-record',32],['SEQ-sleeve-open',163],['SEQ-part-reduced',4],['EX-views',32]]) {
+  for (const [id, count] of [['SEQ-tea-sip',46],['SEQ-tea-prev',36],['SEQ-tea-turn',58],['EX-tea-type-200',6],['EX-tea-checks',1],['SEQ-tea',16],['SEQ-deal',6],['SEQ-projects-record',32],['SEQ-sleeve-open',163],['SEQ-part-reduced',4],['EX-views',32]]) {
     const names = files(id, []); assert.equal(names.length, count); assert.equal(new Set(names).size, count);
   }
 }
