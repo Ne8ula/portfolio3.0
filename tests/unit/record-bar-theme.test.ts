@@ -1,12 +1,22 @@
+import { readFileSync } from 'node:fs'
+import { parse, type Rule } from 'postcss'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { RecordBar } from '@/components/notes/record-bar'
 
 const state = vi.hoisted(() => ({ theme: 'dark' as 'dark' | 'light' }))
-vi.mock('@/components/notes/theme', () => ({ useTheme: () => state.theme, setTheme: vi.fn() }))
+vi.mock('@/components/notes/theme', () => ({ useTheme: () => state.theme, setTheme: vi.fn(), toggleTheme: vi.fn() }))
 
 describe('shared day/night selector', () => {
+  it('snaps the underline at theme commit without requiring reduced motion', () => {
+    const css = parse(readFileSync('components/notes/record-bar.css', 'utf8'))
+    const indicator = css.nodes.find(node => node.type === 'rule' && node.selector === '.record-bar-theme-track::after') as Rule
+    expect(indicator.nodes).toEqual(expect.arrayContaining([
+      expect.objectContaining({ type: 'decl', prop: 'transition', value: 'none' }),
+    ]))
+  })
+
   it.each(['dark', 'light'] as const)('keeps fixed labels and an accessible center switch in %s', theme => {
     state.theme = theme
     const html = renderToStaticMarkup(createElement(RecordBar, { current: 'DESK' }))
@@ -18,9 +28,9 @@ describe('shared day/night selector', () => {
     expect(html.indexOf('>DAY<')).toBeLessThan(html.indexOf('>NIGHT<'))
   })
 
-  it('keeps weather outside the theme switch with its own held state', () => {
-    const html = renderToStaticMarkup(createElement(RecordBar, { current: 'DESK', weather: { han: '雨', held: false, title: 'Hold rain', onClick: vi.fn() } }))
-    expect(html).toContain('</button><button type="button" class="record-bar-weather notes-mono" title="Hold rain" aria-pressed="false"')
-    expect(html).toContain('lang="zh-Hans">雨</span></button>')
+  it.each(['DESK', 'PROJECTS', 'NOTES', 'ABOUT', 'SUMMARY', 'ASK', 'CONTACT'] as const)('has no weather button or caption in %s', current => {
+    const html = renderToStaticMarkup(createElement(RecordBar, { current }))
+    expect(html).not.toMatch(/record-bar-weather|Weather held clear|>晴<|>雨</)
+    expect(html.match(/data-theme-window="true"/g)).toHaveLength(1)
   })
 })

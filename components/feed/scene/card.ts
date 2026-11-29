@@ -338,7 +338,8 @@ export function buildCard(kit: Kit, camera: THREE.PerspectiveCamera, slot: { at:
     m.scale.setScalar(shadeAt.wide / wide)
     m.updateMatrixWorld(true)
   }
-  const need = () => { if (!made) { made = make(); layShade() } return made }
+  // (R43: made after the first frame, and still listed by the kit as made: tone.ts answers its materials by the list)
+  const need = () => { if (!made) { const sealed = kit.seal(false); made = make(); layShade(); kit.seal(sealed) } return made }
 
   // lying level in the slot: its long side along the slot, its upper face up, its top edge deepest in the gourd
   const [n, up] = [new THREE.Vector3(...slot.n), new THREE.Vector3(0, 1, 0)]

@@ -118,6 +118,8 @@ export function buildLantern(kit: Kit) {
     anchor: [x, y + h / 2, z] as V3,
     ids: [mast.userData.id as number, block.userData.id as number] as [number, number],
     tasselIds: [cord.userData.id as number, block.userData.id as number] as [number, number],
+    /** R43 (wire.ts): the paper's part id (a mark in the print's buffers: negative there): the change of theme outlines the globe */
+    shadeId: shade.userData.id as number,
     /** shade and tassel, for the button's box (where the lantern hangs now) */
     get box() {
       return about(y - h / 2 - HANG.ring - HANG.tassel - HANG.block, y + h / 2)

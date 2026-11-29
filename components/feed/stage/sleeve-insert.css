@@ -1,5 +1,8 @@
 .sleeve-insert { position: absolute; z-index: 2; visibility: hidden; display: grid; grid-template-columns: minmax(0, 1fr) calc(184 * var(--c)); grid-template-rows: auto minmax(0, 1fr) auto; column-gap: calc(18 * var(--c)); row-gap: calc(20 * var(--c)); padding: calc(40 * var(--c)); }
 .sleeve-insert[data-home='true'] { visibility: visible; }
+/* Only bare paper eases through jade; ink and its opaque underprint change at the canvas commit. */
+.sleeve-insert[data-theme-paper] :is([data-fact], .notes-seal, .insert-index button, .insert-foot a, .insert-foot > span) { background-color: var(--insert-sheet); }
+.sleeve-insert[data-theme-paper] .insert-index { background: none; }
 .sleeve-insert .insert-head { grid-column: 1; min-width: 0; }
 .sleeve-insert .liner-title h1 { font-size: calc(52 * var(--c)); }
 .sleeve-insert .notes-credit, .sleeve-insert .insert-links a { font-size: calc(16 * var(--c)); }

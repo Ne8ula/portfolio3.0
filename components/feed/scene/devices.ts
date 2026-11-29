@@ -42,8 +42,10 @@ const circle = (c: V3, r: number, n: number, from = 0, sweep = TAU): V3[] =>
   Array.from({ length: n + 1 }, (_, k): V3 => [c[0] + r * Math.cos(from + (sweep * k) / n), c[1], c[2] + r * Math.sin(from + (sweep * k) / n)])
 
 export function createDevices(d: Ctx) {
-  const paper = rgb(d.pal.sheet)
-  const jade = rgb(d.pal.jade)
+  // (R43: the theme's tokens as they stand: `retone`)
+  let paper = rgb(d.pal.sheet)
+  let jade = rgb(d.pal.jade)
+  const retone = () => { paper = rgb(d.pal.sheet); jade = rgb(d.pal.jade) }
 
   /**
    * `n` paper squares thrown from a point of the frame, fanned `spread` rad about `aim`; `back`: they come home.
@@ -68,6 +70,7 @@ export function createDevices(d: Ctx) {
   const tipOnFrame = (pen: Pen) => pen.proj(d.tip())
 
   return {
+    retone,
     /**
      * Needle drop: nine groove rings about P (4u, jade) run out from the record's rim to the frame's corners in six
      * steps, and 96 paper specks fan from the stylus tip along the arm's line (500 ms). The rings are evenly spaced

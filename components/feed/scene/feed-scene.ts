@@ -19,7 +19,11 @@ import { CULMS, GROVES, SHORT, SHORT_TONE, TWIGS } from './bamboo'
 import { CARD_MS, CART, CART_MS, buildCard } from './card'
 import type { CartRest } from './card'
 import { createDevices } from './devices'
-import { INK_DARK, INK_LIGHT, RIM } from './inks'
+import { INK_DARK, INK_LIGHT, RIM, rgb } from './inks'
+import type { InkTheme, Rgb } from './inks'
+import { harvest, pristine } from './tone'
+import type { Tone } from './tone'
+import { WIRE, createWire } from './wire'
 import { createKit } from './kit'
 import { FIGURE, GOURD, buildGourd } from './gourd'
 import { buildLamps } from './lamps'
@@ -80,6 +84,8 @@ export type FeedSceneWithInfo = FeedScene & {
   mirror?(on: boolean): void
   /** run 8, the plates (make-plate.cjs): the ground returns to bed toward the frame's foot and sides: the foot's hold and ramp, the sides' hold and ramp, CSS px (null: none), at once */
   edge?(v: [number, number, number, number] | null): void
+  /** R43, captures: the theme that stands, how far the other is made ready (7: ready; -1: none can be made), its first frame (`used`: 0 not drawn, 1 the GPU not yet through it, 2 done), the change in flight, the table's counts */
+  themeInfo?(): { theme: 'dark' | 'light'; prep: number; used: number; change: { to: 'dark' | 'light'; shown: boolean } | null; table: Record<string, number> | null; kit: { meshes: number; calls: number } }
   mask?(on: boolean | 'wall' | 'field' | 'slab' | 'slab-lit' | 'pool' | 'shadow' | 'room' | 'parts' | 'runout' | 'line' | 'strokes' | 'bone' | 'wash' | 'fibre' | 'bamboo' | 'mirror' | 'marks' | 'awning-out'): void
   tryPose?(c: V3, t: V3, fov?: number, up?: V3): void
   leaves?(on: boolean): void
@@ -143,7 +149,66 @@ const SPIN_MS = 1000 / 12
 /** §A7: the bead's dip. */
 const BEAD = { mm: 12, ms: 120 }
 
-function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, debug: FeedSceneDebug = {}): FeedSceneWithInfo {
+/** the cartridge's lean at rest, degrees (CART_REST) */
+const CART_LEAN = 32
+const finish = <T,>(run: Generator<undefined, T, undefined>): T => { let r = run.next(); while (!r.done) r = run.next(); return r.value }
+/**
+ * R43: the table and what stands on it, built by one kit in one order: the scene's own, and once more by a second kit for the other theme's palette
+ * (tone.ts reads that kit and drops it). It stops between builders (`yield`): the scene runs it through at once, the second kit a builder an idle turn.
+ * `blank`: the second kit's covers are not painted here (crate.ts `warm`: one a turn).
+ */
+function* tableParts(kit: ReturnType<typeof createKit>, catalogue: NonNullable<FeedSceneOptions['catalogue']>, anisotropy: number, fanVariant?: FanVariant, blank = false) {
+  const desk = buildDesk(kit)
+  yield
+  kit.rim.value = RIM.wash
+  const lantern = buildLantern(kit)
+  // the steam ribbons face the MAIN lens (about 30 degrees to the left of the desk's front)
+  const teaIds: [number, number] = [kit.peekId(), 0]
+  const tea = buildTea(kit, -30, lantern.centre()) as ReturnType<typeof buildTea> | null
+  teaIds[1] = kit.peekId() - 1
+  yield
+  // direction 03 §2: the jade single, in its cradle on the slab between the deck and the tea tray
+  const singleIds: [number, number] = [kit.peekId(), 0]
+  const gourd = buildGourd(kit)
+  singleIds[1] = kit.peekId() - 1
+  yield
+  kit.rim.value = 0
+  kit.wash.value = 1 // amendment 04 §4: the wall's reflection on the floor is a wash (the wall itself is loose by its family)
+  const screen = buildScreen(kit) as ReturnType<typeof buildScreen> | null
+  kit.wash.value = 0
+  yield
+  const deckIds: [number, number] = [kit.peekId(), 0]
+  kit.rim.value = RIM.wash
+  const deck = buildDeck(kit, PLACE.deck[0], PLACE.deck[1], catalogue)
+  deckIds[1] = kit.peekId() - 1
+  yield
+  const crateIds: [number, number] = [kit.peekId(), 0]
+  const [crateX, crateY, crateZ] = PLACE.crate
+  const crate = buildCrate(kit, anisotropy, crateX, crateY, crateZ, catalogue, fanVariant, blank)
+  kit.rim.value = 0
+  crateIds[1] = kit.peekId() - 1
+  yield
+  // direction 04 amendment 03 §5: the three real culms, in the pool between the glass and the table, right of the table's end
+  // (r26, the owner's direction 13, point 9: the three real stems at the table's right end are not built: "the scene feels too busy especially when its raining". The wall's shadows stay. stems.ts is kept, unused.)
+  // direction 04 amendment 01 §2: the tea warmer and the pilot lamp (the valves are the table's own)
+  const lampId = kit.peekId() // the warmer's; the pilot's is the next
+  const lamps = tea ? buildLamps(kit, { tray: tea.tray, pot: tea.pot, plinth: deck.box, plinthTop: PLATTER.top - PLATTER.h }) : null
+  return { desk, lantern, tea, gourd, screen, deck, crate, lamps, teaIds, singleIds, deckIds, crateIds, lampId }
+}
+/** R43: the rigs that stand before the lens (the turned sleeve, the sleeve view, the cartridge, the tea view's round), after the table, in this order */
+function rigParts(kit: ReturnType<typeof createKit>, table: { crate: ReturnType<typeof buildCrate>; gourd: ReturnType<typeof buildGourd>; tea: ReturnType<typeof buildTea> | null }, camera: THREE.PerspectiveCamera, redraw: () => void, need: () => number) {
+  const sleeveTurn = buildSleeveTurn(kit, table.crate, camera)
+  // amendment 03 §1: the sleeve view's rig (the sleeve and its insert at the lens)
+  const sleeveView = buildSleeveView(kit, table.crate, camera, redraw, need)
+  // amendment 04: the contact card (in the gourd's slot; out of it for a hover; across the room to the DOM card's box)
+  const card = buildCard(kit, camera, table.gourd.slot, CART_LEAN)
+  // amendment 03 §2: the tea view's round (the cup from above, at the lens); `grow` 0 the cup's own tea .. 1 at rest
+  const teaView = buildTeaView(kit, camera, { r: table.tea?.built.cupR ?? 46.5, h: table.tea?.built.cupH ?? 56.2 }, shotPose('MAIN').fov)
+  return { sleeveTurn, sleeveView, card, teaView }
+}
+
+/** `again`: built anew over a canvas that already shows a scene (createFeedScene `rebuild`): its first frame is printed at once (`print`) */
+function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, debug: FeedSceneDebug = {}, again = false): FeedSceneWithInfo {
   const catalogue = options.catalogue ?? PROJECTS
   const renderer = new THREE.WebGLRenderer({
     canvas,
@@ -169,7 +234,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
 
   const look = {
     theme: options.look?.theme ?? 'dark',
-    pal: options.look?.theme === 'light' ? INK_LIGHT : INK_DARK,
+    pal: { ...(options.look?.theme === 'light' ? INK_LIGHT : INK_DARK) }, // (R43: its own copy: a change of theme writes the other theme's tokens into it)
     han: options.look?.hanFont,
     sans: getComputedStyle(canvas).getPropertyValue('--font-sans').trim() || 'sans-serif',
     grain: options.look?.grain,
@@ -185,39 +250,11 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
   // (r27 run 3, the cold visit: the passes are made before anything is built, so the print pass's link, 1.9 s in a new profile, runs beside the whole
   // build: it began 250 ms late, after the covers were painted and the wall's layers baked)
   const passes = createPasses(renderer, kit.scene, camera, look, kit.uMir)
-  const desk = buildDesk(kit)
-  kit.rim.value = RIM.wash
-  const lantern = buildLantern(kit)
+  const { desk, lantern, tea, gourd, screen, deck, crate, lamps, teaIds, singleIds, deckIds, crateIds, lampId } = finish(tableParts(kit, catalogue, renderer.capabilities.getMaxAnisotropy(), debug.fanVariant))
   const lamp = lantern
-  // the steam ribbons face the MAIN lens (about 30 degrees to the left of the desk's front)
-  const teaIds: [number, number] = [kit.peekId(), 0]
-  const tea = look ? buildTea(kit, -30, lantern.centre()) : null
-  teaIds[1] = kit.peekId() - 1
-  // direction 03 §2: the jade single, in its cradle on the slab between the deck and the tea tray
-  const singleIds: [number, number] = [kit.peekId(), 0]
   // direction 04 §8: the 问 gourd stands in the single's place; the single is not built (its module is left unreferenced)
   const single = null as ReturnType<typeof buildSingle> | null
-  const gourd = buildGourd(kit)
   const singleHome = gourd.box
-  singleIds[1] = kit.peekId() - 1
-  kit.rim.value = 0
-  kit.wash.value = 1 // amendment 04 §4: the wall's reflection on the floor is a wash (the wall itself is loose by its family)
-  const screen = look ? buildScreen(kit) : null
-  kit.wash.value = 0
-  const deckIds: [number, number] = [kit.peekId(), 0]
-  kit.rim.value = RIM.wash
-  const deck = buildDeck(kit, look ? PLACE.deck[0] : 0, look ? PLACE.deck[1] : 0, catalogue)
-  deckIds[1] = kit.peekId() - 1
-  const crateIds: [number, number] = [kit.peekId(), 0]
-  const [crateX, crateY, crateZ] = look ? PLACE.crate : [0, 0, 0]
-  const crate = buildCrate(kit, renderer.capabilities.getMaxAnisotropy(), crateX, crateY, crateZ, catalogue, debug.fanVariant)
-  kit.rim.value = 0
-  crateIds[1] = kit.peekId() - 1
-  // direction 04 amendment 03 §5: the three real culms, in the pool between the glass and the table, right of the table's end
-  // (r26, the owner's direction 13, point 9: the three real stems at the table's right end are not built: "the scene feels too busy especially when its raining". The wall's shadows stay. stems.ts is kept, unused.)
-  // direction 04 amendment 01 §2: the tea warmer and the pilot lamp (the valves are the table's own)
-  const lampId = kit.peekId() // the warmer's; the pilot's is the next
-  const lamps = tea ? buildLamps(kit, { tray: tea.tray, pot: tea.pot, plinth: deck.box, plinthTop: PLATTER.top - PLATTER.h }) : null
   // what the plate box frames: the desk and what stands on it at rest, as each part's own box (world corners)
   const plateCorners: THREE.Vector3[] = []
   const pickable: THREE.Mesh[] = []
@@ -244,10 +281,9 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     for (const x of [min.x, max.x]) for (const y of [min.y, max.y]) for (const z of [min.z, max.z]) plateCorners.push(new THREE.Vector3(x, y, z).applyMatrix4(m.matrixWorld))
   })
 
-  const sleeveTurn = buildSleeveTurn(kit, crate, camera)
+  const { sleeveTurn, sleeveView, card, teaView } = rigParts(kit, { crate, gourd, tea }, camera, () => invalidate(), () => SLEEVE_VIEW.side * size.u * size.dpr)
   let coverTarget: AnchorBox | null = null
   // amendment 03 §1: the sleeve view's rig (the sleeve and its insert at the lens)
-  const sleeveView = buildSleeveView(kit, crate, camera, () => invalidate(), () => SLEEVE_VIEW.side * size.u * size.dpr)
   /** how they stand: `fly` 0 in the crate .. 1 at the lens; `open` 0 the insert inside .. 2 at rest over the cover (sleeve-view.ts `place`) */
   /** amendment 05 §1: `theta` the cover's angle on its spine, degrees; `back` the gatefold's draw back, mm; `home` the cover rests open with the page in its box */
   const sv = { fly: 0, theta: 0, back: 0, home: false }
@@ -267,11 +303,10 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
    * near edge (4 mm clear of it), turned and leaned as far as the limits go (the most of the lantern: `cartridge().light`).
    */
   // (x 90: its right foot stands 10 mm clear of the plinth's pilot lamp; yaw 7: 26 degrees as seen, the limit)
-  const CART_REST: CartRest = { x: 90, y: PLATTER.top - PLATTER.h, z: 185, yaw: 7, lean: 32, wide: 250, lift: 18 }
+  const CART_REST: CartRest = { x: 90, y: PLATTER.top - PLATTER.h, z: 185, yaw: 7, lean: CART_LEAN, wide: 250, lift: 18 }
   /** captures: the rest pose held at other numbers (null: its own) */
   let restHeld: Partial<CartRest> | null = null
   const restNow = (): CartRest => ({ ...CART_REST, ...restHeld })
-  const card = buildCard(kit, camera, gourd.slot, CART_REST.lean)
   /** `out`: its grip edge out of the slot, mm; `fly`: 0 in the slot .. 1 on the DOM card's box */
   const cd = { out: 0, fly: 0 }
   let contact = false
@@ -287,7 +322,10 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
   /** amendment 11 section 4's Fallback rung the paper stands on, a face, by the script's numbers (b9-scene/tools/cart17.cjs): 0 lit, 1 its flat token */
   // (run 17, V16 by night: lit on the printed card the worst px under ink stood 3.2:1 on the label and 3.5 to 5.2:1 on the legends, 7 asked, with the turn and the
   // lean at their limits; with the lantern's level at 1.00, the ladder's next step, 3.9 to 7.3:1: both classes take rung 1 by night, and the lantern stays at 0.70)
-  const CART_RUNGS = look?.theme === 'light' ? { label: 0, keys: 0 } : { label: 1, keys: 1 }
+  const cartRungs = () => (look?.theme === 'light' ? { label: 0, keys: 0 } : { label: 1, keys: 1 })
+  /** R43: the rung the paper was last stood on by the theme (`setContact`): a change of theme stands it again */
+  let rungLaid = false
+  const layRung = () => { rungLaid = true; if (stay) card.rung(cartRungs().label, cartRungs().keys); else card.rung(look?.theme === 'dark' ? 2 : 1) }
   /** the box round its face's four corners on the frame (the new road), or the stage's box (the road as built) */
   const restBox = (): AnchorBox | null => {
     if (!stay) return cardBox
@@ -296,10 +334,34 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
   }
   const layCard = () => (stay ? card.stand(cd.out, cd.fly, restNow()) : card.place(cd.out, cd.fly, cardBox, size.w, size.h))
   // amendment 03 §2: the tea view's round (the cup from above, at the lens); `grow` 0 the cup's own tea .. 1 at rest
-  const teaView = buildTeaView(kit, camera, { r: tea?.built.cupR ?? 46.5, h: tea?.built.cupH ?? 56.2 }, shotPose('MAIN').fov)
   const tv = { grow: 0 }
   let tea2 = false
-  let reading: ReturnType<typeof buildTeaReading> | null = null
+  /**
+   * R43: the reading in both themes. Its tones are built into it (tea-reading.ts: a small scene of its own on the pot's group, the same programs in either
+   * theme), so it is made once a theme and both are told the same things: a passage in flight stands in both. The one of the theme that stands is drawn;
+   * the other is made in an idle turn (`twin`), as this one stands.
+   */
+  const readingPair = (potGroup: THREE.Group) => {
+    const made: Partial<Record<InkTheme, ReturnType<typeof buildTeaReading>>> = { [look.theme]: buildTeaReading(look.theme === 'dark', potGroup) }
+    let layer: ReadingLayer = 3
+    let fill: number | null = null
+    const all = () => Object.values(made)
+    return {
+      level(f: number) { fill = f; for (const r of all()) r.level(f) },
+      settle(l: ReadingLayer) { layer = l; for (const r of all()) r.settle(l) },
+      transfer(l: ReadingLayer, changingPassage: boolean, opening: boolean) { layer = l; const steps = all().map((r) => r.transfer(l, changingPassage, opening)); return (progress: number) => { for (const s of steps) s(progress) } },
+      draw(r: THREE.WebGLRenderer, c: THREE.PerspectiveCamera) { made[look.theme]?.draw(r, c) },
+      /** the words of the theme that stands, over a change of theme's drawing (tea-reading.ts `letters`) */
+      letters(r: THREE.WebGLRenderer, c: THREE.PerspectiveCamera, tone: Rgb, deep: boolean, cover: number) { made[look.theme]?.letters(r, c, tone, deep, cover) },
+      twin() { for (const t of ['dark', 'light'] as const) if (!made[t]) { const r = (made[t] = buildTeaReading(t === 'dark', potGroup)); r.settle(layer); if (fill !== null) r.level(fill) } },
+      retone() { this.twin() },
+      /** only one theme's is made yet (the idle turns make the other: `idle`) */
+      get lone() { return !made.dark || !made.light },
+      dispose() { for (const r of all()) r.dispose() },
+      get moving() { return !!made[look.theme]?.moving },
+    }
+  }
+  let reading: ReturnType<typeof readingPair> | null = null
   const fillTea = (tip: number, fill: number) => {
     if (tea2) { tea?.noDisc(); reading?.level(fill) }
     else tea?.pour(tip, fill)
@@ -1330,11 +1392,44 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       rig: dealing ? DEAL_MM / 1000 + 0.2 : sleeveView.shown || teaView.shown ? sleeveView.depth + 0.2 : card.shown && cd.fly > 0.5 && !stay ? 0.6 : 0, // (amendment 11: set down, the cartridge is the scene's object, not the lens's)
     })
   }
-  const print = () => {
+  /** the kettle's handle on the frame as its brush stroke was last laid (lines.ts `Chain.pts`; null: no such stroke stands) */
+  let bailRun: readonly number[] | null = null
+  const print = (byTick = false) => {
     // run 8: the first frame waits for the print pass's two programs frame by frame, the page left free (a fresh browser takes seconds to link them, and
     // held the page for all of it: what stands under the canvas, the plate on `/`, stays meanwhile). After 20 s the print waits for them itself, as before.
     // (r27 run 3: the wait is free time on the page's side: the sleeves' inside strips are painted in it, one a frame)
-    if (!ready && !passes.linked() && performance.now() - made < 20000) { dirty = true; if (!sleeveView.warm()) passes.warm(); return schedule() }
+    // (R43: and the other theme is made ready in it, a piece a frame: `ahead`)
+    // (briefs/r43-drawing.md: nor is the first frame printed before the other theme's own parts are made (`prep` under 4: the second kit, its table, its
+    // programs sent): where this theme links at once, a returning visitor's case, that work fell on the desk as it first stood and turned, and on a first
+    // change of theme. It is done under the plate instead, 12 ms of it a frame once this theme has linked (a piece a frame until then, as before); a link
+    // is still never waited for on the other theme's account. `byTick`: only the frames' own print holds for it: a scene built anew over a canvas that
+    // already shows one (`createFeedScene` rebuild) prints at once, as it did)
+    // (briefs/r43-first-use.md: the desk is not said ready before the other theme is whole: made, linked, uploaded, its own first frame drawn once under
+    // the plate and the GPU through with it (`prep.first`, `prep.whole`). Until then no caller's print is the first frame, a synchronous one's neither:
+    // `resize` printed it with the other theme a stage or two made, and that theme's first use then fell on the desk as it stood, or inside a first
+    // change of theme. Nothing is waited on but the work itself: the pieces, the GPU's own word, and now the other theme's links too, a frame at a time
+    // with the page left free (the first desk comes that much later: the rule above no longer holds for a first build). `again`: a scene built anew over
+    // a canvas that shows one keeps the rule above, and makes the rest by its idle turns)
+    const linked = ready || passes.linked()
+    const held = !ready && (!linked || (again ? byTick && prep.stage >= 0 && prep.stage < 4 : !prep.whole()))
+    if (held && performance.now() - made < 20000) {
+      dirty = true
+      if (linked && !again && prep.first()) return schedule()
+      const until = performance.now() + (linked ? 12 : 0)
+      const piece = ahead()
+      while (piece && performance.now() < until && ahead()) { /* a piece more */ }
+      if (!piece) passes.warm()
+      return schedule()
+    }
+    paint()
+    if (ready) return
+    ready = true
+    stamps.ready = performance.now()
+    options.onEvent({ type: 'ready' })
+    later(idle)
+  }
+  /** a frame, printed as the scene stands; `print` is this and the first frame's wait */
+  const paint = () => {
     stamps.linked ??= performance.now()
     // round 5: a caster moved (a sleeve rose): no rain mark is left standing over it
     if (bake) weather?.redraw()
@@ -1349,27 +1444,36 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     passes.setPanes(weather?.panes?.geometry ?? null, weather?.panes?.tau ?? 0) // R41: the awning's glass, as the frame just laid out has it
     if (weather) passes.setRings(weather.waves.drops, weather.waves.poles) // run 20: the rain's rings are waves of the water's own surface
     // amendment 07 §1(a): the brush line is laid anew when the lens or a part moved
-    if (bake) passes.lines.set(layChains(), size.w, size.h, size.u, size.dpr)
+    if (bake) {
+      const chains = layChains()
+      // (the kettle's handle is this stroke and no part: a change of theme's drawing has it from the stroke's own chain, `drawWire`)
+      bailRun = (tea?.bail && chains.find((c) => c.name === 'kettle')?.pts) || null
+      passes.lines.set(chains, size.w, size.h, size.u, size.dpr)
+    }
     renderer.info.reset() // `info().calls` is the whole frame's draw calls, not the last pass's
     passes.render(canvas.width, canvas.height, size.dpr, bake)
     if (tea2 && (shot === 'MAIN' || shot === 'TEA')) reading?.draw(renderer, camera)
+    if (change) drawWire()
     prints++
     draws++
     dirty = bake = false
-    if (ready) return
-    ready = true
-    stamps.ready = performance.now()
-    options.onEvent({ type: 'ready' })
-    later(idle)
   }
   /**
    * r27 run 3, speed (the owner: "the website currently runs laggy"): after `ready`, while nothing moves, what a view would otherwise make in its move's
    * first frame is made one piece a turn: a sleeve's inside strip not yet painted, then a program not yet compiled.
    */
   const later = (fn: () => void) => void (typeof window.requestIdleCallback === 'function' ? window.requestIdleCallback(fn, { timeout: 600 }) : window.setTimeout(fn, 200))
+  /**
+   * R43 (briefs/r43-cold-switch.md): the other theme is made ready by the same turns, and before `ready` by the frames that wait for this theme's link: a
+   * first change of theme at `ready` found none of it made. A piece a call, in this order: the other theme's passes to the compiler (a theme's long link:
+   * it runs beside this theme's own), this theme's strips, the rest of the other theme (`prep`), then its strips. True where a piece was made.
+   */
+  const ahead = () => (prep.stage === 0 && prep.step()) || sleeveView.warm(true) || prep.step() || sleeveView.warm()
   const idle = () => {
     if (disposed) return
-    if (busy || timeline.active('cut') || timeline.active('move') ? true : card.warm() || sleeveView.warm() || passes.warm()) later(idle)
+    // (nothing is made while a change of theme is shown: its frames are the page's; a reading made after the other theme was is given its twin here)
+    // (`prep.first`: only where the desk was shown before the other theme was whole: a scene built anew, a context restored, the 20 s)
+    if (busy || change || timeline.active('cut') || timeline.active('move') ? true : card.warm() || ahead() || prep.first() || passes.warm() || (prep.ready && !!reading?.lone && (reading.twin(), true)) || prep.pending) later(idle)
   }
 
   /** §4: the last push (when, which way), and a held angle (captures: `info`'s harness only) */
@@ -1462,8 +1566,15 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     const turned = !still && !quiet && (dirty || spun >= SPIN_MS) && vinyl.spin(spun)
     if (turned && deck.platter.rotation.y > priorAngle) turns++
     if (turned) spun = 0
-    if (dirty) print()
-    else if (turned && platterRect) {
+    // R43: a change of theme in flight is drawn over whole frames (its veil lies on the canvas: a part's print would lay it twice)
+    if (change) stepChange(now)
+    if (disposed) return // (no table could be made and the scene was built anew: this one is gone)
+    // (briefs/r43-quiet-entry.md, `!ready`: `prep.first` paints, and a paint clears `dirty`: on a shot at rest (TEA entered by its own link) nothing set it
+    // again, so no tick asked `print` whether the GPU was through (`prep.whole`), the desk was never said ready and the 20 s were never reached. Until
+    // `ready` every tick prints: `print` holds, schedules the next and ends the wait itself)
+    if (dirty || !ready) print(true)
+    // (`!change`: the frame the drawing stands alone in was printed whole by `commitChange`: the platter's box printed again over it would stand bare in the drawing)
+    else if (turned && platterRect && !change) {
       renderer.info.reset()
       passes.setClock(reduced ? 0 : waterClock()) // (owner direction 17: the water moves with the platter's own draws)
       passes.render(canvas.width, canvas.height, size.dpr, false, platterRect)
@@ -1623,6 +1734,8 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
   // The context is back (three.js has rebuilt its GL state on this same event, registered before this one):
   // nothing of the old frame exists, so print a whole one, tape and shadows included.
   const onRestored = () => {
+    prep.cool() // (R43: the other theme's programs went with the context)
+    if (ready) later(idle) // (and are made again by the idle turns)
     invalidate(true)
   }
   canvas.addEventListener('pointermove', onMove)
@@ -2677,8 +2790,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     if (on && on !== contact) {
       stay = !opts?.card
       // (the road as built hands over to the stage's DOM card, whose faces are `topShade` by night and `sheet` by day: the mesh keeps those until the stage has switched)
-      if (stay) card.rung(CART_RUNGS.label, CART_RUNGS.keys)
-      else card.rung(look?.theme === 'dark' ? 2 : 1)
+      layRung()
     }
     // (no box said: the amendment's own, 1,000c x 680c in the frame's left 60%)
     cardBox ??= (() => { const c = Math.min(size.u, 1); const [l, t] = [Math.max(40 * c, 0.3 * size.w - 500 * c), Math.max(160 * c, 0.5 * size.h - 300 * c)]; return { left: l, top: t, right: l + 1000 * c, bottom: t + 680 * c } })()
@@ -2989,11 +3101,320 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     invalidate(true)
   }
 
+  // ---- R43 (briefs/r43-scene.md): a change of theme, in place ----------------------------------------------------------------------------------
+  // The scene stands: its parts, its lens, its clocks and every state. A theme is a table laid over it (tone.ts): each material's source and tokens, the
+  // passes' programs and light (passes.ts `retone`), and what a part sets by the theme as it runs (its own `retone`, and the few calls said again below).
+  // The other theme's table is made ahead, from the scene's first waiting frame on (`prep`): its passes go to the compiler at once; a second kit runs the
+  // same builders for its palette, a piece a turn, and is dropped once read; then its programs go to the compiler (nothing waits on them) and each is read
+  // as it links, its textures are uploaded one a turn, and its first frame is drawn once unseen before the desk is first shown (this theme's frame is
+  // printed over it in the same task: `prep.first`). A change after that builds, links and uploads nothing, and draws nothing for the first time.
+  const was = pristine(kit)
+  kit.seal() // (what the scene makes as it runs is not the build's; the cartridge opens the list for itself: card.ts)
+  let tone: Tone | null = null
+  /** what a part reports of its own tones (the stage reads them): per theme, taken as the table is made */
+  const said: Partial<Record<InkTheme, { fieldHexes: readonly string[]; paneHexes: readonly string[]; sheetHex: string }>> = { [look.theme]: { fieldHexes: teaView.fieldHexes, paneHexes: teaView.paneHexes, sheetHex: sleeveView.sheetHex } }
+  const saidNow = () => said[look.theme] ?? said.dark ?? said.light!
+  /** the wall's light as last set (`lightWall`): its tokens are the theme's */
+  const retone = (next: InkTheme) => {
+    look.theme = next
+    Object.assign(look.pal, next === 'light' ? INK_LIGHT : INK_DARK)
+    kit.retone()
+    tone?.apply(next)
+    passes.retone()
+    // (the crate before what reads its covers: the sleeve view, the discs' labels)
+    for (const part of [tea, screen, deck, crate, sleeveView, vinyl, devices, weather, reading] as ({ retone?(): void } | null)[]) part?.retone?.()
+    // (the turned sleeve wears the crate's own print of its cover: the theme's, taken again)
+    if (sleeveTurn.index !== null) sleeveTurn.select(sleeveTurn.index)
+    weather?.stale()
+    // what the scene sets by the theme where it sets it, said again as it stands
+    lamp.setLit(lampOn)
+    lamp.setHot(hover.target === 'tassel')
+    if (rungLaid) layRung()
+    subject = null
+    // the frame laid out again as it stands (the lens does not move, the buffer is not touched): the light's place on the frame is the theme's, and a rig
+    // before the lens is stood again by its own numbers
+    if (size.w) layout(true)
+    dirty = bake = true
+  }
+  // (briefs/r43-cold-switch.md: it begins with the scene, not at `ready`, in pieces of a few ms each, a piece a call: `ahead` drives it by the frames that
+  // wait for this theme's link and by the idle turns after; a change that finds it unfinished drives it by its own frames: `stepChange`)
+  const prep = (() => {
+    /**
+     * 0 not begun; 1 the other theme's passes are with the compiler and the second kit is made, a piece a call (a builder, its rigs, a cover, the table
+     * read); 3 its programs sent; 4 each program is read as it links; 5 its textures, one a call; 7 ready; -1 no table can be made
+     */
+    let stage = 0
+    /** the other theme's first frame (`first`): 0 not drawn; 1 drawn, the GPU not yet through it (`fence`); 2 done */
+    let used = 0
+    let fence: WebGLSync | null = null
+    let home: InkTheme = look.theme
+    let run: Generator<undefined, void, undefined> | null = null
+    /** every program the context holds, until it has linked and been read once (three reads a program's uniforms at its first use: a round trip to the GPU's process a program, fifty in a theme's first frame) */
+    let programs: { isReady(): boolean; getUniforms(): unknown }[] = []
+    let upload = 0
+    let inside = false
+    const away = (): InkTheme => (home === 'dark' ? 'light' : 'dark')
+    /**
+     * The second kit, built by the scene's own calls in the scene's own order for the other palette, then read against the live one (tone.ts) and dropped.
+     * It stops after every piece. What holds no token of a theme is not made twice: the figure's seats (gourd.ts `figureLaid`), the wall's leaves
+     * (screen.ts `leafBaked`); its covers are painted one a piece (crate.ts `warm`), not six in the crate's builder.
+     */
+    function* second() {
+      const o = createKit({ ...look, theme: away(), pal: { ...(away() === 'light' ? INK_LIGHT : INK_DARK) } })
+      const t = yield* tableParts(o, catalogue, renderer.capabilities.getMaxAnisotropy(), debug.fanVariant, true)
+      yield
+      const rig = rigParts(o, t, camera, () => {}, () => SLEEVE_VIEW.side * size.u * size.dpr)
+      yield
+      if (t.tea) createWeather({ scene: o.scene, pal: o.look!.pal, reduced: true, foot: [...Object.values(t.desk.boxes ?? {}), t.crate.box, t.deck.box, t.tea.tray].map((b) => [b.min[0], b.max[0], b.min[2], b.max[2]]), roofFoot: t.desk.boxes ? [t.desk.boxes.slab].map((b) => [b.min[0], b.max[0], b.min[2], b.max[2]]) : undefined, emit() {}, kit: o, lamp: () => null, waves: passes.d04 })
+      yield
+      // (the cartridge is made after the build: both are made before the two kits are read)
+      while (card.warm()) { /* made */ }
+      yield
+      while (rig.card.warm()) { /* made */ }
+      yield
+      if (reading?.lone) { reading.twin(); yield }
+      while (t.crate.warm()) yield
+      pristine(kit, was)
+      tone = harvest(kit, o, was, home)
+      // (never silently: a change of theme then builds the scene anew, which is the defect this table exists to end)
+      if (!tone) console.error('[needle-drop] theme table: the two kits do not answer one another', { meshes: [kit.meshes.length, o.meshes.length], calls: [kit.calls.length, o.calls.length], pristine: was.meshes.length })
+      said[away()] = { fieldHexes: rig.teaView.fieldHexes, paneHexes: rig.teaView.paneHexes, sheetHex: rig.sleeveView.sheetHex }
+    }
+    /** one piece of the work (`now`: a change is waiting on it: nothing is waited for); true where a piece was made (false: none is left, or the next waits on a link) */
+    const step = (now = false): boolean => {
+      if (stage < 0 || stage >= 7 || inside) return false
+      inside = true
+      // (anything that goes wrong in here leaves the scene in the theme it stands in and the change of theme to the rebuild, as before R43)
+      try { return work(now) } catch (error) {
+        console.error('[needle-drop] theme table', error)
+        try { if (look.theme !== home) retone(home) } catch { /* the rebuild makes it whole */ }
+        stage = -1
+        run = null
+        return false
+      } finally { inside = false }
+    }
+    const work = (now: boolean): boolean => {
+      if (stage === 0) {
+        home = look.theme
+        // the long link first: it runs in the compiler's own threads beside everything below
+        passes.ahead()
+        run = second()
+        stage = 1
+      } else if (stage === 1) {
+        if (run!.next().done) { run = null; stage = tone ? 3 : -1 }
+      } else if (stage === 3) {
+        // the other theme's programs to the compiler: the table laid, nothing drawn, the table taken off again
+        retone(away())
+        passes.compileAll(true)
+        retone(home)
+        programs = [...(renderer.info.programs ?? [])] as unknown as typeof programs
+        stage = 4
+      } else if (stage === 4) {
+        // no program is waited for: one that has linked is read, a few ms of them a call; the frames go on meanwhile (`now`: none is read: its first use does)
+        if (!now) {
+          const until = performance.now() + 4
+          let read = false
+          for (let i = programs.length - 1; i >= 0 && performance.now() < until; i--) {
+            if (!programs[i].isReady()) continue
+            programs[i].getUniforms()
+            programs.splice(i, 1)
+            read = true
+          }
+          if (programs.length) return read
+        }
+        // (`now`: the list is kept: `first` draws none of them before it has linked)
+        stage = 5
+      } else if (stage === 5) {
+        const t = tone!.textures[upload++]
+        if (t) renderer.initTexture(t)
+        // (the table is whole: a change can be made in place. The other theme's first frame is `first`, by the frames or the idle turns, never by a change)
+        if (upload >= tone!.textures.length) stage = 7
+      }
+      return true
+    }
+    /**
+     * briefs/r43-first-use.md: the other theme's first use. Its programs have linked and its textures are up, and its first frame still costs the GPU a
+     * fifth of a second: each program's first draw, the other reading's own parts, its light's shadow map, the bamboo's target. That frame was an idle
+     * turn's after `ready`, one piece behind every other: a change of theme 1.6 s after `ready` found it not drawn and paid it inside its own motion
+     * (captures/r43/release-night: 244 ms to the other theme, then no frame for 200). It is drawn before the desk is first shown instead (`print`): the
+     * other theme's frame whole, what that frame does not show (passes.ts `warm`), the drawing's program (wire.ts: used once, nothing of it drawn), then
+     * this theme's frame over it in the same task, so the canvas never shows the other. `fence` is laid after both: the GPU's own word that it is
+     * through with them, asked a frame at a time and never waited on (`whole`). Neither frame counts as a draw. After `ready` (a scene built anew, a
+     * context restored, the 20 s) it is an idle turn's on the desk as it stands, as it was, and no fence is asked. True where it was drawn.
+     */
+    const first = () => {
+      if (stage < 7 || used || inside || change || !size.w) return false
+      // (a change that could not wait read no program (`step`, `now`): three would hold the page for a link at its first draw, so the frame waits for it)
+      if (programs.some((p) => !p.isReady())) return false
+      programs = []
+      inside = true
+      const [d, p] = [draws, prints]
+      try {
+        retone(away())
+        paint()
+        passes.warm(true)
+        drawWire(0)
+        retone(home)
+        paint()
+        const g = gl as WebGL2RenderingContext
+        if (!ready && typeof g.fenceSync === 'function') { fence = g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE, 0); g.flush() }
+        used = fence ? 1 : 2
+      } catch (error) {
+        // (as `step`: the scene is left in the theme it stands in and a change of theme to the rebuild)
+        console.error('[needle-drop] theme table', error)
+        try { if (look.theme !== home) retone(home) } catch { /* the rebuild makes it whole */ }
+        stage = -1
+      } finally {
+        inside = false
+        draws = d
+        prints = p
+      }
+      return true
+    }
+    return {
+      step,
+      get ready() { return stage >= 7 },
+      get failed() { return stage < 0 },
+      get stage() { return stage },
+      /** work is left (a piece, a link to wait for, or the first frame) */
+      get pending() { return stage >= 0 && (stage < 7 || !used) },
+      first,
+      /** nothing of the other theme is left to make, to draw for the first time or to wait on the GPU for (or no table can be made). The fence is asked, not waited on: anything but "not yet" ends it, a lost context's answer too */
+      whole() {
+        if (stage < 0) return true
+        const g = gl as WebGL2RenderingContext
+        if (used === 1 && (!fence || g.clientWaitSync(fence, 0, 0) !== g.TIMEOUT_EXPIRED)) { if (fence) g.deleteSync(fence); fence = null; used = 2 }
+        return used === 2
+      },
+      get used() { return used },
+      /** the theme changed for good: the table's other side is the one made ahead now (on a desk already shown both themes have then been drawn: a change that did not wait for `first` was its first frame) */
+      turned() { if (stage >= 3) home = look.theme; if (ready && stage >= 7 && !used) used = 2 },
+      /** the context was lost: the programs and uploads are to be made again, and the first use with them (the fence went with the context) */
+      cool() { if (stage > 3) { stage = 3; upload = 0; programs = [] } used = 0; fence = null },
+    }
+  })()
+
+  // The change as it is seen (briefs/r43-drawing.md), in one number: `v`, how far the frame has gone into its own drawing (0 the scene alone, 1 the
+  // drawing alone). From the next frame after the word the scene that stands is lifted off into its ground and its lines come (wire.ts: the edges the print
+  // holds of this very frame, through the lens as it is), by the clock (`WIRE.lift`). Where the drawing stands alone the scene is re-toned under it, its
+  // first frame printed and the caller told in that one task (`onReady`: the stage's palette goes with it); the other theme then comes up out of the same
+  // drawing (`WIRE.rise`), and the last frame is the scene alone. The ground's tone runs from this theme's to the middle of the two as `v` nears 1 and
+  // on to the other's as it leaves: the frame's brightness never steps, and the other theme is not seen before the drawing has stood alone.
+  // A newer word turns `v` round where it stands (the theme under the drawing says which way it runs): nothing is cut, and a theme taken back before the
+  // drawing stood alone was never shown. No clock is waited on: `v` rests at 1 only while the other theme is not yet made (`prep`: an early press).
+  const wire = createWire(renderer)
+  /** `to`: the theme asked for last; `v`: how far into the drawing (0..1); `last`: when `v` was last moved */
+  let change: { to: InkTheme; v: number; last: number; onReady?: () => void; rebuild?: () => void } | null = null
+  /**
+   * The ground where the drawing stands alone, the same from either theme. Its exposure is the middle of the two themes' beds, so the frame's brightness
+   * runs evenly from cream to ink; its hue is the palette's jade of that exposure, the night wall's `glass`, taken `WIRE.jade` of the way from the grey
+   * the two beds make of themselves (briefs/r43-tea-drawing.md: that grey read as dead).
+   */
+  const MID = rgb(INK_DARK.bed).map((n, i) => { const grey = (n + rgb(INK_LIGHT.bed)[i]) / 2; return grey + (rgb(INK_DARK.glass)[i] - grey) * WIRE.jade })
+  const drawWire = (v = change?.v ?? 0) => {
+    if (!size.w) return
+    const k = Math.min(1, v / WIRE.whole)
+    const g = Math.max(0, (v - WIRE.ground) / (1 - WIRE.ground)) ** 2
+    const cover = k * k * (3 - 2 * k)
+    // (cream by night, ink by day: the lines turn with the scene under them, where the ground stands midway between the two)
+    const ink = rgb(look.theme === 'dark' ? look.pal.sheet : look.pal.ink)
+    wire.draw({
+      nd: passes.nd,
+      ss: SS,
+      w: canvas.width,
+      h: canvas.height,
+      dpr: size.dpr,
+      line: WIRE.line * size.dpr,
+      cover,
+      alpha: Math.min(1, v * WIRE.quick),
+      ink,
+      jade: rgb(look.pal.jade),
+      ground: rgb(look.pal.bed).map((n, i) => n + (MID[i] - n) * g) as unknown as Rgb,
+      figure: gourd.figureId,
+      shade: lantern.shadeId,
+      flat: screen?.ids,
+      handle: bailRun,
+    })
+    // the reading's words stand in the drawing too: the ground has just covered them with the frame (`print` drew the reading under it), and they are
+    // laid again over it in the lines' own ink, which turns with the lines where the other theme goes under (tea-reading.ts `letters`)
+    if (cover > 0 && tea2 && (shot === 'MAIN' || shot === 'TEA')) reading?.letters(renderer, camera, ink, look.theme !== 'dark', cover)
+  }
+  /** the drawing stands alone: the other theme goes under it. The table laid, its first frame printed under the drawing, the caller told: one task */
+  const commitChange = () => {
+    const c = change
+    if (!c) return
+    try { retone(c.to); prep.turned() } catch (error) { console.error('[needle-drop] theme', error); change = null; return void c.rebuild?.() }
+    print()
+    const told = c.onReady
+    c.onReady = undefined
+    told?.()
+    // (it comes up from the end of this frame, not from its start: where the frame is a long one, a first change's, the rise is still seen whole)
+    c.last = performance.now()
+    schedule()
+  }
+  /** a frame of the change: `v` moved by the time that has passed, toward the drawing while the theme asked for is not the one under it, out of it after */
+  const stepChange = (now: number) => {
+    const c = change
+    if (!c) return
+    dirty = true
+    const dt = Math.max(0, now - c.last)
+    c.last = Math.max(c.last, now)
+    if (look.theme === c.to) {
+      // (the frame that reaches 0 is the scene alone)
+      c.v = Math.max(0, c.v - dt / WIRE.rise)
+      if (c.v <= 0) change = null
+      return
+    }
+    c.v = Math.min(1, c.v + dt / WIRE.lift)
+    // (an early press, the other theme not yet made: a piece or two of it a frame, beside the drawing)
+    const until = performance.now() + 6
+    while (!prep.ready && !prep.failed && performance.now() < until && prep.step()) { /* a piece */ }
+    if (prep.failed) { change = null; return void c.rebuild?.() }
+    if (c.v >= 1 && prep.ready) commitChange()
+  }
+  /** `setTheme` (contract.ts). `rebuild`: what to do where no table can be made (createFeedScene builds the scene anew, as it did before R43). */
+  const setTheme = (next: InkTheme, opts?: { instant?: boolean; onReady?: () => void; rebuild?: () => void }) => {
+    if (!change && next === look.theme) return void opts?.onReady?.() // (it stands)
+    if (prep.failed) { change = null; return void opts?.rebuild?.() }
+    if (opts?.instant || reduced || !ready || !size.w) {
+      // one cut: reduced motion, the stage's own instant cases, a scene not yet printed
+      while (!prep.ready && !prep.failed && prep.step(true)) { /* made now */ }
+      if (prep.failed) { change = null; return void opts?.rebuild?.() }
+      change = null
+      try { retone(next) } catch (error) { console.error('[needle-drop] theme', error); return void opts?.rebuild?.() }
+      prep.turned()
+      if (size.w) print()
+      else invalidate(true)
+      return void opts?.onReady?.()
+    }
+    if (change) {
+      // a newer word while a change is shown: it goes on from the frame it stands in (`stepChange` reads the way from the theme under the drawing). The
+      // word it replaces is never answered; one for the theme that stands under the drawing is answered at once: there is nothing left to wait for
+      change.to = next
+      change.rebuild = opts?.rebuild
+      change.onReady = next === look.theme ? undefined : opts?.onReady
+      if (next === look.theme) opts?.onReady?.()
+      return invalidate()
+    }
+    // (a frame's head start: the first frame shown after the word already holds the lines, whenever in the frame the word fell)
+    change = { to: next, v: 0, last: performance.now() - 1000 / 60, onReady: opts?.onReady, rebuild: opts?.rebuild }
+    // (briefs/r43-first-use.md: where the desk stands as printed, its lines go to the GPU with the word itself: over the frame the canvas holds, from the
+    // print that frame left (tND, the depth), at the strength the head start gives. The next frame is printed whole over them, so the ground is never
+    // laid twice; a newer word draws nothing here (above); and nothing before the drawing's program has been used once (`prep.whole`): no first use
+    // falls in the visitor's own task. The theme is not touched)
+    if (!dirty && prep.whole()) drawWire(1000 / 60 / WIRE.lift)
+    invalidate()
+  }
+
   passes.compileAll()
   layout()
   schedule()
 
   return {
+    setTheme,
+    /** R43, captures: the theme that stands, how far the other theme is made ready (`prep`: 7 ready, -1 none can be made), the change in flight and what the table holds */
+    // (development only: a capture's reading, compiled out of the site's build)
+    ...(process.env.NODE_ENV !== 'production' ? { themeInfo: () => ({ theme: look.theme, prep: prep.stage, used: prep.used, change: change ? { to: change.to, shown: look.theme === change.to } : null, table: tone?.report ?? null, kit: { meshes: kit.meshes.length, calls: kit.calls.length } }) } : null),
     setAsk,
     askReady: () => askFormed,
     pushLantern,
@@ -3206,7 +3627,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     setTeaTile(on) {
       if (!tea || !!on === tea2) return
       land()
-      if (on) reading ??= buildTeaReading(look?.theme === 'dark', tea.potGroup)
+      if (on && !reading) { reading = readingPair(tea.potGroup); if (ready) later(idle) } // (R43: its twin for the other theme is made in an idle turn)
       tea2 = !!on
       configureSmallParts()
       applySleeve(); applyShot()
@@ -3244,7 +3665,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       }
       syncBusy(); schedule()
     },
-    tea: () => ({ layer: shot === 'TEA' ? teaL.layer : 0, level: shot === 'TEA' ? Math.round((0.85 * teaL.panes / 3) * 1000) / 1000 : 0, bands: shot === 'TEA' ? Math.ceil(teaL.panes - 1e-6) : 0, fieldHex: teaView.fieldHexes[shot === 'TEA' ? teaL.layer : 0], fieldHexes: teaView.fieldHexes, fieldRadius: TEA_VIEW.field * size.u }),
+    tea: () => ({ layer: shot === 'TEA' ? teaL.layer : 0, level: shot === 'TEA' ? Math.round((0.85 * teaL.panes / 3) * 1000) / 1000 : 0, bands: shot === 'TEA' ? Math.ceil(teaL.panes - 1e-6) : 0, fieldHex: saidNow().fieldHexes[shot === 'TEA' ? teaL.layer : 0], fieldHexes: teaView.fieldHexes, fieldRadius: TEA_VIEW.field * size.u }),
     setContact,
     setCartridgeKey,
     cartridge: () => {
@@ -3443,7 +3864,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       if (layout()) print() // synchronous: resizing the buffer clears it
     },
     anchors,
-    info: () => lazyUnder(info(), { /** amendment 09 section 8 "Back": the deal as it stands: each cover's worst corner against its box, CSS px (empty: none dealt) */ deal: dealError(), /** amendment 09 §5: the bamboo's shadows: the tall culms, the short groves (`wide`: in the field a wider frame adds; heights mm), the short culms and their sprays, their tone, and how often the bamboo's target has been printed */ bamboo: { tall: CULMS.length, groves: GROVES, short: SHORT.length, shortInV16: GROVES.filter((g) => !g.wide).reduce((n, g) => n + g.heights.length, 0), sprays: TWIGS.filter((t) => t.short).length, tone: SHORT_TONE, prints: passes.bamPrints() }, /** amendment 07 §1, captures: the disc's top on the frame (its centre, the ends of its world x and z radii, the end of the radius toward the lantern: CSS px) and the gourd's axis toward the lantern */ jade: (() => { const [c, y, L] = [deck.platter.position, PLATTER.top + RECORD.h, lantern.centre()]; const d = Math.hypot(L[0] - c.x, L[2] - c.z) || 1; const g = Math.hypot(L[0] - GOURD.x, L[2] - GOURD.z) || 1; return { centre: toCss(c.x, y, c.z), x: toCss(c.x + RECORD.r, y, c.z), z: toCss(c.x, y, c.z + RECORD.r), lantern: toCss(c.x + (RECORD.r * (L[0] - c.x)) / d, y, c.z + (RECORD.r * (L[2] - c.z)) / d), mat: PLATTER.r / RECORD.r, label: RECORD.label / RECORD.r, gourdAxis: [toCss(GOURD.x, TOP_Y + 20, GOURD.z), toCss(GOURD.x, TOP_Y + GOURD.h, GOURD.z)], gourdLantern: toCss(GOURD.x + (60 * (L[0] - GOURD.x)) / g, TOP_Y + 70, GOURD.z + (60 * (L[2] - GOURD.z)) / g), gourdMid: toCss(GOURD.x, TOP_Y + 70, GOURD.z), gourdBody: gourd.ids[0] + 1 } })(), /** amendment 07 §4, captures: the far lamps (their middle and the end of their radius on the frame, their level), the waterline under each, the two leaves afloat, the stems' lit leaves: CSS px */ field: (() => { const [cs, sn] = [Math.cos((SCREEN.yawDeg * Math.PI) / 180), Math.sin((SCREEN.yawDeg * Math.PI) / 180)]; const wall = (x: number, h: number) => toCss(cs * x - sn * SCREEN.z, FLOOR_Y + h, sn * x + cs * SCREEN.z); return { lamps: FAR_LAMPS.map(([x, h, r, k]) => ({ at: wall(x, h), edge: wall(x + r, h), foot: wall(x, 0), level: k })), leaves: AFLOAT.map(([x, z]) => toCss(x, FLOOR_Y, z)), stemsLit: [] as { x: number; y: number }[], wall: [-3000, -2000, -1000, 0, 1000, 2000, 3000].map((x) => ({ x, foot: wall(x, 0), up: wall(x, 500) })) } })(), /** R41: the field of light in ASK as it stands: its state, how far it has opened and taken the answer's shape, the slot (how far open; its row in the field's plane) */ askField: { state: fld.state, open: fld.open, answer: fld.ans, slot: fld.on, row: fld.to, lit: fld.told && fld.open >= 1 }, figure: { halo: figureHalo(), /** R41 item 3: nothing hides a particle but what stands nearer the lens in the room: no unseen solid, no depth written by the figure; `open`: the share of the face's ellipse and of the figure's hull that carries no particle */ occluders: 0, depthWrite: false, open: gourd.open, attention: gourd.attention, /** R42 traced flecks: each one's seat, mark and kind, its seat's place and its own place now, CSS px of the canvas */ traced: gourd.traced().map((t) => ({ ...t, rest: toCss(...t.rest), at: toCss(...t.at) })), count: gourd.count, ...gourd.counts, at: gourd.at, formed: askFormed, pose: gourd.pose, clock: gourd.clock, tones: look?.theme === 'dark' ? ['rain', 'jade'] : ['ink'], /** amendment 09 §3: the ten marks as they lie now, CSS px of the canvas */ marks: gourd.marks().map((m) => { const [c, a, b] = [toCss(...m.at), toCss(...m.min), toCss(...m.max)]; return { name: m.name, x: c.x, y: c.y, left: Math.min(a.x, b.x), top: Math.min(a.y, b.y), right: Math.max(a.x, b.x), bottom: Math.max(a.y, b.y), particles: m.particles, cuts: m.cuts.map(([p, q]) => { const [u, w] = [toCss(...p), toCss(...q)]; return [u.x, u.y, w.x, w.y] }) } }) }, lantern: { level: lampLevel, at: lantern.centre() }, crateDrawn: crate.caster?.visible ?? true, hidden: [...(['deck', 'gourd', 'tea'] as const).filter((k) => neighboursOut[k]), ...(lantern.shown ? [] : ['lantern'])], crateFront: vinyl.front, part: band, sleeve: { phase: shot !== 'SLEEVE' ? (sv.fly > 0 ? 'back' : 'none') : sv.fly < 1 ? 'fly' : sv.theta <= 0 ? 'cover' : !sv.home ? 'slide' : 'home', record: sleeveOut, insertHome: shot === 'SLEEVE' && sv.home, theta: sv.theta, back: sv.back, lead: vinyl.plan.p, quads: sleeveQuads(), /** amendment 09 §8: the cover's printed face at the lens, CSS px (top left, top right, bottom right, bottom left); null while it is not shown */ cover: sleeveView.shown ? sleeveView.corners().map((c) => toCss(c[0], c[1], c[2])) : null, /** the disc's top face where it is now: its middle and a point of its rim, CSS px */ disc: (() => { const g = vinyl.disc; if (!g) return null; g.updateWorldMatrix(true, false); const [c, e] = [g.localToWorld(new THREE.Vector3(0, RECORD.h, 0)), g.localToWorld(new THREE.Vector3(RECORD.r, RECORD.h, 0))]; return { centre: toCss(c.x, c.y, c.z), edge: toCss(e.x, e.y, e.z) } })(), marks: marks ? marks.dots + marks.quads : 0, discs: deck.records.filter((r) => r.group.visible).length, discIds: deck.records.map((r) => r.label.userData.id as number), armIds: [...deck.cartridge, deck.weight].map((m) => m.userData.id as number), platterIds: deck.platter.children.map((m) => m.userData.id as number), arc, boxU: { sleeve: [...sleeveView.boxU.sleeve], insert: [...sleeveView.boxU.insert] }, sheetHex: sleeveView.sheetHex, ids: sleeveView.ids }, /** owner direction 17 (run 18): the water is its own pass over the printed frame (`pass`). Tone W by night as measured in MAIN at V16 (along the far waterline, at the frame's foot; null by day), what makes rings as waves of the surface (two sleds, two leaves; no pole, no drop yet), no dash drawn for the lantern (its light is a path made by the ripples), the far lamps mirrored, no fade with depth */ water: { pass: true as const, W: look?.theme === 'dark' ? { far: '#13211C', foot: '#0F1915' } : null, rings: 4, lantern: 0, farLamps: FAR_LAMPS.length, fade: false as const }, tea: { /** run 23 (amendment 12 section 1): the pour's clearances, mm */ pour: tea?.pourInfo() ?? null, /** run 24: the tile's road: on or not, what was built (mm; the band's and the heap's dabs), the tile's rise (0..1), the lines kept a layer */ tile: null, carrier: tea2 && shot === 'TEA' ? ['cup', 'tray', 'pot', 'pile'][teaL.layer] : null, /** run 5: what the round is passing over, or has (its stroke is not drawn) */ wiping, phase: shot === 'TEA' ? (tv.grow >= 1 ? 'home' : 'grow') : tv.grow > 0 ? 'sink' : 'none', roundHome: shot === 'TEA' && (tea2 ? !reading?.moving : tv.grow >= 1) && !whip, boxU: { at: [...teaView.boxU.at], r: teaView.boxU.r }, fieldHex: teaView.fieldHexes[shot === 'TEA' ? teaL.layer : 0], /** amendment 09 §2 */ layer: shot === 'TEA' ? teaL.layer : 0, level: shot === 'TEA' ? Math.round((0.85 * teaL.panes / 3) * 1000) / 1000 : 0, bands: shot === 'TEA' ? Math.ceil(teaL.panes - 1e-6) : 0, panes: teaView.paneHexes, steam: teaView.steamOn, id: teaView.id, pitch: Math.round(pitchNow() * 100) / 100 }, contact: { on: contact, phase: !contact ? (card.shown && cd.fly > 0 ? 'return' : 'seated') : handed ? 'handed' : cd.fly > 0 ? 'flight' : cd.out > 1 ? 'pop' : shot === 'CONTACT' && !card.shown ? 'move' : 'latch', from: contactFrom, box: restBox(), stay, cart: CART, segments: { radial: gourd.built.radial, profile: gourd.built.profile }, glyphCell: gourd.built.glyphCell, cardId: card.id, /** run 21: the cheeks, the strut and the shade are drawn (from the touch-down) */ feet: card.state.strut } }),
+    info: () => lazyUnder(info(), { /** amendment 09 section 8 "Back": the deal as it stands: each cover's worst corner against its box, CSS px (empty: none dealt) */ deal: dealError(), /** amendment 09 §5: the bamboo's shadows: the tall culms, the short groves (`wide`: in the field a wider frame adds; heights mm), the short culms and their sprays, their tone, and how often the bamboo's target has been printed */ bamboo: { tall: CULMS.length, groves: GROVES, short: SHORT.length, shortInV16: GROVES.filter((g) => !g.wide).reduce((n, g) => n + g.heights.length, 0), sprays: TWIGS.filter((t) => t.short).length, tone: SHORT_TONE, prints: passes.bamPrints() }, /** amendment 07 §1, captures: the disc's top on the frame (its centre, the ends of its world x and z radii, the end of the radius toward the lantern: CSS px) and the gourd's axis toward the lantern */ jade: (() => { const [c, y, L] = [deck.platter.position, PLATTER.top + RECORD.h, lantern.centre()]; const d = Math.hypot(L[0] - c.x, L[2] - c.z) || 1; const g = Math.hypot(L[0] - GOURD.x, L[2] - GOURD.z) || 1; return { centre: toCss(c.x, y, c.z), x: toCss(c.x + RECORD.r, y, c.z), z: toCss(c.x, y, c.z + RECORD.r), lantern: toCss(c.x + (RECORD.r * (L[0] - c.x)) / d, y, c.z + (RECORD.r * (L[2] - c.z)) / d), mat: PLATTER.r / RECORD.r, label: RECORD.label / RECORD.r, gourdAxis: [toCss(GOURD.x, TOP_Y + 20, GOURD.z), toCss(GOURD.x, TOP_Y + GOURD.h, GOURD.z)], gourdLantern: toCss(GOURD.x + (60 * (L[0] - GOURD.x)) / g, TOP_Y + 70, GOURD.z + (60 * (L[2] - GOURD.z)) / g), gourdMid: toCss(GOURD.x, TOP_Y + 70, GOURD.z), gourdBody: gourd.ids[0] + 1 } })(), /** amendment 07 §4, captures: the far lamps (their middle and the end of their radius on the frame, their level), the waterline under each, the two leaves afloat, the stems' lit leaves: CSS px */ field: (() => { const [cs, sn] = [Math.cos((SCREEN.yawDeg * Math.PI) / 180), Math.sin((SCREEN.yawDeg * Math.PI) / 180)]; const wall = (x: number, h: number) => toCss(cs * x - sn * SCREEN.z, FLOOR_Y + h, sn * x + cs * SCREEN.z); return { lamps: FAR_LAMPS.map(([x, h, r, k]) => ({ at: wall(x, h), edge: wall(x + r, h), foot: wall(x, 0), level: k })), leaves: AFLOAT.map(([x, z]) => toCss(x, FLOOR_Y, z)), stemsLit: [] as { x: number; y: number }[], wall: [-3000, -2000, -1000, 0, 1000, 2000, 3000].map((x) => ({ x, foot: wall(x, 0), up: wall(x, 500) })) } })(), /** R41: the field of light in ASK as it stands: its state, how far it has opened and taken the answer's shape, the slot (how far open; its row in the field's plane) */ askField: { state: fld.state, open: fld.open, answer: fld.ans, slot: fld.on, row: fld.to, lit: fld.told && fld.open >= 1 }, figure: { halo: figureHalo(), /** R41 item 3: nothing hides a particle but what stands nearer the lens in the room: no unseen solid, no depth written by the figure; `open`: the share of the face's ellipse and of the figure's hull that carries no particle */ occluders: 0, depthWrite: false, open: gourd.open, attention: gourd.attention, /** R42 traced flecks: each one's seat, mark and kind, its seat's place and its own place now, CSS px of the canvas */ traced: gourd.traced().map((t) => ({ ...t, rest: toCss(...t.rest), at: toCss(...t.at) })), count: gourd.count, ...gourd.counts, at: gourd.at, formed: askFormed, pose: gourd.pose, clock: gourd.clock, tones: look?.theme === 'dark' ? ['rain', 'jade'] : ['ink'], /** amendment 09 §3: the ten marks as they lie now, CSS px of the canvas */ marks: gourd.marks().map((m) => { const [c, a, b] = [toCss(...m.at), toCss(...m.min), toCss(...m.max)]; return { name: m.name, x: c.x, y: c.y, left: Math.min(a.x, b.x), top: Math.min(a.y, b.y), right: Math.max(a.x, b.x), bottom: Math.max(a.y, b.y), particles: m.particles, cuts: m.cuts.map(([p, q]) => { const [u, w] = [toCss(...p), toCss(...q)]; return [u.x, u.y, w.x, w.y] }) } }) }, lantern: { level: lampLevel, at: lantern.centre() }, crateDrawn: crate.caster?.visible ?? true, hidden: [...(['deck', 'gourd', 'tea'] as const).filter((k) => neighboursOut[k]), ...(lantern.shown ? [] : ['lantern'])], crateFront: vinyl.front, part: band, sleeve: { phase: shot !== 'SLEEVE' ? (sv.fly > 0 ? 'back' : 'none') : sv.fly < 1 ? 'fly' : sv.theta <= 0 ? 'cover' : !sv.home ? 'slide' : 'home', record: sleeveOut, insertHome: shot === 'SLEEVE' && sv.home, theta: sv.theta, back: sv.back, lead: vinyl.plan.p, quads: sleeveQuads(), /** amendment 09 §8: the cover's printed face at the lens, CSS px (top left, top right, bottom right, bottom left); null while it is not shown */ cover: sleeveView.shown ? sleeveView.corners().map((c) => toCss(c[0], c[1], c[2])) : null, /** the disc's top face where it is now: its middle and a point of its rim, CSS px */ disc: (() => { const g = vinyl.disc; if (!g) return null; g.updateWorldMatrix(true, false); const [c, e] = [g.localToWorld(new THREE.Vector3(0, RECORD.h, 0)), g.localToWorld(new THREE.Vector3(RECORD.r, RECORD.h, 0))]; return { centre: toCss(c.x, c.y, c.z), edge: toCss(e.x, e.y, e.z) } })(), marks: marks ? marks.dots + marks.quads : 0, discs: deck.records.filter((r) => r.group.visible).length, discIds: deck.records.map((r) => r.label.userData.id as number), armIds: [...deck.cartridge, deck.weight].map((m) => m.userData.id as number), platterIds: deck.platter.children.map((m) => m.userData.id as number), arc, boxU: { sleeve: [...sleeveView.boxU.sleeve], insert: [...sleeveView.boxU.insert] }, sheetHex: saidNow().sheetHex, ids: sleeveView.ids }, /** owner direction 17 (run 18): the water is its own pass over the printed frame (`pass`). Tone W by night as measured in MAIN at V16 (along the far waterline, at the frame's foot; null by day), what makes rings as waves of the surface (two sleds, two leaves; no pole, no drop yet), no dash drawn for the lantern (its light is a path made by the ripples), the far lamps mirrored, no fade with depth */ water: { pass: true as const, W: look?.theme === 'dark' ? { far: '#13211C', foot: '#0F1915' } : null, rings: 4, lantern: 0, farLamps: FAR_LAMPS.length, fade: false as const }, tea: { /** run 23 (amendment 12 section 1): the pour's clearances, mm */ pour: tea?.pourInfo() ?? null, /** run 24: the tile's road: on or not, what was built (mm; the band's and the heap's dabs), the tile's rise (0..1), the lines kept a layer */ tile: null, carrier: tea2 && shot === 'TEA' ? ['cup', 'tray', 'pot', 'pile'][teaL.layer] : null, /** run 5: what the round is passing over, or has (its stroke is not drawn) */ wiping, phase: shot === 'TEA' ? (tv.grow >= 1 ? 'home' : 'grow') : tv.grow > 0 ? 'sink' : 'none', roundHome: shot === 'TEA' && (tea2 ? !reading?.moving : tv.grow >= 1) && !whip, boxU: { at: [...teaView.boxU.at], r: teaView.boxU.r }, fieldHex: saidNow().fieldHexes[shot === 'TEA' ? teaL.layer : 0], /** amendment 09 §2 */ layer: shot === 'TEA' ? teaL.layer : 0, level: shot === 'TEA' ? Math.round((0.85 * teaL.panes / 3) * 1000) / 1000 : 0, bands: shot === 'TEA' ? Math.ceil(teaL.panes - 1e-6) : 0, panes: saidNow().paneHexes, steam: teaView.steamOn, id: teaView.id, pitch: Math.round(pitchNow() * 100) / 100 }, contact: { on: contact, phase: !contact ? (card.shown && cd.fly > 0 ? 'return' : 'seated') : handed ? 'handed' : cd.fly > 0 ? 'flight' : cd.out > 1 ? 'pop' : shot === 'CONTACT' && !card.shown ? 'move' : 'latch', from: contactFrom, box: restBox(), stay, cart: CART, segments: { radial: gourd.built.radial, profile: gourd.built.profile }, glyphCell: gourd.built.glyphCell, cardId: card.id, /** run 21: the cheeks, the strut and the shade are drawn (from the touch-down) */ feet: card.state.strut } }),
     /** amendment 01 §3, measurement only: draw the mirror image under the water or not, at once */
     mirror(on: boolean) {
       passes.setMirror(on)
@@ -3527,6 +3948,9 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       canvas.removeEventListener('webglcontextrestored', onRestored)
       canvas.style.cursor = ''
       reading?.dispose()
+      change = null
+      wire.dispose()
+      tone?.dispose()
       passes.dispose()
       crate.dispose()
       sleeveView.dispose()
@@ -3554,8 +3978,8 @@ const REPLAY = ['setTeaTile', 'setTeaLines', 'setState', 'setFan', 'setHighlight
  * token by token. Every tone is built into the parts' materials, textures and shaders from the theme's palette, so the
  * scene is built again from the other palette on the same canvas and context and told its state again: one cut, the
  * same geometry and poses by construction.
- * shortcut: a rebuild (about 0.3 s, no half-way frame), an unheld weather cycle restarts in its present state; re-tone
- * through uniforms when §4's theme change (the lantern going out over time) is built.
+ * R43: that is `setReducedMotion` now, and the way out where a theme's table cannot be made. A change of theme re-tones the scene that stands
+ * (buildFeedScene `setTheme`): nothing is built, linked or told again.
  */
 export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, debug: FeedSceneDebug = {}): FeedSceneWithInfo {
   type Call = (...args: unknown[]) => unknown
@@ -3570,7 +3994,7 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
   const told = new Map<string, unknown[]>()
   /** R42: the shore's ink, the last call for each slot: a rebuilt scene is given all three again */
   const shoreTold = new Map<unknown, unknown[]>()
-  const make = () =>
+  const make = (again = false) =>
     buildFeedScene(canvas, { ...options, reducedMotion, look: { ...options.look, name: 'ink', theme }, onEvent: (e) => {
       // the stage hears `ready` once: a rebuilt scene is the same scene to it
       if (e.type === 'ready' && ready) return
@@ -3580,7 +4004,7 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
         toldBusy = e.busy
       }
       options.onEvent(e)
-    } }, debug)
+    } }, debug, again)
   let inner = make()
   const call = (name: string, args: unknown[]) => (inner as unknown as Record<string, Call>)[name](...args)
   const api: Record<string, Call> = {}
@@ -3602,7 +4026,7 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     building = true
     drawn += inner.frames?.() ?? 0
     inner.dispose()
-    inner = make()
+    inner = make(true)
     if (sheet) call('resize', sheet)
     for (const name of REPLAY) {
       const args = told.get(name)
@@ -3625,13 +4049,21 @@ export function createFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOpt
     if (now !== toldBusy) { toldBusy = now; options.onEvent({ type: 'busy', busy: now }) }
   }
   api.frames = () => drawn + (inner.frames?.() ?? 0)
-  api.setTheme = (next) => {
-    if ((next !== 'dark' && next !== 'light') || next === theme) return
-    theme = next; rebuild()
+  /** R43: the caller of the change not yet shown: told when it is, by the scene that stands or, where the scene had to be built anew, after that */
+  let waiting: (() => void) | null = null
+  api.setTheme = (next, options) => {
+    if (next !== 'dark' && next !== 'light') return
+    const opts = options as { instant?: boolean; onReady?: () => void } | undefined
+    theme = next
+    const told = () => { if (waiting === told) waiting = null; opts?.onReady?.() }
+    waiting = told
+    // in place (buildFeedScene `setTheme`); `rebuild` only where the two themes' parts do not answer one another (tone.ts `harvest`)
+    inner.setTheme?.(next, { instant: opts?.instant, onReady: told, rebuild: () => { rebuild(); const w = waiting; waiting = null; w?.() } } as { instant?: boolean })
   }
   api.setReducedMotion = (next) => {
     if (typeof next !== 'boolean' || next === reducedMotion) return
     reducedMotion = next; rebuild()
+    const w = waiting; waiting = null; w?.()
   }
   return api as unknown as FeedSceneWithInfo
 }

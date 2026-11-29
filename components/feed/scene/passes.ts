@@ -9,6 +9,7 @@ import { candidate } from './bakeoff'
 import { PANE_VERT, fieldPassFrag, panePassFrag, tintPassFrag } from './cast'
 import type { InkSwitch } from './bakeoff'
 import { FLOOR_Y } from './desk'
+import { INK_DARK, INK_LIGHT } from './inks'
 import type { InkTheme, Palette } from './inks'
 import type { JadeSwitch } from './jade'
 import { LANTERN } from './lantern'
@@ -54,7 +55,8 @@ export function createPasses(
   /** direction 04 amendment 01 §3: the aux materials' shared mirror flag (kit.ts `uMir`): with it the scene is drawn a second time under the water */
   uMir?: { value: number },
 ) {
-  const dark = look?.theme === 'dark'
+  // R43: the theme is read where it is used: `retone` changes it under a scene that stands
+  let dark = look?.theme === 'dark'
   /** direction 04: the site's picture (light.ts); the harness's `ink=0|a|c|d` keep the earlier pass */
   const d04 = look?.ink === '4'
   const linear = { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }
@@ -89,21 +91,32 @@ export function createPasses(
   ground.layers.set(1)
   scene.add(ground)
 
-  const key = dark ? new THREE.SpotLight(0xffffff, 1, 0, 1.45, 0, 0) : new THREE.DirectionalLight(0xffffff, 1)
-  key.target.position.set(dark ? 470 : 200, dark ? FLOOR_Y : 300, dark ? 106 : -200)
-  if (dark) key.position.set(LANTERN.x, LANTERN.y, LANTERN.z)
-  else key.position.copy(key.target.position).addScaledVector(look ? KEY_WALL : KEY, 6000)
-  key.castShadow = true
-  key.shadow.mapSize.set(d04 ? 2048 : 4096, d04 ? 2048 : 4096)
-  if (d04) key.shadow.radius = 2.5 // direction 04 §4: a shadow's edge is soft over 4 to 12u
-  Object.assign(key.shadow.camera, dark ? { near: 1, far: 6000 } : { left: -2600, right: 2600, top: 2600, bottom: -2600, near: 1000, far: 12000 })
-  key.shadow.bias = -0.00005
-  key.shadow.normalBias = look ? 0 : 3
-  key.layers.enableAll() // the ground bake's camera sees layer 1 only and still needs the light
+  // R43: the theme's one light: the lantern's spot by night, the wall's by day. Each is made when its theme is first wanted and kept; one stands in the scene
+  const keyOf = () => {
+    const key = dark ? new THREE.SpotLight(0xffffff, 1, 0, 1.45, 0, 0) : new THREE.DirectionalLight(0xffffff, 1)
+    key.target.position.set(dark ? 470 : 200, dark ? FLOOR_Y : 300, dark ? 106 : -200)
+    if (dark) key.position.set(LANTERN.x, LANTERN.y, LANTERN.z)
+    else key.position.copy(key.target.position).addScaledVector(look ? KEY_WALL : KEY, 6000)
+    key.castShadow = true
+    key.shadow.mapSize.set(d04 ? 2048 : 4096, d04 ? 2048 : 4096)
+    if (d04) key.shadow.radius = 2.5 // direction 04 §4: a shadow's edge is soft over 4 to 12u
+    Object.assign(key.shadow.camera, dark ? { near: 1, far: 6000 } : { left: -2600, right: 2600, top: 2600, bottom: -2600, near: 1000, far: 12000 })
+    key.shadow.bias = -0.00005
+    key.shadow.normalBias = look ? 0 : 3
+    key.layers.enableAll() // the ground bake's camera sees layer 1 only and still needs the light
+    return key
+  }
+  let key = keyOf()
+  const keys = new Map<boolean, typeof key>([[dark, key]])
   scene.add(key, key.target)
 
   const tri = new THREE.BufferGeometry()
   tri.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3))
+  // R43 (briefs/r43-cold-switch.md): the lit pass's material is worn by no mesh (it is the scene's override in that pass), and its program is the light's
+  // kind: the spot's by night, the wall's by day. It was compiled and linked inside a theme's first frame, the page held for it. Two stand-ins wear it (one
+  // that takes a shadow, one that does not: the two programs the pass draws with), so `compileAll` sends each theme's to the compiler ahead. Never drawn.
+  const litProbe = new THREE.Scene()
+  for (const takes of [true, false]) { const m = new THREE.Mesh(tri, litMat); m.receiveShadow = takes; litProbe.add(m) }
   const fsMat = (fragmentShader: string, uniforms: Record<string, THREE.IUniform>) =>
     new THREE.ShaderMaterial({ vertexShader: PRINT_VERT, fragmentShader, uniforms, depthTest: false, depthWrite: false, blending: THREE.NoBlending })
   const shared = {
@@ -118,7 +131,7 @@ export function createPasses(
   }
   const lines = createLines({ tND: shared.tND, uRes: shared.uRes })
   const vec4s = (n: number) => Array.from({ length: n }, () => new THREE.Vector4())
-  const printMat = look
+  let printMat = look
     ? fsMat(d04 ? lightPrintFrag(look.pal, look.theme, FLOOR_Y, look.jade) : inkPrintFrag(look.pal, look.theme, FLOOR_Y, candidate(look.ink === 'a' || look.ink === 'c' || look.ink === 'd' ? look.ink : '0', look.pal, look.theme)), {
         ...shared,
         uU: { value: 1 },
@@ -184,7 +197,7 @@ export function createPasses(
       })
     : fsMat(PRINT_FRAG, { ...shared, uPeriod: { value: 4 } })
   // the bamboo's pass reads the print pass's own uniform objects: the lens, the clock, the keep-outs, the tea view's crown
-  const bamMat = rtBam && look ? fsMat(bamPassFrag(look.pal, look.theme, FLOOR_Y), Object.fromEntries(['uU', 'uCam', 'uRay0', 'uRayX', 'uRayY', 'uLk', 'uKeep', 'uS', 'uFigHead', 'uHalo', 'uTea', 'uTeaC'].map((k) => [k, printMat.uniforms[k]]))) : null
+  let bamMat = rtBam && look ? fsMat(bamPassFrag(look.pal, look.theme, FLOOR_Y), Object.fromEntries(['uU', 'uCam', 'uRay0', 'uRayX', 'uRayY', 'uLk', 'uKeep', 'uS', 'uFigHead', 'uHalo', 'uTea', 'uTeaC'].map((k) => [k, printMat.uniforms[k]]))) : null
   // r26 (speed): the twigs, each a quad over its own box on the frame and over its mirror image's (bamboo.ts TWIG_REACH): 2 ms where the one pass took 16
   const twigRect = new THREE.InstancedBufferAttribute(new Float32Array(TWIG_REACH.length * 8), 4)
   const twigGeo = new THREE.InstancedBufferGeometry()
@@ -193,7 +206,7 @@ export function createPasses(
   twigGeo.setAttribute('aRect', twigRect)
   twigGeo.setAttribute('aTwig', new THREE.InstancedBufferAttribute(Float32Array.from({ length: TWIG_REACH.length * 2 }, (_, k) => k % TWIG_REACH.length), 1))
   twigGeo.instanceCount = TWIG_REACH.length * 2
-  const twigMat = bamMat && look
+  let twigMat = bamMat && look
     ? new THREE.ShaderMaterial({ vertexShader: TWIG_VERT, fragmentShader: bamPassFrag(look.pal, look.theme, FLOOR_Y, true), uniforms: bamMat.uniforms, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor })
     : null
   const twigs = new THREE.Mesh(twigGeo, twigMat ?? undefined)
@@ -309,20 +322,20 @@ void main() {
   // run 20: the rain's rings as waves of the water's surface: each drop (x, z, world mm, its age s; under 0: none; its strength) and each pole's foot (x, z, 1)
   const uDrop = { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, -1, 0)) }
   const uPole = { value: Array.from({ length: 4 }, () => new THREE.Vector3()) }
-  const waterMat = d04 && look ? fsMat(waterPassFrag(look.pal, look.theme, FLOOR_Y, look.jade), { ...Object.fromEntries(['tND', 'tCol', 'tLine', 'uRes', 'uHot', 'uU', 'uCam', 'uRay0', 'uRayX', 'uRayY', 'uFocal', 'uL', 'uLk', 'uLeafA', 'uLeafB', 'uLeafC', 'uLeafD', 'uTea', 'uEdge'].map((k) => [k, printMat.uniforms[k]])), tPrint: tMirror, uDrop, uPole }) : null
+  let waterMat = d04 && look ? fsMat(waterPassFrag(look.pal, look.theme, FLOOR_Y, look.jade), { ...Object.fromEntries(['tND', 'tCol', 'tLine', 'uRes', 'uHot', 'uU', 'uCam', 'uRay0', 'uRayX', 'uRayY', 'uFocal', 'uL', 'uLk', 'uLeafA', 'uLeafB', 'uLeafC', 'uLeafD', 'uTea', 'uEdge'].map((k) => [k, printMat.uniforms[k]])), tPrint: tMirror, uDrop, uPole }) : null
   // R41 (cast.ts): three small programs blended onto the canvas after the print and the water: by day the water's light blue, the awning's panes, and
   // in ASK the field of light on the screen. They read the print pass's own uniform objects; the print fragment and the water's pass take nothing of them.
   const castMat = (fragmentShader: string, uniforms: Record<string, THREE.IUniform>) =>
     new THREE.ShaderMaterial({ vertexShader: PRINT_VERT, fragmentShader, uniforms, depthTest: false, depthWrite: false, transparent: true, blending: THREE.NormalBlending })
   const uTint = { value: 1 }
-  const tintMat = d04 && look && !dark ? castMat(tintPassFrag(look.pal, look.theme, FLOOR_Y), { ...printMat.uniforms, uTint }) : null
+  let tintMat = d04 && look && !dark ? castMat(tintPassFrag(look.pal, look.theme, FLOOR_Y), { ...printMat.uniforms, uTint }) : null
   const field = { uFA: { value: new THREE.Vector3() }, uFB: { value: new THREE.Vector3() }, uFld: { value: new THREE.Vector4() }, uSlot: { value: new THREE.Vector4() }, tFig: { value: null as THREE.Texture | null }, uFigBox: { value: new THREE.Vector4(0, 0, 1, 1) }, uFigAt: { value: new THREE.Vector2() } }
-  const fieldMat = d04 && look ? castMat(fieldPassFrag(look.pal, look.theme, FLOOR_Y), { ...printMat.uniforms, ...field }) : null
+  let fieldMat = d04 && look ? castMat(fieldPassFrag(look.pal, look.theme, FLOOR_Y), { ...printMat.uniforms, ...field }) : null
   // R42 (shore.ts): the stage's inscriptions mirrored in the water: the water pass's own surface, reading the ink's masks; blended over the water after it
   const shore = { tex: [null, null, null] as (THREE.CanvasTexture | null)[], src: [null, null, null] as (HTMLCanvasElement | null)[], uInkBox: { value: Array.from({ length: 3 }, () => new THREE.Vector4()) }, tInk: [0, 1, 2].map(() => ({ value: null as THREE.Texture | null })) }
-  const shoreMat = waterMat && look ? castMat(shoreInkFrag(look.pal, look.theme, FLOOR_Y, look.jade), { ...waterMat.uniforms, uInkBox: shore.uInkBox, tInk0: shore.tInk[0], tInk1: shore.tInk[1], tInk2: shore.tInk[2] }) : null
+  let shoreMat = waterMat && look ? castMat(shoreInkFrag(look.pal, look.theme, FLOOR_Y, look.jade), { ...waterMat.uniforms, uInkBox: shore.uInkBox, tInk0: shore.tInk[0], tInk1: shore.tInk[1], tInk2: shore.tInk[2] }) : null
   const uTau = { value: 0 }
-  const paneMat = d04 && look
+  let paneMat = d04 && look
     ? new THREE.ShaderMaterial({ vertexShader: PANE_VERT, fragmentShader: panePassFrag(look.pal, look.theme), uniforms: { tND: shared.tND, uRes: shared.uRes, uTau }, depthTest: false, depthWrite: false, transparent: true, blending: THREE.NormalBlending, side: THREE.DoubleSide })
     : null
   const paneScene = new THREE.Scene()
@@ -334,17 +347,21 @@ void main() {
   const fsCam = new THREE.Camera()
   // run 8: the two programs go to the compiler as the passes are made and link side by side while the scene is built (three hands them over without
   // waiting); `linked` says when both are done, so the first frame need not hold the page for them
-  if (bamMat && rtBam) {
-    quad.material = bamMat
+  // (R43: and for the other theme's programs, as the scene's own preparation begins: `ahead`. The awning's panes go with them: they linked in the first frame of rain)
+  const compileSuite = (s: Suite = { printMat, bamMat, twigMat, waterMat, tintMat, fieldMat, shoreMat, paneMat }) => {
+    if (!s.bamMat || !rtBam) return
+    const worn = twigs.material
+    quad.material = s.bamMat
+    if (s.twigMat) twigs.material = s.twigMat
     renderer.setRenderTarget(rtBam)
     renderer.compile(fsScene, fsCam)
     renderer.compile(twigScene, fsCam)
     renderer.setRenderTarget(null)
+    twigs.material = worn
+    for (const m of [s.printMat, s.waterMat, s.tintMat, s.fieldMat, s.shoreMat, s.paneMat]) if (m) { quad.material = m; renderer.compile(fsScene, fsCam) }
     quad.material = printMat
-    renderer.compile(fsScene, fsCam)
-    if (waterMat) { quad.material = waterMat; renderer.compile(fsScene, fsCam); quad.material = printMat }
-    for (const m of [tintMat, fieldMat, shoreMat]) if (m) { quad.material = m; renderer.compile(fsScene, fsCam); quad.material = printMat }
   }
+  compileSuite()
   // (the focus pass's three, each a few lines: with the others, so contact's dolly links nothing)
   if (focusDown && focusBlur && focusMix && rtSoft) {
     for (const [m, target] of [[focusDown, rtSoft[0]], [focusBlur, rtSoft[1]], [focusMix, null]] as const) { quad.material = m; renderer.setRenderTarget(target); renderer.compile(fsScene, fsCam) }
@@ -356,45 +373,111 @@ void main() {
     !bamMat || !renderer.extensions.has('KHR_parallel_shader_compile') || [printMat, bamMat, twigMat!, ...(waterMat ? [waterMat] : [])].every((m) => (renderer.properties.get(m) as { currentProgram?: { isReady(): boolean } }).currentProgram?.isReady() ?? true)
 
   /**
+   * R43 (briefs/r43-scene.md): the passes per theme. One set of uniform objects (what is set through them stands in both themes); the sources are the
+   * theme's own, so each theme has its own programs, made when it is first wanted (`retone`) and kept: a later change of theme links nothing.
+   */
+  type Suite = { printMat: THREE.ShaderMaterial; bamMat: THREE.ShaderMaterial | null; twigMat: THREE.ShaderMaterial | null; waterMat: THREE.ShaderMaterial | null; tintMat: THREE.ShaderMaterial | null; fieldMat: THREE.ShaderMaterial | null; shoreMat: THREE.ShaderMaterial | null; paneMat: THREE.ShaderMaterial | null }
+  const suites = new Map<boolean, Suite>([[dark, { printMat, bamMat, twigMat, waterMat, tintMat, fieldMat, shoreMat, paneMat }]])
+  /** a theme's passes, in that theme's own tokens (the scene's `look.pal` is a copy of these, written over at a change of theme) */
+  const suiteOf = (night: boolean): Suite => {
+    const L = look!
+    const [pal, theme]: [Palette, InkTheme] = night ? [INK_DARK, 'dark'] : [INK_LIGHT, 'light']
+    const bam = bamMat && fsMat(bamPassFrag(pal, theme, FLOOR_Y), bamMat.uniforms)
+    return {
+      printMat: fsMat(d04 ? lightPrintFrag(pal, theme, FLOOR_Y, L.jade) : inkPrintFrag(pal, theme, FLOOR_Y, candidate(L.ink === 'a' || L.ink === 'c' || L.ink === 'd' ? L.ink : '0', pal, theme)), printMat.uniforms),
+      bamMat: bam,
+      twigMat: bam && new THREE.ShaderMaterial({ vertexShader: TWIG_VERT, fragmentShader: bamPassFrag(pal, theme, FLOOR_Y, true), uniforms: bam.uniforms, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor }),
+      waterMat: waterMat && fsMat(waterPassFrag(pal, theme, FLOOR_Y, L.jade), waterMat.uniforms),
+      tintMat: d04 && !night ? castMat(tintPassFrag(pal, theme, FLOOR_Y), { ...printMat.uniforms, uTint }) : null,
+      fieldMat: fieldMat && castMat(fieldPassFrag(pal, theme, FLOOR_Y), fieldMat.uniforms),
+      shoreMat: shoreMat && castMat(shoreInkFrag(pal, theme, FLOOR_Y, L.jade), shoreMat.uniforms),
+      paneMat: paneMat && new THREE.ShaderMaterial({ vertexShader: PANE_VERT, fragmentShader: panePassFrag(pal, theme), uniforms: paneMat.uniforms, depthTest: false, depthWrite: false, transparent: true, blending: THREE.NormalBlending, side: THREE.DoubleSide }),
+    }
+  }
+  /**
+   * R43 (briefs/r43-cold-switch.md): the other theme's passes are made and sent to the compiler as the scene's preparation begins, beside this theme's own:
+   * the print fragment is the long link of a theme (over a second in a new browser), and a first change of theme at `ready` waited for all of it.
+   * Nothing waits here, and `linked` (the first frame's wait) asks after this theme's programs alone.
+   */
+  const ahead = () => {
+    if (!look || !bamMat || suites.has(!dark)) return
+    compileSuite(suites.set(!dark, suiteOf(!dark)).get(!dark)!)
+  }
+  /** The passes as `look` stands now (its theme changed under them): the theme's light in the scene, its programs on the passes, the few values a theme sets once. Nothing is drawn. */
+  const retone = () => {
+    if (!look || (look.theme === 'dark') === dark) return
+    dark = look.theme === 'dark'
+    scene.remove(key, key.target)
+    key = keys.get(dark) ?? keys.set(dark, keyOf()).get(dark)!
+    scene.add(key, key.target)
+    const made = suites.get(dark)
+    ;({ printMat, bamMat, twigMat, waterMat, tintMat, fieldMat, shoreMat, paneMat } = made ?? suites.set(dark, suiteOf(dark)).get(dark)!)
+    if (twigMat) twigs.material = twigMat
+    if (panes && paneMat) panes.material = paneMat
+    quad.material = printMat
+    if (!made) compileSuite()
+    const u = printMat.uniforms
+    u.uDark.value = dark ? 1 : 0
+    // by day the light is the wall's and stands; no pool is laid (by night the frame's own `setLight` and `setPool` say both again)
+    if (!dark) { u.uL.value.copy(key.position); u.uAxis.value.set(0, -1, 0); u.uLk.value.x = 0; u.uPool.value.set(0, 0, 0, 0); u.uFloor.value.set(...FLOOR_WASH) }
+    maskMat?.dispose()
+    maskMat = null
+    bamFor = [] // the bamboo's target holds the other theme's print
+  }
+
+  /**
    * r27 run 3, speed (the owner: "the website currently runs laggy"). `compileAll`: every material of the scene goes to the compiler as the build ends
    * (three hands them over without waiting), so they link beside the print pass and the first frame does not link them one after another (225 ms of a
    * first visit). `warm`: one mesh that the scene has not drawn yet (it is hidden: the sleeve's rig, the lifted cup, the card, the figure) is drawn
    * once into a target of the aux pass's own make, so its program's first use and its textures' upload are not paid in the first frame of its view's
    * move (35 to 100 ms each). True while one is left. Nothing of it reaches a pass the print reads.
    */
-  const compileAll = () => {
+  // (R43, `hidden`: what is not drawn now goes too: the other theme is made ready before it is ever shown, and a hidden rig with it; and the passes' own
+  // programs again, which is nothing where they stand and makes them again after a lost context)
+  const compileAll = (hidden = false) => {
+    const off: THREE.Object3D[] = []
+    if (hidden) scene.traverse((o) => { if (!o.visible) { off.push(o); o.visible = true } })
     renderer.setRenderTarget(rtAux)
     renderer.compile(scene, camera)
+    // the lit pass's material, under the light that stands (`litProbe`)
+    renderer.setRenderTarget(rtLit)
+    renderer.compile(litProbe, camera, scene)
     renderer.setRenderTarget(null)
+    for (const o of off) o.visible = false
+    if (hidden) compileSuite()
   }
   const rtWarm = rtAux.clone()
   rtWarm.setSize(4, 4)
-  const warmed = new WeakSet<THREE.Object3D>()
+  // (briefs/r43-first-use.md: a theme's programs are its own: what was drawn once by night has not been drawn by day, so the list is kept per theme)
+  const warmed = new Map<boolean, WeakSet<THREE.Object3D>>()
   const WARM_LAYER = 5
-  const warm = () => {
-    let next: THREE.Object3D | null = null
+  /** `all`: every mesh that is left, in the one draw (the other theme's first use, before the desk is first shown: feed-scene.ts `prep.first`) */
+  const warm = (all = false) => {
+    const done = warmed.get(dark) ?? warmed.set(dark, new WeakSet()).get(dark)!
+    const next: THREE.Object3D[] = []
     scene.traverse((o) => {
-      if (next || warmed.has(o) || !(o as THREE.Mesh).material) return
+      if ((next.length && !all) || done.has(o) || !(o as THREE.Mesh).material) return
       let shown = true
       for (let a: THREE.Object3D | null = o; a; a = a.parent) shown &&= a.visible
-      if (shown) warmed.add(o) // (drawn by the print as it stands)
-      else next = o
+      if (shown) done.add(o) // (drawn by the print as it stands)
+      else next.push(o)
     })
-    const o = next as THREE.Object3D | null
-    if (!o) return false
-    warmed.add(o)
+    if (!next.length) return false
     const chain: THREE.Object3D[] = []
-    for (let a: THREE.Object3D | null = o; a; a = a.parent) if (!a.visible) { chain.push(a); a.visible = true }
-    const [culled, layers, mask] = [o.frustumCulled, o.layers.mask, camera.layers.mask]
-    o.frustumCulled = false
-    o.layers.enable(WARM_LAYER)
+    const kept = next.map((o) => [o, o.frustumCulled, o.layers.mask] as const)
+    for (const o of next) {
+      done.add(o)
+      for (let a: THREE.Object3D | null = o; a; a = a.parent) if (!a.visible) { chain.push(a); a.visible = true }
+      o.frustumCulled = false
+      o.layers.enable(WARM_LAYER)
+    }
+    const mask = camera.layers.mask
     camera.layers.set(WARM_LAYER)
     renderer.setRenderTarget(rtWarm)
     renderer.render(scene, camera)
     renderer.setRenderTarget(null)
     camera.layers.mask = mask
-    o.layers.mask = layers
-    o.frustumCulled = culled
+    for (const [o, culled, layers] of kept) { o.frustumCulled = culled; o.layers.mask = layers }
     for (const a of chain) a.visible = false
     return true
   }
@@ -814,21 +897,16 @@ void main() {
     lines.dispose()
     rtMeasure?.dispose()
     rtBam?.dispose()
-    bamMat?.dispose()
-    twigMat?.dispose()
+    for (const s of suites.values()) for (const m of Object.values(s)) m?.dispose()
+    for (const k of keys.values()) k.shadow.dispose()
     twigGeo.dispose()
     maskMat?.dispose()
     measureMat?.dispose()
-    for (const m of [litMat, printMat, ground.material]) m.dispose()
+    for (const m of [litMat, ground.material]) m.dispose()
     tri.dispose()
     printed?.dispose()
     mirrored?.dispose()
-    waterMat?.dispose()
-    tintMat?.dispose()
-    fieldMat?.dispose()
-    shoreMat?.dispose()
     shore.tex.forEach((t) => t?.dispose())
-    paneMat?.dispose()
     rtSoft?.forEach((t) => t.dispose())
     rtWarm.dispose()
     ground.geometry.dispose()
@@ -861,5 +939,7 @@ void main() {
     }
     return { w, h, data }
   }
-  return { idMask, render, linked, warm, compileAll, setFocus, setClock, setRings, setTint, setField, setShoreInk, setPanes, bamPrints: () => bamPrints, setEdge, lines, setLight, setSmall, setTea, setMirror, d04, setStrokes, setDry, setStage, setLamp, setHot, setInk, setBreaks, setOnly, setFlat, setWall, setPool, measureWall, uniformNames, dispose }
+  /** R43 (wire.ts): this frame's normals, depths and parts as the print just read them (`SS` texels a device px): the change of theme draws its lines from it */
+  const nd = rtAux.textures[0]
+  return { nd, idMask, render, linked, warm, compileAll, ahead, retone, setFocus, setClock, setRings, setTint, setField, setShoreInk, setPanes, bamPrints: () => bamPrints, setEdge, lines, setLight, setSmall, setTea, setMirror, d04, setStrokes, setDry, setStage, setLamp, setHot, setInk, setBreaks, setOnly, setFlat, setWall, setPool, measureWall, uniformNames, dispose }
 }

@@ -184,7 +184,8 @@ export type FeedScene = {
    * screen and whatever stands in the water hide it. `slot`: 'han' (熊), 'name', 'label' (the right shore).
    * To move it (the lens travelled, a resize): call again with the SAME canvas and the new box: nothing is uploaded. To change what is written, its metrics or
    * its colours (content, fonts, theme): pass a FRESH canvas: it is uploaded once and the one before is released. `null` removes the slot at once (the box is
-   * ignored). Each call asks for one frame; the scene starts no loop for it. A change of theme rebuilds the scene and keeps the three as last given.
+   * ignored). Each call asks for one frame; the scene starts no loop for it. A change of theme keeps the three as last given (the scene is re-toned in
+   * place, `setTheme`; where it has to be built anew they are handed on to the new one): their colours are the caller's to change, by a fresh canvas.
    */
   setShoreInk?(slot: 'han' | 'name' | 'label', ink: HTMLCanvasElement | null, box: AnchorBox): void;
   /**
@@ -207,9 +208,23 @@ export type FeedScene = {
   setPlayed?(index: number | null): void;
   /**
    * Direction 03 §12: the same room by day or by night, re-toned token by token: same geometry, poses and state.
-   * Rollout pass 1: always one cut (`instant` is accepted and changes nothing yet; §4's device comes later).
+   * R43: the scene that stands is re-toned in place: its parts, lens, clocks and every state stay; nothing is told again, and as a rule the change
+   * builds, links and uploads nothing (the other theme is made ready ahead, from the scene's first waiting frame on).
+   * It is shown as the room's own drawing, by the clock, with no wait in it (scene/wire.ts `WIRE`). From the next frame the scene that stands is lifted
+   * off into one flat ground and its contours come (`lift`, 120 ms). Where the drawing stands alone the scene is re-toned under it, the other theme's
+   * first frame is printed under the drawing and `onReady` is called in that same task, before that frame is shown: the caller commits its own palette
+   * there, and the other theme is never seen before it. That theme then comes up out of the same drawing (`rise`, 150 ms); the last frame is the
+   * scene alone, some 270 ms after the call. The drawing is held only where the other theme is not yet made (a call in the scene's first moments): it
+   * is made beside the drawing, a piece a frame.
+   * `instant`, reduced motion, a scene not yet printed: no drawing, one cut, `onReady` called directly. The theme that stands asked again: `onReady` at
+   * once, nothing drawn.
+   * A newer call while a change is shown turns it round from the frame it stands in (nothing is cut) and replaces the call before it. For the theme
+   * that stands under the drawing its `onReady` is called at once (taken back before the drawing stood alone, the other theme was never shown);
+   * otherwise where the drawing next stands alone. Every call's `onReady` is called at most once; one that was replaced is never called.
+   * Where no table of the other theme can be made (the two themes' parts do not answer one another; it is logged as an error) the scene is built anew
+   * in one cut, as it was before R43, and `onReady` is called after it.
    */
-  setTheme?(theme: 'dark' | 'light', options?: { instant?: boolean }): void;
+  setTheme?(theme: 'dark' | 'light', options?: { instant?: boolean; onReady?: () => void }): void;
   /** Needle Drop spike: optional while the existing print stage remains mounted at /. */
   setShot?(shot: ShotName, options?: { instant?: boolean }): void;
   /** Direction 04 amendment 09 §10: how many times the scene has drawn to the canvas since it was made (a whole frame or the platter's own rect: each counts one). Nothing is printed or read back by asking; it only grows, across a change of theme too. Two equal readings: nothing was rendered between them. */

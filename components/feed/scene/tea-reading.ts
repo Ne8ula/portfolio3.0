@@ -128,6 +128,8 @@ function dryLeaf(seed: number, dark: boolean) {
 const FLECKS = 4608
 const TRAVELLERS = 9
 const brown = '#514c37'
+/** the layer the inscriptions stand on beside the scene's own: `letters` draws that layer alone */
+const LETTERS = 1
 export function buildTeaReading(dark: boolean, potGroup: THREE.Group) {
   const scene = new THREE.Scene()
   const resources: { dispose(): void }[] = []
@@ -232,11 +234,14 @@ export function buildTeaReading(dark: boolean, potGroup: THREE.Group) {
   level(1)
   const inscriptions = [0, 1, 2].map(layer => {
     const data = inscription(layer)
-    const ink = layer === 0 || (layer === 2 && !dark) ? '#202b22' : '#f7f1db'
+    /** these letters are ink, not cream */
+    const deep = layer === 0 || (layer === 2 && !dark)
+    const ink = deep ? '#202b22' : '#f7f1db'
     const material = basic({ map: keep(data.texture), color: ink, transparent: true, depthWrite: false, side: THREE.DoubleSide })
     const body = mesh(data.geometry, material)
     body.renderOrder = 3; body.visible = false
-    return { ...data, body, material, ink }
+    body.layers.enable(LETTERS)
+    return { ...data, body, material, ink, deep, own: material.color.clone() }
   })
   let randomState = 44817
   const rnd = () => { randomState = (Math.imul(randomState, 1664525) + 1013904223) >>> 0; return randomState / 4294967296 }
@@ -378,6 +383,33 @@ export function buildTeaReading(dark: boolean, potGroup: THREE.Group) {
       renderer.clearDepth()
       renderer.render(scene, camera)
       renderer.autoClear = true
+    },
+    /**
+     * R43 (briefs/r43-tea-drawing.md): the words in a change of theme's drawing (wire.ts). Its ground has just covered `cover` (0..1) of the frame `draw`
+     * left, the words with it. They are laid again over the ground: the same glyphs on the same surface through the same lens, behind whatever `draw`
+     * left before them in the depth buffer, each inscription at the weight it has (a passage in flight shows what is left of it and no more), in the
+     * drawing's own line ink (`tone`, sRGB 0..1; `deep`: it is the ink, not the cream). Where that ink is of the letters' own kind they go over as the
+     * ground comes. Where it is the other kind (the cup's ink by night, the tray's cream by day) they turn in one frame, as the ground under them has
+     * passed between the two (a quarter of a pale ground drowns cream, half of a dark one ink): a letter is never mixed with its own opposite.
+     */
+    letters(renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera, tone: readonly [number, number, number], deep: boolean, cover: number) {
+      let shown = false
+      inscriptions.forEach((item, i) => {
+        const strength = weights[i] * (item.deep === deep ? cover * (2 - cover) : cover < (deep ? .25 : .5) ? 0 : 1)
+        item.body.visible = strength > .002
+        item.material.opacity = strength
+        item.material.color.setRGB(tone[0], tone[1], tone[2], THREE.SRGBColorSpace)
+        shown ||= item.body.visible
+      })
+      if (shown) {
+        const mask = camera.layers.mask
+        camera.layers.set(LETTERS)
+        renderer.autoClear = false
+        renderer.render(scene, camera)
+        renderer.autoClear = true
+        camera.layers.mask = mask
+      }
+      inscriptions.forEach((item, i) => { ink(i, weights[i]); item.material.color.copy(item.own) })
     },
     dispose() { for (const item of resources) item.dispose() },
     get moving() { return travelling },

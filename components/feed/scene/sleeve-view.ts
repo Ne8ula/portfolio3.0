@@ -13,7 +13,7 @@ import { coverGround } from './covers'
 import { COVER_BOX } from './cover-box'
 import type { buildCrate } from './crate'
 import { SLEEVE } from './crate'
-import { FAM_LIT, rgb } from './inks'
+import { FAM_LIT, INK_DARK, INK_LIGHT, rgb } from './inks'
 import type { Ink } from './inks'
 import type { Kit } from './kit'
 import { COVER_BODY, COVER_HEAD } from './shaders'
@@ -64,6 +64,7 @@ export function buildSleeveView(kit: Kit, crate: ReturnType<typeof buildCrate>, 
   canvas.width = canvas.height = V.px
   const texture = new THREE.CanvasTexture(canvas)
   texture.anisotropy = 8
+  texture.userData.live = true // (R43, tone.ts: painted again as the scene runs: it stays this one in both themes)
   const tMap = { value: texture as THREE.Texture }
   const paper = (id: number) => kit.mat(flat(pal?.row ?? '#EEF2E6'), id, THREE.FrontSide, RIG, new THREE.Vector4())
   // the back panel: its inner face is the inside page: night, the next darker token under the grooved panels' ground
@@ -83,10 +84,15 @@ export function buildSleeveView(kit: Kit, crate: ReturnType<typeof buildCrate>, 
   // (r27 run 3, speed: a strip a record, each painted once: before `ready` while the print pass links, or while the scene idles after it (`warm`), so a
   // record's first opening paints nothing: 80 ms of the move's first frame went on it)
   const catalogue = crate.catalogue
-  const strips = catalogue.map(() => { const c = document.createElement('canvas'); c.width = c.height = STRIP.px; return c })
-  const stripDone = strips.map(() => false)
-  const stripTexture = new THREE.CanvasTexture(strips[0])
+  // (R43: a strip is a theme's print: a set a theme, each painted once; the theme that stands first, the other in the idle turns after it)
+  type Theme = 'dark' | 'light'
+  const themeNow = (): Theme => (kit.look?.theme === 'light' ? 'light' : 'dark')
+  const stripSet = () => catalogue.map(() => { const c = document.createElement('canvas'); c.width = c.height = STRIP.px; return c })
+  const stripsOf: Record<Theme, HTMLCanvasElement[]> = { dark: stripSet(), light: stripSet() }
+  const doneOf: Record<Theme, boolean[]> = { dark: catalogue.map(() => false), light: catalogue.map(() => false) }
+  const stripTexture = new THREE.CanvasTexture(stripsOf[themeNow()][0])
   stripTexture.anisotropy = 8
+  stripTexture.userData.live = true
   const insideMat = kit.mat(flat(pal?.sheet ?? '#FAF8F0'), id, THREE.FrontSide, INSIDE + TINT + RIG, new THREE.Vector4(V.gutter / S), 'uniform float uTint;\nuniform sampler2D tStrip;', { uTint: tints.inside, tStrip: { value: stripTexture } })
   // the stage's picture layer (components/notes/covers.ts paintCoverPicture) loads its own artwork: until it has, the strip is the cover's ground
   const pictures = preparePictures(catalogue).then(() => true, () => false)
@@ -96,9 +102,11 @@ export function buildSleeveView(kit: Kit, crate: ReturnType<typeof buildCrate>, 
    * cover's ink at 0.55, 1.6 times the face's size, placed so that the densest 140u of it stands in the part of the face the frame shows. The painter
    * holds no picture (a cover of type alone) or is not to hand: the Fallback, the record's numeral from its tab with the tab's dot, in the strip's upper third.
    */
-  const paintStrip = (i: number) => {
-    const ctx = strips[i]?.getContext('2d')
-    if (!ctx || !pal || !catalogue[i]) return
+  const paintStrip = (i: number, theme: Theme = themeNow()) => {
+    const ctx = stripsOf[theme][i]?.getContext('2d')
+    if (!ctx || !kit.look || !catalogue[i]) return
+    const pal = theme === 'light' ? INK_LIGHT : INK_DARK
+    const stripDone = doneOf[theme]
     stripDone[i] = true
     const N = STRIP.px, M = STRIP.src
     const tone = coverGround(catalogue[i].slug)
@@ -111,11 +119,11 @@ export function buildSleeveView(kit: Kit, crate: ReturnType<typeof buildCrate>, 
     const sctx = src.getContext('2d', { willReadFrequently: true })
     let has = false
     try {
-      has = !!sctx && paintCoverPicture(sctx, catalogue[i].slug, M, kit.look?.theme === 'light' ? 'light' : 'dark', { ink: pal.ink, sheet: pal.sheet, row: pal.row, topShade: pal.topShade, jade: pal.jade }, catalogue)
+      has = !!sctx && paintCoverPicture(sctx, catalogue[i].slug, M, theme, { ink: pal.ink, sheet: pal.sheet, row: pal.row, topShade: pal.topShade, jade: pal.jade }, catalogue)
     } catch {
       // not prepared yet: once it is, this record's strip is painted again
       stripDone[i] = false
-      if (painted !== i) void pictures.then((ok) => { if (ok && index === i) { painted = i; paintStrip(i); stripTexture.needsUpdate = true; redraw?.() } })
+      if (painted !== i) void pictures.then((ok) => { if (ok && index === i) { painted = i; paintStrip(i); stripTexture.image = stripsOf[themeNow()][i]; stripTexture.needsUpdate = true; redraw?.() } })
     }
     if (has && sctx) {
       const img = sctx.getImageData(0, 0, M, M), d = img.data
@@ -162,7 +170,7 @@ export function buildSleeveView(kit: Kit, crate: ReturnType<typeof buildCrate>, 
     }
   }
   let prepared = false
-  const warmed = strips.map(() => false)
+  const warmedOf: Record<Theme, boolean[]> = { dark: catalogue.map(() => false), light: catalogue.map(() => false) }
   void pictures.then(() => { prepared = true })
   hinge.position.set(-S / 2, 0, 0)
   const cover = kit.mesh(new THREE.BoxGeometry(S, S, V.card), kit.ink.ROW, [S / 2, 0, V.card / 2], { parent: hinge, id, cast: false })
@@ -195,6 +203,13 @@ export function buildSleeveView(kit: Kit, crate: ReturnType<typeof buildCrate>, 
   }
 
   return {
+    /** R43: the theme changed: the record at the lens wears the theme's cover and strip (both made ahead as a rule: nothing is painted) */
+    retone() {
+      if (index === null) return
+      const k = index
+      index = null
+      this.select(k)
+    },
     /** the sleeve view's record (catalogue index): its cover is painted at the lens's size */
     select(next: number) {
       if (!crate.sleeves[next]) return false
@@ -213,19 +228,23 @@ export function buildSleeveView(kit: Kit, crate: ReturnType<typeof buildCrate>, 
         texture.needsUpdate = true
       }
       painted = -1
-      if (!stripDone[next]) paintStrip(next)
-      stripTexture.image = strips[next]
+      if (!doneOf[themeNow()][next]) paintStrip(next)
+      stripTexture.image = stripsOf[themeNow()][next]
       stripTexture.needsUpdate = true
       return true
     },
     /** r27 run 3, speed: paint one strip not yet painted (the pictures being to hand); true while one is left. Called a frame apart, never during a move. */
-    warm() {
-      if (!prepared) return true
-      const i = stripDone.findIndex((done, k) => !done && !warmed[k])
-      if (i < 0) return false
-      warmed[i] = true
-      paintStrip(i)
-      return true
+    // (R43, `own`: only the theme that stands: the other theme's strips wait until that theme itself is ready)
+    warm(own = false) {
+      if (!prepared) return !own
+      for (const theme of (own ? [themeNow()] : [themeNow(), themeNow() === 'dark' ? 'light' : 'dark']) as Theme[]) {
+        const i = doneOf[theme].findIndex((done, k) => !done && !warmedOf[theme][k])
+        if (i < 0) continue
+        warmedOf[theme][i] = true
+        paintStrip(i, theme)
+        return true
+      }
+      return false
     },
     /**
      * Stand it. `fly`: 0 the sleeve in the crate (not drawn here) .. 1 at the lens, closed and square on the page's box;

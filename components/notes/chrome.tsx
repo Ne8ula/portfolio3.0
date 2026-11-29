@@ -8,7 +8,7 @@ import { SITE_NAV } from '@/lib/site/navigation'
 import { Mist } from './mist'
 import { ContactCard } from './contact-card'
 export { ContactCard } from './contact-card'
-import { RecordBar, type BarWeather } from './record-bar'
+import { RecordBar } from './record-bar'
 import { AskSheet } from './ask-sheet'
 import { ListPlayer, LooseSide, Player } from './player'
 import { fitTitleRules } from './title-rule'
@@ -61,7 +61,7 @@ export function Seal() { return <span className="notes-seal notes-han" lang="zh-
 export function Destinations({ current = 'PROJECTS', askHref }: { current?: Place; askHref?: string }) {
   return <nav className="notes-sides" data-device="destinations" data-subject="1" aria-label="Main navigation">{SITE_NAV.map((item, i) => <LooseSide key={item.label} size={64} caption={item.label.toUpperCase()} han={['唱片', '', '联系', '问'][i]} hanSize={[24, 24, 24, 33][i]} href={item.kind === 'contact' ? '#contact' : item.label === 'Ask' && askHref ? askHref : item.href} current={current === item.label.toUpperCase()} />)}</nav>
 }
-export function TopLine({ current, record, noWebGL = false, onRecord, documentPage = false, backHref, backLabel, weather, catalogue = PROJECTS }: { catalogue?: readonly Project[]; current: Place; record?: string; noWebGL?: boolean; onRecord?: (slug: string) => void; documentPage?: boolean; backHref?: string; backLabel?: string; mainRest?: boolean; weather?: BarWeather }) {
+export function TopLine({ current, record, noWebGL = false, onRecord, documentPage = false, backHref, backLabel, catalogue = PROJECTS }: { catalogue?: readonly Project[]; current: Place; record?: string; noWebGL?: boolean; onRecord?: (slug: string) => void; documentPage?: boolean; backHref?: string; backLabel?: string; mainRest?: boolean }) {
   const band = useRef<HTMLElement>(null)
   const [contact, setContact] = useState(false)
   useEffect(() => {
@@ -102,7 +102,7 @@ export function TopLine({ current, record, noWebGL = false, onRecord, documentPa
       })}
     </nav> : null
   return <header ref={band} className="notes-topline" data-device="top-line" data-chrome="band">
-    <RecordBar current={current} contact={contact} backHref={backHref} backLabel={backLabel} askHref={documentPage ? '?ask=1#ask' : undefined} aboutHref={phone || noWebGL || !webGL ? '/about' : '/?about=1'} weather={weather}>{index}</RecordBar>
+    <RecordBar current={current} contact={contact} backHref={backHref} backLabel={backLabel} askHref={documentPage ? '?ask=1#ask' : undefined} aboutHref={phone || noWebGL || !webGL ? '/about' : '/?about=1'}>{index}</RecordBar>
   </header>
 }
 

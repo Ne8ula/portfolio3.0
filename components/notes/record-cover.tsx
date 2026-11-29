@@ -5,6 +5,7 @@ import { DEFAULT_COVER, hasOwnCover, paintCover, prepareCovers } from './covers'
 import fallbacks from './cover-fallbacks.json'
 import { PROJECTS, type Project } from '@/lib/projects/catalog'
 import { RecordNumeral } from './record-numeral'
+import { subscribeTheme } from './theme-state'
 import './covers.css'
 
 /** A first-paint pressing for an entry that has no preprinted assets, including script-free visits. */
@@ -32,12 +33,11 @@ function PaperPressing({ project, gatefold }: { project: Project; gatefold: bool
 export function RecordCover({ slug, number = 1, gatefold = false, printed = false, catalogue = PROJECTS }: { slug: string; number?: number; gatefold?: boolean; printed?: boolean; catalogue?: readonly Project[] }) {
   const ref = useRef<HTMLCanvasElement>(null), print = useRef<HTMLImageElement>(null)
   useEffect(() => {
-    let live = true
-    const paint = async () => {
+    let live = true, prepared = false
+    const paint = () => {
       try {
-        await prepareCovers(catalogue)
         const target = printed ? print.current : ref.current
-        if (!live || !target) return
+        if (!live || !prepared || !target) return
         const px = Math.min(4096, Math.round(target.getBoundingClientRect().width * devicePixelRatio))
         if (px < 3) return
         // The direct sheet has no canvas in its DOM; keep the same cover painter offscreen.
@@ -50,12 +50,11 @@ export function RecordCover({ slug, number = 1, gatefold = false, printed = fals
         target.dataset.painted = 'true'
       } catch { /* The server-rendered pressing and canonical title remain available. */ }
     }
-    const resize = new ResizeObserver(paint), theme = new MutationObserver(paint)
+    const resize = new ResizeObserver(paint), unsubscribeTheme = subscribeTheme(paint)
     const target = printed ? print.current : ref.current
     if (target) resize.observe(target)
-    theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
-    void paint()
-    return () => { live = false; resize.disconnect(); theme.disconnect() }
+    void prepareCovers(catalogue).then(() => { prepared = true; paint() }).catch(() => { /* Keep the server-rendered pressing if artwork cannot load. */ })
+    return () => { live = false; resize.disconnect(); unsubscribeTheme() }
   }, [slug, gatefold, printed, catalogue])
   const sources = fallbacks as Record<string, Record<string, string>>
   const defaultProject = !hasOwnCover(slug) && catalogue.find(project => project.slug === slug)

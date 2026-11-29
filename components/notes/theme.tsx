@@ -3,23 +3,14 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { LooseSide } from './player'
 
-const readTheme = () => document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'
-const subscribe = (notify: () => void) => {
-  const observer = new MutationObserver(notify)
-  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
-  return () => observer.disconnect()
-}
-export function setTheme(theme: 'dark' | 'light') {
-  document.documentElement.dataset.theme = theme
-  try { localStorage.setItem('nd-theme', theme) } catch { /* The choice still works without storage. */ }
-  window.dispatchEvent(new CustomEvent('needle-drop:theme', { detail: theme }))
-}
+import { readTheme, setTheme, subscribeTheme, toggleTheme } from './theme-state'
+export { setTheme, toggleTheme } from './theme-state'
 export function useTheme() {
-  const theme = useSyncExternalStore(subscribe, readTheme, () => 'dark')
+  const theme = useSyncExternalStore(subscribeTheme, readTheme, () => 'dark')
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable], [aria-modal="true"]')) return
-      if (event.key.toLowerCase() === 't') { event.preventDefault(); setTheme(readTheme() === 'dark' ? 'light' : 'dark') }
+      if (event.defaultPrevented || event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]')) return
+      if (event.key.toLowerCase() === 't') { event.preventDefault(); toggleTheme() }
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)

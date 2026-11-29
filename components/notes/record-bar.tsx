@@ -1,12 +1,11 @@
 'use client'
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { setTheme, useTheme } from './theme'
+import { setTheme, toggleTheme, useTheme } from './theme'
 import type { Place } from './chrome'
 import './record-bar.css'
 
-export type BarWeather = { han: string; held: boolean; title: string; onClick: () => void }
-export function RecordBar({ current, contact = false, backHref = '/', backLabel = 'BACK TO THE DESK', askHref = '/?ask=1', aboutHref = '/about', weather, children }: { current: Place; contact?: boolean; backHref?: string; backLabel?: string; askHref?: string; aboutHref?: string; weather?: BarWeather; children?: ReactNode }) {
+export function RecordBar({ current, contact = false, backHref = '/', backLabel = 'BACK TO THE DESK', askHref = '/?ask=1', aboutHref = '/about', children }: { current: Place; contact?: boolean; backHref?: string; backLabel?: string; askHref?: string; aboutHref?: string; children?: ReactNode }) {
   const host = useRef<HTMLElement>(null), theme = useTheme()
   const place = contact ? 'CONTACT' : current === 'TRACK' ? 'DECK' : current
   const selected = contact ? 'contact' : ['PROJECTS', 'ABOUT', 'ASK'].includes(place) ? place.toLowerCase() : place === 'DESK' ? 'desk' : 'place'
@@ -94,13 +93,13 @@ export function RecordBar({ current, contact = false, backHref = '/', backLabel 
     <div className="record-bar-window" data-theme-window>
       <button type="button" className="record-bar-panes notes-mono" role="switch" aria-label="Night mode" aria-checked={theme === 'dark'} onClick={event => {
         const choice = (event.target as HTMLElement).closest<HTMLElement>('[data-theme-choice]')?.dataset.themeChoice
-        setTheme(choice === 'light' || choice === 'dark' ? choice : document.documentElement.dataset.theme === 'light' ? 'dark' : 'light')
+        if (choice === 'light' || choice === 'dark') setTheme(choice)
+        else toggleTheme()
       }}>
         <span className="record-bar-day" data-theme-choice="light"><span>DAY</span></span>
         <span className="record-bar-night" data-theme-choice="dark"><span>NIGHT</span></span>
         <span className="record-bar-theme-track" aria-hidden="true" />
       </button>
-      <button type="button" className="record-bar-weather notes-mono" title={weather?.title ?? 'Weather held clear'} aria-pressed={weather?.held ?? true} onClick={weather?.onClick}>W <span className="notes-han" lang="zh-Hans">{weather?.han ?? '晴'}</span></button>
     </div>
   </nav>
 }

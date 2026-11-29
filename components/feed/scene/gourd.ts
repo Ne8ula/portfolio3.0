@@ -13,6 +13,8 @@ import { TOP_Y } from './path'
 import { GLYPH_BODY } from './shaders'
 
 /** Where it stands on the table (between player and tea), its height (1.25 of the kettle's), the yaw 问 faces (MAIN's lens). */
+/** the body's profile, turned about its axis: radius and height, the model's own units (216 of them its height): the builder's, and R43's contour of it (feed-scene.ts) */
+export const GOURD_PROFILE = [[0, 8], [30, 9], [48, 22], [56, 44], [57, 62], [52, 84], [38, 104], [24, 118], [20, 124], [27, 134], [35, 148], [36, 160], [30, 176], [17, 190], [11, 198], [11, 203]]
 export const GOURD = { x: 465, z: 70, h: 230, mouth: 11.7, yawDeg: -14, glyph: 49 }
 /**
  * Amendment 09 §3: the figure's height over the mouth (2.4 gourd heights = 3.38 head heights) and its beats, ms. `ready` is the
@@ -363,6 +365,9 @@ export const MARK_BODY = `
     col = mix(col, vZ < 0.0 ? uFar : uNear, (vZ < 0.0 ? 0.4 : 0.45) * abs(vZ));
     mirKeep = true;`
 
+/** R43: the figure's seats as laid (`lay`, below): the painting's own numbers, no token of a theme in them. Laid once; the other theme's kit (tone.ts) and a scene built anew read these. */
+let figureLaid: unknown = null
+
 export function buildGourd(kit: Kit) {
   const pal = kit.look!.pal
   const { INK } = kit.ink
@@ -389,7 +394,7 @@ export function buildGourd(kit: Kit) {
   // the body: `top` by night, `sheet` by day
   // (direction 04 amendment 03 §4: the gourd is carved of the disc's jade: family 7, lit as stone by light.ts `stone`)
   const BODY: Ink = { fam: FAM_JADE, weight: 0, col: rgb(pal.jade) }
-  const profile = [[0, 8], [30, 9], [48, 22], [56, 44], [57, 62], [52, 84], [38, 104], [24, 118], [20, 124], [27, 134], [35, 148], [36, 160], [30, 176], [17, 190], [11, 198], [11, 203]]
+  const profile = GOURD_PROFILE
   // amendment 04 §2 (a): no chord off the curve at the contact pose: the profile is a spline through its sixteen points, 96 of it, turned in 128
   const curve = new THREE.SplineCurve(profile.slice(1).map(([r, y]) => new THREE.Vector2(r, y)))
   const outline = [new THREE.Vector2(0, 8), ...curve.getPoints(95)]
@@ -464,6 +469,8 @@ export function buildGourd(kit: Kit) {
 
   // -- the figure (R42): the owner's painting as particles: one instanced draw, placed in its own vertex stage ---------
   const mouth: V3 = [x, TOP_Y + 203 * K, z]
+  // (R43: half of a build's time went here: nothing in it is the kit's or the theme's, so it runs once: `figureLaid`)
+  const lay = () => {
   const [aA, aB, aC, aD] = [[] as number[], [] as number[], [] as number[], [] as number[]]
   /** R42 traced flecks: each particle's seat, by figure-ink's own count (`seatNow`: the seat being laid) */
   const sid: number[] = []
@@ -634,6 +641,9 @@ export function buildGourd(kit: Kit) {
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) sum += cover[Math.min(sh - 1, Math.max(0, sy + dy)) * sw + Math.min(sw - 1, Math.max(0, sx + dx))] * (dx && dy ? 1 : dx || dy ? 2 : 4)
     shadeData[sy * sw + sx] = Math.round(255 * Math.min(1, (1.25 * sum) / 16))
   }
+  return { aA, aB, aC, aD, N, span, traced, cuts, open, shadeData, sw, sh, cell, bezAt, inFace }
+  }
+  const { aA, aB, aC, aD, N, span, traced, cuts, open, shadeData, sw, sh, cell, bezAt, inFace } = (figureLaid ??= lay()) as ReturnType<typeof lay>
   // R42 continuous ink (PRESS): the pressure field, read between its nodes
   const pressTex = new THREE.DataTexture(figurePress(), PAINT.press.size[0], PAINT.press.size[1], THREE.RedFormat)
   pressTex.minFilter = pressTex.magFilter = THREE.LinearFilter
@@ -798,6 +808,8 @@ export function buildGourd(kit: Kit) {
   return {
     group,
     ids,
+    /** R43 (wire.ts): the figure's part id in the print's buffers (negative: a mark): the change of theme outlines it */
+    figureId: shards.userData.id as number,
     box,
     mouth,
     cordId: cord.userData.id as number,
@@ -846,7 +858,7 @@ export function buildGourd(kit: Kit) {
     /** head heights, mm */
     H,
     /** where the figure's own light stands (the body's strokes), and how much of it is laid (0..1); by day it is ink and gives none */
-    light: (): [number, number, number, number] => [mouth[0] + BODY_AT[0], mouth[1] + BODY_AT[1], mouth[2] + 60, night ? smooth(350, FIGURE.ready, at) : 0],
+    light: (): [number, number, number, number] => [mouth[0] + BODY_AT[0], mouth[1] + BODY_AT[1], mouth[2] + 60, kit.look?.theme === 'dark' ? smooth(350, FIGURE.ready, at) : 0], // (R43: the theme as it stands now)
     /** the halo's level: it opens as the head is laid; 1.15:1 while an answer writes */
     halo: () => smooth(FIGURE.ready - FIGURE.halo, FIGURE.ready, at) * (writing ? 1.15 : 1),
     /** a question row is hovered: the head goes to it in 400 ms; `at`: the row's place in the list, -1 the first to 1 the last (the head turns down or up to it) */

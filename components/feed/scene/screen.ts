@@ -138,10 +138,14 @@ function leafMask() {
   return { data: out, w, h }
 }
 
+let leafBaked: ReturnType<typeof leafMask> | null = null
+
 export function buildScreen(kit: Kit) {
   const { mesh, mat } = kit
-  const { pal, theme } = kit.look!
-  const set = TONES[theme]
+  // (R43: the theme is read as it stands: `retone`)
+  const pal = kit.look!.pal
+  let set = TONES[kit.look!.theme]
+  let lit: [number, boolean] | null = null
   const hex = (name: keyof typeof pal) => rgb(pal[name])
   const vec = (name: keyof typeof pal) => new THREE.Vector3(...hex(name))
   const flank: Ink = { fam: FAM_WALL, weight: 0, col: hex(set.wall[1]) }
@@ -149,7 +153,8 @@ export function buildScreen(kit: Kit) {
   // the wall: one part; its zones, its tone and its leaves are all the fragment's
   const [ww, wh] = [WALL.x[1] - WALL.x[0], WALL.y[1] - WALL.y[0]]
   const wall = mesh(new THREE.PlaneGeometry(ww, wh), flank, [(WALL.x[0] + WALL.x[1]) / 2, (WALL.y[0] + WALL.y[1]) / 2, WALL.z], { cast: false })
-  const leaf = leafMask()
+  // (R43: the leaves hold no token of a theme: baked once, and the other theme's kit reads the same bytes)
+  const leaf = (leafBaked ??= leafMask())
   const mask = new THREE.DataTexture(leaf.data, leaf.w, leaf.h, THREE.RGBAFormat)
   mask.wrapS = THREE.ClampToEdgeWrapping // one cluster: the tile does not repeat
   mask.minFilter = mask.magFilter = THREE.LinearFilter
@@ -208,6 +213,7 @@ export function buildScreen(kit: Kit) {
      * `ask` (§A3 Ask): the core drops to mid.
      */
     light(level: number, ask = false) {
+      lit = [level, ask]
       const flank = level >= 3 ? LUM.flank : LUM.off
       uLum.set(flank, level < 1 ? LUM.off : ask ? LUM.mid : LUM.core, level >= 2 ? 1 : 0)
       uFall.set(...((level >= 2 ? CORE.fall : [1, 1, 1]) as [number, number, number]))
@@ -241,7 +247,9 @@ export function buildScreen(kit: Kit) {
     /** a point in the core clear of the leaves, for the hue probe */
     probe: [CORE.x[0] + 60, CORE.y0 + 40, WALL.z] as V3,
     /** amendment 08 §5, for the capture script: the band's, the wall's and the leaves' tokens */
-    tones: { band: set.wall[3], wall: set.wall[1], leaves: [...set.leaf] },
+    get tones() { return { band: set.wall[3], wall: set.wall[1], leaves: [...set.leaf] } },
+    /** R43: the theme changed: the panel's token as the wall's light last stood */
+    retone() { set = TONES[kit.look!.theme]; if (lit) this.light(...lit) },
     dispose: () => mask.dispose(),
   }
 }

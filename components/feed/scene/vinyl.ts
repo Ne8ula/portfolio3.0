@@ -185,8 +185,11 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
     }
   }
 
+  /** R43: the record each disc last wore (its label is a theme's print: `retone` gives it the theme's again) */
+  const worn = new Map<number, number>()
   const show = (slot: number, i: number) => {
     on = i
+    worn.set(slot, i)
     const record = deck.records[slot]
     record.tMap.value = deck.label(i) ?? crate.textures[i]
     // (run 8: a label without a picture is hidden; one with a picture is not forced into view: the layout hides the whole player where a lens would cut it,
@@ -423,6 +426,8 @@ export function createVinyl({ crate, deck, timeline, reduced, now, onBusy, inval
 
   return {
     setRecord,
+    /** R43: the theme changed: each disc's label is the theme's print of its record */
+    retone() { for (const [slot, i] of worn) deck.records[slot].tMap.value = deck.label(i) ?? crate.textures[i] },
     setPlayed(index: number | null) {
       played = index !== null && index >= 0 && index < sleeves.length ? Math.floor(index) : null
       ringTo(drawn !== null ? (drawn + 1) % sleeves.length : played ?? 0)

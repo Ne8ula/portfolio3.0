@@ -9,9 +9,46 @@ import { NUMERALS } from '@/components/notes/labels'
 import { writeWords } from '@/components/notes/write-words'
 import { fitInsertCopy } from '@/components/notes/insert-scroll'
 import { snapshotBody, turnInsertBody } from '@/components/notes/insert-turn'
+import { INK_DARK, INK_LIGHT } from '../scene/inks'
 import './sleeve-insert.css'
 
 export { sleeveThumb } from '@/components/notes/insert-scroll'
+
+// The scene's jade drawing ground; lettering keeps its opaque, committed paper underneath.
+const DRAWING_PAPER = `color-mix(in srgb, ${INK_DARK.glass} 60%, color-mix(in srgb, ${INK_DARK.bed}, ${INK_LIGHT.bed}))`
+
+export function createSleevePaper() {
+  let paper: HTMLElement | null = null, animation: Animation | undefined, request = 0
+  const clear = () => {
+    request++
+    animation?.cancel(); animation = undefined
+    paper?.removeAttribute('data-theme-paper'); paper = null
+  }
+  const move = (to: string, duration: number) => {
+    const from = getComputedStyle(paper!).backgroundColor
+    animation?.cancel()
+    animation = paper!.animate([{ backgroundColor: from }, { backgroundColor: to }], { duration, easing: 'ease-in-out', fill: 'both' })
+    return animation
+  }
+  return {
+    clear,
+    begin(node: HTMLElement | null) {
+      if (paper !== node) clear()
+      paper = node
+      const id = ++request
+      if (!paper) return () => {}
+      paper.setAttribute('data-theme-paper', '')
+      move(DRAWING_PAPER, 120)
+      let committed = false
+      return () => {
+        if (id !== request || !paper || committed) return
+        committed = true
+        const rise = move(getComputedStyle(paper).getPropertyValue('--insert-sheet'), 150)
+        rise.onfinish = () => { if (id === request && animation === rise) clear() }
+      }
+    },
+  }
+}
 
 export function SleeveInsert({ project, part, home, reduced, onPart, catalogue, work }: { project: Project; part: number; home: boolean; reduced: boolean; onPart: (part: number) => void; catalogue?: readonly Project[]; work?: ReactNode }) {
   const box = useRef<HTMLElement>(null)

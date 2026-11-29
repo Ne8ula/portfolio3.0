@@ -161,7 +161,8 @@ export function buildDeck(kit: Kit, dx = 0, dz = 0, catalogue: readonly Project[
     return { group, tMap, label, band }
   })
   kit.brush.tag = null
-  const labels = new Map<number, THREE.Texture | null>()
+  // (R43: a label is printed in a theme's tokens: one a record and theme, each painted once)
+  const labels = new Map<string, THREE.Texture | null>()
   let seated = false
   const tint = () => {
     if (!kit.look) return
@@ -194,9 +195,12 @@ export function buildDeck(kit: Kit, dx = 0, dz = 0, catalogue: readonly Project[
     /** ink look: record `i`'s label (§6 Loop), painted once; null without a look */
     label(i: number) {
       if (!kit.look || !catalogue[i]) return null
-      if (!labels.has(i)) labels.set(i, labelTexture(kit.look.pal, kit.look.sans ?? 'sans-serif', catalogue[i].title, PROFILE.name))
-      return labels.get(i) ?? null
+      const key = `${kit.look.theme}|${i}`
+      if (!labels.has(key)) labels.set(key, labelTexture(kit.look.pal, kit.look.sans ?? 'sans-serif', catalogue[i].title, PROFILE.name))
+      return labels.get(key) ?? null
     },
+    /** R43: the theme changed under it: the mat's tone as it stands */
+    retone: () => tint(),
     dispose: () => labels.forEach((t) => t?.dispose()),
     anchor: [PLATTER.x + dx, PLATTER.top, PLATTER.z + dz] as V3,
     box: { min: [dx - 255, TOP_Y, dz - 270] as V3, max: [dx + 210, PLINTH_TOP + 60, dz + 90] as V3 },

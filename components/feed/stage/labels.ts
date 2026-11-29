@@ -12,7 +12,6 @@ export const LABELS = {
   previous: '↑', next: '↓', dropNeedle: 'DROP THE NEEDLE',
 } as const
 export const WEATHER_STATES = ['CLEAR', 'RAIN COMING', 'RAIN', 'CLEARING'] as const
-export const weatherHan = (state: string) => state === 'CLEAR' || state === 'CLEARING' ? '晴' : '雨'
 export const BACK_LABELS = {
   MAIN: 'BACK TO THE DESK · ESC', CRATE: 'BACK TO THE CRATE · ESC', DECK: 'BACK TO THE DECK · ESC',
   T1: 'BACK TO THE TRACK · ESC', T2: 'BACK TO THE TRACK · ESC', T3: 'BACK TO THE TRACK · ESC',

@@ -58,7 +58,8 @@ const SHUT = 20
 export { NUMERALS }
 
 /** `dx`, `dy`, `dz`: the whole crate moved (direction-02.md §2: onto the shelf, +55, -120, +110), as `buildDeck` has. */
-export function buildCrate(kit: Kit, anisotropy: number, dx = 0, dy = 0, dz = 0, catalogue: readonly Project[] = PROJECTS, fanVariant: FanVariant = 'c') {
+/** `blank` (R43): the covers are made and not painted (the other theme's kit, which tone.ts reads: `warm` paints them one a turn). */
+export function buildCrate(kit: Kit, anisotropy: number, dx = 0, dy = 0, dz = 0, catalogue: readonly Project[] = PROJECTS, fanVariant: FanVariant = 'c', blank = false) {
   // Below 12 mm the distinct seats end: surplus shut sleeves share the nineteenth seat.
   const lastSeat = Math.min(18, Math.max(0, catalogue.length - 1))
   const pitch = rowPitch(lastSeat + 1)
@@ -80,9 +81,10 @@ export function buildCrate(kit: Kit, anisotropy: number, dx = 0, dy = 0, dz = 0,
   /** the top edge's tone at rest: a paper ground stands in `row` in the ink look */
   const edge = (g: string) => (kit.look && g === hex.sheet ? hex.row : g)
   // ink look: the covers are painted from the theme's tokens, and each carries its number
-  const themed = kit.look ? { palette: { sheet: hex.sheet, ink: hex.ink, jade: hex.jade, top: hex.top, shade: hex.topShade } } : undefined
+  // (R43: read as the cover is painted: `hex` is the theme's tokens as they stand)
+  const themed = () => (kit.look ? { palette: { sheet: hex.sheet, ink: hex.ink, jade: hex.jade, top: hex.top, shade: hex.topShade } } : undefined)
   const paint = (ctx: CanvasRenderingContext2D, i: number, px: number) => {
-    paintCover(ctx, catalogue[i].slug, px, 'poster', { ...themed, catalogue })
+    paintCover(ctx, catalogue[i].slug, px, 'poster', { ...themed(), catalogue })
     const han = kit.look?.han
     if (!han) return
     ctx.save()
@@ -161,12 +163,13 @@ export function buildCrate(kit: Kit, anisotropy: number, dx = 0, dy = 0, dz = 0,
     const ctx = canvas.getContext('2d')
     if (!ctx) return null
     try {
-      paint(ctx, i, COVER_PX)
+      if (!blank) paint(ctx, i, COVER_PX)
     } catch {
       return null
     }
     const texture = new THREE.CanvasTexture(canvas)
     texture.anisotropy = anisotropy
+    texture.userData.blank = blank
     return texture
   }
 
@@ -205,7 +208,7 @@ export function buildCrate(kit: Kit, anisotropy: number, dx = 0, dy = 0, dz = 0,
     // the top edge takes the cover's ground, so the fan reads as six different records, not six paper edges
     const top = mat(ground, partId, THREE.FrontSide, '', new THREE.Vector4(1))
     const topInk = top.uniforms.uCol.value as THREE.Vector3
-    const packedInk = rgb(hex[coverGround(project.slug)])
+    let packedInk = rgb(hex[coverGround(project.slug)])
     let packed = false, atLens = false, pickedUp = false, dealing = false
     const syncVisibility = () => { group.visible = dealing || (!atLens && (fanVariant !== 'c' || !packed || pickedUp)) }
     const printEdge = () => topInk.set(...((packed ? packedInk : jade ? rgb(hex.jade) : ground.col) as unknown as V3))
@@ -214,6 +217,13 @@ export function buildCrate(kit: Kit, anisotropy: number, dx = 0, dy = 0, dz = 0,
     return {
       group,
       get visible() { return group.visible && m.visible },
+      /** R43: the theme changed: its cover is the theme's print (the table has laid it on the face), its edge the theme's ground */
+      retone() {
+        ground.col = rgb(edge(hex[coverGround(project.slug)]))
+        packedInk = rgb(hex[coverGround(project.slug)])
+        if (texture) textures[i] = (front.uniforms.tMap?.value as THREE.Texture | undefined) ?? textures[i]
+        printEdge()
+      },
       setAtLens(on: boolean) { atLens = on; syncVisibility() },
       setPickedUp(on: boolean) { pickedUp = on; syncVisibility() },
       setDealing(on: boolean) { dealing = on; syncVisibility() },
@@ -315,6 +325,30 @@ export function buildCrate(kit: Kit, anisotropy: number, dx = 0, dy = 0, dz = 0,
     /** the block the sleeves cast as (ink look): hidden with the crate */
     caster,
     repaint,
+    /** R43: the theme changed under it; a cover printed for the other theme at another size than the row's is painted again at this one */
+    retone() {
+      sleeves.forEach((s) => s.retone())
+      textures.forEach((texture, i) => {
+        const canvas = texture?.image as HTMLCanvasElement | undefined
+        const ctx = canvas && canvas.width !== coverPx ? canvas.getContext('2d') : null
+        if (!texture || !canvas || !ctx) return
+        texture.dispose()
+        canvas.width = canvas.height = coverPx
+        paint(ctx, i, coverPx)
+        texture.needsUpdate = true
+      })
+    },
+    /** R43, a crate made `blank`: one cover not yet painted is painted; true where one was */
+    warm() {
+      const i = textures.findIndex((t) => t?.userData.blank === true)
+      const texture = textures[i]
+      const ctx = (texture?.image as HTMLCanvasElement | undefined)?.getContext('2d')
+      if (!texture || !ctx) return false
+      texture.userData.blank = false
+      paint(ctx, i, coverPx)
+      texture.needsUpdate = true
+      return true
+    },
     /** amendment 03 §1: the cover painter itself (the sleeve at the lens is painted at its own size) */
     paint,
     /** each cover as painted, catalogue order: the deck uses them as record labels */

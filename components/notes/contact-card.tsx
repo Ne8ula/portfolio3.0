@@ -6,6 +6,7 @@ import { CARTRIDGE_PLATE, CARTRIDGE_FACES, CARTRIDGE_FACE_K, cartridgePlateSrc, 
 import { PROFILE } from '@/lib/portfolio/profile'
 import { NUMERALS } from './labels'
 import { cartridgeFace, cartridgeQuad, type FaceQuad } from './cartridge-face'
+import { subscribeTheme } from './theme-state'
 import './contact-card.css'
 
 // Registered rectangles of the isolated hover/down sprites, in rest-plate pixels.
@@ -236,7 +237,7 @@ export function ContactCard({ onOpenChange }: { onOpenChange?: (open: boolean) =
       previousOverflow = document.body.style.overflow; scroll = scrollY; document.body.style.overflow = 'hidden'
       frame.setAttribute('data-contact-open', ''); frame.toggleAttribute('data-contact-scene', !!scene())
       onOpenChange?.(true); fit()
-      frame.querySelectorAll<HTMLElement>('.notes-page > *, .record-bar-weather').forEach(item => {
+      frame.querySelectorAll<HTMLElement>('.notes-page > *').forEach(item => {
         if (item.matches('.needle-chrome, .notes-topline, .needle-canvas') || item.contains(card)) return
         inerted.set(item, item.inert); item.inert = true
       })
@@ -299,6 +300,7 @@ export function ContactCard({ onOpenChange }: { onOpenChange?: (open: boolean) =
     const cut = () => { animation?.cancel(); delete card.dataset.writing; if (waitingAsk) scene()?.setAsk?.(false, { over: null, instant: true }); fly(true) }
     const click = (event: MouseEvent) => {
       const target = event.target instanceof Element ? event.target : null
+      if (target?.closest('[data-theme-window]')) return
       if (open && !ready) { event.preventDefault(); event.stopImmediatePropagation(); cut(); return }
       if (target?.closest('a[href="#contact"], [data-contact-open-trigger]')) { event.preventDefault(); show(); return }
       if (!open) return
@@ -331,7 +333,7 @@ export function ContactCard({ onOpenChange }: { onOpenChange?: (open: boolean) =
       }
     }
     const key = (event: KeyboardEvent) => {
-      if (!open || event.ctrlKey || event.metaKey || event.altKey) return
+      if (!open || event.ctrlKey || event.metaKey || event.altKey || event.key.toLowerCase() === 't' || ['Enter', ' '].includes(event.key) && event.target instanceof Element && event.target.closest('[data-theme-window]')) return
       if (!ready) { event.preventDefault(); event.stopImmediatePropagation(); cut(); return }
       if (event.key === 'Escape') { event.preventDefault(); event.stopImmediatePropagation(); close(); return }
       if (/^[1-5]$/.test(event.key) || (projected() && ['Enter', ' '].includes(event.key))) {
@@ -363,8 +365,11 @@ export function ContactCard({ onOpenChange }: { onOpenChange?: (open: boolean) =
       } else sync()
     }
     const resize = () => { if (open) { fit(); if (ready && !onScene()) scene()?.setContact?.(true, { card: box, instant: true }) } }
-    const theme = new MutationObserver(() => { if (open) { if (onScene()) { hideFaces(); follow(320) } else fit() } })
-    theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+    const unsubscribeTheme = subscribeTheme(() => {
+      if (!open) return
+      if (onScene()) { cancelAnimationFrame(faceFrame); placeFaces() }
+      else fit()
+    })
     const pointerEvents = ['pointerover', 'pointerout', 'pointerdown', 'pointerup', 'pointercancel'] as const
     for (const type of pointerEvents) addEventListener(type, pointer, true)
     addEventListener('blur', cancelKeys)
@@ -373,7 +378,7 @@ export function ContactCard({ onOpenChange }: { onOpenChange?: (open: boolean) =
     addEventListener('click', click, true); addEventListener('keydown', key, true); addEventListener('popstate', pop)
     addEventListener('resize', resize); addEventListener('needle-drop:scene', sceneEvent); sync(true)
     return () => {
-      theme.disconnect(); cancelAnimationFrame(faceFrame)
+      unsubscribeTheme(); cancelAnimationFrame(faceFrame)
       for (const type of pointerEvents) removeEventListener(type, pointer, true)
       removeEventListener('blur', cancelKeys)
       card.removeEventListener('focusin', focus); card.removeEventListener('focusout', focus)

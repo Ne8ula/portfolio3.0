@@ -37,6 +37,16 @@ export function createKit(look?: { theme: InkTheme; pal: Palette; han?: string; 
   const d04 = look?.ink === '4'
   const scene = new THREE.Scene()
   const ink = inkSet(look?.theme)
+  // R43: GROUND is INK's object by night and TOP_SHADE's by day: it is given its own, so a change of theme writes each role in place (retone)
+  ink.GROUND = { ...ink.GROUND }
+  /** R43: the roles take the theme's tokens as `look` has them now, each in its own object: a builder's destructured role is the same ink after it */
+  const retone = () => { const next = inkSet(look?.theme) as Record<string, Ink>; for (const [k, v] of Object.entries(ink as Record<string, Ink>)) Object.assign(v, next[k]) }
+  /** R43: every mesh made and every `mat` call's answer, in the order made, until `seal`: a second kit built for the other theme answers them one for one (tone.ts) */
+  const meshes: THREE.Mesh[] = []
+  const calls: THREE.ShaderMaterial[] = []
+  let sealed = false
+  /** the list is closed (or opened again: the cartridge, made after the first frame, is listed as it is made); what it was */
+  const seal = (on = true) => { const was = sealed; sealed = on; return was }
   /** rim-line colour (inks.ts RIM) of the parts built from now on; the ink look's print pass reads it */
   const rim = { value: 0 }
   /** amendment 04 §4: 1 while the room's washed parts are built (table legs, crate, kettle, cup, steam); the player and its records are tight */
@@ -123,9 +133,9 @@ export function createKit(look?: { theme: InkTheme; pal: Palette; han?: string; 
     const flags = (brush.tag && !brush.tag.protect ? 1 : 0) + 2 * brush.round + 4 * brush.warp + 16 * (brush.tag?.protect ? 1 : 0)
     const group = brush.tag?.group ?? 0
     const stroke = (brush.stroke ? 1 : 0) + (d04 ? 32 * (MATTER[brush.tag?.name ?? ''] ?? 0) : 0)
-    const key = params || extra ? '' : `${ink.fam}|${ink.weight}|${ink.col.join(',')}|${id}|${side}|${body}|${rim.value}|${soft}|${flags}|${group}|${stroke}`
+    const key = params || extra ? '' : `${look?.theme}|${ink.fam}|${ink.weight}|${ink.col.join(',')}|${id}|${side}|${body}|${rim.value}|${soft}|${flags}|${group}|${stroke}`
     const hit = key && cache.get(key)
-    if (hit) return hit
+    if (hit) { if (!sealed) calls.push(hit); return hit }
     const m = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3,
       vertexShader: AUX_VERT,
@@ -145,6 +155,7 @@ export function createKit(look?: { theme: InkTheme; pal: Palette; han?: string; 
       },
     })
     if (key) cache.set(key, m)
+    if (!sealed) calls.push(m)
     return m
   }
 
@@ -161,6 +172,7 @@ export function createKit(look?: { theme: InkTheme; pal: Palette; han?: string; 
     if (opts.object) m.userData.object = opts.object
     if (brush.tag && opts.cast !== false) m.userData.brush = brush.tag
     ;(opts.parent ?? scene).add(m)
+    if (!sealed) meshes.push(m)
     return m
   }
 
@@ -225,5 +237,5 @@ export function createKit(look?: { theme: InkTheme; pal: Palette; han?: string; 
     return mesh(geo, faces.map((face) => face.ink), [0, 0, 0], opts)
   }
 
-  return { scene, uD0, uMir, uWipe, uWipeIds, d04, newId, peekId, mat, mesh, box, span, decal, quads, ink, rim, wash, brush, faces, look }
+  return { scene, uD0, uMir, uWipe, uWipeIds, d04, newId, peekId, mat, mesh, box, span, decal, quads, ink, rim, wash, brush, faces, look, retone, meshes, calls, seal, uSea }
 }

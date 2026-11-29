@@ -186,7 +186,8 @@ export function createWeather(o: {
   waves?: boolean
 }) {
   const TOK: Record<Tint | 'rain', Rgb> = { rain: rgb(o.pal.rain), jade: rgb(o.pal.jade), jadeDeep: rgb(o.pal.jadeDeep), sheet: rgb(o.pal.sheet) }
-  const night = o.kit?.look?.theme === 'dark'
+  // (R43: the theme is read as it stands; `retone` takes its tokens and its rain again)
+  let night = o.kit?.look?.theme === 'dark'
   const RAIN = rainFor(night)
   const roof = buildRoof(roofPlan(o.roofFoot ?? o.foot, WALL.z), FLOOR_Y)
 
@@ -391,10 +392,10 @@ void main() {
     return (x >>> 0) / 4294967296
   }
   const blend = (a: Rgb, b: Rgb, k: number): Rgb => [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)]
-  const BED = rgb(o.pal.bed)
-  const GLOW = rgb(o.pal.glow)
+  let BED = rgb(o.pal.bed)
+  let GLOW = rgb(o.pal.glow)
   /** the line's own token (light.ts `LINE`) */
-  const LINE = rgb(o.kit?.look?.theme === 'light' ? o.pal.ink : o.pal.row)
+  let LINE = rgb(o.kit?.look?.theme === 'light' ? o.pal.ink : o.pal.row)
   const lum = (c: Rgb) => { const l = (x: number) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4); return 0.2126 * l(c[0]) + 0.7152 * l(c[1]) + 0.0722 * l(c[2]) }
   /**
    * A token drawn toward `bed` (the room round the table by night, the page by day) until it stands `r`:1 on the ground behind it. By night that is measured
@@ -402,7 +403,7 @@ void main() {
    */
   // (R41 item 5: by night the ground is the lit screen and the water under it, `glass` at 0.43 over `bed` (the tone of ASK's field and of MAIN's water under the wall): measured on
   // `ink`, a streak at 1.3:1 was darker than the wall it crossed and the rain was not seen. On the dark water at the frame's foot the same tone stands higher: about 2:1)
-  const GROUND = night ? blend(rgb(o.pal.bed), rgb(o.pal.glass), 0.43) : BED
+  let GROUND = night ? blend(rgb(o.pal.bed), rgb(o.pal.glass), 0.43) : BED
   const toward = (tok: Rgb, r: number): Rgb => {
     let [lo, hi] = [0, 1]
     for (let k = 0; k < 20; k++) { const m = (lo + hi) / 2; const [x, y] = [lum(blend(tok, BED, m)) + 0.05, lum(GROUND) + 0.05]; if (Math.max(x, y) / Math.min(x, y) > r) lo = m; else hi = m }
@@ -413,6 +414,21 @@ void main() {
   const WARM = { far: toward(GLOW, RAIN.far.on), mid: toward(GLOW, RAIN.mid.on), near: toward(GLOW, RAIN.near.on) }
   /** R41 item 5, by night: the stretch of a streak that catches the lantern's light (`glow`, 2.2:1 on its ground) or the canopy's (`rain` whole) */
   const CATCH = { lamp: toward(GLOW, NIGHT.catch.on), eave: TOK.rain }
+  /** R43: the theme changed under it: its tokens, its rain's numbers and every tone made of them, as built for that theme; the marks are laid anew with the next frame */
+  const retone = () => {
+    Object.assign(TOK, { rain: rgb(o.pal.rain), jade: rgb(o.pal.jade), jadeDeep: rgb(o.pal.jadeDeep), sheet: rgb(o.pal.sheet) })
+    night = o.kit?.look?.theme === 'dark'
+    Object.assign(RAIN, rainFor(night))
+    RAIN.far.z = [WALL.z + 40, slab[2] - 40]
+    RAIN.mid.z = [slab[2] - 40, slab[3] + 520]
+    BED = rgb(o.pal.bed)
+    GLOW = rgb(o.pal.glow)
+    LINE = rgb(night ? o.pal.row : o.pal.ink)
+    GROUND = night ? blend(rgb(o.pal.bed), rgb(o.pal.glass), 0.43) : BED
+    Object.assign(TONE, { far: toward(TOK.rain, RAIN.far.on), mid: toward(TOK.rain, RAIN.mid.on), near: toward(TOK.rain, RAIN.near.on), text: blend(TOK.rain, BED, 0.93), ring: toward(TOK.rain, RAIN.ring.on) })
+    Object.assign(WARM, { far: toward(GLOW, RAIN.far.on), mid: toward(GLOW, RAIN.mid.on), near: toward(GLOW, RAIN.near.on) })
+    Object.assign(CATCH, { lamp: toward(GLOW, NIGHT.catch.on), eave: TOK.rain })
+  }
   /** every point of the awning (canopy and pillars): its outline on a frame is the hull of them */
   const OUTLINE = [...roof.canopy, ...roof.posts.flat()]
   const dryHull = (v: WeatherView) => hull(OUTLINE.filter((p) => depth(v, p) > v.near).map((p) => v.proj(p)))
@@ -907,6 +923,7 @@ void main() {
       dry: (y: number): V3[] => [roof.plan.x[0], roof.plan.x[1]].flatMap((x) => [roof.plan.z[0], roof.plan.z[1]].flatMap((z): V3[] => [[x, FLOOR_Y, z], [x, Math.min(y, ROOF.eave), z]])),
     },
     /** A part of the desk moved (a sleeve rose): the marks are laid out again, so none stands over it (the still stays the still). */
+    retone,
     redraw() {
       pending = true
     },

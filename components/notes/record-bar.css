@@ -14,7 +14,7 @@ html[data-theme='light'] [data-bar-record] { --bar-disc-light: var(--nd-glass); 
   [data-nd-stage][data-ready='true'][data-reduced='false'][data-page-hidden='false']:is([data-shot='MAIN'], [data-shot='CRATE'], [data-shot='SLEEVE']) .record-bar-label { animation: bar-turn 4s linear infinite; }
 }
 @keyframes bar-turn { to { transform: rotate(360deg); } }
-.record-bar-row { position: absolute; left: calc(192 * var(--bc)); right: calc(240 * var(--bc)); top: calc(88 * var(--bc)); display: flex; align-items: flex-start; gap: calc(48 * var(--bc)); }
+.record-bar-row { position: absolute; left: calc(192 * var(--bc)); right: calc(48 * var(--bc)); top: calc(88 * var(--bc)); display: flex; align-items: flex-start; gap: calc(48 * var(--bc)); }
 .notes .record-bar-band { position: relative; inset: auto; flex: 0 0 auto; display: block; min-width: 44px; min-height: 44px; padding: 0; text-align: left; white-space: nowrap; background: none; }
 .record-bar-word { display: block; width: fit-content; font: 400 max(calc(16px / .69), calc(18 / .69 * var(--bc))) / 1 'autarchist-vf', sans-serif; }
 .record-bar-word .notes-han { margin-left: calc(8 * var(--bc)); font-size: max(18px, calc(20 * var(--bc))); }
@@ -33,13 +33,12 @@ html[data-theme='light'] .notes[data-shot='TEA'] .record-bar-return { width: fit
 .record-bar-panes > [data-theme-choice] { display: grid; place-items: center; min-height: 44px; padding-bottom: 10px; }
 .record-bar-panes > [data-theme-choice] > span { background: var(--nd-bed); border-bottom: 2px solid transparent; }
 .record-bar-theme-track { position: absolute; left: 8px; right: 8px; bottom: 8px; height: 2px; background: var(--nd-rule); pointer-events: none; }
-.record-bar-theme-track::after { content: ''; position: absolute; top: -1px; left: calc(100% - 28px); width: 28px; height: 4px; background: var(--theme-index); transition: left 180ms ease; }
+.record-bar-theme-track::after { content: ''; position: absolute; top: -1px; left: calc(100% - 28px); width: 28px; height: 4px; background: var(--theme-index); transition: none; }
 /* The root theme is set before hydration, so a saved day never shows a night index. */
 html:not([data-theme='light']) .record-bar-night > span, html[data-theme='light'] .record-bar-day > span { color: var(--theme-index); }
 html[data-theme='light'] .record-bar-window { --theme-index: var(--nd-jadeDeep); }
 html[data-theme='light'] .record-bar-theme-track::after { left: 0; }
 .record-bar-panes:hover .record-bar-theme-track { background: var(--nd-glass); }
-.record-bar-weather { display: block; min-width: 44px; min-height: 44px; margin: 0 0 0 auto; }
 .notes .record-bar :focus-visible { outline: 1.5px solid var(--nd-jade); outline-offset: 4px; }
 .notes .record-bar .record-bar-panes:focus-visible { outline-offset: -2px; }
 @media (min-width: 768px) and (max-width: 1599px) {
