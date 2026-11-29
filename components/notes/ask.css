@@ -40,6 +40,7 @@
 /* Let row spacing yield to the projected core, never the separate return or its hit area. */
 @media (min-width: 1101px) {
   .needle-stage[data-shot='ASK'][data-fallback='false'] .needle-column:has([data-reading='false']) { gap: 8px; }
+  .needle-stage[data-shot='ASK'][data-fallback='false'] .needle-column:has([data-reading='false'] [data-question='4']) { container-type: inline-size; }
   .needle-stage[data-shot='ASK'][data-fallback='false'] .needle-column > button { flex: none; }
   .notes-ask-rows[data-projected='true'][data-reading='false'] { display: flex; flex-direction: column; overflow: auto; overscroll-behavior: contain; touch-action: pan-y pinch-zoom; scrollbar-width: thin; scrollbar-color: var(--nd-jade) var(--nd-rule); }
   .notes-ask-rows[data-projected='true'][data-reading='false'] .notes-ask-row { flex: 0 1 calc(60 * var(--c)); }
@@ -47,6 +48,11 @@
   .notes-ask-rows[data-projected='true'][data-reading='false'] .notes-han { line-height: 1; }
   .notes-ask-rows[data-projected='true'][data-reading='false'] .notes-ask-own { flex: none; }
   .notes-ask-rows[data-projected='true'][data-reading='false'] button:focus-visible { outline-offset: -2px; }
+  /* Rain narrows the projected core even on a wide laptop. */
+  @container (max-width: 330px) {
+    .notes-ask-rows[data-projected='true'][data-reading='false'] .notes-ask-row > button { min-height: max(32px, calc(44 * var(--c))); font-size: max(16px, calc(20 * var(--c))); }
+    .notes-ask-rows[data-projected='true'][data-reading='false'] .notes-ask-own > button { min-height: max(32px, calc(44 * var(--c))); }
+  }
 }
 /* The narrow camera's quiet core is smaller than the list; scroll inside it, not over the lantern. */
 @media (min-width: 768px) and (max-width: 1100px) {

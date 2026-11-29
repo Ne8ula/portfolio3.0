@@ -9,7 +9,7 @@
 > owner's words, owner-direction-07 to -24, win over all.
 >
 > **State (2026-11-28):** Redesign v4, "Needle Drop", on branch
-> `redesign/v5-jazz-bar`, HEAD R43 (`5dc2bc0`). `redesign/v4` is the
+> `redesign/v5-jazz-bar`, R43 (`5dc2bc0`) plus the ASK list fit. `redesign/v4` is the
 > untouched archive: never commit there. Not pushed or deployed. R42 is
 > owner-accepted; R43 has no recorded acceptance. Last rubric round: 16
 > (`00a4371`: impact 8, aesthetics 7, two axes unscored); R39 to R43
@@ -158,7 +158,7 @@ only its section 9, his approval workflow) and
 
 The owner names the next task. The standing goal is every rubric axis
 at 9 or above; no rubric round has been scored on the R43 build. Open:
-the five-question ASK list clips at 1366 × 768 (R42); the finer ink
+the finer ink
 grain experiment stopped at an approval (R42); lower contour contrast
 mid-drawing and the record insert's stepping text backplates (R43);
 the owner-only approval hash; unused packages `@pmndrs/vanilla`,

@@ -1,5 +1,11 @@
 # Redesign v4 — resume file for a new orchestrator session
 
+## ASK list fit · November 28
+
+Alex asked for the ASK list clip to be fixed. The R42 record had it at 1366 × 768; the baseline found the five-question list overflowing at 1280 × 720 and 1366 × 768 in either weather and at 1440 × 900 and 1536 × 864 in rain, with ASK YOUR OWN cut or out of view. `components/notes/ask.css` now lets the rows, the question text and the own action yield when the projected core is 330 px wide or less, to floors of 32 px and 16 px. After the change all 56 list states fit with no overflow and no overlap of the return control. The 56 states meant to stay put (1024 × 768, 1920 × 1080, 3840 × 1080, every per-record list and every reading view) measure identical to before. At 1366 × 768 the question text is 16 px, down from 18.5 px.
+
+GPT-6 Astra made the change and a fresh GPT-6.1 Sol reviewer read nine before and after pairs and found it fixed in the stills, noting the smaller question text beside the navigation. Both models are confirmed from the session transcripts. Lint and standalone TypeScript pass; units are 296 of 297 with the owner-only hash. Not checked: the build, ordinary motion, widths between the seven measured, and browser zoom. A 1 px left overhang on the A of ASK YOUR OWN is measured in 40 states, was there before, is not visible and was left alone. Evidence is local in `captures/r44-ask-list/`.
+
 ## Orchestration · November 28
 
 R39 to R43 were coordinated from Codex by Alex's word while the Claude limit was down. The lanes were unchanged: Fable 5.2 on the scene, GPT-6 Astra on the stage and fresh GPT-6.1 Sol reviews, each started with `loop/launch-agent.ps1`. From November 28 the orchestrator is again the Fable 5.2 `portfolio-orchestrator` session in Claude Code, with `portfolio-engineer`, `portfolio-engineer-astra` and a fresh `portfolio-reviewer` as its subagents. The owner loop remains stopped (`captures/loop/STOP`, from `orch-004`).
