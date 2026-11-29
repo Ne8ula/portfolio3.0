@@ -79,6 +79,14 @@ replaces "Design system hard rules" below.
   `docs/redesign-v4/WORKFLOW.md` states one step, the tracks (short,
   full, content change, bake-off, picture sheet) and the stops. One loop
   at a time and no other orchestrator beside it; only the owner starts it.
+- In-session orchestrator (owner, 2026-11-28): the unattended loop is
+  stopped (`docs/redesign-v4/captures/loop/STOP`) and stays stopped until
+  the owner restarts it. Until then the orchestrator is the Fable 5.2
+  `portfolio-orchestrator` session in Claude Code, spawning
+  `portfolio-engineer`, `portfolio-engineer-astra` and a fresh
+  `portfolio-reviewer` as subagents. R39 to R43 were coordinated from
+  Codex by his word while the Claude limit was down; that arrangement ended
+  with R43.
 
 ## One task workflow
 

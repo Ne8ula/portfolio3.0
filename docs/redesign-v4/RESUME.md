@@ -1,5 +1,19 @@
 # Redesign v4 — resume file for a new orchestrator session
 
+## Orchestration · November 28
+
+R39 to R43 were coordinated from Codex by Alex's word while the Claude limit was down. The lanes were unchanged: Fable 5.2 on the scene, GPT-6 Astra on the stage and fresh GPT-6.1 Sol reviews, each started with `loop/launch-agent.ps1`. From November 28 the orchestrator is again the Fable 5.2 `portfolio-orchestrator` session in Claude Code, with `portfolio-engineer`, `portfolio-engineer-astra` and a fresh `portfolio-reviewer` as its subagents. The owner loop remains stopped (`captures/loop/STOP`, from `orch-004`).
+
+Checked on `5dc2bc0` that day: lint and standalone TypeScript pass, and units are 296 of 297 with the owner-only profile hash as the sole failure. The build was not re-run. All 16 R43 lane records in `captures/loop/` read `OK` for their assigned model. No rubric round has been scored since Round 16 on product `00a4371`: R39 to R43 were each reviewed on their own criteria, not the seven axes. Open from the round records: the five-question ASK list clips at 1366 × 768 (R42), the finer ink grain stopped at an approval (R42), lower contour contrast midway through the drawing and the record insert's stepping text backplates (R43).
+
+## R43 · DAY / NIGHT
+
+Local checkpoint `5dc2bc0` on the accepted R42. The header control, T and the lantern tassel share one theme request. The desk is traced in contour, changes palette under the drawing and clears. The scene is kept across the switch, with both themes' resources prepared before readiness. The visible Rain control is gone; W and the automatic cycle remain. Ordinary switches settle in 285 to 318 ms on the RTX 5080, against 576 to more than 3,628 ms on R42. A fresh GPT-6.1 Sol review gave 9/10 on each of the five R43 axes. No owner acceptance is recorded. [R43 record](r43-theme-switch.md)
+
+## R42 · ASK switched on, both shores reflected
+
+Alex accepted R42 at `e76db55`; the acceptance is recorded at `d873fd6`. The panda is sampled from his ink painting and rises from 问 before the ASK light switches on; the cast shadows and the wall pool arrive together. The left inscription and the active right-hand words meet the waterline and reflect in the same water. A fresh GPT-6.1 Sol review scored the six R42 criteria 9, 8, 8, 9, 9, 7. [R42 record](briefs/r42-desk.md)
+
 ## R41 · At the waterline
 
 熊 and Alex Xiong meet their reflections at the R39 screen base. A two-pillar glass awning opens in rain. The particle panda rises from the gourd before the questions light up above the turntable. A fresh GPT-6.1 Sol reviewer gave all six R41 axes 9/10. The known profile approval hash remains the sole unit failure. The [R41 record](briefs/r41-desk.md) includes native comparisons, the walkthrough, changed paths and detailed checks.
