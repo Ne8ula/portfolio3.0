@@ -24,6 +24,11 @@ export const SCREEN = { yawDeg: 15, z: -1200 }
 /** §4: the lantern's reach, mm: where the light its mouth throws under it is half (`half`), and the glow of its paper all round (`far`). */
 export const REACH = { half: 380, far: 700 }
 /**
+ * Amendment 17 rows 1 and 2: the lantern's level by night, in every view (ASK's 40% and CONTACT's 70% are fractions of it). What it shows of itself
+ * falls with it: its halo, its path on the water, the highlights. `lamp()` is re-based on it, so the table, the disc and the sleeves take what they took at 1.0.
+ */
+export const LANTERN_NIGHT = 0.65
+/**
  * Amendment 01 §2: the far lamps behind the back pane, in the wall's own axes, mm: x, height over the waterline (150 to 700,
  * unequal), radius (36 to 80u across on MAIN's frame), and how far `glow` is drawn from `bed` at its middle (a peak of 0.2
  * to 0.3 of the lantern's core). None behind the name block, none within 0.08 T of the lantern on MAIN's frame.
@@ -349,8 +354,9 @@ vec2 lamp(vec3 P) {
   vec3 L = P - uL;
   float dist = length(L);
   // amendment 01 §2: a smaller, brighter pool: nothing of it left 0.22 T from its middle
-  float cone = smoothstep(0.72, 0.97, dot(L / dist, uAxis)) / (1.0 + pow(dist / ${f1(REACH.half)}, 2.0));
-  return uLk.x * vec2(1.0 / (1.0 + pow(dist / ${f1(REACH.far)}, 2.0)), cone);
+  // (amendment 17 row 2: re-based on the night's level, so that at that level it gives what it gave at 1.0: the level in place of each 1.0, each reach over the level's root)
+  float cone = smoothstep(0.72, 0.97, dot(L / dist, uAxis)) / (${LANTERN_NIGHT.toFixed(2)} + pow(dist / ${f1(REACH.half / Math.sqrt(LANTERN_NIGHT))}, 2.0));
+  return uLk.x * vec2(1.0 / (${LANTERN_NIGHT.toFixed(2)} + pow(dist / ${f1(REACH.far / Math.sqrt(LANTERN_NIGHT))}, 2.0)), cone);
 }
 
 // the screen at a place of itself (x along it, world y): lit from behind, brightest low behind the table; the far lamps; the bamboo's shadow

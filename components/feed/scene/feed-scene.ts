@@ -40,7 +40,7 @@ import { BLUR, PANEL, SPRIG_AT, WALL, buildScreen } from './screen'
 import { ASK_VIEW, BLOCK, CRATE_VIEW, NAME_CLEAR, P, PLATES, RAIN_POSES, TEA_POSE, VIEW_MS, ZONES, askPose, contactPose, cratePose, cutFor, fitPose, isShot, shotPose, zoneOf } from './shots'
 import type { Shot, ShotName, Zone } from './shots'
 import { SINGLE } from './single'
-import { FAR_LAMPS, SCREEN } from './light'
+import { FAR_LAMPS, LANTERN_NIGHT, SCREEN } from './light'
 import type { buildSingle } from './single'
 import { buildSleeveTurn } from './sleeve-turn'
 import { SS } from './shaders'
@@ -1389,7 +1389,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
     passes.setField({ a: fm?.a, b: fm?.b, open: fld.open, answer: easeInOut(fld.ans), clock: reduced ? 0 : waterClock(), level: fm ? Math.max(fld.open, Math.min(1, Math.max(0, gourd.at / FIGURE.dim))) : 0, slot: [fld.slot[0], fld.slot[1], fld.on], fig: { ...gourd.shade, level: Math.min(1, Math.max(0, gourd.at / FIGURE.ready)) } })
     // R42: the shore's ink where the stage has it now, in the frame's device px from the bottom left (the same canvas again is no upload: passes.ts)
     shoreInk.forEach((s, k) => passes.setShoreInk(k, s?.ink ?? null, s ? [s.box.left * size.dpr, (size.h - s.box.bottom) * size.dpr, s.box.right * size.dpr, (size.h - s.box.top) * size.dpr] : undefined))
-    lantern.level(look?.theme === 'dark' && lampOn ? (lantern.shown || !over(shot) ? lampLevel : 0.6 * lampLevel) : 0)
+    lantern.level(look?.theme === 'dark' && lampOn ? LANTERN_NIGHT * (lantern.shown || !over(shot) ? lampLevel : 0.6 * lampLevel) : 0)
     passes.setLight({
       subject,
       at: lantern.centre(),
@@ -1400,7 +1400,7 @@ function buildFeedScene(canvas: HTMLCanvasElement, options: FeedSceneOptions, de
       // slabs: the screen's light falls to nothing as the lens rises from 45 to 58 degrees, and the field round the table is the floor's one hex
       // amendment 01 §9, the field: in ASK the wall's light falls to 25% as the lantern falls to 40%
       screen: (1 - Math.min(1, Math.max(0, (-camera.getWorldDirection(v).y - 0.707) / 0.141))) * (1 - 0.75 * Math.min(1, (1 - lampLevel) / 0.6)),
-      level: lantern.shown || !over(shot) ? lampLevel : 0.6 * lampLevel, // (a lantern not drawn in CRATE, T1 or T2 still lights: amendment 01 §6, §11)
+      level: LANTERN_NIGHT * (lantern.shown || !over(shot) ? lampLevel : 0.6 * lampLevel), // (a lantern not drawn in CRATE, T1 or T2 still lights: amendment 01 §6, §11; amendment 17: `lampLevel` is a fraction of the night's level)
       clock: reduced ? 0 : waterClock(),
       disc: [deck.platter.position.x, PLATTER.top + RECORD.h, deck.platter.position.z, disc ? RECORD.r : 0],
       spin: vinyl.disc?.rotation.y ?? 0,

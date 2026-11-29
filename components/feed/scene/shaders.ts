@@ -423,7 +423,7 @@ export const RECORD_BODY = /* glsl */ `
 export const SHADE_BODY = /* glsl */ `
   // Direction 04 amendment 09 §4 (the owner: "the lines on the lantern make it less realistic"): no line on the paper at all. The shade is a mark
   // (a negative id: the print pass lays it flat as written here, with no contour and no light of its own, and keeps its mirror image); its roundness
-  // is tone alone. By night, lit from inside: a glow core 0.35 of the width, 0.08 of the height under the middle; one cosine from it to warm at
+  // is tone alone. By night, lit from inside: a glow core 0.20 of the radius (amendment 17 row 3: 0.35 before, a flat core), 0.08 of the height under the middle; one cosine from it to warm at
   // 0.6 of the radius and on to warm carried 45% toward bed at the limb (by the face's turn from the lens: the fall follows the true outline);
   // toward each pole the same fall, at the limb's tone 0.15 of the height from the cap; one soft crescent on the side away from the post,
   // 1.10:1, no edge. By day, unlit: three tones of its red on 15% ramps. Its ink caps are the first and the last 9% of its height.
@@ -438,7 +438,7 @@ export const SHADE_BODY = /* glsl */ `
     float pole = 0.5 - 0.5 * cos(3.14159 * clamp((abs(vUv.y - 0.5) - 0.1) / 0.16, 0.0, 1.0));
     if (uP.x > 0.0) {
       float limb = 0.5 - 0.5 * cos(3.14159 * clamp((rho - 0.6) / 0.4, 0.0, 1.0));
-      float core = 0.5 + 0.5 * cos(3.14159 * clamp((length(n.xy + vec2(0.0, 0.16)) - 0.35) / 0.25, 0.0, 1.0)); // (on the frame, by the face's turn: laid by the height along the shade its lower edge was a step where the globe turns under)
+      float core = 0.5 + 0.5 * cos(3.14159 * clamp((length(n.xy + vec2(0.0, 0.16)) - 0.20) / 0.40, 0.0, 1.0)); // (on the frame, by the face's turn: laid by the height along the shade its lower edge was a step where the globe turns under)
       vec3 c = mix(mix(uCol, C_GLOW, core), mix(uCol, C_BED, 0.45), 1.0 - (1.0 - limb) * (1.0 - pole));
       float cres = sin(3.14159 * clamp((rho - 0.5) / 0.45, 0.0, 1.0));
       c *= 1.0 + 0.05 * cres * cres * smoothstep(0.1, 0.7, n.x);
