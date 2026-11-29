@@ -176,7 +176,8 @@ async function idle(page, timeout = 120000) {
     const busy = await page.evaluate((sel) => {
       const s = document.querySelector(sel), scene = window.__nd?.scene;
       if (!s) return false;
-      if (s.dataset.ready !== 'true' || s.dataset.busy === 'true') return true;
+      if (s.dataset.ready !== 'true' || s.dataset.busy === 'true' || scene?.themeInfo?.().change) return true;
+      if (s.dataset.shot === 'ASK' && (s.dataset.askPhase !== 'ready' || !scene?.askReady?.())) return true;
       if (s.dataset.shot === 'SLEEVE' && (!scene?.insertHome?.() || !document.querySelector('[data-sleeve-insert][data-home="true"]'))) return true;
       if (s.dataset.shot === 'TEA' && (!scene?.roundHome?.() || !document.querySelector('[data-tea-text][data-home="true"]'))) return true;
       return document.getAnimations().some(a => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime));

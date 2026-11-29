@@ -23,8 +23,8 @@ async function pageFrames(run, browser, size, theme, url, { first, scrolled, anc
       await page.waitForSelector('[data-nd-stage][data-ready="true"]', { timeout: 120000 });
       await page.evaluate(() => window.__nd.scene.setWeather('clear', { instant: true }));
       await calm(page);
-      await page.waitForSelector(url === '/?about=1' ? '[data-tea-text][data-home="true"]' : '[data-sleeve-insert][data-home="true"]');
       if (url === '/?about=1') await require('./direction13.cjs').teaReady(page);
+      else await page.waitForSelector('[data-sleeve-insert][data-home="true"]');
     }
     await shot(run, page, first, `${how}; first screen`);
     if (!scrolled) return;
@@ -124,7 +124,7 @@ async function contact(run, browser) {
   await withPage(run, browser, 'V16', 'dark', {}, async page => {
     await require('./stage.cjs').enter(run, page);
     await page.clock.install();
-    await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 100));
+    await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 1000));
     await page.locator('[data-bar-band="contact"]').click({ force: true });
     await page.clock.runFor(1000);
     await shot(run, page, 'E8-mid-V16-dark', 'Contact cartridge flight at 1000 ms; one frame of SEQ-contact, not a ready card', { timed: true, sequence: true });

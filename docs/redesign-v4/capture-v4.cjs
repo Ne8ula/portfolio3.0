@@ -36,7 +36,7 @@ const PAGES = ['songofmaka', 'tencentgames'];
 const WIDE = ['V16', 'V21', 'V32'];
 const each = (...lists) => lists.reduce((acc, list) => acc.flatMap((a) => list.map((b) => [...a, b])), [[]]);
 // what a derived item is made from, so --only=L2 also takes E3
-const DEPENDS = { E6: ['T17-E6'], L2: ['E3'], L4: ['E3', 'E5', 'E6', 'E9'], L5: ['E11'], T17: Array.from({ length: 13 }, (_, i) => `E${i + 1}`), SEQ: ['E1', 'E2', 'EX'] };
+const DEPENDS = { E6: ['T17-E6', 'E6p'], E8: ['E8p'], L2: ['E3'], L4: ['E3', 'E5', 'E6', 'E9'], L5: ['E11'], T17: [...Array.from({ length: 13 }, (_, i) => `E${i + 1}`), 'E6p', 'E8p'], SEQ: ['E1', 'E2', 'EX', 'L1'] };
 
 function args(argv) {
   const out = { name: null, allowAbsent: false, only: null, base: 'http://localhost:3000' };

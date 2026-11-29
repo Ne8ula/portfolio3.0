@@ -73,6 +73,7 @@ async function keyStates(page,run,id,log) {
   for(let n=1;n<=5;n++){
     const control=page.locator(`[data-control="${n}"]`);
     await control.hover();
+    await page.waitForFunction(key=>window.__nd.scene.cartridge().keys[key-1]===34,n);
     for(const state of ['hover','down']){
       if(state==='down'){
         await page.mouse.down();

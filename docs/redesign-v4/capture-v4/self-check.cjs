@@ -18,6 +18,38 @@ async function main() {
   try {
     const page = await lib.open(run, browser, 'V16', 'dark');
     const valid = f.profileName;
+    const { aboutChecks } = require('./gate.cjs');
+    await page.setContent('<style>body{margin:0}.notes-topline{position:fixed;top:0;height:64px}.notes-page{min-height:100vh;display:flow-root}main{padding:80px 0 32px}.about-passage{background:rgb(30,30,30);min-height:500px}figure{margin:0}svg{width:100px;height:100px;stroke:white}</style><nav class="notes-topline">bar</nav><div class="notes-page"><main data-about-sheet>' + ['CUP · INTRODUCTION', 'BROAD TRAY · SKILLS', 'TEAPOT · NOW'].map((name, i) => `<section class="about-passage" data-tea-layer="${i + 1}"><figure class="about-vessel"><svg viewBox="0 0 100 100"><path d="M20 20L80 80" /></svg><figcaption>${name}</figcaption></figure></section>`).join('') + '</main></div>');
+    const reading = await page.evaluate(aboutChecks);
+    assert(reading.sheet && reading.backdrop && reading.passages === 3 && reading.drawings.length === 3, JSON.stringify(reading));
+    assert(reading.start && !reading.end && !reading.horizontalScroll, 'About may continue below the fold');
+    assert(reading.drawings.every(d => d.strokes === 1)); assert.deepEqual(reading.cut, []);
+    assert.equal(reading.images + reading.backgrounds, 0);
+    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+    const end = await page.evaluate(aboutChecks, true);
+    assert(end.end && end.backdrop && end.scrollY > 0 && !end.unreachable.length, 'native scroll reaches the sheet end and third drawing clear of the bar');
+    await page.evaluate(() => scrollTo(0, 0));
+    const barGround = await page.addStyleTag({ content: '.notes-topline::after{content:"";position:absolute;top:64px;height:36px}' });
+    const grounded = await page.evaluate(aboutChecks);
+    assert.equal(grounded.chromeBottom, 100);
+    assert(!grounded.start, 'first drawing under the bar backdrop is rejected');
+    await barGround.evaluate(n => n.remove());
+    await page.locator('svg').first().evaluate(n => { n.style.transform = 'translateY(-40px)'; });
+    assert(!(await page.evaluate(aboutChecks)).start, 'first drawing under the bar is rejected');
+    await page.locator('svg').first().evaluate(n => { n.style.transform = ''; });
+    await page.locator('svg').last().evaluate(n => { n.style.transform = 'translateX(2000px)'; });
+    const cut = await page.evaluate(aboutChecks);
+    assert(cut.cut.includes('svg') && cut.horizontalScroll, 'horizontal clipping and page scroll are rejected');
+    await page.locator('svg').last().evaluate(n => { n.style.transform = ''; n.style.width = '0'; });
+    assert.equal((await page.evaluate(aboutChecks)).drawings.length, 2, 'empty drawing is rejected');
+    await page.locator('svg').last().evaluate(n => { n.style.width = ''; });
+    await page.locator('.notes-page').evaluate(n => { n.style.height = '100vh'; n.style.overflow = 'hidden'; });
+    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+    const blocked = await page.evaluate(aboutChecks, true);
+    assert(!blocked.end && blocked.unreachable.length, 'unreachable below-fold content is rejected');
+    await page.locator('.notes-page').evaluate(n => { n.style.backgroundImage = 'linear-gradient(red,blue)'; n.style.width = '50vw'; });
+    const badBackdrop = await page.evaluate(aboutChecks);
+    assert(badBackdrop.backgrounds > 0 && !badBackdrop.backdrop, 'About interior backdrop edge is rejected');
     await page.setContent('<html data-theme="dark"><body><main data-nd-stage data-device="fixture" data-ready="true" data-shot="MAIN" data-busy="true"><p data-fact></p><p data-fact></p></main></body></html>');
     await page.locator('[data-fact]').nth(0).evaluate((n, t) => { n.textContent = t; }, valid);
     await page.locator('[data-fact]').nth(1).evaluate((n, t) => { n.textContent = ` ${t}`; }, valid);
@@ -43,6 +75,17 @@ async function main() {
       }, [shot, attr, hook]);
       const start = Date.now(); await lib.calm(page);
       assert(Date.now() - start >= 250, `${shot}: still waits for scene and DOM home`);
+    }
+    for (const state of ['ASK', 'theme']) {
+      await page.evaluate(state => {
+        const node = document.querySelector('[data-nd-stage]');
+        node.dataset.shot = state === 'ASK' ? 'ASK' : 'MAIN'; node.dataset.askPhase = 'rise';
+        let ready = false;
+        window.__nd = { scene: { askReady: () => ready, themeInfo: () => ({ change: state === 'theme' && !ready ? {} : null }) } };
+        setTimeout(() => { ready = true; node.dataset.askPhase = 'ready'; }, 280);
+      }, state);
+      const start = Date.now(); await lib.calm(page);
+      assert(Date.now() - start >= 250, `${state}: still waits for completed light/drawing`);
     }
     await page.setContent('<html data-theme="dark"><body><div class="sheet-edge perf bail stub">old view</div></body></html>');
     await lib.shot(run, page, 'E9-old-V16-dark', 'fixture');

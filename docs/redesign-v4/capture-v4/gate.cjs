@@ -21,11 +21,11 @@ function edgeDelta(data, width, height, channels, box, ground, chromeBottom = 0)
   return { max, samples };
 }
 
-// About plates contain the object silhouette; sample all four outer image edges.
-function aboutEdgeDelta(data, width, height, channels, box, ground) {
+// R40's SVG drawings contain the silhouette; sample all four outer drawing edges.
+function aboutEdgeDelta(data, width, height, channels, box, ground, chromeBottom = 0) {
   let max = 0, samples = 0;
   const pixel = (x, y) => {
-    if (x < 0 || y < 0 || x >= width || y >= height) return;
+    if (x < 0 || y < chromeBottom || x >= width || y >= height) return;
     const i = (y * width + x) * channels;
     max = Math.max(max, ...ground.map((v, c) => Math.abs(data[i + c] - v))); samples++;
   };
@@ -36,6 +36,45 @@ function aboutEdgeDelta(data, width, height, channels, box, ground) {
     pixel(Math.ceil(box.left), y); pixel(Math.floor(box.right) - 1, y);
   }
   return { max, samples };
+}
+
+// R40 replaced the porcelain plates with a reading sheet and three line drawings.
+function aboutChecks(atEnd = false) {
+  const sheet = document.querySelector('[data-about-sheet]'), page = document.querySelector('.notes-page');
+  const box = n => n.getBoundingClientRect().toJSON();
+  const visible = n => n.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && box(n).width > 0 && box(n).height > 0;
+  const label = n => n.getAttribute('class') || n.tagName;
+  const nodes = sheet ? [sheet, ...sheet.querySelectorAll('*')].filter(visible) : [];
+  const cut = nodes.filter(n => { const r = box(n); return r.left < -.5 || r.right > innerWidth + .5; }).map(label);
+  const chrome = document.querySelector('.notes-topline');
+  let chromeBottom = chrome?.getBoundingClientRect().bottom || 0;
+  // The scrolled bar's ground extends below its box; it is not a drawing edge.
+  if (chrome) for (const pseudo of ['::before', '::after']) {
+    const css = getComputedStyle(chrome, pseudo), bottom = box(chrome).top + parseFloat(css.top) + parseFloat(css.height);
+    if (css.content !== 'none' && css.content !== 'normal' && Number.isFinite(bottom)) chromeBottom = Math.max(chromeBottom, bottom);
+  }
+  const inView = r => r && r.top >= chromeBottom - .5 && r.bottom <= innerHeight + .5;
+  const sheetBox = sheet && box(sheet), figures = [...(sheet?.querySelectorAll('.about-vessel') || [])].map(box);
+  // At native scroll end, every below-fold leaf must have a reachable interval clear of the fixed bar.
+  const unreachable = atEnd ? nodes.filter(n => {
+    const r = box(n), top = r.top + scrollY, bottom = r.bottom + scrollY;
+    return !n.children.length && bottom > innerHeight && Math.max(0, bottom - innerHeight) > Math.min(scrollY, top - chromeBottom) + .5;
+  }).map(label) : [];
+  const drawings = [...(sheet?.querySelectorAll('.about-vessel svg') || [])].filter(visible).map(svg => ({
+    asset: svg.closest('[data-tea-layer]').dataset.teaLayer,
+    caption: svg.parentElement.querySelector('figcaption')?.textContent,
+    strokes: [...svg.children].filter(n => n.matches('path,ellipse,circle') && n.getBBox().width > 0 && getComputedStyle(n).stroke !== 'none').length,
+    box: box(svg), ground: getComputedStyle(svg.closest('.about-passage')).backgroundColor.match(/\d+/g).slice(0, 3).map(Number),
+  }));
+  const back = page && box(page);
+  const images = [...document.querySelectorAll('.notes-page img, .notes-page canvas')].filter(visible).length;
+  const backgrounds = page ? [page, ...page.querySelectorAll('*')].filter(visible).filter(n => !n.closest('.notes-topline') && [null, '::before', '::after'].some(p => getComputedStyle(n, p).backgroundImage !== 'none')).length : 0;
+  return { sheet: Boolean(sheet && visible(sheet)), passages: sheet?.querySelectorAll('.about-passage').length || 0, drawings, cut, images, backgrounds,
+    horizontalScroll: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) > innerWidth,
+    start: Boolean(scrollY === 0 && sheetBox && sheetBox.top >= -.5 && sheetBox.top < innerHeight && inView(figures[0]) && inView(drawings[0]?.box)),
+    end: Boolean(sheetBox && sheetBox.bottom >= chromeBottom && sheetBox.bottom <= innerHeight + .5 && inView(figures[2]) && inView(drawings[2]?.box)),
+    unreachable, chromeBottom, scrollY, sheetBox,
+    backdrop: Boolean(back && back.left <= 0 && back.top <= 0 && back.right >= innerWidth && back.bottom >= innerHeight) };
 }
 
 function chromeChecks() {
@@ -149,29 +188,31 @@ async function capture(run, browser) {
               if (result.cues) fail(`MAIN idle cue ${tag} ${size}: ${result.cues}`);
               if (!plateRoute) continue;
               if (route === '/about') {
-                await page.locator('.about-sheet img').evaluateAll(images => Promise.all(images.filter(img => getComputedStyle(img).display !== 'none').map(img => img.decode())));
                 const loadedFont = await page.evaluate(() => [...document.fonts].some(f => /autarchist/i.test(f.family) && f.status === 'loaded'));
                 if (!loadedFont) fail('plate ' + tag + ' ' + size + ': intended Autarchist font not loaded');
-                const plates = await page.evaluate(() => {
-                  const ground = getComputedStyle(document.querySelector('.notes-page')).backgroundColor.match(/\d+/g).slice(0, 3).map(Number);
-                  return [...document.querySelectorAll('.about-sheet img')].filter(img => img.checkVisibility()).map(img => {
-                    const r = img.getBoundingClientRect();
-                    return { asset: new URL(img.currentSrc).pathname, ground, box: { left: r.left + scrollX, right: r.right + scrollX, top: r.top + scrollY, bottom: r.bottom + scrollY } };
-                  });
-                });
-                const filename = 'ABOUT-edges-' + size + '-' + theme + '.png';
-                const buffer = await page.screenshot({ fullPage: true, timeout: remaining() });
-                fs.writeFileSync(path.join(run.out, filename), buffer);
-                const { data, info } = await sharp(buffer).removeAlpha().raw().toBuffer({ resolveWithObject: true });
-                const suffix = theme === 'light' ? 'day' : 'night';
-                const expectedTile = '/v4/plate-tea-tile-' + suffix + '.png', expectedCup = '/v4/plate-tea-cup-' + suffix + '.png';
-                if (plates.length !== 4 || plates.filter(p => p.asset === expectedTile).length !== 3 || plates.filter(p => p.asset === expectedCup).length !== 1) fail('plate ' + tag + ' ' + size + ': expected three ' + expectedTile + ' and one ' + expectedCup);
-                for (const plate of plates) {
-                  const edge = aboutEdgeDelta(data, info.width, info.height, info.channels, plate.box, plate.ground);
-                  aboutAssets.push({ theme, size, ...plate, ...edge, screenshot: filename });
-                  peaks.edge = Math.max(peaks.edge, edge.max);
-                  if (!edge.samples || edge.max > 2) fail('plate ' + tag + ' ' + size + ' ' + plate.asset + ': delta=' + edge.max + '/255 samples=' + edge.samples);
+                for (const atEnd of [false, true]) {
+                  await page.evaluate(atEnd => scrollTo({ top: atEnd ? document.documentElement.scrollHeight : 0, behavior: 'instant' }), atEnd);
+                  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+                  const reading = await page.evaluate(aboutChecks, atEnd);
+                  const position = atEnd ? 'end' : 'first', where = 'plate ' + tag + ' ' + size + ' ' + position;
+                  const filename = 'ABOUT-edges-' + size + '-' + theme + (atEnd ? '-end' : '') + '.png';
+                  const buffer = await page.screenshot({ timeout: remaining() });
+                  fs.writeFileSync(path.join(run.out, filename), buffer);
+                  const { data, info } = await sharp(buffer).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+                  const expected = ['CUP · INTRODUCTION', 'BROAD TRAY · SKILLS', 'TEAPOT · NOW'];
+                  if (!reading.sheet || reading.passages !== 3 || reading.drawings.length !== 3 || reading.drawings.some((p, i) => p.asset !== String(i + 1) || p.caption !== expected[i] || !p.strokes)) fail(where + ': expected reading sheet with cup, tray and teapot drawings');
+                  if (reading.cut.length || reading.horizontalScroll) fail(where + ': horizontal clipping/scroll: ' + [...new Set(reading.cut)].join(','));
+                  if (!reading[position === 'first' ? 'start' : 'end'] || reading.unreachable.length) fail(where + ': reading sheet/drawing not reachable clear of fixed bar: ' + reading.unreachable.join(','));
+                  if (!reading.backdrop || reading.images || reading.backgrounds) fail(where + ': unexpected image/backdrop edge');
+                  for (const plate of reading.drawings) {
+                    const edge = aboutEdgeDelta(data, info.width, info.height, info.channels, plate.box, plate.ground, reading.chromeBottom);
+                    if (!edge.samples) continue;
+                    aboutAssets.push({ theme, size, position, ...plate, ...edge, reading, screenshot: filename });
+                    peaks.edge = Math.max(peaks.edge, edge.max);
+                    if (edge.max > 2) fail(where + ' drawing ' + plate.asset + ': delta=' + edge.max + '/255 samples=' + edge.samples);
+                  }
                 }
+                await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
                 counts.plates++; continue;
               }
               await page.locator('.notes-plate img').evaluateAll(images => Promise.all(images.filter(img => getComputedStyle(img).display !== 'none').map(img => img.decode())));
@@ -196,9 +237,10 @@ async function capture(run, browser) {
   if (counts.plates !== 18) fail(`plate coverage ${counts.plates}/18`);
   fs.writeFileSync(path.join(run.out, 'ABOUT-plate-edges.json'), JSON.stringify(aboutAssets, null, 2) + '\n');
   const assets = [...new Set(aboutAssets.map(row => row.asset))];
-  if (assets.length !== 4) fail('plate About asset coverage ' + assets.length + '/4');
+  const drawings = new Set(aboutAssets.map(row => [row.theme, row.size, row.asset].join('/')));
+  if (assets.length !== 3 || drawings.size !== 18) fail('plate About drawing coverage ' + drawings.size + '/18 across six views');
   const lines = [
-    'About sampled assets: ' + assets.join(', '),
+    'About sampled drawings: ' + assets.join(', '),
     `${failures.some(row => /FAIL GATE plate /.test(row)) || counts.plates !== 18 ? 'FAIL' : 'PASS'} GATE a plate edges: ${counts.plates}/18; maximum ${peaks.edge}/255 (limit 2)`,
     ...[['b', 'one pointer; no extra arm', /pointer|NOT CHECKED|HTTP|Timeout/], ['c', 'chrome within viewport', /bounds|NOT CHECKED|HTTP|Timeout/], ['d', 'straight chrome clips/masks', /edges|NOT CHECKED|HTTP|Timeout/], ['e', 'no MAIN idle cue', /idle cue|NOT CHECKED|HTTP|Timeout/]].map(([id, title, match]) => `${failures.some(row => match.test(row)) ? 'FAIL' : 'PASS'} GATE ${id} ${title}: ${counts.chrome} views`),
     ...failures,
@@ -209,4 +251,4 @@ async function capture(run, browser) {
   for (const row of lines.filter(row => !failures.includes(row))) console.log(row);
   return run.gate;
 }
-module.exports = { capture, selfCheck, edgeDelta, aboutEdgeDelta, chromeChecks };
+module.exports = { capture, selfCheck, edgeDelta, aboutEdgeDelta, aboutChecks, chromeChecks };

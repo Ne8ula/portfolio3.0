@@ -2,16 +2,16 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { THEMES, section, withPage, frame, done, sharp } = require('./lib.cjs');
+const { THEMES, section, withPage, frame, done, sharp, Absent } = require('./lib.cjs');
 const { enter } = require('./stage.cjs');
 const { tileSheet } = require('./sheets.cjs');
 const ids = ['SEQ-tea', 'EX-tea-timing', 'EX-views', 'EX-inert', 'EX-ask-plate', 'EX-contact-320', ...require('./projects-record.cjs').ids];
 const views = [['CRATE', '/?view=crate'], ['SLEEVE', '/?record=tencentgames'], ['TEA', '/?about=1'], ['ASK', '/?ask=1'], ['CONTACT', '/?contact=1']];
 const widths = [['V16', 1920], ['V21', 2560], ['V32', 3840]];
-const teaReady = page => page.waitForFunction(() => {
+const teaReady = (page, layer = 0) => page.waitForFunction(layer => {
   const root = document.querySelector('[data-tea-text]');
-  return root?.dataset.home === 'true' && root.dataset.layer === '1' && window.__nd?.scene.tea?.().layer === 0 && !window.__nd.scene.busy();
-});
+  return root?.dataset.home === 'true' && root.dataset.layer === String(layer + 1) && window.__nd?.scene.tea?.().layer === layer && window.__nd.scene.roundHome() && !window.__nd.scene.busy();
+}, layer);
 // Matching an AABB is insufficient when only the slim mast or pull chain reaches the frame.
 async function contactLantern(page,out,theme){
   const result=await page.evaluate(theme=>{
@@ -98,10 +98,14 @@ async function capture(run, browser) {
       check(`tea ${theme} reached layer 1 at rest`, true, 'Scene and stage settled; first layer visible with the complete canonical name.');
       await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 100));
       await take('ready-1');
-      await page.locator('[data-tea-select][aria-current="true"]').focus(); await page.keyboard.press('ArrowDown');
+      await page.locator('[data-tea-select][aria-current="step"]').focus(); await page.keyboard.press('ArrowDown');
       await page.clock.runFor(400); await take('sip-0400');
-      await page.clock.runFor(1000); await take('layer-2');
-      for (const n of [3, 4]) { await page.keyboard.press('ArrowDown'); await page.clock.runFor(1400); await take(`layer-${n}`); }
+      for (const n of [2, 3, 4]) {
+        if (n > 2) await page.keyboard.press('ArrowDown');
+        await page.clock.resume(); await teaReady(page, n - 1);
+        await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 100));
+        await take(`layer-${n}`);
+      }
       check(`tea ${theme} ends at empty layer 4`, await page.evaluate(() => document.querySelector('[data-tea-text]').dataset.layer === '4' && window.__nd.scene.tea().level === 0));
       const file = `SEQ-tea-${theme}.png`;
       await tileSheet(path.join(run.out, file), tiles, { tw: 640, th: 360, cols: 4 }); files.push(file);
@@ -230,7 +234,7 @@ async function capture(run, browser) {
           });
           if (result.events.includes(point.expected ?? expected)) {
             hit = true;
-            check(`inert ${view} ${theme} ${object.name} arrow/no tag/jade<=100ms/unchanged`, result.cursor === 'default' && result.cueMs <= 100 && !result.tag && result.color === result.jade && result.shot === view && ['x', 'y', 'width', 'height'].every(key => result.box[key] === before.box[key]), `point=${point.x},${point.y} part=${point.id ?? 'box candidate'} target=${result.events.join(',')} cursor=${result.cursor} shot=${result.shot}`);
+            check(`inert ${view} ${theme} ${object.name} arrow/no tag/jade<=100ms/unchanged`, result.cursor === 'default' && result.cueMs <= 100 && !result.tag && result.color === result.jade && result.shot === view && ['x', 'y', 'width', 'height'].every(key => result.box[key] === before.box[key]), `point=${point.x},${point.y} part=${point.id ?? 'box candidate'} before=${JSON.stringify(before)} observed=${JSON.stringify(result)}`);
             await page.waitForTimeout(500);
             check(`inert ${view} ${theme} ${object.name} restored by 600ms`, await page.locator('.record-bar-return').evaluate((node, color) => getComputedStyle(node).color === color && !node.closest('[data-inert-cue]'), before.color));
             break;
@@ -255,6 +259,7 @@ async function capture(run, browser) {
     for (const theme of THEMES) for (const [size, width, height] of sizes) await withPage(run, browser, 'V16', theme, {}, async page => {
       await page.setViewportSize({ width, height }); await enter(run, page, '/?ask=1');
       await page.waitForSelector('[data-ask-phase="ready"]');
+      if (!await page.locator('.notes-ask-plate').count()) throw new Absent('R41 replaced the flat ASK plate with projected light on the wall; current questions and answers are captured in E11 and L5');
       for (const answered of [false, true]) {
         if (answered) { await page.locator('[data-question]').first().click(); await page.waitForTimeout(500); }
         await page.waitForFunction(() => document.querySelectorAll('.notes-ask-plate i').length > 0);

@@ -241,6 +241,7 @@ async function road(run, browser, size, theme, slug, ids, log) {
       await page.waitForURL(url => url.pathname === '/' && url.searchParams.get('record') === slug && Number(url.searchParams.get('track') || 1) === part);
       const panel = page.locator(`[data-insert="${slug}"][data-home="true"] [role="tabpanel"][data-track="${part - 1}"]:not([hidden])`);
       await panel.waitFor({ state: 'visible' });
+      await calm(page); // The home panel precedes its finite word-writing animation.
       if (!await panel.evaluate(node => node.scrollTop === 0 && node.innerText.trim().length > 0)) throw new Error('empty or scrolled sleeve part ' + part);
     };
     const deskReady = async () => {
@@ -330,6 +331,11 @@ async function askFrames(run, browser, theme) {
     if (await page.locator(STAGE).getAttribute('data-ask-phase') !== 'ready') throw new Error('figure did not rise to ready');
     await shot(run, page, ids[2], 'Figure risen with its interface, 2600 ms after the gourd click; clock held', { timed: true });
     for (const q of (theme === 'dark' ? [0, 1, 2] : [0])) {
+      if (q) {
+        await page.locator('[data-ask-return]').click({ force: true });
+        await page.clock.runFor(1000);
+        await page.locator(`[data-question="${q}"]`).waitFor({ state: 'visible' });
+      }
       await page.locator(`[data-question="${q}"]`).click({ force: true });
       // Advance the held clock until the site's write-in hook and every word agree.
       let answer;
@@ -349,7 +355,7 @@ async function askFrames(run, browser, theme) {
         const { meta } = await captureFrame(run, page, file, { timed: true });
         run.extras.push({ file, of: 'L5-ask', what: `Gourd question ${q + 1} answered`, ...meta });
       }
-      if (theme === 'dark') run.l5.push({ ...answer, inputs: `click gourd, then question ${q + 1}`, frames: [file] });
+      if (theme === 'dark') run.l5.push({ ...answer, inputs: q ? `back to questions, then question ${q + 1}` : 'click gourd, then question 1', frames: [file] });
     }
   });
 }

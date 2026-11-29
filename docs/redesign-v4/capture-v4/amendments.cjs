@@ -271,7 +271,7 @@ async function capture(run, browser) {
     assert.deepEqual(sorted(plainLayers.flat()), profile, 'printed About canonical key and text coverage');
     await enter(run, page, '/?about=1');
     const tea = '[data-tea-text]:not([data-sipping="true"])[data-home="true"]';
-    await page.locator(tea).waitFor();
+    await require('./direction13.cjs').teaReady(page);
     for (let i = 0; i < 4; i++) {
       if (i) await page.locator(tea + ' [data-tea-select="' + i + '"]').click();
       const visible = tea + '[data-layer="' + (i+1) + '"] [data-tea-layer="' + (i+1) + '"]:not([inert])';

@@ -84,8 +84,8 @@ async function capture(run, browser) {
     } else if (id === 'EX-guide-compare') {
       await enter(run, page, '/?ask=1');
       for (const theme of ['dark', 'light']) {
-        await page.evaluate(theme => { document.documentElement.dataset.theme = theme }, theme);
-        await page.waitForTimeout(500);
+        if (await page.evaluate(() => document.documentElement.dataset.theme) !== theme) await page.locator('.record-bar-panes').click();
+        await page.waitForFunction(theme => document.documentElement.dataset.theme === theme && window.__nd.scene.themeInfo().theme === theme && !window.__nd.scene.themeInfo().change, theme);
         const source = path.join(run.out, `${id}-E11-ready-${theme}.png`);
         await frame(run, page, path.basename(source));
         tiles.push({ label: `SITE - E11 ready / ${theme} / 100%`, input: await sharp(source).png().toBuffer() });
