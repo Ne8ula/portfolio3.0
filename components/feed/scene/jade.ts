@@ -127,7 +127,8 @@ vec3 bTop(vec2 q, float r, float ru, float tw, vec3 pl, float lvl) {
   // the gourd, one law: the lit side on a wrap; the shade side 0.6 of it and deeper in colour; the far limb rising to 0.8
   vec3 deep = mix(BTONE, JADE, 0.45);
   float w = clamp((nl + 0.5) / 1.5, 0.0, 1.0);
-  vec3 c = mix(deep * 0.6, BTONE * (0.85 + 0.15 * w), smoothstep(0.1, 0.6, w));
+  // (R44, by night only: the lit side from 0.85 + 0.15 w to 0.70 + 0.12 w and the milk under half of itself, so the gourd reads second to the disc; uDark is fixed when the program is built, so each mix is one constant)
+  vec3 c = mix(deep * 0.6, BTONE * (mix(0.85, 0.70, uDark) + mix(0.15, 0.12, uDark) * w), smoothstep(0.1, 0.6, w));
   c = mix(c, deep * 0.8, smoothstep(0.8, 1.0, f) * smoothstep(0.0, 0.4, -nl));
   if (uLk.z > 0.5) {
     // Approximate the view chord at this latitude of the lathed body.
@@ -147,7 +148,7 @@ vec3 bTop(vec2 q, float r, float ru, float tw, vec3 pl, float lvl) {
     float height = (p.y - 67.0) / 44.0;
     float fold = cloud(2.8 * p);
     vec3 grain = vec3(6.5 * p.x, 5.0 * p.y + 18.0 * fold, 3.5 * p.z);
-    float density = 0.38 + 0.14 * cloud(grain);
+    float density = mix(0.38, 0.17, uDark) + mix(0.14, 0.06, uDark) * cloud(grain);
     float across = p.x - (18.0 - 12.0 * height * height + 10.0 * fold);
     vec3 offset = vec3(across / mix(37.0, 22.0, smoothstep(-12.0, 12.0, across)), height, (p.z - 24.0) / 42.0);
     milk += exp(-dot(offset, offset)) * density;
