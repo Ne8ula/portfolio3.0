@@ -1,5 +1,11 @@
 # Redesign v4 — resume file for a new orchestrator session
 
+## Round 17 · November 29
+
+Alex asked for a full rubric round on the current build. Product `a806244`, harness `6d87ef2`: raw and capped **8, 10, 9, 9, 10, 7, 8**, overall **7**. All eleven caps pass. Below 9: Overall aesthetics 7, Impact 8, Visual consistency 8. The tea view holds down two of them (a flat cup a tier below the main view; lettering drawn in Georgia, Arial and Microsoft YaHei in `tea-reading.ts`); Impact is the lantern, gourd, fascia and wall lamps competing with the platter. [Review 32](reviews/32-round-17.md) has the audit and the ranked defects.
+
+The capture harness was first brought up to the R43 build by GPT-6 Astra with no check weakened (`6d87ef2`). Kept fails: field energy at V16, V21 and V32; the TEA return word stays ink in the light theme during inert feedback (`record-bar.css` 24 to 25, not fixed); two held-clock stalls in the full run (loading at ready, the project flight), the first recovered in `captures/round-17-supp-e1/`, the second only for record 1 in `captures/round-17-supp-flight/`, cause not established. Practice that cost a run: a reviewer that opens more than about 70 full-size images is cut off by request size before it replies, so the round now uses four briefs with limits of 45 to 85 files (`briefs/round-review-impact.md`, `-aesthetics.md`, `-chrome.md`, `-road.md`). Lint, TypeScript and the build pass; units 296 of 297.
+
 ## ASK list fit · November 28
 
 Alex asked for the ASK list clip to be fixed. The R42 record had it at 1366 × 768; the baseline found the five-question list overflowing at 1280 × 720 and 1366 × 768 in either weather and at 1440 × 900 and 1536 × 864 in rain, with ASK YOUR OWN cut or out of view. `components/notes/ask.css` now lets the rows, the question text and the own action yield when the projected core is 330 px wide or less, to floors of 32 px and 16 px. After the change all 56 list states fit with no overflow and no overlap of the return control. The 56 states meant to stay put (1024 × 768, 1920 × 1080, 3840 × 1080, every per-record list and every reading view) measure identical to before. At 1366 × 768 the question text is 16 px, down from 18.5 px.

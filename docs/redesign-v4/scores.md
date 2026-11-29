@@ -266,3 +266,7 @@ Frozen product `d0b3e27`. Raw **8, 10, 9, 9, 9, 8, 9**. Capped **8, 10, 9, 9, 3,
 ## Round 16 — 2026-11-26
 
 Frozen product `00a4371`, review HEAD `adb0bdf`. Raw scores in axis order were **8, 8, unscored, 8, 9, 7, unscored**. H6 passed under owner direction 24. H5 remains unresolved because the stills reviewer reached its 85-image allowance. The final capped project-presentation score and overall minimum are open. The selected material edit targets the lower bulb of the gourd. [Two reviewer reports, exact frame and CONTACT replay](reviews/31-round-16.md)
+
+## Round 17 — 2026-11-29
+
+Frozen product `a806244`, capture harness and review HEAD `6d87ef2`. Raw **8, 10, 9, 9, 10, 7, 8**. Capped the same: all eleven hard caps passed. Overall **7**, set by Overall aesthetics. First round on the R39 to R43 build and the first since Round 15 with every axis scored; axes 3 and 7 and H5, open in Round 16, are settled. Four GPT-6.1 Sol sessions scored the evidence; a fifth was cut off before replying and is excluded. Kept fails: field energy at all three widths, the TEA return word in the light theme, and four items lost to two capture stalls (two recovered in supplemental folders). Axis 2 rose from 8 to 10 and axis 4 from 8 to 9, which resets the no-improvement count to zero. [Scores, audit and evidence](reviews/32-round-17.md)

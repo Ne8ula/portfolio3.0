@@ -8,12 +8,11 @@
 > differ). Visual system: DESIGN.md (stands at direction 13). The
 > owner's words, owner-direction-07 to -24, win over all.
 >
-> **State (2026-11-28):** Redesign v4, "Needle Drop", on branch
+> **State (2026-11-29):** Redesign v4, "Needle Drop", on branch
 > `redesign/v5-jazz-bar`, R43 (`5dc2bc0`) plus the ASK list fit. `redesign/v4` is the
 > untouched archive: never commit there. Not pushed or deployed. R42 is
-> owner-accepted; R43 has no recorded acceptance. Last rubric round: 16
-> (`00a4371`: impact 8, aesthetics 7, two axes unscored); R39 to R43
-> were reviewed on their own criteria, not the seven axes.
+> owner-accepted; R43 has no recorded acceptance. Last rubric round: 17
+> (`a806244`: 8, 10, 9, 9, 10, 7, 8; overall 7; every cap passes).
 > **Orchestrator: the Fable 5.2 `portfolio-orchestrator` session in
 > Claude Code**, spawning `portfolio-engineer`, `portfolio-engineer-astra`
 > and a fresh `portfolio-reviewer`. The unattended loop is stopped
@@ -140,7 +139,7 @@ scene handle.
   Playwright `channel: 'chromium'`, `--use-angle=d3d11 --enable-gpu
   --ignore-gpu-blocklist`; one capture at a time, every browser closed
   after.
-- `reviews/` 29 to 31 are rounds 14 to 16; `scores.md`; `briefs/` has
+- `reviews/` 29 to 32 are rounds 14 to 17; `scores.md`; `briefs/` has
   R39 to R42's records, `r43-theme-switch.md` is R43's; `captures/`
   and `refs/owner/` are local only.
 - Kept fails: RESUME.md and commit messages; never relabel one.
@@ -157,8 +156,9 @@ only its section 9, his approval workflow) and
 ## Next
 
 The owner names the next task. The standing goal is every rubric axis
-at 9 or above; no rubric round has been scored on the R43 build. Open:
-the finer ink
+at 9 or above; Round 17 left aesthetics 7, impact 8, consistency 8
+(review 32: the tea view first). Open: the TEA return word stays ink
+by day; the finer ink
 grain experiment stopped at an approval (R42); lower contour contrast
 mid-drawing and the record insert's stepping text backplates (R43);
 the owner-only approval hash; unused packages `@pmndrs/vanilla`,
