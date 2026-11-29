@@ -33,6 +33,44 @@ const RAD = Math.PI / 180
  */
 const ARC = { lift: 45, tip: 38 * RAD, over: 35, inset: 0.25, wall: 2.2, thick: [3.5, 2], segs: 44, sides: 5, age: 0.7, dry: 0.58 }
 
+// R44 (direction 04 amendment 16 section 5): the vessels' forms in section, mm (radius, height over the tray's top). One place: the print pass's kettle and
+// cup (below), the tea view's own (tea-reading.ts), the tea's disc and the pour's wall all read these.
+const QUARTER = Math.PI / 2
+/** the kettle's body, foot to the lid's seat: 33 stations on two arcs that meet level at the belly's widest (r 62.5 at 32 of the set's own units, as it was built) */
+export const POT_WALL: number[][] = [
+  ...Array.from({ length: 13 }, (_, i) => { const y = 32 * (i / 12) ** 1.6; return [40 + 22.5 * Math.sin(QUARTER * (y / 32) ** 0.8), y] }),
+  ...Array.from({ length: 20 }, (_, i) => { const u = (i + 1) / 20; return [34 + 28.5 * Math.cos(QUARTER * u ** 1.35), 32 + 48 * u] }),
+].map(([r, y]) => [r * S, y * S])
+/** its lid: a flange standing proud of the seat (the seam), then a dome to the knob's stalk */
+export const POT_LID: number[][] = [
+  [34.2, 80.2], [35, 80.9], [35, 81.7], [33.6, 82.8],
+  ...Array.from({ length: 10 }, (_, i) => { const u = (i + 1) / 10; return [7 + 26.6 * Math.cos(QUARTER * u) ** 0.9, 82.8 + 9.2 * Math.sin(QUARTER * u)] }),
+  [0, 92.2],
+].map(([r, y]) => [r * S, y * S])
+/** the cup's bowl, foot ring to lip: one curve, level where it leaves the ring and upright at the lip (r 46.5: the lip the pour was written for) */
+const bowl = (t: number) => [22.4 + 24.1 * (1 - (1 - t) ** 3) ** (1 / 2.1), 4.5 + 50.59 * t]
+/** the rim's bead: a round of the wall's own thickness, its crown at 56.19 */
+const bead = (deg: number) => [45.4 + 1.1 * Math.cos(deg * RAD), 55.09 + 1.1 * Math.sin(deg * RAD)]
+/** the cup's outer wall: the turned foot ring (r 23.5, 4.5 high, cut under), the bowl in 24 stations, the bead's outer quarter up to its crown */
+export const CUP_WALL: number[][] = [[23.5, 0], [23.5, 1.5], [23.2, 3.2], [22.4, 4.5], ...Array.from({ length: 24 }, (_, i) => bowl((i + 1) / 24)), bead(30), bead(60), bead(90)]
+/** from the crown down the inside: the bead's inner quarter, the bowl 2.2 mm in from its outside (along its own normal), the well */
+export const CUP_INSIDE: number[][] = [
+  bead(90), bead(120), bead(150),
+  ...Array.from({ length: 25 }, (_, i) => {
+    const t = 1 - i / 24, [a, b, p] = [bowl(Math.max(0, t - 1e-3)), bowl(Math.min(1, t + 1e-3)), bowl(t)]
+    const [dr, dh] = [b[0] - a[0], b[1] - a[1]], n = Math.hypot(dr, dh)
+    return [p[0] - (ARC.wall * dh) / n, p[1] + (ARC.wall * dr) / n]
+  }),
+  [14, 6.55], [0, 6.4],
+]
+/** the handle: half a round over the lid, lug to lug, in the plane of the spout (its radius, its middle's height over the tray) */
+export const BAIL = { r: 36 * S, y: 78 * S }
+/** a section's radius at a height (its stations rise) */
+export const sectionAt = (section: number[][], h: number) => {
+  for (let i = 1; i < section.length; i++) if (h <= section[i][1]) { const [[r0, h0], [r1, h1]] = [section[i - 1], section[i]]; return r0 + (r1 - r0) * Math.min(1, Math.max(0, (h - h0) / (h1 - h0))) }
+  return section[section.length - 1][0]
+}
+
 /**
  * Run 21 (amendment 08 section 2; round 13: "E11 ready light, lower-right kettle/cup: nearly flat filled shapes"). By day the print pass shades a body
  * toward topShade and no further: that is the kettle's own token and a step from the cup's, so each printed as one fill inside a line. By day the two print
@@ -69,7 +107,7 @@ export function buildTea(kit: Kit, yawDeg: number, lamp: V3 = [325, 1050, 30]) {
   const { INK, SHEET, TOP_SHADE, TOP_FLAT, ROW, JADE_DEEP } = kit.ink
   const y0 = TOP_Y + TRAY.h
   const day = kit.look?.theme === 'light' && kit.d04 && !!kit.look?.pal
-  const lathe = (pts: number[][]) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r * S, y * S)), 48)
+  const turned = (section: number[][], segs: number) => new THREE.LatheGeometry(section.map(([r, h]) => new THREE.Vector2(r, h)), segs)
   const both = { side: THREE.DoubleSide }
 
   const trayId = kit.peekId()
@@ -101,7 +139,7 @@ export function buildTea(kit: Kit, yawDeg: number, lamp: V3 = [325, 1050, 30]) {
   const shade = new THREE.Group()
   shade.visible = day
   kit.scene.add(shade)
-  const shadows = { pot: cast([[POT.x, POT.z, 40 * S, 0], [POT.x, POT.z, 62.5 * S, 30 * S], [POT.x, POT.z, 50 * S, 68 * S]]), cup: cast([[CUP.x, CUP.z, 18 * S, 0], [CUP.x, CUP.z, 30 * S, 36.25 * S]]) }
+  const shadows = { pot: cast([[POT.x, POT.z, 40 * S, 0], [POT.x, POT.z, 62.5 * S, 30 * S], [POT.x, POT.z, 50 * S, 68 * S]]), cup: cast([[CUP.x, CUP.z, CUP_WALL[0][0], 0], [CUP.x, CUP.z, 30 * S, 36.25 * S]]) }
   kit.wash.value = 1 // amendment 04 §4: kettle, cup and steam are washed; the tray is the slab's
   /** by day a body prints its own light (`dayBody`): the mesh's material made again with that body, under the brush as it stands */
   const own = (m: THREE.Mesh, ink: typeof SHEET, at: V3, lit: readonly number[], shade: readonly number[], point: string, side: THREE.Side = THREE.DoubleSide, high = 1) => {
@@ -136,27 +174,45 @@ export function buildTea(kit: Kit, yawDeg: number, lamp: V3 = [325, 1050, 30]) {
   const ironShade = darker(iron, rgb(kit.look!.pal!.ink), 0.68)
   const DULL = 'col = mix(col, C_SHEET, 0.3 * smoothstep(0.93, 0.985, h));'
   const potAt: V3 = [POT.x, y0 + 50 * S, POT.z]
-  own(mesh(lathe([[40, 0], [56, 10], [62.5, 30], [60, 50], [50, 68], [34, 80]]), BODY, [0, 0, 0], { ...both, parent: pot }), BODY, potAt, iron, ironShade, DULL)
-  own(mesh(lathe([[34, 0], [33, 6], [24, 11], [7, 12]]), LID, [0, 80 * S, 0], { ...both, parent: pot }), LID, potAt, iron, ironShade, DULL)
+  // R44 (amendment 16 section 5): a smooth profile (POT_WALL, POT_LID), the lid's flange proud of its seat
+  own(mesh(turned(POT_WALL, 96), BODY, [0, 0, 0], { ...both, parent: pot }), BODY, potAt, iron, ironShade, DULL)
+  own(mesh(turned(POT_LID, 96), LID, [0, 0, 0], { ...both, parent: pot }), LID, potAt, iron, ironShade, DULL)
   kit.brush.tag = { name: 'kettle', group: 2 }
   kit.brush.warp = 1
   kit.brush.round = 0
-  mesh(new THREE.SphereGeometry(8 * S, 32, 16), INK, [0, 98 * S, 0], { parent: pot })
-  const lean = 50 * RAD // from upright toward -X: the spout rises 40 degrees
+  // (`dark`: the knob and the spout's mouth are the kettle's ink in the tea view's own drawing of it too, tea-reading.ts)
+  mesh(new THREE.SphereGeometry(8 * S, 32, 16), INK, [0, 98 * S, 0], { parent: pot }).name = 'dark'
+  const lean = 50 * RAD // from upright toward -X: the spout's mouth looks up 40 degrees
   const tip: V3 = [POT.x - (50 + 60 * Math.sin(lean)) * S, y0 + (34 + 60 * Math.cos(lean)) * S, POT.z]
   // round 6: the spout is of the body's part (one wash): at its root the line between the two was a dash of 2 to 5 px
   kit.brush.tag = { name: 'kettle', group: 2, pale: dark }
   kit.brush.warp = 2
   kit.brush.round = 1
-  const spout = mesh(new THREE.CylinderGeometry(6 * S, 9 * S, 60 * S, 32), BODY, [-(50 + 30 * Math.sin(lean)) * S, (34 + 30 * Math.cos(lean)) * S, 0], { id: potId, parent: pot })
-  spout.rotation.z = lean
-  own(spout, BODY, potAt, iron, ironShade, '', THREE.FrontSide)
+  // R44: a tapered, curved spout: out of the belly level, up, and to the mouth the straight one had (the same tip, the same lean: the pour's numbers stand)
+  const tipL = [-(50 + 60 * Math.sin(lean)) * S, (34 + 60 * Math.cos(lean)) * S]
+  const neck = new THREE.CubicBezierCurve3(new THREE.Vector3(-48 * S, 27 * S, 0), new THREE.Vector3(-73 * S, 28 * S, 0), new THREE.Vector3(tipL[0] + 26 * S * Math.sin(lean), tipL[1] - 26 * S * Math.cos(lean), 0), new THREE.Vector3(tipL[0], tipL[1], 0))
+  const neckGeo = new THREE.TubeGeometry(neck, 28, 1, 24, false)
+  const [neckPos, at3, mid3] = [neckGeo.getAttribute('position'), new THREE.Vector3(), new THREE.Vector3()]
+  for (let i = 0; i <= 28; i++) {
+    neck.getPointAt(i / 28, mid3)
+    for (let j = 0; j <= 24; j++) { at3.fromBufferAttribute(neckPos, i * 25 + j).sub(mid3).multiplyScalar((6 + 4.5 * (1 - i / 28) ** 1.4) * S).add(mid3); neckPos.setXYZ(i * 25 + j, at3.x, at3.y, at3.z) }
+  }
+  own(mesh(neckGeo, BODY, [0, 0, 0], { id: potId, parent: pot }), BODY, potAt, iron, ironShade, '', THREE.FrontSide)
+  // two lugs on the shoulder, under the handle's ends
+  for (const side of [-1, 1]) own(mesh(new THREE.TorusGeometry(3.4 * S, 1.4 * S, 10, 20, Math.PI), BODY, [side * 38.6 * S, 76.4 * S, 0], { id: potId, parent: pot }), BODY, potAt, iron, ironShade, '', THREE.FrontSide)
+  // the spout's mouth, ink
+  kit.brush.tag = { name: 'kettle', group: 2 }
+  kit.brush.warp = 1
+  kit.brush.round = 0
+  const mouth = mesh(new THREE.CircleGeometry(4.6 * S, 24).rotateX(-Math.PI / 2), INK, [tipL[0] - 0.3 * Math.sin(lean), tipL[1] + 0.3 * Math.cos(lean), 0], { id: potId, parent: pot })
+  mouth.rotation.z = lean
+  mouth.name = 'dark'
   // round 6: the bail is whole (amendment 06 §1 changes amendment 04 §4.3: MAIN has two dry breaks at most, both on the floor)
   kit.brush.tag = { name: 'kettle', group: 2, thick: 14 * S }
   kit.brush.warp = 1
   kit.brush.round = 0
   // direction 04 amendment 01 §5: the handle is a brushed stroke (feed-scene.ts boneList), one arc from lug to lug, landing at the lug nearer the lens
-  const bail = kit.d04 ? Array.from({ length: 13 }, (_, i): V3 => [POT.x - 36 * S * Math.cos((i * Math.PI) / 12), y0 + 78 * S + 36 * S * Math.sin((i * Math.PI) / 12), POT.z]) : null
+  const bail = kit.d04 ? Array.from({ length: 13 }, (_, i): V3 => [POT.x - BAIL.r * Math.cos((i * Math.PI) / 12), y0 + BAIL.y + BAIL.r * Math.sin((i * Math.PI) / 12), POT.z]) : null
   const bailHome = bail?.map((p): V3 => [p[0], p[1], p[2]])
   if (!bail) mesh(new THREE.TorusGeometry(36 * S, 7 * S, 16, 48, Math.PI), INK, [0, 78 * S, 0], { parent: pot })
 
@@ -170,9 +226,9 @@ export function buildTea(kit: Kit, yawDeg: number, lamp: V3 = [325, 1050, 30]) {
   // run 21, by day: glazed celadon: its lit side between top and glass, its shade side toward topShade, one hard point of sheet; its inner wall is lit on the other side (a face turned from the lens is read from behind)
   const glaze = mix3(rgb(pal!.top), rgb(pal!.glass), 0.6)
   const cupParts = [
-    own(mesh(lathe([[18, 0], [19, 3], [26, 22], [30, 36.25]]), CELADON, [CUP.x, y0, CUP.z], both), CELADON, [CUP.x, y0 + 18 * S, CUP.z], glaze, darker(glaze, rgb(pal!.topShade), 0.68), 'col = mix(col, C_SHEET, step(0.992, h));', THREE.DoubleSide, 0.3),
+    own(mesh(turned(CUP_WALL, 128), CELADON, [CUP.x, y0, CUP.z], both), CELADON, [CUP.x, y0 + 18 * S, CUP.z], glaze, darker(glaze, rgb(pal!.topShade), 0.68), 'col = mix(col, C_SHEET, step(0.992, h));', THREE.DoubleSide, 0.3),
     // amendment 09 §2 (the owner: "The cup should be empty now"): at rest the cup's floor in the glaze, under the lip's shadow; no tea
-    mesh(new THREE.CircleGeometry(19 * S, 48).rotateX(-Math.PI / 2), pal && kit.d04 ? { ...CELADON, col: CELADON.col.map((v) => v * (dark ? 0.55 : 0.86)) as unknown as typeof SHEET.col } : TOP_SHADE, [CUP.x, y0 + 2 * S, CUP.z], { cast: false }),
+    mesh(new THREE.CircleGeometry(sectionAt(CUP_WALL, 6.7), 48).rotateX(-Math.PI / 2), pal && kit.d04 ? { ...CELADON, col: CELADON.col.map((v) => v * (dark ? 0.55 : 0.86)) as unknown as typeof SHEET.col } : TOP_SHADE, [CUP.x, y0 + 6.7, CUP.z], { cast: false }),
   ]
   // the tea poured into it as the about view opens (`pour`): it rises from the floor to 0.85 of the cup's depth; not drawn at rest
   const teaDisc = mesh(new THREE.CircleGeometry(26 * S, 48).rotateX(-Math.PI / 2), JADE_DEEP, [CUP.x, y0 + 27 * S, CUP.z], { cast: false })
@@ -235,8 +291,8 @@ export function buildTea(kit: Kit, yawDeg: number, lamp: V3 = [325, 1050, 30]) {
     const t = (i / ARC.segs) * fallS(top - (3 + 24 * fill) * S + basin)
     return { out: (1 - ARC.inset) * LIP.inner - speed * t, up: top - 4905 * t * t, r: (ARC.thick[0] + (ARC.thick[1] - ARC.thick[0]) * (i / ARC.segs)) / 2 * water(age - t) }
   }
-  /** the cup's wall in section, mm (radius, height over the tray): the lathe's own stations, and how far a point stands from its solid (2.2 mm thick, inward of them) */
-  const WALL_AT = [[18, 0], [19, 3], [26, 22], [30, 36.25]].map(([r, y]) => [r * S - ARC.wall / 2, y * S])
+  /** the cup's wall in section, mm (radius, height over the tray): the lathe's own stations (CUP_WALL), and how far a point stands from its solid (2.2 mm thick, inward of them) */
+  const WALL_AT = CUP_WALL.map(([r, h]) => [r - ARC.wall / 2, h])
   const toWall = (out: number, up: number) => {
     let least = Infinity
     for (let i = 0; i + 1 < WALL_AT.length; i++) {
@@ -269,7 +325,7 @@ export function buildTea(kit: Kit, yawDeg: number, lamp: V3 = [325, 1050, 30]) {
   kit.brush.tag = null
   kit.brush.warp = kit.brush.round = 0
   // amendment 07 §2: where the cup stood while it is at the lens: one ring of tea on the tray, jade, faint (a mark: flat, no line; shown by the scene)
-  const ring = mesh(new THREE.RingGeometry(18 * S, 19.1 * S, 64).rotateX(-Math.PI / 2), { ...JADE_DEEP, col: pal ? (rgb(dark ? pal.topShade : pal.top).map((v, i) => v + (rgb(pal.jade)[i] - v) * 0.3) as unknown as typeof SHEET.col) : JADE_DEEP.col }, [CUP.x, y0 + 0.4, CUP.z], { cast: false, id: -kit.newId() })
+  const ring = mesh(new THREE.RingGeometry(CUP_WALL[0][0] - 1.7, CUP_WALL[0][0], 64).rotateX(-Math.PI / 2), { ...JADE_DEEP, col: pal ? (rgb(dark ? pal.topShade : pal.top).map((v, i) => v + (rgb(pal.jade)[i] - v) * 0.3) as unknown as typeof SHEET.col) : JADE_DEEP.col }, [CUP.x, y0 + 0.4, CUP.z], { cast: false, id: -kit.newId() })
   ring.visible = false
   const steamId = kit.peekId()
   // steam: `sheet` in both themes (amendment 04 §4.4); no outline (negative id), no shadow (layer 2)
@@ -357,7 +413,7 @@ export function buildTea(kit: Kit, yawDeg: number, lamp: V3 = [325, 1050, 30]) {
       teaDisc.visible = fill > 0
       teaDisc.position.y = level
       // (hidden by size as well: the scene's own passes over a part's meshes set `visible` for the whole cup)
-      teaDisc.scale.setScalar(fill > 0 ? (19.5 + 6.5 * fill) / 26 : 1e-4)
+      teaDisc.scale.setScalar(fill > 0 ? (sectionAt(CUP_WALL, Math.max(6.7, level - y0)) - 0.4) / (26 * S) : 1e-4)
       // the stream: only from the kettle fully tipped (its tip then stands where `arc` starts); each ring a small polygon about the arc, level
       stream.visible = fill > 0 && fill < 1 && tip >= 1
       if (stream.visible) {

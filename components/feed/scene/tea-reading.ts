@@ -7,8 +7,10 @@ import * as THREE from 'three'
 import { PROFILE } from '@/lib/portfolio/profile'
 import { INK_DARK, INK_LIGHT, rgb } from './inks'
 import { TOP_Y } from './path'
-import { CUP, POT, TRAY } from './tea'
+import { BAIL, CUP, CUP_INSIDE, CUP_WALL, POT, POT_WALL, TRAY, sectionAt } from './tea'
 import type { V3 } from './shots'
+/** the cup's inside, well to crown (its stations rise): the tea's disc follows it */
+const CUP_WELL = [...CUP_INSIDE].reverse()
 
 export type ReadingLayer = 0 | 1 | 2 | 3
 const base = TOP_Y + TRAY.h
@@ -20,39 +22,33 @@ const mix = THREE.MathUtils.lerp
 const grade = (from: string, to: string, t: number) => { const [a, b] = [rgb(from), rgb(to)]; return new THREE.Color().setRGB(mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t), THREE.SRGBColorSpace) }
 
 /**
- * The vessels' walls in section, mm (radius, height over the tray). Every wall is read through `wall` and nowhere else: the lathes, the tea's disc, the
- * landings and the leaves' rests all ask it, so a vessel's form can change here and the landings follow without a second layout.
+ * The vessels' walls in section, mm (radius, height over the tray): tea.ts's own (the print pass's kettle and cup are lathed from the same stations). Every
+ * wall is read through `wall` and nowhere else: the landings and the leaves' rests ask it, so a vessel's form can change there and the landings follow
+ * without a second layout.
  */
-const VESSEL = {
-  cup: { at: CUP, section: [[27.9, 0], [29.45, 4.65], [40.3, 34.1], [46.5, 56.1875]] },
-  pot: { at: POT, section: [[62, 0], [86.8, 15.5], [96.875, 46.5], [93, 77.5], [77.5, 105.4], [52.7, 124]] },
-}
+const VESSEL = { cup: { at: CUP, section: CUP_WALL }, pot: { at: POT, section: POT_WALL } }
 type Vessel = keyof typeof VESSEL
-export function wall(vessel: Vessel, height: number) {
-  const stations = VESSEL[vessel].section
-  for (let i = 1; i < stations.length; i++) {
-    const [r, h] = stations[i], [pr, ph] = stations[i - 1]
-    if (height <= h) return mix(pr, r, clamp((height - ph) / (h - ph)))
-  }
-  return stations[stations.length - 1][0]
-}
+export function wall(vessel: Vessel, height: number) { return sectionAt(VESSEL[vessel].section, height) }
 
 /**
  * One pose a passage (amendment 16 section 2), in the lathed vessels' own mm: where the lens looks, its pitch, and the mm the frame's 1080u hold there.
- * CUP 36 degrees with the lip 612u wide and left of centre; TRAY 68 degrees over the free slate, the cup's mouth whole at the left; POT 14 degrees, the
- * kettle whole and its body 748u wide; the drain and MAIN's leaves keep the pile's pose as built.
+ * CUP 42 degrees with the lip 643u wide and left of centre, from the cup's near left (`CUP_YAW`: the kettle stands behind the cup and not beside it,
+ * 16% of the frame; looked at square it is never under 21% at a ruled lip and pitch); TRAY 68 degrees over the free slate, the cup's mouth whole at the
+ * left and the kettle's disc 22%; POT 14 degrees, the kettle whole, its body 676u wide, the tray's front and its warmer inside the frame's foot; the drain
+ * and MAIN's leaves keep the pile's pose as built.
  */
+const CUP_YAW = -22
 export function readingPose(layer: ReadingLayer | 'pile'): { c: V3; t: V3; fov: number } {
   const views = [
-    { at: [762, base + 30, 205], pitch: 36, span: 164 },
-    { at: [786, base + 1, 191], pitch: 68, span: 165 },
-    { at: [796, base + 92, 150], pitch: 14, span: 280 },
-    { at: [679, base + 23, 205], pitch: 46, span: 149 },
+    { at: [740, base + 28, 221], pitch: 42, span: 166, yaw: CUP_YAW },
+    { at: [795, base + 1, 204], pitch: 68, span: 190, yaw: 0 },
+    { at: [796, base + 88, 158], pitch: 14, span: 290, yaw: 0 },
+    { at: [679, base + 23, 205], pitch: 46, span: 149, yaw: 0 },
   ]
-  const { at, pitch, span } = layer === 'pile' ? { at: [657, base + 19, 200], pitch: 32, span: 157 } : views[layer]
+  const { at, pitch, span, yaw } = layer === 'pile' ? { at: [657, base + 19, 200], pitch: 32, span: 157, yaw: 0 } : views[layer]
   const p = pitch * RAD, fov = 27
   const d = span / (2 * Math.tan((fov / 2) * RAD))
-  return { c: [at[0], at[1] + d * Math.sin(p), at[2] + d * Math.cos(p)], t: [at[0], at[1], at[2]], fov }
+  return { c: [at[0] + d * Math.cos(p) * Math.sin(yaw * RAD), at[1] + d * Math.sin(p), at[2] + d * Math.cos(p) * Math.cos(yaw * RAD)], t: [at[0], at[1], at[2]], fov }
 }
 /** a passage's own lens on a 1920 by 1080u frame: the sizes and the stagger are solved on it, so they are the same u at every aspect */
 function lensOf(layer: 0 | 1 | 2) {
@@ -78,7 +74,7 @@ export function readingFaces(han: string | undefined) {
   if (made) return made
   const latin = [PROFILE.name, PROFILE.targetRole, ...PROFILE.capabilities, ...(PROFILE.about ?? [])].join(' ')
   const asks: [string, string][] = [[`400 64px ${SANS}`, latin], [`450 64px ${SANS}`, latin], [`500 64px ${SANS}`, latin]]
-  if (family) asks.push([`400 64px ${family}`, PROFILE.chineseName])
+  if (family) asks.push([`400 64px ${family}`, PROFILE.chineseName + SEAL])
   const pen = document.createElement('canvas').getContext('2d')!
   const wide = (font: string, text: string) => { pen.font = font; return pen.measureText(text).width }
   const proved = () => asks.every(([font, text]) => document.fonts.check(font, text) && Math.abs(wide(`${font}, monospace`, text) - wide(font.replace(/px .*/, 'px monospace'), text)) > .25)
@@ -94,24 +90,30 @@ export function readingFaces(han: string | undefined) {
 
 // -- the landings (section 2) ----------------------------------------------------------------------------------------------------------------------
 
-type Kind = 'han' | 'name' | 'call' | 'body'
+type Kind = 'han' | 'name' | 'call' | 'body' | 'seal'
 /** the sizes as the frame renders them, u: how tall (the name's capitals, the others' x-height, the column's em), the most characters a line, the leading in em */
 const SIZE: Record<Kind, { tall: number; chars: number; lead: number }> = {
-  han: { tall: 30, chars: Infinity, lead: 1.06 },
-  name: { tall: 66, chars: Infinity, lead: 1 },
+  han: { tall: 30, chars: Infinity, lead: 1.02 },
+  name: { tall: 60, chars: Infinity, lead: 1 },
   call: { tall: 21, chars: 18, lead: 1.2 },
   body: { tall: 15.5, chars: 34, lead: 1.26 },
+  // (the seal: a square of 28u, its glyph's em and a margin of .12 em round it)
+  seal: { tall: 22.6, chars: Infinity, lead: 1 },
 }
+/** the cup's fired mark (section 5): not a fact; the owner's own seal, as MAIN's signature has it */
+const SEAL = '渝'
+/** where it is fired: across the frame of the cup's own passage, u from the axis (under the column), and its top's height over the tray */
+const SEAL_AT: [number, number] = [-203, 28]
 /** the smallest x-height, u (14 px at 1920 by 1080 and 10 px at 1366 by 768, which is 0.711 of it); each later line starts this far downwind of the one above, u */
 const FLOOR = 14.5, STAGGER = 34
 /** how far the letters stand off a surface, mm */
 const LIFT = .8
 /**
  * A landing: its fact, its size, the surface it lies on and where: on the slate x and z of its first line's top left, mm, and its `turn` in degrees; on a
- * wall the height of that corner over the tray and its place across the wall as the lens sees it, mm from the vessel's axis (the column: degrees round the
- * wall from the lens's side). `fit`: the widest it may be, mm (the name on the cup as built). `leaf`: the leaf that heads it.
+ * wall its place across the wall as the lens sees it, mm from the vessel's axis, and the height of that corner over the tray (the column and the seal: u
+ * across the frame from the axis: they stand upright on the frame, not along a meridian). `leaf`: the leaf that heads it.
  */
-type Spec = { key: string; text: string; kind: Kind; weight: number; on: Vessel | 'slate'; at: [number, number]; turn?: number; fit?: number; leaf?: number }
+type Spec = { key: string; text: string; kind: Kind; weight: number; on: Vessel | 'slate'; at: [number, number]; turn?: number; leaf?: number }
 type Slot = Pick<Spec, 'on' | 'at' | 'turn' | 'leaf'>
 const sentences = (i: number) => (PROFILE.about?.[i] ?? '').split(/(?<=[.!?])\s+/).filter(Boolean)
 /** an about paragraph, a landing a sentence (45 characters or fewer: a call); more sentences than places: the last place takes the rest */
@@ -120,28 +122,29 @@ const told = (i: number, slots: Slot[]): Spec[] => {
   if (all.length > slots.length) texts[slots.length - 1] = all.slice(slots.length - 1).join(' ')
   return texts.map((text, n) => ({ key: `profile.about.${i}`, text, kind: text.length <= 45 ? 'call' : 'body', weight: text.length <= 45 ? 450 : 400, ...slots[n] }))
 }
-/** the capabilities, fanned along the kettle's foot */
-const FAN: Slot[] = [{ on: 'slate', at: [749.7, 200.7], turn: -8 }, { on: 'slate', at: [813.4, 205.3], turn: -3 }, { on: 'slate', at: [854.2, 213.1], turn: 4 }, { on: 'slate', at: [863, 198.5], turn: 8 }]
+/** the capabilities: the first where the gust left it at the cup's foot, three fanned along the kettle's (the strip of slate before the kettle is 52 mm deep: six landings 40u apart do not stand in it in two rows) */
+const FAN: Slot[] = [{ on: 'slate', at: [668.2, 238.5], turn: 2 }, { on: 'slate', at: [751.9, 190.5], turn: -8 }, { on: 'slate', at: [818, 199.8], turn: 1 }, { on: 'slate', at: [882.6, 187], turn: 8 }]
 const passages = (): Spec[][] => [
   [
-    { key: 'profile.chineseName', text: PROFILE.chineseName, kind: 'han', weight: 400, on: 'cup', at: [-36, 50] },
-    { key: 'profile.name', text: PROFILE.name, kind: 'name', weight: 500, on: 'cup', at: [-18.5, 41], fit: 49 },
-    { key: 'profile.targetRole', text: PROFILE.targetRole, kind: 'call', weight: 400, on: 'slate', at: [772, 224.5], leaf: 1 },
-    ...told(0, [{ on: 'slate', at: [762.5, 186], leaf: 2 }]),
+    { key: 'profile.chineseName', text: PROFILE.chineseName, kind: 'han', weight: 400, on: 'cup', at: [-204, 54.2] },
+    { key: 'profile.name', text: PROFILE.name, kind: 'name', weight: 500, on: 'cup', at: [-22.5, 45] },
+    // (on the slate the lines run across the frame of the passage's own lens)
+    { key: 'profile.targetRole', text: PROFILE.targetRole, kind: 'call', weight: 400, on: 'slate', at: [754.9, 210.7], turn: CUP_YAW, leaf: 1 },
+    ...told(0, [{ on: 'slate', at: [783.3, 178.8], turn: CUP_YAW, leaf: 2 }]),
   ],
   [
     ...PROFILE.capabilities.map((text, i): Spec => ({ key: `profile.capabilities.${i}`, text, kind: 'call', weight: 450, ...FAN[i % FAN.length], leaf: i })),
-    ...told(1, [{ on: 'slate', at: [760.4, 227], turn: -2, leaf: 4 }, { on: 'slate', at: [820.3, 226.7], turn: 2, leaf: 5 }]),
+    ...told(1, [{ on: 'slate', at: [741.2, 217.5], turn: -2, leaf: 4 }, { on: 'slate', at: [828.1, 215.6], turn: -1, leaf: 5 }]),
   ],
-  told(2, [{ on: 'pot', at: [-58, 104] }, { on: 'pot', at: [-10, 65] }]),
+  told(2, [{ on: 'pot', at: [-62, 103] }, { on: 'pot', at: [-28, 67] }]),
 ]
-const LID: Rest = [POT.x - 12, 142.3, POT.z + 22, .4, 5]
+const LID: Rest = [POT.x - 12, 142.6, POT.z + 22, .4, 5]
 /** where a leaf lies in a passage: x, height over the tray (under 0: afloat on the tea), z, yaw, and its turn in the landing order; a leaf not named is on the pile */
 type Rest = [number, number, number, number, number]
 const LEAVES: Record<number, Rest>[] = [
-  { 0: [CUP.x + 10, -1, CUP.z - 6, .6, 0], 1: [761.5, 1.2, 230, .4, 2], 2: [752.5, 1.2, 190.5, -.3, 3] },
-  { 0: [746.7, 1.2, 192, -.2, 0], 1: [808.8, 1.2, 208.7, 1, 1], 2: [850, 1.2, 216.3, .9, 2], 3: [860, 1.2, 202.1, 1.2, 3], 4: [754.6, 1.2, 230.2, 1.1, 4], 5: [815.5, 1.2, 230.4, 1, 5], 6: LID },
-  { 0: [POT.x - 91, 85, POT.z + 3, 1.1, 0], 1: [764, 1.2, 207, .9, .2], 2: [792, 1.2, 228, -.4, .4], 3: [830, 1.2, 239, .2, .6], 4: [864, 1.2, 226, -.7, .8], 5: [893, 1.2, 207, .5, 1], 6: LID, 7: [776, 1.2, 240, 1.3, .5], 8: [848, 1.2, 213, -.2, .9] },
+  { 0: [CUP.x + 10, -1, CUP.z - 6, .6, 0], 1: [743.3, 1.2, 216.3, .4, 2], 2: [771.6, 1.2, 180.7, -.3, 3] },
+  { 0: [660.2, 1.2, 242, .3, 0], 1: [743.8, 1.2, 194, -.2, 1], 2: [810, 1.2, 204, .9, 2], 3: [874.2, 1.2, 192.1, 1.2, 3], 4: [735.1, 1.2, 227.7, 1.1, 4], 5: [820.1, 1.2, 220.4, 1, 5], 6: LID },
+  { 0: [POT.x - 102, 68, POT.z + 2, 1.1, 0], 1: [764, 1.2, 207, .9, .2], 2: [792, 1.2, 228, -.4, .4], 3: [830, 1.2, 239, .2, .6], 4: [864, 1.2, 226, -.7, .8], 5: [893, 1.2, 207, .5, 1], 6: LID, 7: [776, 1.2, 240, 1.3, .5], 8: [848, 1.2, 213, -.2, .9] },
 ]
 
 /** `text` in the fewest lines of `most` characters or fewer, broken at spaces only, the longest line as short as it can be (so the last is no stub) */
@@ -168,7 +171,7 @@ function breakLines(text: string, most: number): string[] {
 
 /** One landing lettered: its lines, its canvas and the surface under it. Called only with the faces proved. */
 function inscribe(spec: Spec, lens: ReturnType<typeof lensOf>, han: string) {
-  const size = SIZE[spec.kind], column = spec.kind === 'han', family = column ? han : SANS
+  const size = SIZE[spec.kind], column = spec.kind === 'han' || spec.kind === 'seal', family = column ? han : SANS
   const pen = document.createElement('canvas').getContext('2d')!
   pen.font = `${spec.weight} 100px ${family}`
   const m = (s: string) => pen.measureText(s)
@@ -179,29 +182,55 @@ function inscribe(spec: Spec, lens: ReturnType<typeof lensOf>, han: string) {
   const asc = Math.max(...rows.map(r => m(r).actualBoundingBoxAscent)) / 100, desc = Math.max(...rows.map(r => m(r).actualBoundingBoxDescent)) / 100
   const widths = rows.map(r => m(r).width / 100), xh = column ? 1 : m('x').actualBoundingBoxAscent / 100
   const [a0, a1] = spec.at
-  let P: (x: number, y: number) => V3
+  // (the name goes round the wall as a mark fired on it does, its stems down the meridians: set as the lens sees it, a line that follows a latitude is
+  // sheared. It is measured where the wall faces the lens: `mid`)
+  const round = spec.kind === 'name' && spec.on !== 'slate', mid = round ? -a0 : 0
+  let on: (x: number, y: number) => V3
   if (spec.on === 'slate') {
     const [c, s] = [Math.cos((spec.turn ?? 0) * RAD), Math.sin((spec.turn ?? 0) * RAD)]
-    P = (x, y) => [a0 + x * c + y * s, base + .94, a1 - x * s + y * c]
+    on = (x, y) => [a0 + x * c + y * s, base + .94, a1 - x * s + y * c]
   } else {
-    const on = spec.on, axis = VESSEL[on].at
-    // down the wall: a mm of the landing is a mm of its meridian. Across it the column goes round the wall; the rest are set as the lens sees them (a
-    // letter keeps its width on the frame to the wall's side, where the wall turns away under it)
-    const run = 1 / Math.hypot(1, wall(on, a1 + .5) - wall(on, a1 - .5))
-    const toward = Math.atan2(lens.at[0] - axis.x, lens.at[2] - axis.z)
-    P = (x, y) => {
-      const h = a1 - y * run, r = wall(on, h) + LIFT
-      const a = column ? a0 * RAD + x / r : toward + Math.asin(Math.min(.97, Math.max(-.97, (a0 + x) / r)))
-      return [axis.x + r * Math.sin(a), base + h, axis.z + r * Math.cos(a)]
+    const vessel = spec.on, axis = VESSEL[vessel].at
+    // down the wall: a mm of the landing is a mm of its meridian. Across it a landing is set as the lens sees it (a letter keeps its width on the frame
+    // to the wall's side, where the wall turns away under it), the name alone a mm of the wall's round
+    const run = 1 / Math.hypot(1, wall(vessel, a1 + .5) - wall(vessel, a1 - .5))
+    const toward = Math.atan2(lens.at[0] - axis.x, lens.at[2] - axis.z), girth = wall(vessel, a1) + LIFT
+    const point = (a: number, h: number, r: number): V3 => [axis.x + r * Math.sin(a), base + h, axis.z + r * Math.cos(a)]
+    // the column and the seal stand upright on the frame, whatever the wall does under them: every point is found on the wall where the lens shows it
+    // as far across the frame as its place in the row asks. `a0` is theirs in u, from the vessel's axis at its lip; a mm of their width is `per` u
+    const lip = VESSEL[vessel].section[VESSEL[vessel].section.length - 1][1]
+    const x0 = lens.u([axis.x, base + lip, axis.z])[0] + a0, per = lens.u(point(toward + 1 / girth, a1, girth))[0] - lens.u(point(toward, a1, girth))[0]
+    on = (x, y) => {
+      const h = a1 - y * run, r = wall(vessel, h) + LIFT
+      if (round) return point(toward + (a0 + x) / girth, h, r)
+      if (!column) return point(toward + Math.asin(Math.min(.97, Math.max(-.97, (a0 + x) / r))), h, r)
+      let [lo, hi] = [toward - 1.45, toward + 1.45]
+      for (let i = 0; i < 24; i++) { const a = (lo + hi) / 2; if (lens.u(point(a, h, r))[0] < x0 + x * per) lo = a; else hi = a }
+      return point((lo + hi) / 2, h, r)
     }
   }
   // u a mm down the landing and along it, on the passage's own lens: the size is solved from them, so it holds as the forms change
   const far = (p: [number, number], q: [number, number]) => Math.hypot(p[0] - q[0], p[1] - q[1])
-  const o = lens.u(P(0, 0)), kv = far(lens.u(P(0, 1)), o), kh = far(lens.u(P(1, 0)), o)
+  const o = lens.u(on(mid, 0)), kv = far(lens.u(on(mid, 1)), o), kh = far(lens.u(on(mid + 1, 0)), o)
+  // R44: the letters are drawn on their surface as long as the passage's lens foreshortens it, so the frame shows the face's own proportions: a cap
+  // height of 62u on the cup's wall is then a name 58 mm wide, and not one wider than the cup
   const stagger = !column && rows.length > 1 ? STAGGER / kh : 0
-  let em = size.tall / (of * kv)
-  if (spec.fit) em = Math.min(em, (spec.fit - (rows.length - 1) * stagger) / Math.max(...widths))
-  if (spec.kind === 'call' || spec.kind === 'body') em = Math.max(em, FLOOR / (of * kv))
+  let em = size.tall / (of * kh)
+  if (spec.kind === 'call' || spec.kind === 'body') em = Math.max(em, FLOOR / (of * kh))
+  // (`seen`: the frame's u from the landing's top to each half mm down its surface. A bowl's wall turns under as it goes down and a slate comes nearer:
+  // a mm of the canvas's height is laid as far down the surface as shows it `kh` u tall, line by line)
+  const seen = [0]
+  for (let i = 1, last = o; i <= 400 && seen[i - 1] < ((asc + (rows.length - 1) * size.lead + desc + .24) * em + 2) * kh; i++) { const q = lens.u(on(mid, i / 2)); seen.push(seen[i - 1] + far(q, last)); last = q }
+  const down = (y: number) => {
+    const want = y * kh
+    if (want <= 0) return want / kv
+    let i = 1
+    while (i < seen.length - 1 && seen[i] < want) i++
+    return (i - 1 + (want - seen[i - 1]) / Math.max(1e-6, seen[i] - seen[i - 1])) / 2
+  }
+  /** and back: the canvas's height at a distance down the surface, mm */
+  const up = (d: number) => { const i = Math.min(seen.length - 2, Math.max(0, Math.floor(d * 2))); return d <= 0 ? (d * kv) / kh : (seen[i] + (seen[i + 1] - seen[i]) * (d * 2 - i)) / kh }
+  const P = (x: number, y: number) => on(x, down(y))
   const left = (i: number) => (column ? 0 : i * stagger), line = (i: number) => (asc + i * size.lead) * em
   const ink = [Math.max(...rows.map((_, i) => left(i) + widths[i] * em)), line(rows.length - 1) + desc * em]
   const pad = .12 * em, box: [number, number, number, number] = [-pad, -pad, ink[0] + 2 * pad, ink[1] + 2 * pad]
@@ -211,6 +240,8 @@ function inscribe(spec: Spec, lens: ReturnType<typeof lensOf>, han: string) {
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!
   ctx.font = `${spec.weight} ${em * q}px ${family}`
   ctx.fillStyle = 'white'
+  // (the seal: its square, the glyph cut out of it)
+  if (spec.kind === 'seal') { ctx.fillRect(0, 0, canvas.width, canvas.height); ctx.globalCompositeOperation = 'destination-out' }
   rows.forEach((row, i) => ctx.fillText(row, (pad + left(i)) * q, (pad + line(i)) * q))
   const mask = ctx.getImageData(0, 0, canvas.width, canvas.height).data
   const dots: number[] = []
@@ -226,7 +257,7 @@ function inscribe(spec: Spec, lens: ReturnType<typeof lensOf>, han: string) {
   let root: [number, number] = [0, asc * em / 2]
   if (leaf && spec.on === 'slate') {
     const [c, s] = [Math.cos((spec.turn ?? 0) * RAD), Math.sin((spec.turn ?? 0) * RAD)], [dx, dz] = [leaf[0] - a0, leaf[2] - a1]
-    root = [dx * c - dz * s, dx * s + dz * c]
+    root = [dx * c - dz * s, up(dx * s + dz * c)]
   }
   const reach = Math.max(...[[0, 0], [ink[0], 0], [ink[0], ink[1]], [0, ink[1]]].map(([x, y]) => Math.hypot(x - root[0], y - root[1])))
   return {
@@ -236,31 +267,49 @@ function inscribe(spec: Spec, lens: ReturnType<typeof lensOf>, han: string) {
   }
 }
 
+/** a leaf's blade in its own units (it is scaled to 10 to 14 mm): its length, its half width at the widest, and that half width `t` of the way from stem to tip: a lance, no corner but its two ends */
+const LEAF = { long: 16.5, wide: 3.1, lance: (t: number) => Math.sin(Math.PI * t) ** .7 * (1.15 - .45 * t) }
+/**
+ * R44 (amendment 16 section 5): a rolled dry leaf. The blade is rolled about its midrib (its edges come up and in), twisted 40 to 120 degrees from stem to
+ * tip and bowed; it lies on its lowest point. `shades`: its three tones, lengthwise bands of the roll (the blade, its lit edge, its shade edge), and the
+ * rib's ink.
+ */
 function dryLeaf(seed: number, shades: THREE.Color[]) {
   const vertices: number[] = [], colors: number[] = []
-  const point = (t: number, side: number): V3 => {
-    const width = (Math.sin(Math.PI * t) ** .82) * (1 + .15 * Math.sin(t * 24 + seed))
-    return [(t - .5) * 15, .38 + 1.9 * t * t + .43 * Math.sin(t * 9 + seed) + Math.abs(side) * width * (1.1 + .6 * Math.sin(t * 10 + side * seed)), 1.4 * Math.sin(t * 4 + seed) + side * width * 2.55]
+  const roll = 1.5 + .45 * Math.sin(seed * 2.3), twist = (80 + 40 * Math.sin(seed * 3.7)) * RAD, bow = 1 + .5 * Math.sin(seed * 1.9)
+  const point = (t: number, s: number, up = 0): V3 => {
+    const rho = (LEAF.wide * LEAF.lance(t)) / roll, a = twist * (t - .5)
+    const [across, lift] = [rho * Math.sin(s * roll), rho * (1 - Math.cos(s * roll)) + up]
+    return [(t - .5) * LEAF.long, bow * Math.sin(Math.PI * t) + lift * Math.cos(a) - across * Math.sin(a), across * Math.cos(a) + lift * Math.sin(a)]
   }
-  function tri(a: V3, b: V3, c: V3, color: number) {
-    vertices.push(...a, ...b, ...c)
-    for (let i = 0; i < 3; i++) colors.push(...shades[color].toArray())
+  const quad = (a: V3, b: V3, c: V3, d: V3, color: number) => {
+    vertices.push(...a, ...b, ...c, ...c, ...b, ...d)
+    for (let i = 0; i < 6; i++) colors.push(...shades[color].toArray())
   }
-  for (let i = 0; i < 12; i++) {
-    const a = i / 12, b = (i + 1) / 12
-    for (const s of [-1, 1]) {
-      const p = point(a, 0), q = point(b, 0), l = point(a, s), r = point(b, s)
-      const color = s > 0 ? (i % 4 === 0 ? 3 : 1) : (i % 5 === 0 ? 2 : 0)
-      tri(p, l, q, color); tri(q, l, r, color)
-    }
-    const p = point(a, 0), q = point(b, 0)
-    tri([p[0], p[1] + .08, p[2] - .13], [p[0], p[1] + .08, p[2] + .14], [q[0], q[1] + .08, q[2]], 2)
+  const [ALONG, BANDS] = [22, [2, 2, 0, 0, 0, 0, 1, 1]]
+  for (let i = 0; i < ALONG; i++) {
+    const [t0, t1] = [i / ALONG, (i + 1) / ALONG]
+    BANDS.forEach((color, k) => { const [s0, s1] = [-1 + k / 4, -1 + (k + 1) / 4]; quad(point(t0, s0), point(t1, s0), point(t0, s1), point(t1, s1), color) })
+    // the midrib: one line of ink down the blade's middle, a hair over it
+    quad(point(t0, -.07, .05), point(t1, -.07, .05), point(t0, .07, .05), point(t1, .07, .05), 3)
   }
-  const stem = point(0, 0)
-  tri([stem[0] - 2, .26, stem[2] - .35], [stem[0] + 1, stem[1] + .1, stem[2] + .3], [stem[0] + 1, stem[1] + .1, stem[2] - .32], 4)
+  let low = Infinity
+  for (let i = 1; i < vertices.length; i += 3) low = Math.min(low, vertices[i])
+  for (let i = 1; i < vertices.length; i += 3) vertices[i] -= low
   const geo = new THREE.BufferGeometry()
   geo.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3))
   geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
+  return geo
+}
+/** the leaf's shadow: its own outline laid on the ground under it (the scene lays it half a mm downlight, so it shows joined to the leaf) */
+function leafShadow() {
+  const flat: number[] = []
+  for (let i = 0; i < 22; i++) {
+    const [t0, t1] = [i / 22, (i + 1) / 22], [w0, w1] = [LEAF.wide * LEAF.lance(t0), LEAF.wide * LEAF.lance(t1)], [x0, x1] = [(t0 - .5) * LEAF.long, (t1 - .5) * LEAF.long]
+    flat.push(x0, 0, -w0, x0, 0, w0, x1, 0, -w1, x1, 0, -w1, x0, 0, w0, x1, 0, w1)
+  }
+  const geo = new THREE.BufferGeometry()
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(flat, 3))
   return geo
 }
 
@@ -289,12 +338,47 @@ export function buildTeaReading(dark: boolean, potGroup: THREE.Group, han?: stri
   potGroup.updateWorldMatrix(true, true)
   const depth = basic({ colorWrite: false, side: THREE.DoubleSide })
   const proxies: [THREE.Mesh, THREE.Object3D][] = []
+  const formVertex = `varying vec3 local; varying vec3 wn; varying vec3 wp;
+      void main(){local=position;wn=normalize(mat3(modelMatrix)*normal);
+      wp=(modelMatrix*vec4(position,1.)).xyz;
+      gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`
+  // R44 (amendment 16 section 5, the kettle): in the tea view the kettle is drawn again over the print pass's, as the cup and the slate are. One even tone
+  // where it faces the lens (its words stand there), falling to its limbs; a pebble within 1.06:1; the lid's seam. `skin`: how much of it is drawn (0: the
+  // kettle as MAIN and the plates print it). The print pass's light on it (a lit shoulder, the warmer's glow on its belly) took two landings under 7:1.
+  const skinOf = (face: THREE.Color, limb: THREE.Color, seam: number) => keep(new THREE.ShaderMaterial({
+    // (drawn at its part's own depth, a step toward the lens: another program's depth is not this one's to the last bit)
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, vertexShader: formVertex, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
+    uniforms: { face: { value: face }, limb: { value: limb }, skin: { value: 0 }, seam: { value: seam } },
+    fragmentShader: `varying vec3 local; varying vec3 wn; varying vec3 wp;
+      uniform vec3 face,limb; uniform float skin,seam;
+      void main(){float facing=abs(dot(normalize(wn),normalize(cameraPosition-wp)));
+      vec3 q=local*.85;float g=fract(sin(dot(floor(q),vec3(12.9898,78.233,37.719)))*43758.5453);
+      float bump=(g-.5)*(1.-smoothstep(.2,.5,length(fract(q)-.5)));
+      vec3 col=mix(limb,face,smoothstep(.08,.32,facing))*(1.+.024*bump);
+      col=mix(col,limb,.7*(1.-smoothstep(.2,.6,abs(local.y-seam))));
+      gl_FragColor=vec4(col,skin);
+      #include <colorspace_fragment>
+      }`,
+  }))
+  // cast iron, the darkest of the tea things: by night under the slate's own tone (sheet on it holds 7:1), by day between topShade and top (ink on it does)
+  const iron = skinOf(dark ? grade(pal.topShade, pal.top, .35) : grade(pal.topShade, pal.top, .5), dark ? grade(pal.ink, pal.topShade, .45) : grade(pal.topShade, pal.ink, .3), POT_WALL[POT_WALL.length - 1][1] + .15)
+  const ironDark = skinOf(dark ? grade(pal.ink, pal.topShade, .7) : grade(pal.ink, pal.topShade, .25), grade(pal.ink, pal.topShade, 0), -1e3)
   potGroup.traverse(obj => {
     if (!(obj instanceof THREE.Mesh)) return
-    const proxy = new THREE.Mesh(obj.geometry, depth)
-    proxy.matrixAutoUpdate = false; proxy.matrix.copy(obj.matrixWorld)
-    proxy.renderOrder = -5; scene.add(proxy); proxies.push([proxy, obj])
+    // (each part twice: its depth first, so that what flies behind the kettle is hidden whatever the skin's share; then its skin, at that depth)
+    for (const material of [depth, obj.name === 'dark' ? ironDark : iron]) {
+      const proxy = new THREE.Mesh(obj.geometry, material)
+      proxy.matrixAutoUpdate = false; proxy.matrix.copy(obj.matrixWorld)
+      proxy.renderOrder = material === depth ? -5 : -4; scene.add(proxy); proxies.push([proxy, obj])
+    }
   })
+  // the handle is a brush stroke in the print pass and no part: with the skin it is a rod of the kettle's ink along the same arc, lug to lug
+  const rod = basic({ color: grade(pal.ink, pal.topShade, 0), transparent: true, opacity: 0 })
+  const handle = new THREE.Mesh(keep(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: 25 }, (_, i) => new THREE.Vector3(-BAIL.r * Math.cos((i * Math.PI) / 24), BAIL.y + BAIL.r * Math.sin((i * Math.PI) / 24), 0))), 48, 2, 10)), rod)
+  handle.matrixAutoUpdate = false; handle.renderOrder = -4; scene.add(handle); proxies.push([handle, potGroup])
+  /** the kettle's skin by passage: every passage of the tea view; none on the pile (MAIN) */
+  const SKIN = [1, 1, 1, 0]
+  const skinTo = (k: number) => { iron.uniforms.skin.value = ironDark.uniforms.skin.value = rod.opacity = k }
   const tray = mesh(new THREE.BoxGeometry(275, TRAY.h, 220), depth)
   tray.position.set(787.5, base - TRAY.h / 2, 140); tray.renderOrder = -5
   const detailVertex = `varying vec3 local; void main() {
@@ -315,7 +399,7 @@ export function buildTeaReading(dark: boolean, potGroup: THREE.Group, han?: stri
       float grain=fract(sin(dot(floor(q*10.),vec2(12.9898,78.233)))*43758.5453);
       vec3 lit=mix(high,deepHigh,stone);
       vec3 col=mix(mix(low,deepLow,stone),lit,soft+(grain-.5)*.055);
-      float cup=length((q-vec2(-87.5,62.))/vec2(36.,34.));
+      float cup=length((q-vec2(-87.5,62.))/vec2(29.,27.));
       float pot=length((q-vec2(34.5,-22.))/vec2(81.,74.));
       col*=.78+.22*smoothstep(.86,1.40,min(cup,pot));
       col*=.72+.28*smoothstep(.09,.56,abs(edge-2.35));
@@ -329,41 +413,61 @@ export function buildTeaReading(dark: boolean, potGroup: THREE.Group, han?: stri
   slateTop.position.set(787.5, base + .24, 140); slateTop.renderOrder = -2
   const cup = new THREE.Group()
   scene.add(cup); cup.position.set(CUP.x, base, CUP.z)
-  const lathe = (points: number[][]) => new THREE.LatheGeometry(points.map(([r, h]) => new THREE.Vector2(r, h)), 96)
-  function glaze(stations: number[][], inner: boolean) {
-    const geo = lathe(stations), pos = geo.getAttribute('position'), colors: number[] = []
-    // celadon between the tokens tea.ts names: by night out of `glass`, by day `row` over `topShade`
-    const light = dark ? grade(pal.glass, pal.sheet, .8) : grade(pal.row, pal.sheet, 0)
-    // (the shade side by night a third of the way to sheet: the theme's ink holds 7:1 on the whole lettered wall)
-    const shade = dark ? grade(pal.glass, pal.sheet, .34) : grade(pal.topShade, pal.row, 0)
-    for (let i = 0; i < pos.count; i++) {
-      const angle = Math.atan2(pos.getX(i), pos.getZ(i)), h = pos.getY(i)
-      const l = clamp(.44 + (inner ? -.38 : .38) * Math.cos(angle + .7) + .16 * h / 56)
-      colors.push(...shade.clone().lerp(light, l).toArray())
-    }
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
-    return mesh(geo, basic({ vertexColors: true, side: THREE.DoubleSide }), cup)
+  const lathe = (points: number[][]) => new THREE.LatheGeometry(points.map(([r, h]) => new THREE.Vector2(r, h)), 128)
+  // R44 (amendment 16 section 5): a bowl-form tasting cup, one curve from the turned foot ring over the bead and down to the well (tea.ts CUP_WALL and
+  // CUP_INSIDE), 128 round. Celadon between the tokens tea.ts names (by night out of `glass`, by day `row` over `topShade`; the lettered side is the lit
+  // one, and the theme's ink holds 7:1 on it), pooled a quarter toward `jadeDeep` in a band 3 to 5 mm over the ring and in the well; the ring's lowest
+  // 1.5 mm bare in `row`, the cut under the bowl in shade; on the bead's crown the glaze thins to a pale line; one hard point of `sheet` on the rim.
+  const glazing = {
+    deep: { value: grade(pal.jadeDeep, pal.jade, 0) }, pale: { value: grade(pal.sheet, pal.row, 0) }, point: { value: grade(pal.sheet, pal.row, 0) },
+    spot: { value: new THREE.Vector4(45.4 * Math.sin(-1.9), 56.19, 45.4 * Math.cos(-1.9), 1.6) },
   }
-  glaze(VESSEL.cup.section, false)
-  const inside = keep(new THREE.ShaderMaterial({
-    side: THREE.DoubleSide, vertexShader: detailVertex,
-    uniforms: { baseTone: { value: dark ? grade(pal.glass, pal.sheet, .2) : grade(pal.topShade, pal.ink, .2) }, lip: { value: dark ? grade(pal.glass, pal.sheet, .85) : grade(pal.row, pal.sheet, .3) } },
-    fragmentShader: `varying vec3 local;uniform vec3 baseTone,lip;
-      void main(){float r=length(local.xz),h=local.y;
-      float wall=smoothstep(5.,55.,h),direction=dot(local.xz/max(1.,r),vec2(-.48,-.72));
-      float light=.15+.56*wall+.20*(.5+.5*direction)*(.4+.6*wall);
-      light+=.21*(1.-smoothstep(12.,23.,r));
-      light-=.12*exp(-.13*pow(r-23.,2.))*(1.-smoothstep(5.,11.,h));
-      light+=.13*smoothstep(54.,56.5,h);
-      vec3 col=mix(baseTone,lip,clamp(light,0.,1.));
-      col*=1.-.038*exp(-8.*abs(r-17.5))*(1.-smoothstep(5.,11.,h));
+  const celadon = keep(new THREE.ShaderMaterial({
+    side: THREE.DoubleSide, vertexShader: formVertex,
+    uniforms: {
+      ...glazing, lit: { value: dark ? grade(pal.glass, pal.sheet, .8) : grade(pal.row, pal.sheet, 0) }, shade: { value: dark ? grade(pal.glass, pal.sheet, .34) : grade(pal.topShade, pal.row, 0) },
+      bare: { value: grade(pal.row, pal.sheet, 0) }, under: { value: dark ? grade(pal.glass, pal.ink, .6) : grade(pal.topShade, pal.ink, .35) },
+    },
+    fragmentShader: `varying vec3 local; varying vec3 wn; varying vec3 wp;
+      uniform vec3 lit,shade,deep,bare,under,pale,point; uniform vec4 spot;
+      void main(){float r=length(local.xz),h=local.y;vec2 d=local.xz/max(r,1.);
+      float l=clamp(.44+.38*dot(d,vec2(-.644,.765))+.16*h/56.,0.,1.);
+      vec3 col=mix(shade,lit,l);
+      col=mix(col,deep,.25*smoothstep(6.9,7.6,h)*(1.-smoothstep(9.4,10.4,h)));
+      col=mix(col,under,.85*smoothstep(3.,4.4,h)*(1.-smoothstep(4.6,7.,h)));
+      col=mix(col,bare,1.-step(1.5,h));
+      col=mix(col,pale,smoothstep(56.15,56.17,h));
+      col=mix(col,point,step(length((local-spot.xyz)*vec3(1.,.5,1.)),spot.w));
       gl_FragColor=vec4(col,1.);
       #include <colorspace_fragment>
       }`,
   }))
-  mesh(lathe([[46.5, 56.1875], [46.1, 56.75], [44.5, 56.65], [43.8, 55.4], [37.5, 34.1], [26.1, 7.5], [21.8, 5], [0, 5]]), inside, cup)
-  const foot = mesh(lathe([[27.7, .15], [28.4, .7], [28.6, 2.4], [28.4, 3]]), basic({ color: dark ? grade(pal.row, pal.glass, 0) : grade(pal.topShade, pal.ink, .27), side: THREE.DoubleSide }), cup)
-  foot.renderOrder = 1
+  mesh(lathe(CUP_WALL), celadon, cup)
+  const inside = keep(new THREE.ShaderMaterial({
+    side: THREE.DoubleSide, vertexShader: formVertex,
+    // (`tide`: the line a sip leaves on the wall, one a sip taken: at each level the tea has stood at and left; `surface`: where it stands now)
+    uniforms: {
+      ...glazing, baseTone: { value: dark ? grade(pal.glass, pal.sheet, .2) : grade(pal.topShade, pal.ink, .2) }, lip: { value: dark ? grade(pal.glass, pal.sheet, .85) : grade(pal.row, pal.sheet, .3) },
+      tide: { value: dark ? grade(pal.glass, pal.jadeDeep, .5) : grade(pal.topShade, pal.jadeDeep, .45) }, surface: { value: 52 },
+    },
+    fragmentShader: `varying vec3 local; varying vec3 wn; varying vec3 wp;
+      uniform vec3 baseTone,lip,deep,pale,tide,point; uniform vec4 spot; uniform float surface;
+      float ring(float h,float at){return (1.-smoothstep(.1,.4,abs(h-at)))*step(surface+.8,at);}
+      void main(){float r=length(local.xz),h=local.y;
+      float wall=smoothstep(6.,55.,h),direction=dot(local.xz/max(1.,r),vec2(-.48,-.72));
+      float light=.15+.56*wall+.20*(.5+.5*direction)*(.4+.6*wall);
+      light+=.21*(1.-smoothstep(8.,20.,r));
+      light+=.13*smoothstep(54.,56.,h);
+      vec3 col=mix(baseTone,lip,clamp(light,0.,1.));
+      col=mix(col,deep,.25*(1.-smoothstep(6.6,11.,h)));
+      col=mix(col,tide,.6*max(ring(h,51.6),max(ring(h,36.6),ring(h,21.6))));
+      col=mix(col,pale,smoothstep(56.15,56.17,h));
+      col=mix(col,point,step(length((local-spot.xyz)*vec3(1.,.5,1.)),spot.w));
+      gl_FragColor=vec4(col,1.);
+      #include <colorspace_fragment>
+      }`,
+  }))
+  mesh(lathe(CUP_WELL), inside, cup)
   const waterMaterial = keep(new THREE.ShaderMaterial({
     transparent: true, depthWrite: false,
     uniforms: { edge: { value: dark ? grade(pal.glass, pal.topShade, .2) : grade(pal.topShade, pal.jade, .15) }, centre: { value: dark ? grade(pal.glass, pal.sheet, .5) : grade(pal.bed, pal.jade, .2) }, breath: { value: 0 } },
@@ -382,8 +486,10 @@ export function buildTeaReading(dark: boolean, potGroup: THREE.Group, han?: stri
   const liquid = mesh(new THREE.CircleGeometry(1, 96).rotateX(-Math.PI / 2), waterMaterial, cup)
   function level(fill: number) {
     liquid.visible = fill > .002
-    const h = 6 + 46 * clamp(fill), r = wall('cup', h) - 2.55
+    // (a full cup stands at 52, a sip is 15 of it: the tide lines are at those levels; the disc is the well's own radius there)
+    const h = 7 + 45 * clamp(fill), r = sectionAt(CUP_WELL, h) - .15
     liquid.position.y = h; liquid.scale.set(r, 1, r)
+    inside.uniforms.surface.value = liquid.visible ? h : 0
   }
   level(1)
 
@@ -415,12 +521,15 @@ export function buildTeaReading(dark: boolean, potGroup: THREE.Group, han?: stri
   const reach: [number, number][] = [[0, 1], [0, 1], [0, 1]]
   let randomState = 44817
   const rnd = () => { randomState = (Math.imul(randomState, 1664525) + 1013904223) >>> 0; return randomState / 4294967296 }
-  // leaf tones out of jadeDeep, row and ink (no olive or brown: those are outside the palette)
+  // leaf tones out of jadeDeep, row and top, three, and the rib's ink (no olive or brown: those are outside the palette). The lit edge is the lightest of the
+  // three in either theme: by night jadeDeep itself, by day jadeDeep carried toward row.
   const leafShade = grade(pal.jadeDeep, pal.ink, .4)
   const leafPaint = basic({ vertexColors: true, side: THREE.DoubleSide })
   const shadowPaint = basic({ color: grade(pal.ink, pal.topShade, dark ? .1 : .5), transparent: true, opacity: .45, depthWrite: false })
-  const shadowGeo = keep(new THREE.CircleGeometry(1, 24).rotateX(-Math.PI / 2))
-  const shades = [grade(pal.jadeDeep, pal.ink, 0), leafShade, grade(pal.row, pal.jadeDeep, .1), grade(pal.jadeDeep, pal.row, .35), grade(pal.ink, pal.jadeDeep, .15)]
+  const shadowGeo = keep(leafShadow())
+  const shades = dark
+    ? [grade(pal.jadeDeep, pal.row, .45), grade(pal.jadeDeep, pal.row, 0), grade(pal.jadeDeep, pal.top, .8), grade(pal.ink, pal.jadeDeep, .15)]
+    : [grade(pal.jadeDeep, pal.top, .3), grade(pal.jadeDeep, pal.row, .55), grade(pal.jadeDeep, pal.top, 0), grade(pal.ink, pal.jadeDeep, .15)]
   const leaves = Array.from({ length: TRAVELLERS }, (_, i) => {
     const angle = rnd() * Math.PI * 2, distance = Math.sqrt(rnd()) * (i % 6 === 0 ? 21 : 14)
     const x = 628 + distance * Math.cos(angle), z = 194 + distance * .86 * Math.sin(angle)
@@ -429,7 +538,7 @@ export function buildTeaReading(dark: boolean, potGroup: THREE.Group, han?: stri
     const scale = .62 + .2 * rnd(), yaw = rnd() * Math.PI * 2
     leaf.scale.setScalar(scale)
     const shadow = new THREE.Mesh(shadowGeo, shadowPaint)
-    shadow.scale.set(7.6 * scale, 1, 2.7 * scale)
+    shadow.scale.setScalar(scale * 1.1)
     scene.add(shadow)
     return { leaf, shadow, original, scale, yaw }
   })
@@ -437,7 +546,9 @@ export function buildTeaReading(dark: boolean, potGroup: THREE.Group, han?: stri
   const restOf = (layer: ReadingLayer, j: number) => {
     const r = layer < 3 ? LEAVES[layer][j] : undefined
     if (!r) return { p: [leaves[j].original.x, leaves[j].original.y, leaves[j].original.z] as V3, yaw: leaves[j].yaw, ground: TOP_Y + .22, slot: j * .3, home: true }
-    return { p: [r[0], base + (r[1] < 0 ? liquid.position.y + .4 : r[1]), r[2]] as V3, yaw: r[3], ground: r[1] >= 0 && r[1] < 2 ? base + .5 : null, slot: r[4], home: false }
+    // (on the slate a leaf lies on it, its shadow under it)
+    const slate = r[1] >= 0 && r[1] < 2
+    return { p: [r[0], base + (r[1] < 0 ? liquid.position.y + .2 : slate ? .5 : r[1]), r[2]] as V3, yaw: r[3], ground: slate ? base + .4 : null, slot: r[4], home: false }
   }
   const targets = Array.from({ length: 4 }, () => new Float32Array(FLECKS * 3))
   /** per passage, each fleck's landing and how far from that landing's leaf its grain lies (0 at the leaf .. 1) */
@@ -451,27 +562,37 @@ export function buildTeaReading(dark: boolean, potGroup: THREE.Group, han?: stri
   }
   for (const layer of [0, 1, 2]) targets[layer].set(targets[3])
   /** Letter the three passages (the faces are proved): their canvases, their patches, and every fleck's grain in each. */
+  /** the cup's fired mark: on the wall under the column, in every view (it is the cup's, not a landing's) */
+  let seal: Stand | null = null
+  const unlay = (old: Stand) => { scene.remove(old.body); old.geometry.dispose(); old.material.uniforms.map.value.dispose(); old.material.dispose() }
+  function lay(spec: Spec, lens: ReturnType<typeof lensOf>, family: string, hex: THREE.Color): Stand {
+    const data = inscribe(spec, lens, family)
+    const texture = new THREE.CanvasTexture(data.canvas)
+    texture.anisotropy = 8
+    const material = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, vertexShader: letterVertex, fragmentShader: letterFragment,
+      uniforms: {
+        map: { value: texture }, tint: { value: hex.clone() }, fade: { value: 1 }, grain: { value: data.grain }, box: { value: new THREE.Vector4(...data.box) },
+        root: { value: new THREE.Vector3(data.root[0], data.root[1], 1 / data.reach) }, gate: { value: new THREE.Vector4(0, -1, 1, 0) }, span: { value: new THREE.Vector2(0, 1) },
+      },
+    })
+    const body = new THREE.Mesh(data.geometry, material)
+    body.renderOrder = 3; body.visible = false
+    scene.add(body)
+    return { ...data, body, material, deep: inkOn(spec.on), hex }
+  }
   function inscribeAll() {
     const family = (han ?? '').split(',')[0].trim()
+    if (seal) unlay(seal)
+    seal = family ? lay({ key: '', text: SEAL, kind: 'seal', weight: 400, on: 'cup', at: SEAL_AT }, lensOf(0), family, grade(pal.warm, pal.glow, 0)) : null
+    if (seal) seal.body.visible = true
     passages().forEach((specs, layer) => {
-      for (const old of stands[layer]) { scene.remove(old.body); old.geometry.dispose(); old.material.uniforms.map.value.dispose(); old.material.dispose() }
+      stands[layer].forEach(unlay)
       const lens = lensOf(layer as 0 | 1 | 2)
       stands[layer] = specs.filter(spec => spec.kind !== 'han' || family).map(spec => {
-        const data = inscribe(spec, lens, family)
-        const texture = new THREE.CanvasTexture(data.canvas)
-        texture.anisotropy = 8
-        const deep = inkOn(spec.on), hex = grade(deep ? pal.ink : pal.sheet, pal.sheet, 0)
-        const material = new THREE.ShaderMaterial({
-          transparent: true, depthWrite: false, side: THREE.DoubleSide, vertexShader: letterVertex, fragmentShader: letterFragment,
-          uniforms: {
-            map: { value: texture }, tint: { value: hex.clone() }, fade: { value: 1 }, grain: { value: data.grain }, box: { value: new THREE.Vector4(...data.box) },
-            root: { value: new THREE.Vector3(data.root[0], data.root[1], 1 / data.reach) }, gate: { value: new THREE.Vector4(0, -1, 1, 0) }, span: { value: new THREE.Vector2(0, 1) },
-          },
-        })
-        const body = new THREE.Mesh(data.geometry, material)
-        body.renderOrder = 3; body.visible = false; body.layers.enable(LETTERS)
-        scene.add(body)
-        return { ...data, body, material, deep, hex }
+        const stood = lay(spec, lens, family, grade(inkOn(spec.on) ? pal.ink : pal.sheet, pal.sheet, 0))
+        stood.body.layers.enable(LETTERS)
+        return stood
       })
       const all = stands[layer]
       if (!all.length) { targets[layer].set(targets[3]); return }
@@ -534,7 +655,7 @@ export function buildTeaReading(dark: boolean, potGroup: THREE.Group, han?: stri
   const layLeaf = (j: number, p: V3, yaw: number, roll: number, rock: number, ground: number | null) => {
     const { leaf, shadow: shade } = leaves[j]
     leaf.position.set(...p); leaf.rotation.set(roll, yaw, rock)
-    shade.visible = ground !== null; shade.position.set(p[0] + .85, ground ?? 0, p[2] + .8); shade.rotation.y = yaw
+    shade.visible = ground !== null; shade.position.set(p[0] + .5, ground ?? 0, p[2] + .55); shade.rotation.y = yaw
   }
   function settle(layer: ReadingLayer) {
     if (due) { due = false; inscribeAll() }
@@ -542,6 +663,7 @@ export function buildTeaReading(dark: boolean, potGroup: THREE.Group, han?: stri
     stands.forEach((all, i) => { for (const s of all) stand(s, i === layer) })
     for (let j = 0; j < TRAVELLERS; j++) { const r = restOf(layer, j); layLeaf(j, r.p, r.yaw, 0, 0, r.ground) }
     slate.uniforms.stone.value = layer === 3 ? 0 : 1
+    skinTo(SKIN[layer])
     waterMaterial.uniforms.breath.value = 0
   }
   /**
@@ -595,6 +717,7 @@ export function buildTeaReading(dark: boolean, potGroup: THREE.Group, han?: stri
         const t = k * T.ms
         travelling = true
         slate.uniforms.stone.value = from === 3 ? ease(k / .4) : to === 3 ? 1 - ease((k - .6) / .4) : 1
+        skinTo(mix(SKIN[from], SKIN[to], from === 3 ? ease(k / .4) : to === 3 ? ease((k - .6) / .4) : ease(k)))
         waterMaterial.uniforms.breath.value = down && from !== 3 ? t / 250 : 0
         stands.forEach((all, layer) => all.forEach((s, order) => {
           if (layer === from) { const front = (t - T.lift[0]) / (T.lift[1] - T.lift[0]); stand(s, front < 1, 0, front, 1, down ? 0 : 1) }
@@ -670,7 +793,7 @@ export function buildTeaReading(dark: boolean, potGroup: THREE.Group, han?: stri
     },
     dispose() {
       gone = true
-      for (const s of stands.flat()) { s.geometry.dispose(); s.material.uniforms.map.value.dispose(); s.material.dispose() }
+      for (const s of [...stands.flat(), ...(seal ? [seal] : [])]) { s.geometry.dispose(); s.material.uniforms.map.value.dispose(); s.material.dispose() }
       for (const item of resources) item.dispose()
     },
     get moving() { return travelling },
