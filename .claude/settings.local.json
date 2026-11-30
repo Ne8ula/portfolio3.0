@@ -26,7 +26,10 @@
     "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "64000",
     "ANTHROPIC_DEFAULT_OPUS_MODEL": "claude-opus-5-5[1m]",
     "ANTHROPIC_DEFAULT_SONNET_MODEL": "claude-sonnet-5-5[1m]",
-    "ANTHROPIC_DEFAULT_FABLE_MODEL": "claude-fable-5-2[1m]"
+    "ANTHROPIC_DEFAULT_FABLE_MODEL": "claude-fable-5-2[1m]",
+    "ANTHROPIC_CUSTOM_MODEL_OPTION": "claude-fable-5-2[1m]",
+    "ANTHROPIC_CUSTOM_MODEL_OPTION_NAME": "Fable",
+    "ANTHROPIC_CUSTOM_MODEL_OPTION_DESCRIPTION": "Fable 5.2 · current Fable, through the gateway"
   },
   "agent": "portfolio-orchestrator",
   "hooks": {
@@ -36,8 +39,7 @@
           {
             "type": "command",
             "command": "node \"C:\\Users\\alexx\\.claude\\model-gateway\\model-gateway.js\" readiness-gate",
-            "timeout": 35,
-            "onFailure": "block"
+            "timeout": 35
           }
         ],
         "matcher": "startup|resume"
@@ -49,8 +51,7 @@
           {
             "type": "command",
             "command": "node \"C:\\Users\\alexx\\.claude\\model-gateway\\model-gateway.js\" readiness-gate",
-            "timeout": 35,
-            "onFailure": "block"
+            "timeout": 35
           }
         ]
       }

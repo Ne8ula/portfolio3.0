@@ -20,506 +20,413 @@ Hook setup:
 ## Recent handoffs
 
 <!-- agent-handoff:entry:start -->
-### 2026-11-23T19:52:41.426Z · Claude Code
+### 2026-11-29T19:20:37.661Z · Claude Code
 
-- Branch / HEAD: `redesign/v4` / `1bc2475`
-- Worktree snapshot: `b605a9ce8262`
-- Session / turn: `9854c353-6110-4154-968a-08e28e95170e` / `not exposed`
+- Branch / HEAD: `redesign/v5-jazz-bar` / `0c75e74`
+- Worktree snapshot: `af82bf8febb8`
+- Session / turn: `ca73d9a8-69e3-477c-887a-ced16192c067` / `not exposed`
 - Client: Claude Code
 - Model: `claude-fable-5-2`
 
 #### Final report
 
-> Three things are running: a first cold probe on the two ink candidates that exist, the scene engineer building the third candidate, and the stage engineer on the bar's third attempt.
+> The new tea checks ran live in a browser and every measured item passes; the two harness fixes are committed locally as `0c75e74`.
 >
-> **Ink bake-off so far** (b214389, Fable 5.2 confirmed from the session log):
-> - **Built and passing the gate:** candidate A (line) and candidate C (silhouette). The gate is five pass/fail checks, including lamp ratio and nothing moving in a held frame.
-> - **Not built:** candidate B (wash on paper). The engineer ran out of room and left no half-built code. It is being built now in a fresh run.
-> - **The default picture is unchanged**, shown both by construction and by pixel comparison on the harness. One pixel on the site's dark deck shot differs and is unexplained.
+> - **Model:** the session log confirms GPT-6 Astra; one file changed, [amendment16.cjs](docs/redesign-v4/capture-v4/amendment16.cjs).
+> - **Round 17's kept fail is closed:** in the light theme the TEA return word now turns jade on an inert click.
+> - **Words match the facts:** the lettering on the objects equals the fact text in the DOM in all 27 samples.
+> - **Legibility floors hold:** smallest x-height is 15.5 px at 1920×1080 and 11.0 px at 1366×768.
+> - **Nothing renders at rest:** no draw from 300 ms after a step settles.
+> - **Step row:** one label style, no hint line, `PREVIOUS` absent at the first step.
 >
-> **What I saw of the two candidates** (light theme, whole picture):
-> - **A, line:** white objects in a black outline that thickens underneath, with flat pale shadows. Clean, but it looks like a line illustration.
-> - **C, silhouette:** a solid black table against pale overlapping panes, with the jade record standing out strongly. It is close in spirit to your pagoda reference.
-> - **The engineer's own reads:** A is "a line drawing with flat spot washes, pen and wash" and C is "a paper cut or flat silhouette poster".
+> Two harness faults were fixed, neither by loosening a threshold:
 >
-> **The first probe:** a fresh Sol reviewer has the control, A and C under random letters, beside your two reference images and nothing else. It names each treatment in its own words, judges the ink clause in both themes, says what the 320-pixel frames show, and ranks the sets. I hold the letter key outside the repository. One limit of the blind: the unlettered originals are still in the repository, and the reviewer is only told not to open them.
+> - A flight was landing in a single step under the held clock.
+> - The idle measure was triggering its own redraw, which made six cup cases fail falsely. The before-and-after evidence is kept.
 >
-> **Next:** when candidate B is built, a second probe includes it. The bar gets its own probe when the stage engineer returns. Then the winning ink is rolled out and round 9 is scored. If two candidates win or none does, the pictures and the reviewer's words come to you.
+> These are measurements only, and they do not answer the reviewer's findings on placement, motion and finish. The follow-up design ruling for those is still being written. The third tea pass comes after it, with the cuts I listed.
+>
+> Not measured: the per-line stagger and frame-edge continuity, which the harness cannot read from the handle.
 
 #### Git status at handoff
 
 ```text
- M components/notes/bar-geometry.ts
- M components/notes/record-bar.css
- M components/notes/record-bar.tsx
- D concepts/web-concept-1-wireframe-panel_00001_.png
- D concepts/web-concept-2-glass-slab_00001_.png
- D concepts/web-concept-3-light-cone_00001_.png
- D concepts/web-concept-4-hud-banner_00001_.png
- D concepts/web-concept-5-liner-notes_00001_.png
- M docs/redesign-v4/spikes/capture-d03c-chrome.cjs
- D even-terminal-2026-07-03T21-28-48-687Z.log
- D even-terminal-2026-07-03T21-57-39-843Z.log
- D even-terminal-2026-07-07T17-18-13-741Z.log
- M tests/unit/main-chrome.test.ts
-?? docs/redesign-v4/capture-v4/r12.cjs
+ M .claude/settings.local.json
+ M docs/redesign-v4/questions/01-a13-seventh-project.md
+?? .kilo/agents/data.md
+?? docs/redesign-v4/briefs/r16-lower-bulb-material.md
+?? docs/redesign-v4/briefs/r38-design-direction-18-open-questions.md
+?? docs/redesign-v4/direction-04-amendment-15.md
 ```
 <!-- agent-handoff:entry:end -->
 
 <!-- agent-handoff:entry:start -->
-### 2026-11-23T19:27:12.178Z · Claude Code
+### 2026-11-29T19:13:00.496Z · Claude Code
 
-- Branch / HEAD: `redesign/v4` / `b1221fe`
-- Worktree snapshot: `88816ca82687`
-- Session / turn: `9854c353-6110-4154-968a-08e28e95170e` / `not exposed`
+- Branch / HEAD: `redesign/v5-jazz-bar` / `f6408d9`
+- Worktree snapshot: `ff1e1afd4ce6`
+- Session / turn: `ca73d9a8-69e3-477c-887a-ced16192c067` / `not exposed`
 - Client: Claude Code
 - Model: `claude-fable-5-2`
 
 #### Final report
 
-> Two engineers are running in separate files: the scene engineer on the three ink candidates, and the stage engineer on the bar's third attempt. Neither has reported yet.
+> Ultra is on. Nothing new is launched by this; the design follow-up and the live tea checks already running will finish. Here is what I'm cutting from the work ahead, since the need doesn't justify it.
 >
-> **Stage fixes after round 8 — committed as 6a6675c** (GPT-6 Astra confirmed from the session log):
-> - **Ultrawide summary, fixed as measured.** The picture of the desk now runs to the right edge at every width, with a brushed left edge. I opened the 3440×1440 frame: no rectangle ends inside the frame any more.
-> - **Crop test, only partly fixed, kept as a fail.** The rim is back beside `DAY` and no word moves. But the crop tiles overlap by 200 px, and one tile still catches a sliver of the rim with nothing else in it. 16 of 182 ring-bearing tiles fail.
-> - **Section headings** on scrolled project pages now land whole under the fixed bar.
-> - **The hover cue** no longer lingers after the shot changes.
+> **Cut from the third tea pass**
 >
-> Lint and type-check pass. One unit test failed once while files were changing under it and passed when run alone; the other 14 files passed.
+> - **The 渝 seal on the cup:** you never asked for it and the reviewer could not read it even at 200%. It comes off.
+> - **The tide rings inside the cup:** also a design addition, and the reviewer called them diagrammatic. They come off; I won't have them refined.
+> - **Finish details:** two, not the six the design brief allows. They are the kettle's spout and handle attachments, and the pale patch on the cup's rim. Those are the ones the reviewer ranked first.
+> - **What stays:** your sentence — placement along the wind, one gust — plus the bar words lost on the dark slate by day, which is a real defect.
 >
-> **Running now:**
-> - **Ink bake-off** ([brief](docs/redesign-v4/briefs/r11-scene-bakeoff.md)): the three candidates as a switch on the scene harness, built in the order silhouette, line, wash on paper, each with the same ten captures and a pass/fail gate. The site's default picture stays as it is.
-> - **The bar** ([brief](docs/redesign-v4/briefs/r11-stage-bar-astra.md)): the record's centre in the top-left corner (hole, label, three tight grooves) with every ring re-centred on it and no word moved. If a crop tile would hold a ring with nothing else in it, rings are removed from the right end inward.
+> **Cut from the main-view pass**
 >
-> **Next:** two cold probes by a fresh reviewer, neither a scored round — one on the ink candidates under random letters beside your two reference images, one on the bar alone ("What is this? One sentence."). The winning ink is rolled out, then round 9. If two inks win, none wins twice, or the bar loses, the pictures and the reviewer's words come to you.
+> - Build only the lantern and gourd changes first (four of the ruling's eight rows), then have a reviewer say what the eye lands on.
+> - The fascia valves and the far-lamp moves happen only if they still compete after that.
 >
-> [RESUME.md](docs/redesign-v4/RESUME.md) is current at b1221fe; nothing is pushed.
+> **Not doing unless you say so**
+>
+> - **Blur behind the cup** (your direction 18): the existing focus pass cannot reach the tea objects, so it needs a new render pass. I'd skip it; the kettle is being reframed instead.
+> - **The cup's brushed-ring pattern that breaks into words:** stays deferred.
+> - **A full scored round** (about 25 minutes plus four reviewers): only after both views pass a cold read.
+>
+> One thing I'd question in the goal itself: the 5% field-energy limit cannot be met while the bamboo, the water and your name stay visible. I'm treating it as a permanent kept fail and not spending rounds on it.
+>
+> Not checked: whether dropping the far-lamp moves leaves the three lamps behind your name as a visible flaw; the reviewer will say.
 
 #### Git status at handoff
 
 ```text
- M components/feed/contract.ts
- M components/feed/scene/feed-scene.ts
- M components/feed/scene/passes.ts
- M components/feed/scene/scene-harness.tsx
- M components/feed/scene/shaders.ts
- D concepts/web-concept-1-wireframe-panel_00001_.png
- D concepts/web-concept-2-glass-slab_00001_.png
- D concepts/web-concept-3-light-cone_00001_.png
- D concepts/web-concept-4-hud-banner_00001_.png
- D concepts/web-concept-5-liner-notes_00001_.png
- D even-terminal-2026-07-03T21-28-48-687Z.log
- D even-terminal-2026-07-03T21-57-39-843Z.log
- D even-terminal-2026-07-07T17-18-13-741Z.log
-?? components/feed/scene/bakeoff.ts
+ M .claude/settings.local.json
+ M docs/redesign-v4/capture-v4/amendment16.cjs
+ M docs/redesign-v4/questions/01-a13-seventh-project.md
+?? .kilo/agents/data.md
+?? docs/redesign-v4/briefs/r16-lower-bulb-material.md
+?? docs/redesign-v4/briefs/r38-design-direction-18-open-questions.md
+?? docs/redesign-v4/direction-04-amendment-15.md
 ```
 <!-- agent-handoff:entry:end -->
 
 <!-- agent-handoff:entry:start -->
-### 2026-11-23T19:12:31.404Z · Claude Code
+### 2026-11-29T19:09:16.299Z · Claude Code
 
-- Branch / HEAD: `redesign/v4` / `9fa3633`
-- Worktree snapshot: `b06cfcb2bb7a`
-- Session / turn: `9854c353-6110-4154-968a-08e28e95170e` / `not exposed`
+- Branch / HEAD: `redesign/v5-jazz-bar` / `f6408d9`
+- Worktree snapshot: `5efefd47589e`
+- Session / turn: `ca73d9a8-69e3-477c-887a-ced16192c067` / `not exposed`
 - Client: Claude Code
 - Model: `claude-fable-5-2`
 
 #### Final report
 
-> Amendment 11 is committed (design lead confirmed Fable 5.2 from the session log) and the scene engineer is now building the ink bake-off. The stage engineer is still on the two cap fixes.
+> The fresh reviewer has read the tea frames cold, and the verdict is that the view is improved but not there yet, so I've ordered a short follow-up design ruling before a third build pass.
 >
-> **The bake-off, as ruled** ([amendment 11](docs/redesign-v4/direction-03-amendment-11.md)):
-> - **The design lead's diagnosis:** all six failed pictures share one thing — every face of every box has its own pale fill, with black ink only as a few strokes. Each wording (toon, woodcut, cel) named the edge of that fill. No earlier ruling changed the fill itself.
-> - **Candidate A, line:** objects are bare paper inside one brush line, thick on the shadow side and thin on the lit side, with at most one flat shade wash per object.
-> - **Candidate B, wash on paper:** one wash per mass, where every change of tone is ink running out against a static, irregular paper fibre. No smooth ramps anywhere. This is the hardest to build and may be left out if it cannot be done honestly in one turn.
-> - **Candidate C, silhouette:** every object except the record and printed parts is one flat black ink shape, against three overlapping pale upright slabs, after your pagoda reference image.
-> - **The probe:** a fresh reviewer sees the candidates and today's picture under random letters, beside your two reference images and nothing else. It names each treatment in its own words and ranks them. A candidate wins if every view is named ink, brush or wash and the 320-pixel frame still reads as a turntable with records. Today's picture must lose or the probe is void.
-> - **The site's default picture does not change** until a winner is named.
+> ## What the reviewer found
 >
-> **The bar's third attempt** (same amendment): the record's centre comes on screen in the top-left corner — a spindle hole, a quiet label cut by the page corner, and three tight grooves — with the menu written across the rings and the needle on the current page. It gets its own cold probe. If it loses, the design lead will not rule a fourth; both bars go to you.
+> The session log confirms it ran on GPT-6.1 Sol, read-only, 34 files. I checked its two sharpest claims against the frames and both hold.
 >
-> **Decisions flagged for you:**
-> - Which picture, if two candidates win or none wins twice.
-> - Whether candidate C's slabs may be lit at night. This reverses the earlier "panel off at night" call, which you have not answered.
-> - Whether the new bar is your "unique view" once you see it.
+> - **Type: fixed.** The serif-over-sans finding from Round 17 no longer stands; the cup's name now belongs with the main view's.
+> - **Placement: partly met.** The heading-over-paragraph stack is gone, but the destinations still read as ordinary text chunks:
+>   - name, role and bio split across two surfaces in the first step;
+>   - "a quote and paragraph decorated with leaf bullets" in the second;
+>   - "two centered blocks on the kettle" in the third.
+> - **Motion: partly met.** There is real travel and no cut, but the stills read mainly as type dissolving into particles and re-forming, more than one gust carrying leaves.
+> - **Finish: still a tier below the main view** and below the contact cartridge.
+>   - A cropped kettle dominates the first two frames.
+>   - The spout reads as a closed flat bar.
+>   - The cup has a pale patch on its rim and a plain exterior.
+>   - The leaves repeat like icons.
+> - **New defect:** by day in the tray step, the bar's `ABOUT` and `PROJECTS` sit in dark ink on the dark slate and are lost.
+> - **Main view:** slightly better with the new cup, no regression seen.
 >
-> **The design lead's main doubt:** straight boxes in true perspective may read as 3D under any ink treatment. If no candidate wins, the next question is the geometry, not the ink.
+> ## What is running
 >
-> Next: commit the cap fixes when the stage engineer returns, then hand it the bar; run the probe when the candidates are built.
+> - **Design (Fable 5.2):** a follow-up ruling for placement along the wind and the vessels' contours, the framing, the bar's band, one gust, and up to six finish details.
+> - **Second engineer (GPT-6 Astra):** still running the new tea checks live in a browser.
+>
+> Then one more scene pass on the tea view, a second cold read, and after that the main-view hierarchy.
+>
+> Everything so far is committed locally on `redesign/v5-jazz-bar` (latest `f6408d9`); nothing is pushed.
 
 #### Git status at handoff
 
 ```text
- M components/feed/stage/needle-stage.tsx
- M components/notes/bar-geometry.ts
- M components/notes/chrome.tsx
- M components/notes/notes.css
- M components/notes/pages.css
- M components/notes/record-bar.css
- D concepts/web-concept-1-wireframe-panel_00001_.png
- D concepts/web-concept-2-glass-slab_00001_.png
- D concepts/web-concept-3-light-cone_00001_.png
- D concepts/web-concept-4-hud-banner_00001_.png
- D concepts/web-concept-5-liner-notes_00001_.png
- M docs/redesign-v4/capture-v4/docs.cjs
- M docs/redesign-v4/spikes/capture-d03c-chrome.cjs
- D even-terminal-2026-07-03T21-28-48-687Z.log
- D even-terminal-2026-07-03T21-57-39-843Z.log
- D even-terminal-2026-07-07T17-18-13-741Z.log
- M tests/unit/main-chrome.test.ts
-?? docs/redesign-v4/capture-v4/r11.cjs
+ M .claude/settings.local.json
+ M docs/redesign-v4/capture-v4/amendment16.cjs
+ M docs/redesign-v4/questions/01-a13-seventh-project.md
+?? .kilo/agents/data.md
+?? docs/redesign-v4/briefs/r16-lower-bulb-material.md
+?? docs/redesign-v4/briefs/r38-design-direction-18-open-questions.md
+?? docs/redesign-v4/direction-04-amendment-15.md
 ```
 <!-- agent-handoff:entry:end -->
 
 <!-- agent-handoff:entry:start -->
-### 2026-11-23T18:06:50.155Z · Claude Code
+### 2026-11-29T17:08:51.259Z · Claude Code
 
-- Branch / HEAD: `redesign/v4` / `347353d`
-- Worktree snapshot: `ed8c1040cba6`
-- Session / turn: `9854c353-6110-4154-968a-08e28e95170e` / `not exposed`
+- Branch / HEAD: `redesign/v5-jazz-bar` / `e174177`
+- Worktree snapshot: `af82bf8febb8`
+- Session / turn: `ca73d9a8-69e3-477c-887a-ced16192c067` / `not exposed`
 - Client: Claude Code
 - Model: `claude-fable-5-2`
 
 #### Final report
 
-> Both lanes of amendment 10 are committed, and the scene engineer is back in for a short follow-up before round 8 is scored. Lint, type-check and 200 unit tests pass on my run.
+> The tea view is now being built by two engineers in parallel, on separate files. Your direction, both design rulings and the four briefs are committed locally as `e174177` on `redesign/v5-jazz-bar`; nothing is pushed.
 >
-> **Stage turn (c7015a3, GPT-6 Astra confirmed from the session log):**
-> - **Contact card:** it is now drawn down from under the bar beneath `CONTACT`. The mid-frame shows it half out with the stylus on that band. It sits whole in the frame and clear of the player, measured down to 1280×720.
-> - **Summary:** the first screen is one identity column beside a large picture of the desk. The plate is upscaled, so its lines and the sleeve lettering look rough; the scene engineer is re-rendering it at its shown size.
-> - **Focus:** one small grooved record on bands, links and numerals.
-> - **Bar words:** no word moves between states any more.
-> - **Capture:**
->   - A mid-frame of the card opening.
->   - Two idle frames half a second apart; the platter turns about 90° between them.
->   - The road is now walked with record 叁, and the return frame shows it remembered.
+> ## What the tea ruling says ([amendment 16](docs/redesign-v4/direction-04-amendment-16.md))
 >
-> **The bar still does not read as a record.** The rings are now long sweeps across the strip, but the engineer's own read is "diagonal stripes, not record grooves", and what I see in the frames agrees. Two geometry targets also miss narrowly (shortest ring 133 against 138 units, bow 3.9 against 5). I am leaving it as built for round 8 so the reviewers' read is on record. It likely needs a different idea, for example the record's label and centre visible at the left edge, not rings alone; the design lead ruled that out this time to protect the bar's weight.
+> - **Placement:** no heading over a paragraph. Each passage becomes several "landings": one resting leaf and the words it brought.
+>   - Cup: 熊浩辰 as an upright column and your name on the cup's wall, the role and first paragraph out on the slate.
+>   - Tray: each capability on its own line, turned a few degrees and fanned where the wind left it.
+>   - Pot: the two sentences on the kettle's belly.
+> - **The wind:** a sip is a breath across the tea. One front lifts the words grain by grain, whole leaves and slivers fly in one stream toward the kettle, and each leaf lands before its words fill in. Previous and the return fly the same path back.
+> - **Type:** Autarchist and ZCOOL XiaoWei only; the `SKILLS` and `NOW` headings are gone.
+> - **Step row:** the "Scroll to sip." hint line is removed, and the row is set in one label style.
 >
-> **Scene follow-up, running now** ([brief](docs/redesign-v4/briefs/r10-scene-wash.md), last section):
-> - The record sleeves' clean single contours, which the first run did not build and the reviewer named.
-> - The summary plate at its shown size.
-> - The softest places that could read as airbrush: the top of the band behind the table and the mass under it.
-> - Two night contrast numbers.
+> ## What is running
 >
-> The reviewer briefs are set for round 8 with the new frames named. When the follow-up returns: commit, build, the round-8 capture and two fresh Sol reviewers.
+> - **Scene engineer (Fable 5.2):** the type, the landings and the wind.
+> - **Second engineer (GPT-6 Astra):** the step row, the capture checks for the new view, and the light-theme return-word defect from Round 17.
+>
+> The cup's new form, the leaves and the kettle follow in a second scene run. Then a fresh reviewer reads the frames cold, and the main-view hierarchy is built after that.
+>
+> ## Design additions you did not ask for
+>
+> Each can be struck without touching the rest:
+>
+> - **A 渝 seal on the cup**, echoing the one beside your name on the main view.
+> - **Jade-toned leaves** in place of the olive and brown ones, which are outside the palette.
+> - **Dark slate under the words by day**, for contrast.
+>
+> I deferred one design option: a ring of brushed leaf strokes under the cup's lip that breaks into particles to write the words (your direction 18 idea). It is not being built unless you want it.
+>
+> Not checked: whether the tray and slate landings fit at the ruled sizes, which the design could not measure. The engineer is told to keep your sentence and the legibility floors first, and to report any number it could not meet.
 
 #### Git status at handoff
 
 ```text
- D concepts/web-concept-1-wireframe-panel_00001_.png
- D concepts/web-concept-2-glass-slab_00001_.png
- D concepts/web-concept-3-light-cone_00001_.png
- D concepts/web-concept-4-hud-banner_00001_.png
- D concepts/web-concept-5-liner-notes_00001_.png
- D even-terminal-2026-07-03T21-28-48-687Z.log
- D even-terminal-2026-07-03T21-57-39-843Z.log
- D even-terminal-2026-07-07T17-18-13-741Z.log
+ M .claude/settings.local.json
+ M docs/redesign-v4/questions/01-a13-seventh-project.md
+?? .kilo/agents/data.md
+?? docs/redesign-v4/briefs/r16-lower-bulb-material.md
+?? docs/redesign-v4/briefs/r38-design-direction-18-open-questions.md
+?? docs/redesign-v4/direction-04-amendment-15.md
 ```
 <!-- agent-handoff:entry:end -->
 
 <!-- agent-handoff:entry:start -->
-### 2026-11-23T17:49:41.303Z · Claude Code
+### 2026-11-29T17:01:04.178Z · Claude Code
 
-- Branch / HEAD: `redesign/v4` / `aaab2b7`
-- Worktree snapshot: `13e3438ad10f`
-- Session / turn: `9854c353-6110-4154-968a-08e28e95170e` / `not exposed`
+- Branch / HEAD: `redesign/v5-jazz-bar` / `1b5042e`
+- Worktree snapshot: `3182c7ca0f09`
+- Session / turn: `ca73d9a8-69e3-477c-887a-ced16192c067` / `not exposed`
 - Client: Claude Code
 - Model: `claude-fable-5-2`
 
 #### Final report
 
-> The scene turn for amendment 10 is committed (aaab2b7, Fable 5.2 confirmed from the session log); the stage engineer is still running on the bar, contact card and summary.
+> The main-view ruling is in ([amendment 17](docs/redesign-v4/direction-04-amendment-17.md)); the tea-view ruling is still being written, and the tea view is built first as you ordered.
 >
-> **What I saw in the two main-shot frames:**
-> - **Light theme:** the picture now reads as ink wash. The table's shadow is one mass, dark under the table and fading to paper; the band behind the table rises into the wall like mist; the legs are pale with single ink lines. The gouged slit tails are gone.
-> - **Dark theme:** the table is one soft mass with light gathered at the feet and toward the lantern, and the legs separate from the floor. The pale green edge strokes are gone.
-> - **Risk in the other direction:** the band's top edge and the mass under the table are soft enough that a reviewer could say airbrush.
+> The session log confirms the main-view design ran on Fable 5.2 and wrote only that one file. What it rules:
 >
-> **Kept as fails:**
-> - Four of the six numbers bounding the wash against airbrush fail: the flat-body share is 0.17 against 0.45, the hard-edge share by day is 0.25 against 0.60, the tone step across creases holds on only 7 of 9 by day and 3 of 9 by night, and the shortest grade is 11.8 units against 60.
-> - The clean-contour work on the record sleeves (doubled lines, stair-steps) was not built this turn. This is one of the reviewer's named finish defects, so it needs a follow-up.
-> - At night the ink strokes on the plinth and crate are low in contrast (1.35 against 1.9).
+> - **Lantern:** what it shows of itself drops to 0.65 by night (halo, water path, sheen), while the light it gives the table, disc and sleeves is held at today's values.
+> - **Gourd:** its lit side is taken below the disc, so it reads second.
+> - **Fascia valves and far lamps:** both dimmed. Three far lamps move out from behind your name, and one is raised so its water path no longer touches the player.
+> - **No hex changes**, nothing added to the print shader, and no line of the water pass edited.
 >
-> Lint and type-check pass; the lamp ratio is 1.19 light and 1.46 dark. Unit tests have not been run since the scene change.
+> Three things in it are yours to know before it is built:
 >
-> **Bar, mid-build:** the stage engineer's long rings are already visible in these frames. They now sweep across the strip instead of standing between words; whether they read as grooves or stripes waits on its report.
+> - **The 5% field-energy limit cannot be met by this scene.** The check counts any visible detail, so the bamboo shadows, the water and your name's letters make up most of the 23%. The lights are about 3 points of it, so the ruling predicts about 21% at 16:9. It stays a kept fail, and the check is not changed.
+> - **The lantern will be visibly quieter** than the lamp in your red-lantern reference picture.
+> - **The far lamps' reflections change** because the lamps themselves move and dim. I read that as within your water rule; say so if you read it more strictly.
 >
-> **Next:** when the stage engineer returns, checks, commit, build, the round-8 capture, and two fresh Sol reviewers. I'll assign the sleeve contours before or after that round depending on what else is outstanding.
+> Every number in the ruling is read by eye from the Round 17 frames, so its first build step is a measurement that changes nothing.
+>
+> Nothing is built or committed yet.
 
 #### Git status at handoff
 
 ```text
- M components/notes/bar-geometry.ts
- M components/notes/chrome.tsx
- M components/notes/focus-ring.tsx
- M components/notes/notes.css
- M components/notes/player.tsx
- M components/notes/record-bar.css
- M components/notes/record-bar.tsx
- D concepts/web-concept-1-wireframe-panel_00001_.png
- D concepts/web-concept-2-glass-slab_00001_.png
- D concepts/web-concept-3-light-cone_00001_.png
- D concepts/web-concept-4-hud-banner_00001_.png
- D concepts/web-concept-5-liner-notes_00001_.png
- M docs/redesign-v4/capture-v4.cjs
- M docs/redesign-v4/capture-v4/docs.cjs
- M docs/redesign-v4/capture-v4/interaction-extras.cjs
- M docs/redesign-v4/capture-v4/r9.cjs
- M docs/redesign-v4/capture-v4/stage.cjs
- M docs/redesign-v4/spikes/capture-d03c-chrome.cjs
- D even-terminal-2026-07-03T21-28-48-687Z.log
- D even-terminal-2026-07-03T21-57-39-843Z.log
- D even-terminal-2026-07-07T17-18-13-741Z.log
- M tests/unit/main-chrome.test.ts
-?? docs/redesign-v4/capture-v4/r10.cjs
+ M .claude/settings.local.json
+ M docs/redesign-v4/questions/01-a13-seventh-project.md
+?? .kilo/agents/data.md
+?? docs/redesign-v4/briefs/r16-lower-bulb-material.md
+?? docs/redesign-v4/briefs/r38-design-direction-18-open-questions.md
+?? docs/redesign-v4/briefs/r44-main-design.md
+?? docs/redesign-v4/briefs/r44-tea-design.md
+?? docs/redesign-v4/direction-04-amendment-15.md
+?? docs/redesign-v4/direction-04-amendment-17.md
+?? docs/redesign-v4/owner-direction-25.md
 ```
 <!-- agent-handoff:entry:end -->
 
 <!-- agent-handoff:entry:start -->
-### 2026-11-23T13:58:55.281Z · Claude Code
+### 2026-11-29T16:49:07.369Z · Claude Code
 
-- Branch / HEAD: `redesign/v4` / `42f5f00`
-- Worktree snapshot: `ed8c1040cba6`
-- Session / turn: `9854c353-6110-4154-968a-08e28e95170e` / `not exposed`
+- Branch / HEAD: `redesign/v5-jazz-bar` / `1b5042e`
+- Worktree snapshot: `a34c44e40923`
+- Session / turn: `ca73d9a8-69e3-477c-887a-ced16192c067` / `not exposed`
 - Client: Claude Code
 - Model: `claude-fable-5-2`
 
 #### Final report
 
-> The top bar is ruled and the stage engineer is building it now; nothing has come back from that run yet.
+> Both design passes are running in the background: one writing the tea-view ruling (amendment 16), one the main-view hierarchy ruling (amendment 17). The dev server on `localhost:3000` is up and will be reused.
 >
-> **The bar, as ruled** ([amendment 09](docs/redesign-v4/direction-03-amendment-09.md), design lead confirmed Fable 5.2):
-> - **The idea:** the menu is one record too large for the screen. The top of the page is a strip across its bands, each band is a place to go, and the needle rests in the band you are in.
-> - **What it looks like:** thin rings fanning across a 128-unit strip, parting level words: the place, `PROJECTS 唱片`, `ABOUT`, `CONTACT 联系`, `ASK 问`, then weather and night/day. One stylus head sits on the band you are in, on a jade groove. There are no discs and no closed circles at rest.
-> - **Where it appears:** the same bar on every shot, every page and first paint. The old way-back control becomes the place band, with `BACK TO THE …` and `ESC` under the place word.
-> - **Weight:** its strong pixels are capped at 20% of the platter's area. The design lead estimates about 15% for this bar against about 60% for the round-6 band.
+> When they hand back I'll verify which model ran, read both rulings against the frames, then brief the engineers for the tea build first.
 >
-> **Three calls in it you may want to overrule:**
-> - The bar sits on an opaque paper ground with a brushed lower edge, instead of the wall running to the top behind the rings.
-> - Weather and theme sit at the left with the destinations, so the right third of the bar is bare.
-> - `NIGHT` and `DAY` share one band.
->
-> **The design lead's own doubts** (it had no render):
-> - At the right end the rings are nearly straight and may read as slashes.
-> - Thin rings may be too faint at night.
-> - The lone stylus head may read as a stray stroke.
->
-> The engineer is told to build it as ruled and say plainly what it sees.
->
-> Amendment 09 and the brief are committed locally through 42f5f00 ([RESUME.md](docs/redesign-v4/RESUME.md) is current); nothing is pushed. When the bar is in: checks, commit, build, the round-7 capture and two fresh Sol reviewers.
->
-> Still unanswered from before: the night wall darker and the lit panel off at night.
+> Nothing is built yet and nothing is committed; owner direction 25 and the two briefs in [briefs/](docs/redesign-v4/briefs/) are on disk, uncommitted.
 
 #### Git status at handoff
 
 ```text
- D concepts/web-concept-1-wireframe-panel_00001_.png
- D concepts/web-concept-2-glass-slab_00001_.png
- D concepts/web-concept-3-light-cone_00001_.png
- D concepts/web-concept-4-hud-banner_00001_.png
- D concepts/web-concept-5-liner-notes_00001_.png
- D even-terminal-2026-07-03T21-28-48-687Z.log
- D even-terminal-2026-07-03T21-57-39-843Z.log
- D even-terminal-2026-07-07T17-18-13-741Z.log
+ M .claude/settings.local.json
+ M docs/redesign-v4/questions/01-a13-seventh-project.md
+?? .kilo/agents/data.md
+?? docs/redesign-v4/briefs/r16-lower-bulb-material.md
+?? docs/redesign-v4/briefs/r38-design-direction-18-open-questions.md
+?? docs/redesign-v4/briefs/r44-main-design.md
+?? docs/redesign-v4/briefs/r44-tea-design.md
+?? docs/redesign-v4/direction-04-amendment-15.md
+?? docs/redesign-v4/owner-direction-25.md
 ```
 <!-- agent-handoff:entry:end -->
 
 <!-- agent-handoff:entry:start -->
-### 2026-11-23T13:57:12.767Z · Claude Code
+### 2026-11-29T05:21:31.214Z · Claude Code
 
-- Branch / HEAD: `redesign/v4` / `22cf74e`
-- Worktree snapshot: `a11e4976f6a8`
-- Session / turn: `9854c353-6110-4154-968a-08e28e95170e` / `not exposed`
+- Branch / HEAD: `redesign/v5-jazz-bar` / `1b5042e`
+- Worktree snapshot: `af82bf8febb8`
+- Session / turn: `ca73d9a8-69e3-477c-887a-ced16192c067` / `not exposed`
 - Client: Claude Code
 - Model: `claude-fable-5-2`
 
 #### Final report
 
-> The scene turn for amendment 08 is committed (22cf74e, Fable 5.2 confirmed from the session log). Round 7 waits on the top bar: the design lead's ruling is still being written, and I won't score the main shot with the desk list you overruled.
+> Round 17 is scored on the current build: **overall 7**, set by Overall aesthetics. All eleven hard caps pass, and all seven axes are scored for the first time since Round 15.
 >
-> **What I saw in the scene frames:**
-> - **Light theme:** the table, legs and floor shadows are painted in visible strokes with dry tails, bare paper shows between them, and the outline is a few heavy single strokes. The doubled scratchy lines are gone. It reads as a painted picture.
-> - **Dark theme:** the slab, tray, kettle and legs now separate from each other. The edge strokes are heavy and pale green; they read as light on edges, though a reviewer may still see them as jade lines.
-> - **Arrival's first frame:** the whole picture in its base tones, no longer near-black with fragments.
+> | Axis | Round 16 | Round 17 |
+> | --- | ---: | ---: |
+> | 1 · Impact | 8 | 8 |
+> | 2 · UI flow | 8 | 10 |
+> | 3 · UI uniqueness | unscored | 9 |
+> | 4 · Interaction uniqueness | 8 | 9 |
+> | 5 · Project presentation | 9 | 10 |
+> | 6 · Overall aesthetics | 7 | 7 |
+> | 7 · Visual consistency | unscored | 8 |
 >
-> **Cautions from the engineer:**
-> - **Still flat shapes:** the slab top, the plinth top and the cream band behind the table. The band is a large rectangle with a nearly straight top edge in the light theme.
-> - **At night:** bare paper at the legs' feet reads as black gaps, not paper.
-> - **Tests:** seven of the nine new ink tests still fail in part; the commit message lists them and they are kept as fails.
-> - **Shared tree:** the engineer broke it for several minutes early on (a duplicate identifier), which gave the stage engineer's server errors during that time.
+> Three axes are below the finish line of 9:
 >
-> **Fixed along the way:**
-> - The 3440×1440 pose drift (cause found).
-> - The one-frame cream backing at the notes handoff. This is fixed in code only; no capture has exercised it.
+> - **Overall aesthetics (7):** the tea close-up is a tier below the main view (a flat cup with a stepped rim, angular leaves). The reviewer also cited jade that reads as coated plastic, ragged black marks under the player's front edge, the sleeve summary cut mid-sentence, and a flat lantern.
+> - **Visual consistency (8):** the cup's lettering is a serif name over a plain sans body, unlike the rest of the site. This is in the product, not the capture: [tea-reading.ts:54-80](components/feed/scene/tea-reading.ts#L54-L80) draws it in Georgia, Arial and Microsoft YaHei, and has since R40.
+> - **Impact (8):** the lantern and its reflection, the lit gourd, the fascia stripe and the wall lamps compete with the platter and sleeves for first attention. The capture's field-energy measure fails at all three widths for the same reason.
 >
-> Lint and type-check pass on my run; the lamp ratio is 1.00 dark and 1.06 light.
+> The tea view is the first edit to make, since it holds down two axes.
 >
-> **Next:** when amendment 09 arrives, the stage engineer builds the new bar (replacing the desk list) and finishes first paint; then build, the round-7 capture, and two fresh Sol reviewers.
+> ## Audit of the 9s and 10s
 >
-> **Not checked:** the crate, deck and ask shots, V21 and V32, and the handover from the first-paint plate to the live canvas.
+> - **Axis 3 at 9 and axis 4 at 9 hold.** I opened the crop sheet and main frame for axis 3. For axis 4 I checked the platter label at 400%: it reads SONG OF MAKA and ALEX XIONG and turns between the two frames, though it is only about 6 px tall at 1920 wide.
+> - **Axis 2 at 10 holds on the rubric's wording:** two inputs to a project, a labelled return, named neighbours, and the same record restored on return.
+> - **Axis 5 at 10 is a generous reading.** It counts the cover as each page's project-particular element; Rounds 15 and 16 read the same pages as 9. I recorded it as scored, since it is above 9 either way and does not move the overall.
+>
+> ## Kept fails
+>
+> - **Field energy** fails at all three widths, as in Rounds 14 to 16, so the capture exited 5.
+> - **TEA return word, light theme:** it stays ink instead of turning jade during inert feedback. This is a new product defect, not fixed.
+> - **Capture stalls:** two stalls cost four items in the full run. The loading-at-ready frame was recovered in a supplemental capture. The project-list flight was recovered for record 1 only; record 4 and the warm flights are a gap, and I have not established whether the stall is the harness or the product.
+>
+> ## Handoff
+>
+> - **Scope:** harness brought up to the R43 build, gate, build, scored capture, four reviews, audit, record.
+> - **Changed files:** the capture scripts (commit `6d87ef2`, by GPT-6 Astra, no check weakened); [32-round-17.md](docs/redesign-v4/reviews/32-round-17.md), [scores.md](docs/redesign-v4/scores.md), [RESUME.md](docs/redesign-v4/RESUME.md), [CLAUDE.md](CLAUDE.md) and four review briefs in [briefs/](docs/redesign-v4/briefs/) (commit `1b5042e`). Both commits are local on `redesign/v5-jazz-bar`; nothing is pushed.
+> - **Checks:** lint, type check, harness self-check and the 18-page production build pass. Units are 296 of 297 (the owner-only approval hash). The gate passed on 90 views.
+> - **Reviewers:** four sessions, each confirmed from its log as GPT-6.1 Sol with read-only tools. A fifth was cut off by a request-size limit before replying and is excluded.
+> - **Unresolved decisions:** these are still yours from earlier — the 16 px ASK question text at 1366×768, the softened Facts rule in CLAUDE.md, the uncommitted `.claude/settings.local.json` change, and R43's acceptance.
+> - **Next role:** you name the task. My recommendation is a design pass on the tea view (cup finish and lettering in the site's type), then the light hierarchy on the main view.
+>
+> Not checked: the road reviewer judged several frames (E5a–d, E10, E1–E2) from the contact sheet and the input-log frames rather than each original. No product code was changed this round, so the TEA return-word defect is still in the build.
 
 #### Git status at handoff
 
 ```text
- D concepts/web-concept-1-wireframe-panel_00001_.png
- D concepts/web-concept-2-glass-slab_00001_.png
- D concepts/web-concept-3-light-cone_00001_.png
- D concepts/web-concept-4-hud-banner_00001_.png
- D concepts/web-concept-5-liner-notes_00001_.png
- D even-terminal-2026-07-03T21-28-48-687Z.log
- D even-terminal-2026-07-03T21-57-39-843Z.log
- D even-terminal-2026-07-07T17-18-13-741Z.log
-?? docs/redesign-v4/direction-03-amendment-09.md
+ M .claude/settings.local.json
+ M docs/redesign-v4/questions/01-a13-seventh-project.md
+?? .kilo/agents/data.md
+?? docs/redesign-v4/briefs/r16-lower-bulb-material.md
+?? docs/redesign-v4/briefs/r38-design-direction-18-open-questions.md
+?? docs/redesign-v4/direction-04-amendment-15.md
 ```
 <!-- agent-handoff:entry:end -->
 
 <!-- agent-handoff:entry:start -->
-### 2026-11-23T13:44:35.056Z · Claude Code
+### 2026-11-29T04:59:33.630Z · Claude Code
 
-- Branch / HEAD: `redesign/v4` / `78e346c`
-- Worktree snapshot: `cd40113962bb`
-- Session / turn: `9854c353-6110-4154-968a-08e28e95170e` / `not exposed`
+- Branch / HEAD: `redesign/v5-jazz-bar` / `6d87ef2`
+- Worktree snapshot: `a808595cb9e2`
+- Session / turn: `ca73d9a8-69e3-477c-887a-ced16192c067` / `not exposed`
 - Client: Claude Code
 - Model: `claude-fable-5-2`
 
 #### Final report
 
-> The stage engineer's work is checkpointed (78e346c); it ran out of context near the end, with no final report. The design lead's top-bar ruling and the scene engineer are both still running.
+> Four reviewers are now running: impact, aesthetics, chrome and consistency, and the road. No score has come back yet.
 >
-> - **Kept from the stage turn:**
->   - The hover tag is now the cue's caption.
->   - The return lands on the rest state with the last-played record in front.
->   - The summary is composed on tall screens.
->   - Tencent has its new element: one sealed sleeve with three overlapping records, which I opened and it reads as a composition.
->   - First paint over the arrival plate was still in progress when the run ended.
-> - **In the checkpoint but overruled by you:** the main shot without a top band (the desk list and corner). It stays in the tree only until amendment 09's bar replaces it.
-> - **Checks on my run:** type-check, lint and 197 unit tests pass with the scene engineer's uncommitted files in the tree. The checkpoint depends on a scene call that lands with the scene turn, so that one commit does not stand alone.
-> - **Scene, mid-turn:** in the one light frame I saw, the table is painted in visible strokes with dry tails and the lit panel sits low behind it. It reads much closer to brush than round 6 did.
->
-> Next: when amendment 09 arrives I relaunch the stage engineer on the new bar, with a smaller brief so it does not run out of context again. When the scene engineer returns: checks, commit, build, the round-7 capture and two fresh Sol reviewers.
->
-> Not checked: the stage engineer's own test results (it never reported them) and whether first paint works end to end.
+> The first stills reviewer was GPT-6.1 Sol but was cut off by a request-size limit before it replied, so nothing from it is used. The chrome and road reviewers were launched with the same 85-file budget and may hit the same limit; if either does, I'll split it the same way.
 
 #### Git status at handoff
 
 ```text
- M components/feed/contract.ts
- M components/feed/scene/breaks.ts
- M components/feed/scene/crate.ts
- M components/feed/scene/deck.ts
- M components/feed/scene/desk.ts
- M components/feed/scene/feed-scene.ts
- M components/feed/scene/kit.ts
- M components/feed/scene/lantern.ts
- M components/feed/scene/lines.ts
- M components/feed/scene/passes.ts
- M components/feed/scene/scene-harness.tsx
- M components/feed/scene/screen.ts
- M components/feed/scene/shaders.ts
- M components/feed/scene/tea.ts
- M components/feed/scene/vinyl.ts
- M components/feed/scene/weather.test.ts
- D concepts/web-concept-1-wireframe-panel_00001_.png
- D concepts/web-concept-2-glass-slab_00001_.png
- D concepts/web-concept-3-light-cone_00001_.png
- D concepts/web-concept-4-hud-banner_00001_.png
- D concepts/web-concept-5-liner-notes_00001_.png
- M docs/redesign-v4/spikes/capture-d03c-stage.cjs
- M docs/redesign-v4/spikes/make-plate.cjs
- D even-terminal-2026-07-03T21-28-48-687Z.log
- D even-terminal-2026-07-03T21-57-39-843Z.log
- D even-terminal-2026-07-07T17-18-13-741Z.log
- M public/v4/plate-phone-dark.png
- M public/v4/plate-phone-light.png
- M public/v4/plate-summary-dark.png
- M public/v4/plate-summary-dark@2x.png
- M public/v4/plate-summary-light.png
- M public/v4/plate-summary-light@2x.png
-?? components/feed/scene/strokes.ts
-?? public/v4/plate-arrive-dark.png
-?? public/v4/plate-arrive-dark@2x.png
-?? public/v4/plate-arrive-light.png
-?? public/v4/plate-arrive-light@2x.png
+ M .claude/settings.local.json
+ M docs/redesign-v4/briefs/round-review-road.md
+ D docs/redesign-v4/briefs/round-review-stills.md
+ M docs/redesign-v4/questions/01-a13-seventh-project.md
+?? .kilo/agents/data.md
+?? docs/redesign-v4/briefs/r16-lower-bulb-material.md
+?? docs/redesign-v4/briefs/r38-design-direction-18-open-questions.md
+?? docs/redesign-v4/briefs/round-review-aesthetics.md
+?? docs/redesign-v4/briefs/round-review-chrome.md
+?? docs/redesign-v4/briefs/round-review-impact.md
+?? docs/redesign-v4/direction-04-amendment-15.md
 ```
 <!-- agent-handoff:entry:end -->
 
 <!-- agent-handoff:entry:start -->
-### 2026-11-23T13:43:01.225Z · Claude Code
+### 2026-11-29T04:20:34.075Z · Claude Code
 
-- Branch / HEAD: `redesign/v4` / `c09d21d`
-- Worktree snapshot: `2b8895609954`
-- Session / turn: `9854c353-6110-4154-968a-08e28e95170e` / `not exposed`
+- Branch / HEAD: `redesign/v5-jazz-bar` / `6d87ef2`
+- Worktree snapshot: `54a314930f54`
+- Session / turn: `ca73d9a8-69e3-477c-887a-ced16192c067` / `not exposed`
 - Client: Claude Code
 - Model: `claude-fable-5-2`
 
 #### Final report
 
-> Your overrule is recorded and the design lead is now re-ruling the top bar; the main shot keeps a top navigation bar.
+> Round 17 is mid-capture; nothing is scored yet. The scored capture is running detached on commit `6d87ef2` and takes about 25 minutes; I'll pick up when it finishes.
 >
-> - **Your words are on file** in [owner-direction-05.md](docs/redesign-v4/owner-direction-05.md) (commit 1b2372c), quoted verbatim, and added to the finalized direction list.
-> - **How I read them:** the rule is not about the number of elements. It asks that the top navigation bar be aesthetic and a take on a top menu that usual websites don't have. Tell me if that reading is off.
-> - **The design brief** ([r9-design-top-bar.md](docs/redesign-v4/briefs/r9-design-top-bar.md)) asks for one bar that is a single form drawn from your sources, not a row of discs. A row of record discs has failed the Impact axis twice, with and without tonearms. The bar must carry the place, the four destinations, theme and weather, and weigh less than the real player by a measured number. Your references `d03-4`, `d03-6` and `owner-7-lightbox-bar` are on its reading list.
-> - **Stage engineer:** it was already building the desk list from amendment 08 when you wrote, and I can't reach it mid-run. When it returns I'll keep its other work (hover cue, exact return, tall-screen summary, Tencent's element, first paint) and relaunch it on the new bar. The desk-list work will be discarded.
-> - **Scene engineer:** not affected; the brush-stroke rewrite continues.
+> - **Harness repair:** verified as GPT-6 Astra from its session log, and I read the whole diff. No threshold, luminance method, fact comparison or print-era scan changed. Committed locally as `6d87ef2`.
+> - **Checks:** lint, type check and the harness self-check pass; units are 296 of 297 (the owner-only approval hash); the production build passes with 18 pages.
+> - **Review briefs:** three are written for this round, in [docs/redesign-v4/briefs/](docs/redesign-v4/briefs/). The stills work is split in two so the crop test and H5 get scored this time, where Round 16 left axes 3 and 7 open.
 >
-> Your second flagged call (night wall darker, lit panel off at night) is unanswered, so the design lead's version stands for now as a recorded assumption.
+> Known going in, from the dry run on the same product:
 >
-> Not checked: nothing new has been rendered since round 6. Risk: the bar has to satisfy both your rule and the rubric's "uncluttered field", and the design lead is ruling it without a render.
+> - **Field energy** fails at all three widths, as in Rounds 14 to 16, so the capture will exit 5 again.
+> - **TEA return word, light theme:** it stays ink instead of turning jade during inert feedback (tray, kettle, cup). This is a new product defect; I'm leaving it in so the round scores the build as it is.
+> - **Two intermittent stalls** cost the dry run four items (the loading-at-ready frame and the project-flight sequence). The loading frame captured fine when re-run alone. If either stalls again I'll capture the missing items into a separate folder from the same commit, as Round 16 did for its contact audit.
+>
+> Not done yet: the reviewers, my audit of their scores against the frames, the review file and score row.
 
 #### Git status at handoff
 
 ```text
- M components/feed/contract.ts
- M components/feed/scene/breaks.ts
- M components/feed/scene/crate.ts
- M components/feed/scene/deck.ts
- M components/feed/scene/desk.ts
- M components/feed/scene/feed-scene.ts
- M components/feed/scene/kit.ts
- M components/feed/scene/lantern.ts
- M components/feed/scene/lines.ts
- M components/feed/scene/passes.ts
- M components/feed/scene/scene-harness.tsx
- M components/feed/scene/screen.ts
- M components/feed/scene/shaders.ts
- M components/feed/scene/tea.ts
- M components/feed/scene/vinyl.ts
- M components/feed/scene/weather.test.ts
- M components/feed/stage/needle-stage.css
- M components/feed/stage/needle-stage.tsx
- M components/notes/chrome.tsx
- M components/notes/focus-ring.tsx
- M components/notes/notes.css
- M components/notes/pages.css
- M components/notes/project-sheet.tsx
- D concepts/web-concept-1-wireframe-panel_00001_.png
- D concepts/web-concept-2-glass-slab_00001_.png
- D concepts/web-concept-3-light-cone_00001_.png
- D concepts/web-concept-4-hud-banner_00001_.png
- D concepts/web-concept-5-liner-notes_00001_.png
- M docs/redesign-v4/capture-v4/interaction-extras.cjs
- M docs/redesign-v4/capture-v4/r7-measures.cjs
- M docs/redesign-v4/capture-v4/r7.cjs
- M docs/redesign-v4/capture-v4/stage.cjs
- M docs/redesign-v4/spikes/capture-d03c-chrome.cjs
- M docs/redesign-v4/spikes/capture-d03c-stage.cjs
- M docs/redesign-v4/spikes/make-plate.cjs
- D even-terminal-2026-07-03T21-28-48-687Z.log
- D even-terminal-2026-07-03T21-57-39-843Z.log
- D even-terminal-2026-07-07T17-18-13-741Z.log
- M public/v4/plate-phone-dark.png
- M public/v4/plate-phone-light.png
- M public/v4/plate-summary-dark.png
- M public/v4/plate-summary-dark@2x.png
- M public/v4/plate-summary-light.png
- M public/v4/plate-summary-light@2x.png
-?? components/feed/scene/strokes.ts
-?? docs/redesign-v4/capture-v4/r8.cjs
-?? public/v4/plate-arrive-dark.png
-?? public/v4/plate-arrive-dark@2x.png
-?? public/v4/plate-arrive-light.png
-?? public/v4/plate-arrive-light@2x.png
-?? tests/unit/main-chrome.test.ts
+ M .claude/settings.local.json
+ M docs/redesign-v4/briefs/round-review-road.md
+ M docs/redesign-v4/briefs/round-review-stills.md
+ M docs/redesign-v4/questions/01-a13-seventh-project.md
+?? .kilo/agents/data.md
+?? docs/redesign-v4/briefs/r16-lower-bulb-material.md
+?? docs/redesign-v4/briefs/r38-design-direction-18-open-questions.md
+?? docs/redesign-v4/briefs/round-review-chrome.md
+?? docs/redesign-v4/direction-04-amendment-15.md
 ```
 <!-- agent-handoff:entry:end -->

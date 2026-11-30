@@ -2,7 +2,7 @@
 
 The comparison uses **Test Pressing**, a fixture amongst the six real records. **A** is the local implementation in each panel. Pick a letter for each choice in one reply.
 
-`P1 __ · P2 __ · P3 __ · P4 __ · P5 __ · P6 __`
+`P1 A · P2 B · P3 A (But redesign it to make the texts tighter) · P4 C (Rotates the front vinyl cover to the back when the user selects the later ones) · P5 B (but include the numbers in there as well) · P6 B`
 
 ### P1 · What should a cover without an image look like?
 
